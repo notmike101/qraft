@@ -2,6 +2,7 @@
 // Experimental block proposer. Only the target sampler can emit tokens.
 #include "engine.cuh"
 #include "code_rows.h"
+#include "selector.h"
 #include <cublas_v2.h>
 #include <cuda_profiler_api.h>
 #include <sstream>
@@ -232,6 +233,8 @@ struct Probe {
     int *vocabIds = nullptr;
     bool splitAttention = false, groupedScores = false, tensorWindow = false;
     double confidence[7] = {};
+    bool laneSelector = false, checkSelector = false;
+    size_t compared = 0;
     F attentionScratch;
     int2 *params, *request;
     Result *answer;
@@ -626,11 +629,25 @@ struct Probe {
             float best = -INFINITY;
             int id = -1;
             MaxPair rescored[16];
+            float scores[16] = {};
+#if defined(__SSE2__) || defined(_M_X64)
+            if (laneSelector)
+                selector::scores(pred.data() + prev * 256, succ.data(), hidden + t * 256, p, scores);
+#else
+            require(!laneSelector, "lane selector requires SSE2");
+#endif
             for (int j = 0; j < 16; j++) {
-                float score = p[j].value;
-                for (int r = 0; r < 256; r++)
-                    score += __bfloat162float(pred[prev * 256 + r]) * hidden[t * 256 + r] *
-                             __bfloat162float(succ[p[j].id * 256 + r]);
+                float score = scores[j];
+                if (!laneSelector || checkSelector) {
+                    score = p[j].value;
+                    for (int r = 0; r < 256; r++)
+                        score += __bfloat162float(pred[prev * 256 + r]) * hidden[t * 256 + r] *
+                                 __bfloat162float(succ[p[j].id * 256 + r]);
+                    if (checkSelector) {
+                        require(!memcmp(&score, scores + j, sizeof(score)), "selector score mismatch");
+                        ++compared;
+                    }
+                }
                 rescored[j] = {score, p[j].id};
                 if (score > best) {
                     best = score;

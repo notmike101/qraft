@@ -199,6 +199,10 @@ def card(run, index=None, turns=None):
         modes.append("Shared expert down projections")
     if report.get("rotate_state"):
         modes.append("Alternating DeltaNet state buffers")
+    if report.get("queue_replay"):
+        modes.append("Target replay queued during drafting")
+    if report.get("lane_selector"):
+        modes.append("SIMD draft scoring")
     if report.get("mix_rows"):
         modes.append("Batched residual gates")
     if report.get("ple_rows"):

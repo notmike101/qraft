@@ -20,11 +20,11 @@ From the repo root in an x64 VS 2022 Developer PowerShell, use MSVC, the Windows
 
 ```powershell
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel 2 --target qwen verify host_workers
-ctest --test-dir build -R '^(verify|host_workers)$' --output-on-failure
+cmake --build build --parallel 2 --target qwen verify host_workers selector_test
+ctest --test-dir build -R '^(verify|host_workers|selector_test)$' --output-on-failure
 ```
 
-`verify` and `host_workers` run without a GPU or model files. CMake still needs the CUDA toolkit to configure. For model-free CUDA checks, build `probe sparse router kvfifo` and run CTest with `-R '^(probe|sparse|router|kvfifo)$'`. `reader` and `fast` use local weights. Build experiment targets such as `spec150`, `blockcost`, and `inject_tile` explicitly. `run.ps1 build` uses the original workstation's toolchain path and runs all registered tests.
+`verify`, `host_workers` and `selector_test` run without a GPU or model files. CMake still needs the CUDA toolkit to configure. For model-free CUDA checks, build `probe sparse router kvfifo` and run CTest with `-R '^(probe|sparse|router|kvfifo)$'`. `reader` and `fast` use local weights. Build experiment targets such as `spec150`, `blockcost`, and `inject_tile` explicitly. `run.ps1 build` uses the original workstation's toolchain path and runs all registered tests.
 
 With the [model files](benchmarks/README.md#model-files) in place, smoke-test a real completion.
 
@@ -77,6 +77,8 @@ For dense BF16 projections, preserve each lane’s FP32 accumulation and reducti
 For residual gates, compare both attention and FFN matrices with poisoned output buffers. Test odd widths and both state banks. In an adaptive profile, match each layer to its actual verification width and use interval unions for overlapping kernels. Keep kernel durations separate from the measured payload. See [residual gate timings](docs/MIX_ROWS.md).
 
 For speculative width changes, compare the full target outputs, input, stops and arguments independently of the number of proposals. Collect width histograms per reply. Keep offline estimates separate from live decisions and check both against the recorded schedule. Never feed match counts or future token IDs to the serving policy. See [verification costs](docs/VERIFY_COSTS.md).
+
+For changes to draft scoring, compare the individual candidate scores as well as final IDs. `--check-selector --check-list` checks both CPU and target results. Time the same binary without those checks. When moving a stream wait, include both phases on either side in the timing comparison. Confirm which buffers and streams the next round can touch before rollback ends.
 
 ## Repository operations
 

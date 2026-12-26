@@ -9,6 +9,8 @@ param(
     [switch]$FutureKV,
     [switch]$PleRows,
     [switch]$MixRows,
+    [switch]$QueueReplay,
+    [switch]$LaneSelector,
     [string]$SourceRanks,
     [switch]$Quad,
     [switch]$Calibrated,
@@ -145,6 +147,8 @@ try {
     if ($FutureKV) { $options += '--future-kv' }
     if ($PleRows) { $options += '--ple-rows' }
     if ($MixRows) { $options += '--mix-rows' }
+    if ($QueueReplay) { $options += '--queue-replay' }
+    if ($LaneSelector) { $options += '--lane-selector' }
     if ($FusedVerification) {
         $options += @('--fuse-hc','--overlap-qsa','--overlap-replay','--graph-commit')
     }

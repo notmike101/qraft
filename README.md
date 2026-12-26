@@ -14,6 +14,8 @@ On the measured system, v49 streamed **301.28 visible tokens/s** on a fixed 150,
 
 ### Current experiments
 
+The [v50 experiment](docs/QUEUED_REPLAY.md) lets drafting proceed while the target restores state and scores four draft candidates together on the CPU. Across eight restored-prefix runs, enabling both changes raised the pooled rate from 308.80 to 310.16 tok/s. The [separate gate test](docs/LANE_SCALES.md) found that sharing coefficient calculations across GPU lanes slowed every measured shape.
+
 The [v49 scheduling experiment](docs/VERIFY_COSTS.md) uses the v48 binary with updated verification cost estimates. It delivered the same answers in 518 rounds per process, down from 544. The ten prefix hits pooled at 306.70 tok/s. The slowest fresh reply fell to 276.79 tok/s.
 
 The [v48 residual gate experiment](docs/MIX_ROWS.md) reduces the work assigned to each warp at selected widths. The width-two projection took 15% less time in isolation. In four restored-prefix runs the full engine averaged 304.00 tok/s with the change and 302.58 without it. The control runs varied more than that difference. The [per-seed measurements](docs/MIX_ROWS.md#where-verification-needs-to-get-faster) show that two seeds account for 81% of the time still needed to reach 300 tok/s on every reply.

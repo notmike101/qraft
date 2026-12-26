@@ -93,6 +93,7 @@ int main(int argc, char **argv) try {
     bool routePanels = false, downPanels = false;
     bool rotateState = false, futureKV = false, pleBatch = false, mixBatch = false;
     bool codeVocab = false;
+    bool laneSelector = false, checkSelector = false, queueReplay = false;
     string rankPath;
     int coldGates = 0;
     bool finishDown = false, tensorWindow = false;
@@ -116,6 +117,15 @@ int main(int argc, char **argv) try {
     for (int i = 1; i < argc; i++) {
         string s = argv[i];
         // Keep the main option chain below MSVC's nested block limit.
+        if (s == "--lane-selector" || s == "--check-selector") {
+            laneSelector = true;
+            checkSelector |= s == "--check-selector";
+            continue;
+        }
+        if (s == "--queue-replay") {
+            queueReplay = true;
+            continue;
+        }
         if (s == "--mix-rows") {
             mixBatch = true;
             continue;
@@ -411,6 +421,10 @@ int main(int argc, char **argv) try {
                           codeVocab ? &tok.piece : nullptr, source);
     require(!groupDraft || split, "grouped draft needs split attention");
     require(!knownInput || (agent && phase), "known input needs phased session");
+    draft.laneSelector = laneSelector;
+    draft.checkSelector = checkSelector;
+    if (laneSelector)
+        fprintf(stderr, "lane_selector=1 check=%d\n", int(checkSelector));
     if (draftTiles) draft.packTiles();
     require(!tensorWindow || (draftTiles && groupDraft && split), "tensor window needs grouped draft tiles");
     require(!finishDown || signedDown, "warp reductions require signed down projections");
@@ -588,6 +602,10 @@ int main(int argc, char **argv) try {
     require(!skipUncertain || (adaptive && !greedy), "skip requires adaptive sampling");
     require(!queueCommit || graphCommit, "queued commits require graph commit");
     require(!compareList || !greedy, "check list requires sampling");
+    require(!queueReplay || (overlapReplay && queueCommit && graphList && !greedy && !skipUncertain),
+            "queued replay requires staged graph verification, queued commits and overlapping replay");
+    if (queueReplay)
+        fprintf(stderr, "queue_replay=1\n");
     e.replayGraph = graphCommit;
     e.mixBatch = mixBatch;
     if (mixBatch)
@@ -864,7 +882,12 @@ int main(int argc, char **argv) try {
                 else
                     draft.materialize(2048 + at, keep);
             }
-            if (overlapReplay && b > 1 && keep < b)
+            // Replay uses device tokens and target scratch only. The next
+            // target run stages its input and changes the bank selector on
+            // that same stream. A separate proposal stream can proceed now.
+            // Drain explicitly at boundaries, including EOS and short tails.
+            bool nextDraft = !eos && int(times.size()) < Reserve && at + keep + 8 <= limit;
+            if (overlapReplay && b > 1 && keep < b && !(queueReplay && nextDraft))
                 e.sync();
             auto t5 = now();
             phase[0] += t1 - t;
@@ -902,6 +925,8 @@ int main(int argc, char **argv) try {
             }
         if (compareList)
             fprintf(stderr, "verified_candidates=%zu\n", sampler.checked);
+        if (checkSelector)
+            fprintf(stderr, "compared_selector_scores=%zu\n", draft.compared);
         double ms = times.back() - times.front();
         fprintf(stderr,
                 "run=%d seed=%d visible=%zu eos=%d gen_tps=%.6f ttft_ms=%.5f rounds=%d proposals=%d "
