@@ -2,7 +2,7 @@
 
 [Overview](../README.md) · [Benchmark protocol](../benchmarks/README.md) · [Performance](PERFORMANCE.md)
 
-Warpwren specializes in the text backbone of Qwen4-35B-A3B. The deployment constraint is a discrete GPU with less local memory than the size of the checkpoint. The engine changes placement between prompt processing and token generation because they reuse different data.
+Qraft specializes in the text backbone of Qwen4-35B-A3B. The deployment constraint is a discrete GPU with less local memory than the size of the checkpoint. The engine changes placement between prompt processing and token generation because they reuse different data.
 
 ```mermaid
 flowchart TD

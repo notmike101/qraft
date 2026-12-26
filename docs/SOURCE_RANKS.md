@@ -2,7 +2,7 @@
 
 [Performance](PERFORMANCE.md) · [Row selection](../src/code_rows.h) · [Saved-prefix samples](../benchmarks/v45-saved.csv) · [Recalculate](../tools/check45.py)
 
-Warpwren predicts up to seven tokens with DFlash2, then samples the Qwen4 target at each verified position. The proposer can work with fewer output rows. A useful table must make each draft cheaper without creating enough rejected proposals to erase the savings.
+Qraft predicts up to seven tokens with DFlash2, then samples the Qwen4 target at each verified position. The proposer can work with fewer output rows. A useful table must make each draft cheaper without creating enough rejected proposals to erase the savings.
 
 The target still scores all **248,320** vocabulary entries and samples in order with temperature 1, top-k 20 and top-p 0.95. The first disagreement keeps the target draw and rolls back the rejected suffix. No expert route, context token or sampling candidate is removed from the target. The new options affect only the optional speculative path in `spec150`.
 
@@ -101,7 +101,7 @@ The two starts reached 293.53 and 292.71 tok/s. The pooled result is 91.99% abov
 
 ## Four-turn coding investigation
 
-The [frozen 74-file session](../benchmarks/sessions.csv) opened at 192,574 tokens and ended at 199,194. It asked for a trace plan, traffic analysis, a speed bound and a handoff. Warpwren processed each follow-up with the conversation state left by the previous turn. The v45 run used the same executable and ranking as the fixed qualification. All four replies matched v44 in visible IDs, output bytes, stop conditions and cue checks. The first answer hit the 1,536-token limit and retained its calculation error. The other three stopped at EOS.
+The [frozen 74-file session](../benchmarks/sessions.csv) opened at 192,574 tokens and ended at 199,194. It asked for a trace plan, traffic analysis, a speed bound and a handoff. Qraft processed each follow-up with the conversation state left by the previous turn. The v45 run used the same executable and ranking as the fixed qualification. All four replies matched v44 in visible IDs, output bytes, stop conditions and cue checks. The first answer hit the 1,536-token limit and retained its calculation error. The other three stopped at EOS.
 
 | Turn | Visible tokens | v44 tok/s | v45 tok/s |
 |---|---:|---:|---:|

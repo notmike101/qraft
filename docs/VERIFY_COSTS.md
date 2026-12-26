@@ -2,7 +2,7 @@
 
 [Performance history](PERFORMANCE.md) · [Policy implementation](../src/verify_policy.h) · [Recorded estimates](../benchmarks/v49-replay.csv) · [Controlled runs](../benchmarks/v49-saved.csv)
 
-Warpwren v49 is a new configuration of the **same v48 binary**. It changes the estimated price of verifying additional positions. The 24,576-row DFlash2 proposal table, CUDA kernels, 248,320-row target, full sampling procedure and 512-token output reserve stay fixed.
+Qraft v49 is a new configuration of the **same v48 binary**. It changes the estimated price of verifying additional positions. The 24,576-row DFlash2 proposal table, CUDA kernels, 248,320-row target, full sampling procedure and 512-token output reserve stay fixed.
 
 ## Decision rule
 

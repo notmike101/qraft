@@ -6,7 +6,7 @@
 
 A speculative step can send one, two, three, four, six or eight positions through the target. The original cache gives the same weight to old history after any of these steps. A long tool response processed in groups of eight can therefore leave old routing decisions influential for many more input tokens than a difficult passage generated one token at a time.
 
-[Magnitude's expert horizon](https://github.com/magnitudedev/magnitude/blob/b4f484fe059f2fe03c0264643d7c1508761b053b/inference/engine/executor/src/experts/horizon.rs) and [reuse accounting](https://github.com/magnitudedev/magnitude/blob/b4f484fe059f2fe03c0264643d7c1508761b053b/inference/engine/executor/src/experts/reuse.rs) motivated testing how the clock affects retention. Warpwren's experiment counts all positions processed by the target, including proposals that will later be rejected. The cache has to serve those positions before it knows which proposals the sampler will accept.
+[Magnitude's expert horizon](https://github.com/magnitudedev/magnitude/blob/b4f484fe059f2fe03c0264643d7c1508761b053b/inference/engine/executor/src/experts/horizon.rs) and [reuse accounting](https://github.com/magnitudedev/magnitude/blob/b4f484fe059f2fe03c0264643d7c1508761b053b/inference/engine/executor/src/experts/reuse.rs) motivated testing how the clock affects retention. Qraft's experiment counts all positions processed by the target, including proposals that will later be rejected. The cache has to serve those positions before it knows which proposals the sampler will accept.
 
 For an expert with score `h`, used by `n` of the `b` positions in a layer, [the lookup](../src/residency.cuh) computes one of two scores.
 

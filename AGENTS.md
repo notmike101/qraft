@@ -2,7 +2,7 @@
 
 ## Project overview
 
-Warpwren is a standalone C++17/CUDA text inference engine for the two-shard Qwen4-35B-A3B `UD-Q4_K_XL` checkpoint. The development target is one RTX 3090 (SM 86) on Windows with WDDM. Keep loading, tokenization, model execution, and sampling in the native engine. Other runtimes serve as independent references.
+Qraft is a standalone C++17/CUDA text inference engine for the two-shard Qwen4-35B-A3B `UD-Q4_K_XL` checkpoint. The development target is one RTX 3090 (SM 86) on Windows with WDDM. Keep loading, tokenization, model execution, and sampling in the native engine. Other runtimes serve as independent references.
 
 ## Architecture and data flow
 

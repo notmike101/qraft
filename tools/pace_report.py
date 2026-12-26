@@ -138,7 +138,7 @@ def generate(v48=False, v49=False, v50=False, v51=False, v52=False, v53=False, v
     if v57:
         experiment = "packing activations in the mixer and output kernels and parallelizing the attention maximum"
     page = """<!doctype html><html lang="en"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Warpwren · Token pacing</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Qraft · Token pacing</title>
 <style>
 body{margin:0;color:#153442;background:#f2f6f6;font:16px/1.5 system-ui}
 main{max-width:980px;padding:26px 16px;margin:auto}h1,h2,p{margin:4px 0 12px}
@@ -149,7 +149,7 @@ section{background:white;margin:18px 0;padding:18px;border:1px solid #cddddd;bor
 .numbers{display:grid;grid-template-columns:repeat(auto-fit,minmax(176px,1fr));font-size:14px;gap:10px}
 strong{display:block;color:#006c70;font-size:21px;font-variant-numeric:tabular-nums}
 .scroll{overflow-x:auto}svg{width:100%;min-width:680px;margin-top:14px}text{fill:#385461;font:14px system-ui}
-</style><main><small>WARPWREN · RTX 3090</small><h1>How tokens arrive during a reply</h1>
+</style><main><small>QRAFT · RTX 3090</small><h1>How tokens arrive during a reply</h1>
 <p>Compare the same reply before and after """ + experiment + """. Rates exclude the first-token wait.
 The dashed line marks 300 tok/s. Orange bars mark gaps longer than 20 ms.</p>
 <label>Reply <select id="reply">""" + controls + """</select></label>

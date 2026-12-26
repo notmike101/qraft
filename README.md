@@ -1,14 +1,14 @@
-# Warpwren
+# Qraft
 
 **A standalone C++17 and CUDA inference engine for Qwen4-35B-A3B on a single 24 GiB RTX 3090.**
 
-Warpwren runs the two-shard Unsloth `UD-Q4_K_XL` checkpoint on Windows. It implements the GGUF loader, tokenizer, model graph, expert cache, CUDA kernels, sampling and speculative decoding. The main program is a local text CLI. A separate experimental executable runs the DFlash2 verifier and multi-turn coding benchmarks.
+Qraft (pronounced “craft”) runs the two-shard Unsloth `UD-Q4_K_XL` checkpoint on Windows. It implements the GGUF loader, tokenizer, model graph, expert cache, CUDA kernels, sampling and speculative decoding. The main program is a local text CLI. A separate experimental executable runs the DFlash2 verifier and multi-turn coding benchmarks.
 
 [Build and run](#build-and-run) · [Benchmarks](#benchmarks) · [Architecture](docs/ARCHITECTURE.md) · [Reproduce the measurements](benchmarks/README.md) · [Optimization history](docs/PERFORMANCE.md)
 
 ## What fits on one GPU?
 
-The two model files total about **33.75 GiB**. Warpwren maps the large n-gram embedding table from host memory and retrieves the rows needed for each token. It keeps frequently used experts on the GPU and fetches missing weights from pinned system RAM. The router still chooses eight of 256 experts per layer, plus a shared expert. A rare route never loses its place because its weights are cold.
+The two model files total about **33.75 GiB**. Qraft maps the large n-gram embedding table from host memory and retrieves the rows needed for each token. It keeps frequently used experts on the GPU and fetches missing weights from pinned system RAM. The router still chooses eight of 256 experts per layer, plus a shared expert. A rare route never loses its place because its weights are cold.
 
 On the measured system, v57 streamed **316.32 visible tokens/s** on a fixed 150,000-token coding prompt, up **107.19%** from v4-slim. All twelve replies exceeded 300 tok/s across two independent starts. The slowest reached **300.95 tok/s**. An empty cache still took about 157 seconds to reach the first token. A separate 74-file investigation grew to 199,194 occupied tokens and streamed at **186.73 tok/s**.
 
@@ -24,7 +24,7 @@ The [v56 batch size study](docs/BATCH_COSTS.md#two-fresh-starts) raised the slow
 
 The [v55 proposal table](docs/DRAFT_COVERAGE.md) gives DFlash2 26,624 candidate rows. The target still samples all 248,320. Seed 20 needed two fewer verification rounds per start, saving most of the 46.91 ms gained over v54. The [full-reply Nsight study](docs/WARM_REPLY.md) shows why a batch of eight can cost more late in the slowest reply. The router picked more distinct experts and attention requested more pages.
 
-The [v55 residual projection experiment](docs/BRANCH_PAIRS.md) shared a Q8 row across two positions in a warp. The paired kernel executed fewer instructions but took at least 10.8% longer. Warpwren keeps one position per warp.
+The [v55 residual projection experiment](docs/BRANCH_PAIRS.md) shared a Q8 row across two positions in a warp. The paired kernel executed fewer instructions but took at least 10.8% longer. Qraft keeps one position per warp.
 
 The [v54 cache experiment](docs/PAGE_BUDGET.md) gives busier attention layers more of the existing 750 MiB of prompt page storage. This cut page requests by 35.02% on the 150K workload. Generation on the restored prefix rose from 316.68 to 319.32 tok/s across two comparisons. On the separate 74-file investigation, the split requested 5.11% more KV data. The uniform layout remains the default. On [seed 17](docs/PAGE_BUDGET.md#where-the-warm-replies-saved-time), the split saved 68.65 MB per start. The reply finished 2.97 ms sooner in one start and 5.85 ms later in the other.
 
@@ -181,8 +181,8 @@ See [the architecture guide](docs/ARCHITECTURE.md) for source links and [the pro
 Open an **x64 Developer PowerShell for VS 2022** with `nvcc`, `cmake` and `ninja` on PATH.
 
 ```powershell
-git clone https://github.com/notmike101/warpwren.git
-Set-Location warpwren
+git clone https://github.com/notmike101/qraft.git
+Set-Location qraft
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel 2 --target qwen verify host_workers selector_test
 ctest --test-dir build -R '^(verify|host_workers|selector_test)$' --output-on-failure
@@ -218,8 +218,8 @@ For long-context experiments, follow the [benchmark instructions](benchmarks/REA
 
 The saved v57, v56, v55, v54, v53, v52, v51, v50, v49, v48, v47, v46, v45, v44, v43, v42, v41, v40, v39, v38, v37, v33, v32, v30 and v4-slim runs used the same fixed input and seeds 16–21. They matched on all 4,262 visible token IDs, rendered output bytes and twelve EOS stops. The matched v30, v32, v33, v39, v40, v41, v42, v43, v44, v45, v46, v47, v48, v49, v50, v51, v52, v53, v54, v55, v56 and v57 cache investigations produced the same 4,515 output tokens. These checks establish parity for the recorded inputs. They do not establish general model accuracy. The fixed answers still fail one included assertion and three fractional-input probes across the six seeds.
 
-Warpwren is a research snapshot for this model and hardware. The repository includes the native code, experiments, tests, selected calibration inputs and benchmark tables. Some historical analysis scripts depend on earlier binaries, local fixtures and profiler captures that are absent from the checkout. The documented reproduction paths identify those boundaries.
+Qraft is a research snapshot for this model and hardware. The repository includes the native code, experiments, tests, selected calibration inputs and benchmark tables. Some historical analysis scripts depend on earlier binaries, local fixtures and profiler captures that are absent from the checkout. The documented reproduction paths identify those boundaries.
 
 ## Acknowledgments
 
-[Nowayz/strix-qwen4](https://github.com/Nowayz/strix-qwen4) informed the work on feature taps, prefix restoration and grouped expert computation. Its HIP implementation targets Strix Halo. Warpwren executes its own CUDA kernels on NVIDIA hardware. The [original MIT notice](refs/LICENSE) belongs to the Strix reference. The checkpoint and draft are distributed by their respective publishers.
+[Nowayz/strix-qwen4](https://github.com/Nowayz/strix-qwen4) informed the work on feature taps, prefix restoration and grouped expert computation. Its HIP implementation targets Strix Halo. Qraft executes its own CUDA kernels on NVIDIA hardware. The [original MIT notice](refs/LICENSE) belongs to the Strix reference. The checkpoint and draft are distributed by their respective publishers.

@@ -1,6 +1,6 @@
 # Rotating DeltaNet state and staging prefill in future KV rows
 
-The verifier needs the committed state after a rejection. The prefill pass needs space to hold activations while it reuses each layer's weights across many chunks. Both changes use buffers that Warpwren already allocates. They have separate switches and operate at different times.
+The verifier needs the committed state after a rejection. The prefill pass needs space to hold activations while it reuses each layer's weights across many chunks. Both changes use buffers that Qraft already allocates. They have separate switches and operate at different times.
 
 ## State ownership during verification
 

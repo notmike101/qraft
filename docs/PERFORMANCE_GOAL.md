@@ -1,6 +1,6 @@
 # Faster fresh prefill and long coding sessions
 
-**Goal set from v57, commit `ba2c2ac`.** Use Warpwren's standalone CUDA verifier on one RTX 3090 with Qwen4-35B-A3B `UD-Q4_K_XL`. One configuration must meet the prefill, generation and follow-up targets together. These are proposed targets. The [v57 study](PACKED_ACTIVATIONS.md) contains the measured results.
+**Goal set from v57, commit `ba2c2ac`.** Use Qraft's standalone CUDA verifier on one RTX 3090 with Qwen4-35B-A3B `UD-Q4_K_XL`. One configuration must meet the prefill, generation and follow-up targets together. These are proposed targets. The [v57 study](PACKED_ACTIVATIONS.md) contains the measured results.
 
 ## What counts as a win
 

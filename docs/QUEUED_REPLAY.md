@@ -2,7 +2,7 @@
 
 [Performance history](PERFORMANCE.md) · [Source](../tests/spec150.cu) · [Eight restored runs](../benchmarks/v50-saved.csv) · [Offline check](../tools/check50.py)
 
-Warpwren v50 changes how two steps run after a proposal. The verifier can queue a rollback without waiting on the host before the next draft. The CPU also scores four DFlash2 candidates together. Both changes are optional. The [v49 pricing rule](VERIFY_COSTS.md), 24,576 draft rows, 248,320 target rows, sampling and expert residency policy are unchanged. A separate [CUDA gate experiment](LANE_SCALES.md) was slower and stays in the test suite.
+Qraft v50 changes how two steps run after a proposal. The verifier can queue a rollback without waiting on the host before the next draft. The CPU also scores four DFlash2 candidates together. Both changes are optional. The [v49 pricing rule](VERIFY_COSTS.md), 24,576 draft rows, 248,320 target rows, sampling and expert residency policy are unchanged. A separate [CUDA gate experiment](LANE_SCALES.md) was slower and stays in the test suite.
 
 ## Ordering after a rejection
 
