@@ -54,6 +54,8 @@ With the [model files](benchmarks/README.md#model-files) in place, smoke-test a 
 - Separate the logical weight bytes a kernel reads from the bytes requested on a cache miss and sampled PCIe traffic. A resident expert can reuse weights without reducing host transfers. For a worked example, run `python tools/check38.py published` with NumPy from the repo root. It reads the checked-in samples without a GPU.
 - When using a trace with a smaller draft vocabulary to fit profiler buffers, record both the draft and target row counts. Use the full benchmark configuration for unprofiled results. After testing, check that the benchmark and profiler processes you launched have stopped.
 
+When benchmarking a new packed-weight conversion, compare live gate outputs before timing. Check the instruction mix in the executable used for generation as well as the isolated test build. CUDA 13.3 generated extra register moves for one spelling of a byte permutation. The [wide-gate study](docs/SHIFT_GATE.md) includes both outcomes. Run `python tools/check39.py` to reproduce the arithmetic checks and timing summaries from the published tables.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

@@ -28,3 +28,4 @@ v32,265.565284,162.377625,Distribute expert reductions across lanes and use TF32
 v33,270.113373,158.510529,Distribute Q4 expert gate and up sums and joint Q8 projections across warp lanes.
 v37,271.905614,157.793063,Share the residual normalization barrier with activation packing in batched verification.
 v38,273.071098,157.331566,Read expert weights once for all three positions in width-three verification.
+v39,273.691029,157.241669,Decode packed Q4 and Q5 products with fewer shifts in wide verification batches.

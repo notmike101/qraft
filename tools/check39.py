@@ -47,6 +47,35 @@ def validate(labels):
                   round(sum(float(r["verify_ms"]) for r in subset), 4))
 
 
+def agent():
+    """Compare the same four live turns with the last published cache review."""
+    from compare16 import process, signatures
+    from compare19 import check
+
+    control, run = "agent33-reduce", "agent39-cache-shift"
+    check([control, run], agent=True, switch="--shift-gate", marker="shift",
+          additional=("--tile-norm", "--group-three"))
+    ref, _ = process(control)
+    root, meta = process(run)
+    assert meta["sha256"] == process(LIVE[0])[1]["sha256"]
+    assert signatures(root, "shift_gate=") == ["shift_gate=1"]
+    report = json.loads((root / "agent.json").read_bytes())
+    assert all(report[k] for k in ("shift_gate", "tile_norm", "group_three"))
+    assert report["input_tokens"] == 192574 and report["source_files"] == 74
+    with (ref / "turns.csv").open() as f, (root / "turns.csv").open() as g:
+        prior, current = list(csv.DictReader(f)), list(csv.DictReader(g))
+    for a, b in zip(prior, current, strict=True):
+        for k in ("turn", "task", "passed", "input", "added", "cached", "occupied", "visible",
+                  "eos", "rounds", "accepted", "proposed", "misses", "kv_bytes", "expert_bytes"):
+            assert a[k] == b[k], (k, a[k], b[k])
+    intervals = sum(int(r["visible"]) - 1 for r in current)
+    seconds = sum(float(r["last_ms"]) - float(r["ttft_ms"]) for r in current) / 1000
+    assert intervals == 4511 and abs(intervals / seconds - report["pooled_visible_tps"]) < 1e-5
+    print("Matched 74 source files, all generated IDs and bytes, stops, turn checks and cache requests")
+    print("prefill, follow-up TTFT s, generation, process s", report["prefill_s"],
+          report["followup_ttft_median_ms"] / 1000, intervals / seconds, meta["wall"])
+
+
 def trace():
     from compare16 import process
     from trace_groups import summarize
@@ -167,6 +196,9 @@ def summary(rows):
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("enable assertions")
+    if sys.argv[1:] == ["agent"]:
+        agent()
+        sys.exit(0)
     if sys.argv[1:] == ["trace"]:
         trace()
         sys.exit(0)

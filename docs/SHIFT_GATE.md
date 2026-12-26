@@ -43,11 +43,45 @@ Each cell averages the four process and offset comparisons. Within each comparis
 
 The optional `--shift-gate` switch in `spec150` selects mode 17 only at widths four, six and eight and requires `--finish-gate`. Small batches, prefill, cache policy, verification width selection, sampling and the on-disk format stay unchanged. Omit the switch to restore the original gate.
 
+## Saved-prefix comparison
+
+The block test matched 5,959,680 target logits at each width of 1, 2, 3, 4, 6 and 8. It passed 29 rollback cases and compared 7,201,280 divergent logits and 89,898 expert planes after 29,966 forced loads.
+
+All four [saved-prefix runs](../benchmarks/v39-saved.txt) used one binary and restored the same 150K checkpoint. The control disabled `--shift-gate`. Each process produced the same 2,131 visible IDs, rendered bytes and six EOS stops. The order was control, shifted, shifted, control. All used the regular adaptive width policy and 65,536 proposal rows.
+
+| Pair | Control generation | Shifted generation | Control verification at widths 4–8 | Shifted verification at widths 4–8 |
+|---|---:|---:|---:|---:|
+| Control first | 275.79 tok/s | 279.05 tok/s | 4,833.19 ms | 4,746.42 ms |
+| Shifted first | 278.24 tok/s | 279.23 tok/s | 4,761.47 ms | 4,746.08 ms |
+
+The two controls pooled 277.01 tok/s and the candidates pooled 279.14 tok/s, a 0.77% difference. Total verification time fell by 1.06% for the 312 affected rounds per process. Both controls were also slower during unchanged widths. These runs isolate generation after a saved checkpoint, with 890 expert fills per process and 682 MiB free at the lowest sampled reply boundary.
+
+## Two fresh starts at 150K
+
+The [recorded options](../benchmarks/v39-args.json) add only `--shift-gate` to v38. Each process evaluated the original 150,000 tokens and reserved 512 positions for output. Five more replies reused the prefix. These runs used no profiler, audit recorder or forced widths.
+
+| Process | Prefill | First token | Six replies pooled | Slowest reply |
+|---|---:|---:|---:|---:|
+| A | 155.81 s | 157.14 s | 274.93 tok/s | 253.99 tok/s |
+| B | 158.67 s | 160.00 s | 272.46 tok/s | 251.64 tok/s |
+
+The two starts pooled **273.69 tok/s** across 4,250 visible intervals. First replies pooled 252.81 tok/s and ten warm replies pooled 278.69 tok/s. This is 79.26% above v4-slim and 0.23% above v38. The [width data](../benchmarks/v39-widths.csv) show the uncertainty in that small difference. Verification at widths four, six and eight saved 26.19 ms in process A and cost an extra 7.99 ms in process B compared with the corresponding v38 runs. The 0.09-second difference in average prefill is much smaller than the spread between processes. The new kernel is only used after prefill and remains optional.
+
+All 4,262 visible IDs, rendered bytes and twelve EOS stops matched v4-slim. Seed 17 still failed an included assertion. Seeds 17, 19 and 20 still failed fractional-input probes. Independent integer probes passed. The [per-response records](../benchmarks/coding150k.csv) include seeds, response times, cache requests and output fingerprints. Only seed 21 exceeded 300 tok/s, twice. At the measured acceptance rate, the [average round](../benchmarks/v39-cost.txt) would have to fall from 14.246 to 12.769 ms for 305.351 pooled tok/s.
+
+The GPU ran at Gen3 ×8 under load. The [hardware samples](../benchmarks/v39-host.txt) show median utilization of 100% during prefill and 98% during generation. GPU receive medians in generation were 362 and 412 MiB/s. Each process requested 934 expert fills and 94,321 KV pages, the same as v38. At the lowest measured stream boundary, the GPU reported 748 MiB free. Peak sampled WDDM dedicated and shared usage was 22,852 and 23,626 MiB per process. Brief paging between samples remains possible. The highest sampled temperature was 78.50 °C.
+
 ## CPU prompt lookup
 
 [llama.cpp's n-gram draft search](https://github.com/ggml-org/llama.cpp/blob/525dba5653262812d0a607e9ef1d81a9c74a2fee/common/ngram-map.cpp) suggested testing whether recent text could supply draft tokens while the GPU verifies them. [This independent Python replay](../tools/lookup39.py) maintains a fresh index per reply. It looks back at the 128 most recent matches of the last two tokens, chooses the longest matching suffix up to 32 tokens, and proposes only tokens already seen. Recorded outputs score those guesses offline. The control reproduces all 545 original rounds from the recorded confidence and match trace.
 
 The [18 comparisons](../benchmarks/v39-lookup.txt) use the measured v38 average time per width. They optimistically credit 1.630 ms of draft work on every lookup and charge nothing for searching or preparing deferred features. A three-token match with width eight added an estimated 1,150 ms to six replies. The best setting, 12 matching tokens with width six, saved an estimated 17.25 ms out of 7,784.73 ms and applied only four times. That small estimate is sensitive to the specific replies. This remains an offline experiment. No answer history or lookup index enters the runtime.
+
+## Why keep the existing width selector?
+
+The [offline width replay](../tools/width39.py) first reproduced the 545 v38 rounds at 150K and the 2,496 rounds in a separate archived v23 coding investigation that grew from 192,574 to 199,194 tokens. It substituted average measured times per width for the older cost estimates and tried three confidence exponents and three prices per millisecond. All nine choices raised the estimated cost for seed 17. The best pooled estimate for the fixed prompt saved 0.93%, but the same setting added 0.82% on the archived investigation. All nine were slower on that investigation. See the [per-stream estimates](../benchmarks/v39-policy.txt).
+
+A separate calculation used future match counts to find the cheapest possible sequence of widths under this simplified cost model. It reduced estimated time by 15.84% on the fixed task and 17.75% on the historical session. These are hindsight calculations. Actual inference has no access to future matches, and changing the schedule can change cache misses and per-round time. Neither replay measures real throughput or runs a new v39 agent session. The engine retains the v38 selection policy.
 
 ## Reproduction
 
