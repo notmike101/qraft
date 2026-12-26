@@ -71,3 +71,35 @@ The traces confirm that the engine dispatched the intended kernels. They do not 
 .\tools\profile19.ps1 -Arm v47-ple -Label v47-ple-trace -DraftRows 24576 -WidthEight
 python tools/trace47.py --export
 ```
+
+## Two independent fresh starts
+
+The [v47 configuration](../benchmarks/v47-args.json) adds only `--ple-rows` to [v46](../benchmarks/v46-args.json). Each unprofiled process evaluated all 150,000 coding tokens, reserved 512 positions and served five more replies from the complete cached prefix. The prompt, all 4,262 visible IDs, rendered bytes and 12 EOS stops matched the v4-slim recordings. Both v46 and v47 used the same proposals by count, acceptances, rollback counts, width counts, 1,610 expert misses and 187,870 KV misses across the two starts.
+
+| Metric | A | B |
+| --- | ---: | ---: |
+| Fresh prefill | 155.10 s | 157.23 s |
+| Fresh first token, excluding load | 156.38 s | 158.51 s |
+| Median prefix-hit first token | 0.364 ms | 0.330 ms |
+| Pooled over six replies | 298.71 tok/s | 297.76 tok/s |
+| Pooled over five warm replies | 302.89 tok/s | 302.33 tok/s |
+| Minimum free memory at reply boundaries | 692 MiB | 692 MiB |
+
+Across both starts, v47 delivered **298.234 tok/s** over 4,250 visible intervals, 95.34% above the frozen 152.675430 baseline. Streaming took 14.251 seconds, 95.19 ms less than v46 (+0.67% throughput). Mean prefill increased from 155.13 to 156.17 seconds despite the identical [sweep schedule](../benchmarks/v47-prefill.csv). The change is smaller than the difference between starts. Including first-token waits, the two fresh requests delivered 2.39 tok/s and all twelve delivered 12.95 tok/s.
+
+### Remaining time by seed
+
+| Seed | v46 pooled tok/s | v47 A | v47 B | v47 pooled tok/s | Mean ms/round | Budget at 300 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | 278.20 | 280.83 | 278.37 | 279.59 | 13.692 | 12.761 |
+| 17 | 280.45 | 281.60 | 282.11 | 281.85 | 12.392 | 11.643 |
+| 18 | 309.92 | 314.57 | 313.65 | 314.11 | 13.189 | 13.810 |
+| 19 | 294.75 | 295.12 | 291.63 | 293.37 | 12.528 | 12.251 |
+| 20 | 287.81 | 291.62 | 291.86 | 291.74 | 13.134 | 12.772 |
+| 21 | 361.50 | 363.86 | 363.79 | 363.83 | 14.497 | 17.582 |
+
+The pooled threshold of 305.351 tok/s requires 332.14 ms less streaming time. The slowest reply needs 7.77% higher throughput for 300 tok/s. Only seeds 18 and 21 cleared 300 in both starts. Seed 19 regressed slightly on average. The [mean round time](../benchmarks/v47-cost.txt) was 13.098 ms, including 11.465 ms of target verification. Recompute the per-seed budgets with `python tools/check47.py budget`.
+
+[Hardware readings](../benchmarks/v47-host.txt) showed PCIe Gen3 ×8 under load, median GPU utilization of 100% during prefill and 98% during generation in each start, and a maximum sampled temperature of 78.53 °C. WDDM recorded peaks of 22.37 GiB dedicated and 23.03 GiB shared. At least 69.96 GiB of physical RAM remained available in the host samples. CPU use during generation averaged about one logical core. The engine requested 3.399 GB of expert and 1.539 GB of KV transfers across both starts, unchanged from v46. These are application counts, separate from device-wide PCIe samples.
+
+Independent integer probes passed. The same generated assertion failed for seed 17 and the same fractional cases failed for seeds 17, 19 and 20. Identical output on this prompt does not establish general accuracy. For raw log checks use `python tools/check47.py fixed`. The [benchmark guide](../benchmarks/README.md) includes the unchanged v4-slim fallback.

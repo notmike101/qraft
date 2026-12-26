@@ -4,7 +4,7 @@
 
 ## Inspect the saved measurements without a GPU
 
-[Fixed prompt](coding150k.csv) has 168 rows across fourteen builds. [Sessions](sessions.csv) has 64 turns across fifteen runs. Each fixed row records the seed, occupied and cached input, prefill and first-token times, visible count, stop state, duration and SHA-256 of the token IDs. Times with an `_ms` suffix use milliseconds. `free` is reported device memory in bytes. Empty fields were unavailable or inapplicable.
+[Fixed prompt](coding150k.csv) has 180 rows across fifteen builds. [Sessions](sessions.csv) has 64 turns across fifteen runs. Each fixed row records the seed, occupied and cached input, prefill and first-token times, visible count, stop state, duration and SHA-256 of the token IDs. Times with an `_ms` suffix use milliseconds. `free` is reported device memory in bytes. Empty fields were unavailable or inapplicable.
 
 Run this Python snippet at the repository root with the standard library. It recalculates throughput from durations and checks the reported output fingerprints against the baseline. It needs no CUDA installation.
 
@@ -15,7 +15,7 @@ from pathlib import Path
 with Path("benchmarks/coding150k.csv").open() as f:
     rows = list(csv.DictReader(f))
 baseline = {}
-for build in ("v4-slim", "v30", "v32", "v33", "v37", "v38", "v39", "v40", "v41", "v42", "v43", "v44", "v45", "v46"):
+for build in ("v4-slim", "v30", "v32", "v33", "v37", "v38", "v39", "v40", "v41", "v42", "v43", "v44", "v45", "v46", "v47"):
     group = [r for r in rows if r["build"] == build]
     assert len(group) == 12
     assert {(r["start"], int(r["seed"])) for r in group} == {
@@ -33,6 +33,8 @@ for build in ("v4-slim", "v30", "v32", "v33", "v37", "v38", "v39", "v40", "v41",
 ```
 
 The stored fingerprints allow comparisons of the records. Independent byte verification requires the original or newly generated outputs. For ID fingerprints, join decimal token IDs with single ASCII spaces and hash the result without a trailing newline. [Process metadata](recordings.json) gives the complete stdout, prompt and binary hashes. Each pair lists the first start before the second.
+
+The [v47 PLE experiment](../docs/PLE_ROWS.md) includes [isolated projections](v47-ple.csv), [saved-prefix streams](v47-saved.csv), [fresh widths](v47-fixed-widths.csv), [prefill segments](v47-prefill.csv), [round costs](v47-cost.txt) and [hardware samples](v47-host.txt). Run `python tools/check47.py screen`, `python tools/check47.py` and `python tools/check47.py budget` from the repository root.
 
 The [v46 state and prefill study](../docs/STATE_BANKS.md) includes [saved-prefix streams](v46-saved.csv), [fresh widths](v46-fixed-widths.csv), [prompt segments](v46-prefill.csv), [storage layouts](v46-sweeps.csv), [round costs](v46-cost.txt) and [hardware readings](v46-host.txt). Run `python tools/check46.py`, `python tools/check46.py budget` and `python tools/sweep46.py` to verify these records without a GPU. Count repeated transfer totals once per process.
 
@@ -94,7 +96,7 @@ Start in the repository root after [configuring CMake](../README.md#compile). Us
 cmake --build build --parallel 2 --target qwen spec150
 nvidia-smi
 $dest = New-Item -ItemType Directory -Path ("results/replay-" + (Get-Date -Format yyyyMMdd-HHmmss))
-foreach ($version in 'v4','v46') {
+foreach ($version in 'v4','v47') {
     $binary = if ($version -eq 'v4') { '.\build\qwen.exe' } else { '.\build\spec150.exe' }
     $options = @(Get-Content "benchmarks/$version-args.json" -Raw | ConvertFrom-Json)
     foreach ($start in 'A','B') {
@@ -107,7 +109,7 @@ foreach ($version in 'v4','v46') {
 }
 ```
 
-[v4 flags](v4-args.json) select the scalar path. [v30](v30-args.json), [v32](v32-args.json), [v33](v33-args.json), [v37](v37-args.json), [v38](v38-args.json), [v39](v39-args.json), [v40](v40-args.json), [v41](v41-args.json), [v42](v42-args.json), [v43](v43-args.json), [v44](v44-args.json), [v45](v45-args.json) and [v46](v46-args.json) run on `spec150.exe`. Run v45 and v46 from the repository root so the executable can read [the ID ranking](python314.ids). All thirteen verifier configurations include `--fresh` and the complete task in one argument. The [fixture generator](../src/benchmark_prompt.h) supplies the Python modules to reach exactly 150,000 tokens. Do not pass the JSON as a single string. These settings can be replayed on a new build, but recompilation does not recreate historical binaries.
+[v4 flags](v4-args.json) select the scalar path. [v30](v30-args.json), [v32](v32-args.json), [v33](v33-args.json), [v37](v37-args.json), [v38](v38-args.json), [v39](v39-args.json), [v40](v40-args.json), [v41](v41-args.json), [v42](v42-args.json), [v43](v43-args.json), [v44](v44-args.json), [v45](v45-args.json), [v46](v46-args.json) and [v47](v47-args.json) run on `spec150.exe`. Run v45 through v47 from the repository root so the executable can read [the ID ranking](python314.ids). All fourteen verifier configurations include `--fresh` and the complete task in one argument. The [fixture generator](../src/benchmark_prompt.h) supplies the Python modules to reach exactly 150,000 tokens. Do not pass the JSON as a single string. These settings can be replayed on a new build, but recompilation does not recreate historical binaries.
 
 Look for one full evaluation and five complete prefix hits per process. The recorded answer lengths were 380, 483, 349, 284, 365 and 270 tokens, each followed by EOS. Recompute rates from first and last visible timestamps. A different stop, output hash, input or sampling configuration changes the comparison.
 
@@ -120,7 +122,7 @@ $trial = 'cache-' + (Get-Date -Format yyyyMMdd-HHmmss)
 python tools/agent15.py cache $trial --candidate build/spec150.exe --group-draft --known-input --window-kv --host-six --split-fill --draft-workspace --byte-gate --joint-panels --static-q8 --single-gate --page-filter --interleave-gate --prompt-experts --multi-row --lane-mixer --bias-gate --draft-tiles --signed-down --signed-head --finish-down --tensor-window --finish-gate --finish-panel --width-ms '9.9,12.0,14.1,15.8,19.8,23.6' --marginal-rate 225
 ```
 
-To use the v44 configuration, append `--tile-norm --group-three --shift-gate --tile-head --row-q8 --score-panel --route-panel --panel-down --cold-separate` to that v33 command. For v45, also append `--draft-rows 24576 --code-vocab --source-ranks benchmarks/python314.ids`. For v46, keep the v45 options and add `--rotate-state --future-kv`.
+To use the v44 configuration, append `--tile-norm --group-three --shift-gate --tile-head --row-q8 --score-panel --route-panel --panel-down --cold-separate` to that v33 command. For v45, also append `--draft-rows 24576 --code-vocab --source-ranks benchmarks/python314.ids`. For v46, keep the v45 options and add `--rotate-state --future-kv`. For v47, also append `--ple-rows`.
 
 The harness writes `results/<label>/turns.csv` and `agent.json`. Adding `--count` selects the input count path. The source files have evolved since the frozen 192,574-token opening history. A newly assembled conversation will have a different length and may exceed the configured capacity. Use `--history <previous-label>` to reuse a locally prepared opening history with a new label.
 

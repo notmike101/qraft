@@ -29,9 +29,10 @@ All stages below used the same 150,000-token coding fixture. A row represents a 
 | v43 | 286.07 | 156.41 s | [Batched FP32 router and shared down projection](EXPERT_PANELS.md) |
 | v44 | 286.53 | 157.78 s | [Concurrent resident and missing gates](COLD_GATES.md) |
 | v45 | 293.12 | 156.67 s | [Select draft vocabulary rows by source frequency](SOURCE_RANKS.md) |
-| v46 | **296.26** | 155.13 s | [Rotate DeltaNet state and borrow future KV rows](STATE_BANKS.md) |
+| v46 | 296.26 | 155.13 s | [Rotate DeltaNet state and borrow future KV rows](STATE_BANKS.md) |
+| v47 | **298.23** | 156.17 s | [Reuse BF16 embedding weights across positions](PLE_ROWS.md) |
 
-The twelve replies took 27.84 seconds of streaming on v4-slim, 24.34 on v6, 16.35 on v30, 16.00 on v32, 15.73 on v33, 15.63 on v37, 15.56 on v38, 15.53 on v39, 15.30 on v40, 15.27 on v41, 15.08 on v42, 14.86 on v43, 14.83 on v44, 14.50 on v45 and 14.35 on v46. Faster verification accounts for much of the improvement after v6. The number of target rounds actually grew from 1,064 in v6 to 1,090 in v32. Time per verification fell from 19.55 ms to 12.78 ms.
+The twelve replies took 27.84 seconds of streaming on v4-slim, 24.34 on v6, 16.35 on v30, 16.00 on v32, 15.73 on v33, 15.63 on v37, 15.56 on v38, 15.53 on v39, 15.30 on v40, 15.27 on v41, 15.08 on v42, 14.86 on v43, 14.83 on v44, 14.50 on v45, 14.35 on v46 and 14.25 on v47. Faster verification accounts for much of the improvement after v6. The number of target rounds actually grew from 1,064 in v6 to 1,090 in v32. Time per verification fell from 19.55 ms to 12.78 ms.
 
 The step from v30 to v32 saved about 0.35 seconds across those twelve replies. Most of that change came from drafting, which fell from 1.894 to 1.638 ms per round. The prefill difference of 0.45 seconds falls within the 1.44-second spread of the two v32 trials.
 
@@ -95,6 +96,8 @@ The [v43 trace](EXPERT_PANELS.md#nsight-systems-and-pcie-overlap) showed 71% of 
 
 A [replay of recent expert use](INDEX_PANEL.md#which-expert-transfers-can-eviction-avoid) reduced requested expert bytes by 7.43% on the four-turn history. The same setting did not reduce the fixed workload. The first fixed answer has 706.76 MB of unavoidable fills with the current opening placement.
 
+The [v47 PLE projection](PLE_ROWS.md) reads the two BF16 weight matrices once per batch. The two projections took 73.72% less time in a forced width-eight trace. With the normal width policy, v47 saved 95.19 ms of streaming across the twelve responses while the unused KV storage, prefill schedule and cache requests stayed the same.
+
 The [v46 state changes](STATE_BANKS.md) avoided 60 MiB of copying on each verifier snapshot and restore. Generation used the same expert and KV requests as v45. Prefill took three layer sweeps instead of six. The scheduled weight payload halved, saving 1.54 seconds per 150K prompt on average across the two starts.
 
 The [v45 source ranking](SOURCE_RANKS.md) saved about 238 ms of drafting across the twelve replies. The smaller table changed expert placement, proposal widths and prompt sweep lengths. Generation requested 514 MB fewer expert bytes across both starts. Each fresh prefill scheduled 9.73 GB more weight copies. The [Nsight Compute warp comparison](PAIRED_WARPS.md) explains why splitting the gate and up projections was slower.
@@ -103,9 +106,9 @@ The [v44 expert schedules](COLD_GATES.md) separated resident and missing gate pr
 
 ## Correctness checks
 
-- All fourteen [fixed builds](../benchmarks/coding150k.csv) matched the prompt fingerprint, per-seed output fingerprints and complete rendered stdout across two starts. The [recordings](../benchmarks/recordings.json) identify the historical binaries.
+- All fifteen [fixed builds](../benchmarks/coding150k.csv) matched the prompt fingerprint, per-seed output fingerprints and complete rendered stdout across two starts. The [recordings](../benchmarks/recordings.json) identify the historical binaries.
 - The v32, v33, v37, v38, v39, v40, v41, v42, v43 and v44 target tests each matched 5,959,680 logits at each width of 1, 2, 3, 4, 6 and 8. Rollback passed 29 cases, including checks across 7,201,280 divergent logits. Forced loads triggered 89,898 plane comparisons.
-- With v46, both starting buffers passed all 58 rollback cases. The [state tests](STATE_BANKS.md#correctness-checks) also compared the full vocabulary at each verifier width and on divergent continuations.
+- With v46 and v47, both starting buffers passed all 58 rollback cases. The [state tests](STATE_BANKS.md#correctness-checks) also compared the full vocabulary at each verifier width and on divergent continuations.
 - The [draft probe](../benchmarks/v32-probe.txt) measured 0.00349 relative L2 error across 11,010,048 proposal logits, with exact repeatability. The change is confined to the proposal path.
 - Preserving target output also preserves existing mistakes. Seed 17 failed an included assertion. Seeds 17, 19 and 20 failed fractional-input probes. Independent integer probes passed.
 
@@ -119,4 +122,4 @@ The [four-turn v44 investigation](COLD_GATES.md#four-turn-coding-investigation) 
 
 ## Remaining bottleneck
 
-At 3.906 visible intervals per verification round, reaching 305.351 tok/s requires about 12.79 ms per complete round. The [v46 total](../benchmarks/v46-cost.txt) was 13.19 ms, including 11.56 ms of target verification. The [per-seed budgets](STATE_BANKS.md#what-is-left-to-save) show a 1.00 ms mean shortfall per round on the first reply. Seed 17 needs the tightest budget, 11.64 ms per round. The long coding investigation has a different distribution of expert loads and verification widths.
+At 3.906 visible intervals per verification round, reaching 305.351 tok/s requires about 12.79 ms per complete round. The [v47 total](../benchmarks/v47-cost.txt) was 13.10 ms, including 11.46 ms of target verification. The [per-seed budgets](PLE_ROWS.md#remaining-time-by-seed) show a 0.93 ms mean shortfall per round on the first reply. Seed 17 needs the tightest budget, 11.64 ms per round. The long coding investigation has a different distribution of expert loads and verification widths.

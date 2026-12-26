@@ -72,6 +72,8 @@ The [rotating state option](STATE_BANKS.md) keeps the committed DeltaNet matrix 
 
 With `--tile-head`, [the verifier](../src/engine.cuh) sends batches of two or more positions through the [tiled output projection](../src/tile_head.cuh). A warp shares each activation load across four or eight vocabulary rows and preserves the FP32 multiply and reduction order. Scalar generation retains the original signed head. The [v40 measurements](TILED_HEAD.md) cover both the fixed prefix and a four-turn session.
 
+With `--ple-rows`, layer 1 uses the [batched PLE kernel](../src/ple_rows.cuh) for two through eight verification positions. It reuses the original BF16 key and value weights across positions while preserving lane order and FP32 reductions. The [projection study](PLE_ROWS.md) compares isolated matrix timings with the speed of the full verifier.
+
 With `--row-q8` the verifier also uses the [Q8 row kernel](../src/split_output.cuh) at selected widths in DeltaNet and sparse attention. It reuses the activation vectors across rows in the existing packed layout. [Shape selection and hardware measurements](Q8_ROWS.md) cover both input and output projections.
 
 ## Reference work
