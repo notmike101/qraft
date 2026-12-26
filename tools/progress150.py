@@ -50,6 +50,7 @@ COLLECTION = [
     ("v50-live-pipeline", "Queued replay and SIMD draft scoring", "v50-live-pipeline.html"),
     ("v51-live-journal", "Direct DeltaNet journal writes", "v51-live-journal.html"),
     ("v52-live-prime", "Graph setup during expert placement", "v52-live-prime.html"),
+    ("v53-live-both", "Specialized short and vectorized wide gates", "v53-live-both.html"),
 ]
 
 
@@ -72,7 +73,7 @@ def collect(limit):
             # same exact ID and byte checks across policies below.
             # Changing draft rows changes the width and expert request sequence.
             # The two starts must still agree, including their request counts.
-            if tag in ("v49-live-linear", "v50-live-pipeline", "v51-live-journal", "v52-live-prime"):
+            if tag in ("v49-live-linear", "v50-live-pipeline", "v51-live-journal", "v52-live-prime", "v53-live-both"):
                 group = "linear-widths"
             elif tag in ("v45-live-source", "v46-live-banks", "v47-live-ple", "v48-live-mix"):
                 group = "source-ranking"

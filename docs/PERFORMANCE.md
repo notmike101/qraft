@@ -35,9 +35,10 @@ All stages below used the same 150,000-token coding fixture. A row represents a 
 | v49 | 301.28 | 156.13 s | [Adjust the price of verifying additional positions](VERIFY_COSTS.md) |
 | v50 | 304.46 | 155.69 s | [Queue rollback and score four draft candidates per vector](QUEUED_REPLAY.md) |
 | v51 | 307.97 | 155.44 s | [Write DeltaNet projections directly to the journal](DIRECT_JOURNAL.md) |
-| v52 | **309.47** | 156.39 s | [Prepare CUDA graphs during expert placement](GRAPH_SETUP.md) |
+| v52 | 309.47 | 156.39 s | [Prepare CUDA graphs during expert placement](GRAPH_SETUP.md) |
+| v53 | **312.59** | 155.36 s | [Specialize short gates and vectorize wide gate inputs](SHORT_GATES.md) |
 
-The twelve replies took 27.84 seconds of streaming on v4-slim, 24.34 on v6, 16.35 on v30, 16.00 on v32, 15.73 on v33, 15.63 on v37, 15.56 on v38, 15.53 on v39, 15.30 on v40, 15.27 on v41, 15.08 on v42, 14.86 on v43, 14.83 on v44, 14.50 on v45, 14.35 on v46, 14.25 on v47, 14.21 on v48, 14.11 on v49, 13.96 on v50, 13.80 on v51 and 13.73 on v52. Faster verification accounts for much of the improvement after v6. The number of target rounds actually grew from 1,064 in v6 to 1,090 in v32. Time per verification fell from 19.55 ms to 12.78 ms.
+The twelve replies took 27.84 seconds of streaming on v4-slim, 24.34 on v6, 16.35 on v30, 16.00 on v32, 15.73 on v33, 15.63 on v37, 15.56 on v38, 15.53 on v39, 15.30 on v40, 15.27 on v41, 15.08 on v42, 14.86 on v43, 14.83 on v44, 14.50 on v45, 14.35 on v46, 14.25 on v47, 14.21 on v48, 14.11 on v49, 13.96 on v50, 13.80 on v51, 13.73 on v52 and 13.60 on v53. Faster verification accounts for much of the improvement after v6. The number of target rounds actually grew from 1,064 in v6 to 1,090 in v32. Time per verification fell from 19.55 ms to 12.78 ms.
 
 The step from v30 to v32 saved about 0.35 seconds across those twelve replies. Most of that change came from drafting, which fell from 1.894 to 1.638 ms per round. The prefill difference of 0.45 seconds falls within the 1.44-second spread of the two v32 trials.
 
@@ -153,4 +154,4 @@ The [four-turn v44 investigation](COLD_GATES.md#four-turn-coding-investigation) 
 
 ## Remaining bottleneck
 
-At 4.102 visible intervals per verification round, reaching 305.351 tok/s requires 13.435 ms per round. The [v52 total](../benchmarks/v52-cost.txt) was 13.256 ms, including 11.704 ms of verification. Five replies still missed 300 tok/s. The warm [seed 17](GRAPH_SETUP.md#remaining-time-by-seed) runs account for 130.68 of the remaining 153.87 ms. They need a 12.08 ms round, with a mean of 12.57 ms observed.
+At 4.102 visible intervals per verification round, reaching 305.351 tok/s requires 13.435 ms per round. The [v53 total](../benchmarks/v53-cost.txt) was 13.124 ms, including 11.576 ms of verification. Five replies still missed 300 tok/s. The warm [seed 17](SHORT_GATES.md#two-empty-cache-starts) runs account for 78.86 of the remaining 88.92 ms. They need a 12.08 ms round, with a mean of 12.38 ms observed.

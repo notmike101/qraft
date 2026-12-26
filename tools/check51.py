@@ -16,9 +16,10 @@ def validate(labels, agent=False):
 
 
 def validate_runs(labels, agent, saved, live, sessions, version):
-    assert version in (51, 52)
-    flag = "--direct-journal" if version == 51 else "--prime-graphs"
+    flag = {51: "--direct-journal", 52: "--prime-graphs", 53: "--short-gate"}[version]
     ignored = (flag, "--check-list", "--check-selector", "--late-warmup")
+    if version == 53:
+        ignored += ("--vector-gate",)
     from compare16 import process, signatures
     from compare18 import compare
     from check45 import validate_ranks
@@ -31,9 +32,15 @@ def validate_runs(labels, agent, saved, live, sessions, version):
         args = meta["args"][1:]
         if label.startswith((f"v{version}-", f"v4-v{version}-", f"agent{version}-")):
             assert meta["sha256"] == binary
-        check = label == "v52-prime-check"
-        direct = version == 52 or "journal" in label
-        prime = version == 52 and ("prime" in label or check)
+        check = label in ("v52-prime-check", "v53-short-check", "v53-both-check")
+        vector = version == 53 and "both" in label
+        short = vector or (version == 53 and "short" in label)
+        assert args.count("--vector-gate") == int(vector)
+        assert signatures(root, "vector_gate=") == (["vector_gate=1"] if vector else [])
+        assert args.count("--short-gate") == int(short)
+        assert signatures(root, "short_gate=") == (["short_gate=1"] if short else [])
+        direct = version >= 52 or "journal" in label
+        prime = version == 53 or (version == 52 and ("prime" in label or check))
         assert args.count("--direct-journal") == int(direct)
         assert args.count("--prime-graphs") == int(prime)
         late = "prime-late" in label

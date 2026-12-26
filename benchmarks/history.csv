@@ -42,3 +42,4 @@ v49,301.284832,156.128375,Price each extra verification position at 1.5 ms with 
 v50,304.457757,155.68901,Queue target replay on the verifier stream and score four draft candidates together on the CPU.
 v51,307.97116,155.440273,Write projections to the DeltaNet journal and prepare causal positions in parallel.
 v52,309.472267,156.392193,Prepare verification graphs during expert placement and overlap draft warmup with KV compaction.
+v53,312.586973,155.357944,Specialize short expert gates and use explicit vector loads at widths four through eight.

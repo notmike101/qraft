@@ -1,4 +1,4 @@
-# Expert gates for short verification batches
+# CUDA expert gates for one to eight verification positions
 
 At 150,000 occupied tokens the [v52 schedule](../benchmarks/v52-fixed-widths.csv) uses one to three positions on 219 of 518 rounds. The slowest reply uses them on 65 of 133 rounds. The [longer coding investigation](../benchmarks/v52-session-widths.csv) spends most rounds at one or two positions. This experiment extends the [shifted scale conversion](SHIFT_GATE.md) to those batches and tests whether the shared expert can reuse its weights across all positions.
 
@@ -68,6 +68,43 @@ With only short gates enabled, a restored diagnostic checked 58,016 draft scores
 
 The [short-gate comparison](../benchmarks/v53-saved.csv) used the same executable in both orders. The two controls delivered 313.00 and 315.32 tok/s, with the candidate at 315.43 and 315.48 tok/s. This is a 0.41% pooled improvement on the restored prefix. The two orders differ substantially in effect size. This comparison provides no evidence about fresh prefill.
 
+## Combining both changes
+
+The [restored prefix comparison](../benchmarks/v53-combined.csv) uses one binary in both orders. Control selects the v52 paths. The candidate enables `--short-gate --vector-gate`. Each process emitted the same 2,131 visible tokens and six EOS stops over 518 verification rounds, accepting 1,613 of 1,918 proposals. Each recorded 855 expert misses and 95,864 KV misses.
+
+| Order | Control, tok/s | Both changes, tok/s | Difference |
+| --- | ---: | ---: | ---: |
+| Control first | 313.35 | 318.16 | +1.54% |
+| Candidate first | 315.16 | 317.82 | +0.84% |
+| Pooled | 314.25 | 317.99 | +1.19% |
+
+The slowest reply rose from 295.10 to 298.03 tok/s. Verification fell from 11.513 to 11.370 ms per round. The [breakdown by width](../benchmarks/v53-restored-widths.csv) shows a mean saving per process of 12.04 ms on 219 short rounds and 62.36 ms on 299 wide rounds. The two wide comparisons saved 79.98 and 44.75 ms respectively. Mean sampled GPU clocks were higher on the candidate at 1,691 versus 1,673 MHz. Even the earlier short-only change saved 23.53 ms on average on the unchanged wide path. The difference between builds includes that run-to-run variation.
+
+In the combined build, the selector and candidate list checks matched 58,016 scores and 4,725,840 candidates. The vector rollback test repeated all 58 divergent continuations and 179,796 plane comparisons with both changes enabled. The Q5_K wide specialization in the standalone executable contains 192 static 128-bit loads, two local loads and one local store. The zero local load sector count in the Q4_K replay cannot be extended to Q5_K without a separate measurement.
+
+## Two empty-cache starts
+
+Each unprofiled process used the [same 150,000 input tokens and 512 output reserve](../benchmarks/v53-args.json), including the original seed and sampling schedule. The first answer follows full prefill. Five follow-ups reuse the prefix within that process. Only the two gate flags differ from v52. The two starts delivered 312.70 and 312.48 tok/s. Combined, the 4,250 visible intervals took 13.596 s at **312.59 tok/s**. This is 1.01% above v52 and 104.74% above v4-slim. The pooled target is 305.351 tok/s and every stream must also reach 300 tok/s.
+
+| Seed | Visible tokens | Start A, tok/s | Start B, tok/s | Time to save A / B, ms |
+| ---: | ---: | ---: | ---: | ---: |
+| 16 | 380 | 299.67 | 299.53 | 1.38 / 1.98 |
+| 17 | 483 | 293.13 | 292.50 | 37.67 / 41.19 |
+| 18 | 349 | 325.24 | 322.36 | 0 / 0 |
+| 19 | 284 | 317.77 | 316.58 | 0 / 0 |
+| 20 | 365 | 298.35 | 302.87 | 6.70 / 0 |
+| 21 | 270 | 380.97 | 377.80 | 0 / 0 |
+
+The [remaining deficit](../benchmarks/v53-seed-widths.csv) across the five misses fell from 153.87 ms on v52 to 88.92 ms. Seed 17 accounts for 78.86 ms. Its 482 intervals require 133 verification rounds. The two starts averaged 12.38 ms per round, against a 12.08 ms budget. On all twelve replies [target verification](../benchmarks/v53-cost.txt) took 11.576 ms of the observed 13.124 ms per round. Phase counters include EOS work beyond the last visible token.
+
+The [fresh prefill measurements](../benchmarks/v53-prefill.csv) were 153.79 and 156.93 s, followed by another 1.32 s before the first token. Model loading took 9.10 and 8.73 s separately. Both starts made the same 36 sweep copies totaling 17,515,413,504 bytes as v52. The gates change generation only. The mean prefill difference of 1.03 s from v52 is smaller than the spread between starts. Median warm time to first token was 0.33 ms.
+
+[Host and GPU samples](../benchmarks/v53-host.txt) showed PCIe 3.0 ×8 under load. Median GPU receive rates during generation were 440 and 389 MiB/s in 16 samples per process. Application counters estimated 2.51 MB per fresh visible interval and 0.895 MB per reused interval. These counters describe requested payload, and device samples include other activity. Each process had 819 expert misses and 95,864 KV misses, matching v52 with the same [verification schedule](../benchmarks/v53-fixed-widths.csv). The different starting cache in the restored trial changes expert misses.
+
+Free device memory was 692 MiB at the ends of replies. Peak sampled WDDM allocations per process were 22.37 GiB dedicated and 23.03 GiB shared. The peak working set was 45.90 GiB with at least 69.84 GiB of system RAM available in the samples. End-of-stream readings cannot rule out a smaller transient margin.
+
+All 4,262 visible IDs, rendered bytes and twelve EOS stops matched v52 and the frozen baseline. The [quality tests](../tests/quality.py) reproduced the existing failures. Seed 17 fails an assertion in its own answer. With the self-tests removed for that answer, each implementation passed 100 integer cases. Seeds 17, 19 and 20 still failed the fractional probe. The gate switches remain optional.
+
 ## Check the kernels locally
 
 Follow the [build and model instructions](../benchmarks/README.md) from the repository root. The CUDA replays require the local 150K prefix fixture, a free GPU and the model weights. The Python reports work from the published tables.
@@ -85,9 +122,20 @@ cmake --build build/gates53 --parallel 2 --target input_gate short_gate vector_g
 .\build\packs53\blockcost.exe --vector-gate-rollback
 python tools/gate53.py
 python tools/trace53.py
+python tools/check53.py
 ```
 
 The vector rollback command exercises both changes. For the actual speculative executable the two switches are independent. Remove both to restore the v52 dispatch. The original [v4-slim arguments](../benchmarks/v4-args.json) remain available.
+
+### Reproduce the fixed comparison
+
+Run the following from the repository root after building the targets above. The first two reports read the published tables. The final command runs both fresh processes and returns an unsuccessful qualification status if any reply misses its floor. Use a new label to preserve a previous local recording.
+
+```powershell
+python tools/check53.py
+python tools/width48.py --v53
+.\tools\qualify-spec150.ps1 -Label v53-live-both -Exe build/packs53/spec150.exe -GroupDraft -HostSix -SplitFill -DraftWorkspace -ByteGate -JointPanels -StaticQ8 -SingleGate -PageFilter -InterleaveGate -MultiRow -LaneMixer -BiasGate -DraftTiles -SignedDown -SignedHead -FinishDown -TensorWindow -FinishGate -FinishPanel -TileNorm -GroupThree -ShiftGate -TileHead -RowQ8 -ScorePanel -RoutePanel -PanelDown -ColdSeparate -PromptExperts -WidthMs '8,9.5,11,12.5,15.5,18.5' -MarginalRate 250 -DualGate -BatchQ8 -GraphList -QueueCommit -MaskRoutes -HotExperts -FloatMatrices -HcVec -HostPack -Loan -FastAttention -Panels -ScalarFast -RouteCodes -BatchedRouter -HostWorkers 8 -HostLoad -WideSweep -Quad -Calibrated -PromptVocab -SourceRanks benchmarks/python314.ids -Vocab 24576 -RotateState -FutureKV -PleRows -MixRows -QueueReplay -LaneSelector -DirectJournal -PrimeGraphs -ShortGate -VectorGate -FusedVerification
+```
 
 ### Nsight commands
 
