@@ -1,0 +1,26 @@
+fixed v33 mean ms by width {1: 8.3094, 2: 10.4246, 3: 12.2387, 4: 13.6412, 6: 17.0221, 8: 20.6961} mean draft ms 1.627
+v24 decisions at v33 prices, modeled ms 7876.2
+causal repricing 150 time saved % -0.17 per reply [-1.4, -1.5, 0.91, 0.6, 2.73, -2.49]
+causal repricing 175 time saved % -0.17 per reply [-1.48, -1.57, -0.47, 2.12, 1.73, -0.45]
+causal repricing 200 time saved % 0.49 per reply [0.28, -2.65, 0.77, 3.55, 2.43, 0.41]
+causal repricing 225 time saved % 0.29 per reply [0.54, -1.43, 0.44, 0.26, 1.81, 0.98]
+causal repricing 250 time saved % -1.02 per reply [-1.0, -2.04, -1.41, 0.62, 0.04, -2.07]
+causal repricing 275 time saved % -1.45 per reply [-1.0, -2.33, -3.73, -0.33, 0.58, -1.61]
+causal repricing 300 time saved % -0.67 per reply [-0.11, -1.6, -2.1, 0.17, 1.72, -2.45]
+causal repricing 325 time saved % -1.56 per reply [-1.43, -3.69, -1.88, 0.14, 1.15, -3.2]
+unattainable lookahead, draft discount ms 0.0 modeled ms 6631.34 time saved % 15.81 modeled pooled intervals/s 320.45 per reply [327.23, 305.42, 320.67, 327.9, 314.24, 341.22]
+unattainable lookahead, draft discount ms 1.627 modeled ms 5934.99 time saved % 24.65 modeled pooled intervals/s 358.05 per reply [364.61, 343.69, 358.27, 364.3, 352.35, 377.88]
+agent v33 mean ms by width {1: 8.1947, 2: 10.9813, 3: 12.9129, 4: 14.6757, 6: 18.4564, 8: 23.678} mean draft ms 1.5812
+v24 decisions at v33 prices, modeled ms 26798.07
+causal repricing 150 time saved % -0.13 per reply [-0.31, 0.03, -0.14, 0.04]
+causal repricing 175 time saved % 0.12 per reply [0.21, -0.61, -0.06, 0.54]
+causal repricing 200 time saved % -0.32 per reply [0.05, -1.28, -0.89, 0.22]
+causal repricing 225 time saved % -0.48 per reply [0.39, -1.5, -1.5, -0.16]
+causal repricing 250 time saved % -1.43 per reply [-0.5, -2.85, -1.49, -1.88]
+causal repricing 275 time saved % -2.48 per reply [-1.3, -2.22, -3.31, -3.4]
+causal repricing 300 time saved % -3.86 per reply [-3.02, -3.7, -4.8, -4.17]
+causal repricing 325 time saved % -6.7 per reply [-5.36, -7.09, -8.22, -6.83]
+unattainable lookahead, draft discount ms 0.0 modeled ms 22043.77 time saved % 17.74 modeled pooled intervals/s 204.64 per reply [197.21, 204.14, 216.77, 203.44]
+unattainable lookahead, draft discount ms 1.5812 modeled ms 18927.24 time saved % 29.37 modeled pooled intervals/s 238.33 per reply [230.78, 237.95, 250.48, 237.08]
+v33-ref32 ms without recorded kernel/copy/memset 12.2406 gaps of at least 64 us 17 total ms 11.7305 all gap ms during graph launch API calls 9.001
+v33-both32 ms without recorded kernel/copy/memset 12.1751 gaps of at least 64 us 17 total ms 11.6743 all gap ms during graph launch API calls 9.2421
