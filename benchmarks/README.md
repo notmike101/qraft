@@ -148,6 +148,38 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v59 expert and scheduling study
+
+[Results and decision rule](../docs/DRAW_AWARE.md) · [Unprofiled trials](v59-trials.csv) · [Round counts](v59-rounds.csv) · [Hardware](v59-hardware.csv) · [Prefill checkpoints](v59-chunks.csv)
+
+To recalculate the width estimates and end-to-end results from anonymized data, run these commands from the repository root with assertions enabled.
+
+```powershell
+python tools/forecast59.py
+python tools/trials59.py
+```
+
+The [v58 prerequisites](#v58-prefill-investigation) apply. Build with the same MSVC standard library used for sampling. The host test checks that previewed draws match the discrete sampler and that the policy leaves its state untouched.
+
+```powershell
+cmake -S . -B build/wide59 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/wide59 --parallel 2 --target spec150 draw_policy verify host_workers selector_test
+ctest --test-dir build/wide59 -R '^(draw_policy|verify|host_workers|selector_test)$' --output-on-failure
+```
+
+With the local archives in place, reuse the `$common` and `$opts` definitions from the v58 instructions. Preserve the v57 prices, sampling and seeds. Use a fresh label and check for competing GPU jobs and 23,000 MiB free before every run.
+
+```powershell
+$common.Candidate = 'build/wide59/spec150.exe'
+.\tools\bench-agent.ps1 @common -Tag newplan59 -ShapeQ8 -WideQ4 -DrawWeight 0.5
+.\tools\bench-agent.ps1 @common -Tag newbase59 -ShapeQ8
+$env:QWEN_EXE = (Resolve-Path $common.Candidate).Path
+python tools/spec150.py newbase59 @opts --shape-q8
+python tools/spec150.py newplan59 @opts --shape-q8 --wide-q4 --draw-weight 0.5
+```
+
+The switch `-DrawTrace` adds a post-turn diagnostic. Use a separate label for that run. It replays the draft at all anchors, so its wall time includes work that is absent from the main trials. The private CSV contains probabilities and hashes and should stay local. `draw_policy.exe path/to/audit.csv` reads probabilities, reconstructs the canonical draws and writes hypothetical widths. The estimator uses the v58 agent replay and a historical fixed draft audit, and checks their output bytes and IDs against v57. The private export commands assume the exact archived labels and file paths.
+
 ## v58 prefill investigation
 
 Read the [sweep and agent measurements](../docs/PREFILL_SWEEPS.md). From the repository root, check the saved data with Python and assertions enabled.

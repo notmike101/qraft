@@ -77,40 +77,47 @@ def controls(pairs=REFERENCES):
         assert signatures(root,"shape_q8=") == (["shape_q8=1"] if enabled else [])
         for key in ("widths_123468 ", "expert_cache ", "bank_steps=", "kv_misses=", "cached="):
             assert signatures(root, key) == signatures(prior, key)
-        log = (root/"log.txt").read_text(encoding="utf-8")
-        runs = [dict(re.findall(r"(\w+)=([\d.]+)", line)) for line in signatures(root, "run=")]
-        load = float(re.search(r"diagnostic=fresh load_ms=([\d.]+)", log)[1])
-        pre = float(re.search(r"^prefill_ms=([\d.]+)", log, re.M)[1])
-        mapped = re.search(r"map_tokenizer_ms=([\d.]+)", log)
-        tokenization = re.search(r"(?:agent|fixed)_tokens=.*?tokenize_ms=([\d.]+)", log)
-        ids = signatures(root, "generated_ids ")
-        times = signatures(root, "visible_ms ")
-        cache = signatures(root, "cached=")
-        links = signatures(root, "bank_steps=")
-        kv = signatures(root, "kv_misses=")
-        for i, (run, out, stamps, history, bank, pages) in enumerate(zip(
-                runs, ids, times, cache, links, kv, strict=True)):
-            assert int(run["seed"]) == 16 + i
-            entry = dict(re.findall(r"(\w+)=(\d+)", " ".join([history, bank, pages])))
-            ms = [float(a) for a in stamps.split()[1:]]
-            assert len(ms) == int(run["visible"]) == len(out.split())-1
-            assert ms == sorted(ms) and abs(ms[0]-float(run["ttft_ms"])) < .001
-            assert int(run["free"]) >= 640 * 2**20
-            gaps = sorted(b-a for a,b in zip(ms,ms[1:]))
-            worst = max(b-a for a,b in zip(ms,ms[64:]))
-            rows.append(dict(label=name, shape_q8=int(enabled),
-                             pid=meta["pid"], map_tokenizer_ms=mapped[1] if not i and mapped else "",
-                             p50_ms=round(median(gaps),5), p95_ms=round(gaps[(95*len(gaps)-1)//100],5),
-                             min64_tps=round(64000/worst,5), case="agent" if agent else "fixed", seed=run["seed"],
-                             load_ms=load if not i else "", prefill_ms=pre if not i else "",
-                             tokenize_ms=tokenization[1] if not i and tokenization else "",
-                             process_s=meta["wall"] if not i else "", cached=entry["cached"],
-                             evaluated=entry["evaluated"], visible=len(ms), eos=run["eos"],
-                             ttft_ms=ms[0], last_ms=ms[-1], rounds=run["rounds"],
-                             proposals=run["proposals"], accepted=run["accepted"],
-                             rollbacks=run["rollbacks"], free=run["free"],
-                             expert_bytes=entry["link_bytes"], kv_bytes=entry["kv_link_bytes"],
-                             output_ids_sha256=tokens(out), binary_sha256=meta["sha256"]))
+        rows.extend(request_rows(name, root, meta, agent, enabled))
+    return rows
+
+
+def request_rows(name, root, meta, agent, enabled):
+    """Parse a process that has already passed the calling experiment's checks."""
+    rows = []
+    log = (root/"log.txt").read_text(encoding="utf-8")
+    runs = [dict(re.findall(r"(\w+)=([\d.]+)", line)) for line in signatures(root, "run=")]
+    load = float(re.search(r"diagnostic=fresh load_ms=([\d.]+)", log)[1])
+    pre = float(re.search(r"^prefill_ms=([\d.]+)", log, re.M)[1])
+    mapped = re.search(r"map_tokenizer_ms=([\d.]+)", log)
+    tokenization = re.search(r"(?:agent|fixed)_tokens=.*?tokenize_ms=([\d.]+)", log)
+    ids = signatures(root, "generated_ids ")
+    times = signatures(root, "visible_ms ")
+    cache = signatures(root, "cached=")
+    links = signatures(root, "bank_steps=")
+    kv = signatures(root, "kv_misses=")
+    for i, (run, out, stamps, history, bank, pages) in enumerate(zip(
+            runs, ids, times, cache, links, kv, strict=True)):
+        assert int(run["seed"]) == 16 + i
+        entry = dict(re.findall(r"(\w+)=(\d+)", " ".join([history, bank, pages])))
+        ms = [float(a) for a in stamps.split()[1:]]
+        assert len(ms) == int(run["visible"]) == len(out.split())-1
+        assert ms == sorted(ms) and abs(ms[0]-float(run["ttft_ms"])) < .001
+        assert int(run["free"]) >= 640 * 2**20
+        gaps = sorted(b-a for a,b in zip(ms,ms[1:]))
+        worst = max(b-a for a,b in zip(ms,ms[64:]))
+        rows.append(dict(label=name, shape_q8=int(enabled),
+                         pid=meta["pid"], map_tokenizer_ms=mapped[1] if not i and mapped else "",
+                         p50_ms=round(median(gaps),5), p95_ms=round(gaps[(95*len(gaps)-1)//100],5),
+                         min64_tps=round(64000/worst,5), case="agent" if agent else "fixed", seed=run["seed"],
+                         load_ms=load if not i else "", prefill_ms=pre if not i else "",
+                         tokenize_ms=tokenization[1] if not i and tokenization else "",
+                         process_s=meta["wall"] if not i else "", cached=entry["cached"],
+                         evaluated=entry["evaluated"], visible=len(ms), eos=run["eos"],
+                         ttft_ms=ms[0], last_ms=ms[-1], rounds=run["rounds"],
+                         proposals=run["proposals"], accepted=run["accepted"],
+                         rollbacks=run["rollbacks"], free=run["free"],
+                         expert_bytes=entry["link_bytes"], kv_bytes=entry["kv_link_bytes"],
+                         output_ids_sha256=tokens(out), binary_sha256=meta["sha256"]))
     return rows
 
 

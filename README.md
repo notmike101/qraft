@@ -14,6 +14,8 @@ On the measured system, v57 streamed **316.32 visible tokens/s** on a fixed 150,
 
 ### Next performance goal
 
+The [v59 scheduling experiment](docs/DRAW_AWARE.md) used 46 fewer verification rounds on the 74-file review. One matched pair improved agent generation from 186.70 to 188.56 tok/s and fresh prefill from 207.52 to 203.30 seconds. The fixed exercise reached 314.65 tok/s. The experiment remains opt-in.
+
 The [first prefill study](docs/PREFILL_SWEEPS.md) measures the 74-file opening and the first 851 verification rounds with NVIDIA Nsight. The experimental Q8 kernels cut fresh prefill by 3.93 seconds at 150K and 2.79 seconds on the agent opening in a single [paired comparison](docs/PREFILL_SWEEPS.md#end-to-end-switch-comparison). Agent generation remained near 186 tok/s. The qualified configuration remains v57.
 
 The [next campaign](docs/PERFORMANCE_GOAL.md) targets 100 seconds for fresh 150K prefill and 135 seconds for the 192,574-token coding session opening. The aim is to raise four-turn agent generation from 186.73 to at least 300 tok/s and push toward 316.32, while preserving the fixed-prompt result. Run `python tools/goal_budget.py` to see how much time each workload needs to save.

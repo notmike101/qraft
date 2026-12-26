@@ -112,7 +112,7 @@ Use `python tools/check57.py` from the repository root to audit the first build 
 
 For [fresh prefill experiments](docs/PREFILL_SWEEPS.md), run `python tools/opening58.py`, `python tools/projections58.py`, `python tools/trials58.py` and `python tools/routed58.py` to check the published measurements. Time the same executable with the switch off and on. Check both 256 and 240 positions, the 260-row tail and the 260-value input stride. Keep Nsight graph traces separate from qualification runs and report overlap when attributing copy time.
 
-For the draw-aware width policy, run `draw_policy` on the target C++ standard library before timing. Check both one-item and multi-item probability lists. Use a private copy of the RNG for width selection and verify the target stream remains unchanged. Count completed rounds and committed positions separately per turn. A capped reply needs no EOS sampling step. Run `python tools/forecast59.py` for the saved offline comparison.
+For the draw-aware width policy, run `draw_policy` on the target C++ standard library before timing. Check both one-item and multi-item probability lists. Use a private copy of the RNG for width selection and verify the target stream remains unchanged. Count completed rounds and committed positions separately per turn. A capped reply needs no EOS sampling step. Run `python tools/forecast59.py` for the saved offline comparison and `python tools/trials59.py` for the [actual paired trials](docs/DRAW_AWARE.md).
 
 ## Repository operations
 
