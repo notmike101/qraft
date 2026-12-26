@@ -104,6 +104,8 @@ For a price search, validate the predictions against observed batch counts in bo
 
 When an offline width forecast and a live histogram diverge, collect a new `--audit-draws` log under the candidate policy. Compare both confidence sequences at the positions the candidate actually visited. Check feature hashes and sample mass separately. A changed width can move all later decisions even with [identical output](docs/BATCH_COSTS.md#why-the-estimate-missed-a-round).
 
+When a producer writes packed activations, check both layouts with the `packed_producers` CUDA target. Preserve the raw residual for taps, routing, indexing and side-stream experts. Count packing calls across a complete reply and compare the time spent in producers and their consumers together. Use the same executable for both switch settings.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

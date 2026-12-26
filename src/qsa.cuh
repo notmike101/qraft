@@ -350,17 +350,42 @@ __global__ void attend(const Input *in, C q, Cache c, const int *ids, F partial,
         result[257] = sum;
     }
 }
+template<bool Packed = false, bool Parallel = false>
 __global__ void combine(const Input *in, C q, C partial, int chunks, F out) {
     int t = blockIdx.y, h = blockIdx.x, i = threadIdx.x, n = in[t].pos + 1;
     int count = (min(512, n / 4) * 4 + n % 4 + 63) / 64;
     C p = partial + (t * 16 + h) * chunks * 258;
     float z = 0, sum = 0, m = -INFINITY;
-    for (int j = 0; j < count; j++)
-        m = fmaxf(m, p[j * 258 + 256]);
+    // At most 32 complete chunks and one tail. Only the max changes
+    // reduction order. Retain the original sequence of FP32 multiply-adds.
+    if (Parallel && count >= 32) {
+        int lane = i & 31;
+        float peak = p[lane * 258 + 256];
+        float weight = p[lane * 258 + 257];
+        m = peak;
+#pragma unroll
+        for (int d = 16; d; d >>= 1)
+            m = fmaxf(m, __shfl_xor_sync(0xffffffff, m, d));
+        if (count == 33)
+            m = fmaxf(m, p[32 * 258 + 256]);
+        float scale = expf(peak - m);
+#pragma unroll
+        for (int j = 0; j < 32; ++j) {
+            float a = __shfl_sync(0xffffffff, scale, j);
+            z += p[j * 258 + i] * a;
+            sum += __shfl_sync(0xffffffff, weight, j) * a;
+        }
+        p += 32 * 258;
+        count -= 32;
+    } else {
+        for (int j = 0; j < count; j++)
+            m = fmaxf(m, p[j * 258 + 256]);
+    }
     for (int j = 0; j < count; j++, p += 258) {
         float a = expf(p[256] - m);
         z += p[i] * a;
         sum += p[257] * a;
     }
-    out[t * 4096 + h * 256 + i] = z / sum * sig(q[t * 8192 + h * 512 + 256 + i]);
+    int col = Packed ? (i & 128) + (i & 31) * 4 + ((i >> 5) & 3) : i;
+    out[t * 4096 + h * 256 + col] = z / sum * sig(q[t * 8192 + h * 512 + 256 + i]);
 }

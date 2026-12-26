@@ -107,7 +107,9 @@ template <bool QSA, int T, int R, int U, int Threads, int Finish=0>
 inline void launchJoint(cudaStream_t s, JointInputs p, C x, float4 *buf) {
     constexpr int M = QSA ? 9216 : 12352, rows = Threads / 32 * R;
     static_assert(M % rows == 0);
-    packInputs<<<dim3(4, T), 128, 0, s>>>(x, buf, 2048, 2048);
+    // A producer can hand off its packed vector in buf directly.
+    if (x != reinterpret_cast<C>(buf))
+        packInputs<<<dim3(4, T), 128, 0, s>>>(x, buf, 2048, 2048);
     jointPanel<T, R, U, QSA, Finish><<<M / rows, Threads, 0, s>>>(p, buf);
 }
 

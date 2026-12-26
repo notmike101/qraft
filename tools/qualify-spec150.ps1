@@ -15,6 +15,9 @@ param(
     [switch]$PrimeGraphs,
     [switch]$ShortGate,
     [switch]$VectorGate,
+    [switch]$PackMix,
+    [switch]$PackOutput,
+    [switch]$WarpCombine,
     [switch]$SplitPages,
     [string]$SourceRanks,
     [switch]$Quad,
@@ -159,6 +162,9 @@ try {
     if ($ShortGate) { $options += '--short-gate' }
     if ($VectorGate) { $options += '--vector-gate' }
     if ($SplitPages) { $options += '--split-pages' }
+    if ($PackMix) { $options += '--pack-mix' }
+    if ($PackOutput) { $options += '--pack-output' }
+    if ($WarpCombine) { $options += '--warp-combine' }
     if ($FusedVerification) {
         $options += @('--fuse-hc','--overlap-qsa','--overlap-replay','--graph-commit')
     }

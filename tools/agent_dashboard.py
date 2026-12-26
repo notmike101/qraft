@@ -203,6 +203,12 @@ def card(run, index=None, turns=None):
         modes.append("Target replay queued during drafting")
     if report.get("lane_selector"):
         modes.append("SIMD draft scoring")
+    if report.get("pack_mix"):
+        modes.append("Packed residual mix for verifier projections")
+    if report.get("pack_output"):
+        modes.append("Direct packed DeltaNet and attention outputs")
+    if report.get("warp_combine"):
+        modes.append("Warp reduction for sparse attention peaks")
     if report.get("split_pages"):
         modes.append("Layer-specific prompt KV page budgets")
     if report.get("vector_gate"):

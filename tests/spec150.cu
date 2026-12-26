@@ -87,6 +87,7 @@ int main(int argc, char **argv) try {
     bool profile = false, adaptive = false, split = false, vectorHead = false, phase = false, rank = false;
     string promptText, auditPath, drawPath, pagePath, session;
     int Prefix = 150000, Reserve = 512, suffix = 512;
+    bool packMix = false, packOutput = false, warpCombine = false;
     bool windowKV = false, splitPages = false, skipUncertain = false;
     bool six = false, splitFill = false, workLoan = false, byteGate = false, joint = false;
     bool signedDown = false, signedHeadFlag = false, tileOutput = false, rowQ8 = false, scorePanel = false;
@@ -152,6 +153,18 @@ int main(int argc, char **argv) try {
         }
         if (s == "--ple-rows") {
             pleBatch = true;
+            continue;
+        }
+        if (s == "--pack-mix") {
+            packMix = true;
+            continue;
+        }
+        if (s == "--pack-output") {
+            packOutput = true;
+            continue;
+        }
+        if (s == "--warp-combine") {
+            warpCombine = true;
             continue;
         }
         if (s == "--split-pages") {
@@ -564,6 +577,13 @@ int main(int argc, char **argv) try {
     e.scorePanel = scorePanel;
     if (scorePanel)
         fprintf(stderr, "score_panel=1\n");
+    require(!packMix || (mixBatch && fuseHc && joint && !laneUp), "packed mix requires joint panels and mixed rows");
+    require(!packOutput || rowQ8, "packed output requires row Q8");
+    e.packMix = packMix;
+    e.packOutput = packOutput;
+    e.warpCombine = warpCombine;
+    if (packMix || packOutput || warpCombine)
+        fprintf(stderr, "pack_mix=%d pack_output=%d warp_combine=%d\n", packMix, packOutput, warpCombine);
     e.rowQ8 = rowQ8;
     if (rowQ8)
         fprintf(stderr, "row_q8=1\n");

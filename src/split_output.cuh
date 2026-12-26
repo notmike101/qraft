@@ -61,7 +61,10 @@ __global__ void splitOutput(B w,C x,F y) {
 template<int T,int R,int P,int U,int Threads,int Mode=0>
 inline void launchOutput(cudaStream_t s,B w,C input,F out,float4 *buf) {
     static_assert(2048%(R*(Threads/32))==0);
-    if constexpr(T!=1) packInputs<<<dim3(8,T),128,0,s>>>(input,buf,4096,4096);
+    if constexpr (T != 1) {
+        if (input != reinterpret_cast<C>(buf))
+            packInputs<<<dim3(8,T),128,0,s>>>(input,buf,4096,4096);
+    }
     splitOutput<T,R,P,U,Mode><<<2048/R*(T/P)/(Threads/32),Threads,0,s>>>(
         w,T==1?input:(C)buf,out);
 }

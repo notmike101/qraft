@@ -472,10 +472,15 @@ __global__ void bankDelta(C x, C ba, F primary, F alternate, F out, int batch, c
     F dst = second ? primary : alternate;
     deltaRows(x, ba, src, Speculative ? dst : src, out, batch);
 }
-__global__ void gated(F y, C x, C w) {
+template<bool Packed = false>
+__global__ void gated(F y, C x, C w, F packed = nullptr) {
     int l = threadIdx.x, i = blockIdx.x * 128 + l;
     float a = y[i], inv = rsqrtf(reduce(a * a) / 128 + 1e-6f);
-    y[i] = a * inv * w[l] * sig(x[(i / 4096) * 12288 + 8192 + i % 4096]);
+    float v = a * inv * w[l] * sig(x[(i / 4096) * 12288 + 8192 + i % 4096]);
+    if constexpr (Packed)
+        packed[blockIdx.x * 128 + (l & 31) * 4 + (l >> 5)] = v;
+    else
+        y[i] = v;
 }
 __global__ void route(C logits, int *chosen, F weights) {
     int t = blockIdx.x, i = threadIdx.x;

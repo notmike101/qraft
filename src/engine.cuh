@@ -605,6 +605,10 @@ struct Engine {
     bool laneUp = false, laneDown = false;
     bool interleaveGate = false, multiRow = false;
     bool rowQ8 = false, scorePanel = false;
+    bool packMix = false, packOutput = false, warpCombine = false;
+    bool mixedPanel(int b) const {
+        return packMix && mixBatch && blockHc == 2 && verifyOutput && decoding && !laneUp && blockWidth(b);
+    }
     bool panelDownEnabled = false, routePanelEnabled = false;
     int coldGates = 0;
     bool tileNorm = false, groupThree = false, shiftGate = false, tileOutput = false;
@@ -1104,6 +1108,17 @@ struct Engine {
                 linear(s, up, a.lo, a.gate, b, nullptr, false, 260);
                 mix<<<dim3(8, b), 256, 0, s>>>(a.normalized, a.gate, a.input);
             } else {
+                // a.gate is free after HC down. Keep a.input intact for feature
+                // taps, indexing, routing and cold experts on the side stream.
+                if (mixedPanel(b) && (!ffn || (vectorGate && b >= 4))) {
+                    switch (b) {
+                        case 2: return launchMixRows<2, 1, 1, 128, true>(s, up.gpu, a.lo, a.normalized, a.input, b, a.gate);
+                        case 3: return launchMixRows<3, 1, 1, 128, true>(s, up.gpu, a.lo, a.normalized, a.input, b, a.gate);
+                        case 6: return launchMixRows<6, 1, 1, 64, true>(s, up.gpu, a.lo, a.normalized, a.input, b, a.gate);
+                        case 4: blockMix<4, true><<<256, 128, 0, s>>>(up.gpu, a.lo, a.normalized, a.input, a.gate); return;
+                        case 8: blockMix<8, true><<<512, 128, 0, s>>>(up.gpu, a.lo, a.normalized, a.input, a.gate); return;
+                    }
+                }
                 if (mixBatch && !laneUp && b == 2)
                     launchMixRows<2, 1, 1>(s, up.gpu, a.lo, a.normalized, a.input, b);
                 else if (mixBatch && b == 3)
@@ -1204,6 +1219,11 @@ struct Engine {
         convolution<3>
             <<<32, 256, 0, s>>>(a.normalized, a.res, state->ple, get("blk.1.ple_conv1d.weight").gpu, b);
     }
+    bool packedOutput(const Tensor &w, int b) const {
+        return packOutput && rowQ8 && decoding && verifyOutput && prefill.verifyScratch &&
+               prefill.packed && prefill.panels && blockWidth(b) &&
+               w.type == Q8 && w.cols == 4096 && w.rows == 2048 && w.planes == 1;
+    }
     void projectOutput(const Tensor &w, C input, F output, int b) {
         if (special && decoding && b == 1 && w.type == Q8) {
             outputProjection<<<512, 128, 0, s>>>(w.gpu, input, output);
@@ -1212,6 +1232,18 @@ struct Engine {
         auto buf = prefill.verifyScratch;
         if (rowQ8 && decoding && verifyOutput && buf && prefill.packed && blockWidth(b) &&
             w.type == Q8 && w.cols == 4096 && w.rows == 2048 && w.planes == 1) {
+            // Widths 3 and 4 normally go through linear. Use exactly its
+            // panel and verifier shapes when the producer staged the input.
+            if (input == reinterpret_cast<C>(buf)) {
+                if (b == 3) {
+                    panelQ8<4096, 3, 1, 4><<<512, 128, 0, s>>>(w.gpu, buf, output, 2048);
+                    return;
+                }
+                if (b == 4) {
+                    verifyMatrix<4096, 4><<<512, 128, 0, s>>>(w.gpu, buf, output, 2048);
+                    return;
+                }
+            }
             switch (b) {
                 case 2: return launchOutput<2,1,2,4,128>(s,w.gpu,input,output,buf);
                 case 6: return launchOutput<6,2,6,2,64>(s,w.gpu,input,output,buf);
@@ -1231,8 +1263,10 @@ struct Engine {
                                           get(n + "ssm_beta_alpha.weight").gpu, a.input, a.x, a.ba);
         else if (jointPanels && decoding && prefill.packed && blockWidth(b) &&
                  canJoin(get(n + "attn_qkv_gate.weight"), 12288) && canJoin(get(n + "ssm_beta_alpha.weight"), 64)) {
+            bool ready = mixedPanel(b);
             projectTogether<false>(s, {get(n + "attn_qkv_gate.weight").gpu, get(n + "ssm_beta_alpha.weight").gpu,
-                                       nullptr, raw, beta, nullptr}, a.input, b, prefill.verifyScratch, finishPanel, rowQ8);
+                                       nullptr, raw, beta, nullptr}, ready ? a.gate : a.input, b,
+                                       ready ? reinterpret_cast<float4 *>(a.gate) : prefill.verifyScratch, finishPanel, rowQ8);
         } else {
             linear(s, get(n + "attn_qkv_gate.weight"), a.input, raw, b);
             linear(s, get(n + "ssm_beta_alpha.weight"), a.input, beta, b);
@@ -1251,8 +1285,14 @@ struct Engine {
             prepare<<<dim3(32, b), 128, 0, s>>>(a.x, a.ba, get(n + "ssm_a").fp(), get(n + "ssm_dt.bias").fp());
         }
         updateDelta(l, a.x, a.ba, a.z, b, b > 1);
-        gated<<<32 * b, 128, 0, s>>>(a.z, raw, get(n + "ssm_norm.weight").fp());
-        projectOutput(get(n + "ssm_out.weight"), a.z, a.output, b);
+        auto &out = get(n + "ssm_out.weight");
+        bool packed = packedOutput(out, b);
+        F dst = packed ? reinterpret_cast<F>(prefill.verifyScratch) : a.z;
+        if (packed)
+            gated<true><<<32 * b, 128, 0, s>>>(a.z, raw, get(n + "ssm_norm.weight").fp(), dst);
+        else
+            gated<><<<32 * b, 128, 0, s>>>(a.z, raw, get(n + "ssm_norm.weight").fp());
+        projectOutput(out, dst, a.output, b);
     }
     void qsa(const string &n, int l, int b) {
         auto &a = *work;
@@ -1377,8 +1417,10 @@ struct Engine {
         } else if (jointPanels && decoding && prefill.packed && blockWidth(b) &&
                    canJoin(get(n + "attn_q.weight"), 8192) && canJoin(get(n + "attn_k.weight"), 512) &&
                    canJoin(get(n + "attn_v.weight"), 512)) {
+            bool ready = mixedPanel(b);
             projectTogether<true>(s, {get(n + "attn_q.weight").gpu, get(n + "attn_k.weight").gpu,
-                                      get(n + "attn_v.weight").gpu, a.x, a.k, a.v}, a.input, b, prefill.verifyScratch, finishPanel, rowQ8);
+                                      get(n + "attn_v.weight").gpu, a.x, a.k, a.v}, ready ? a.gate : a.input, b,
+                                      ready ? reinterpret_cast<float4 *>(a.gate) : prefill.verifyScratch, finishPanel, rowQ8);
         } else {
             linear(s, get(n + "attn_q.weight"), a.input, a.x, b);
             linear(s, get(n + "attn_k.weight"), a.input, a.k, b);
@@ -1397,8 +1439,19 @@ struct Engine {
             attendTile<4><<<dim3(chunks, 4, b), 256, 0, s>>>(tokens, a.x, c, a.sel, partial, chunks);
         else
             attend<<<dim3(chunks, 16, b), 256, 0, s>>>(tokens, a.x, c, a.sel, partial, chunks);
-        combine<<<dim3(16, b), 256, 0, s>>>(tokens, a.x, partial, chunks, a.z);
-        projectOutput(get(n + "attn_output.weight"), a.z, a.output, b);
+        auto &out = get(n + "attn_output.weight");
+        bool packed = packedOutput(out, b);
+        F dst = packed ? reinterpret_cast<F>(prefill.verifyScratch) : a.z;
+        if (warpCombine && decoding) {
+            if (packed)
+                combine<true, true><<<dim3(16, b), 256, 0, s>>>(tokens, a.x, partial, chunks, dst);
+            else
+                combine<false, true><<<dim3(16, b), 256, 0, s>>>(tokens, a.x, partial, chunks, dst);
+        } else if (packed)
+            combine<true><<<dim3(16, b), 256, 0, s>>>(tokens, a.x, partial, chunks, dst);
+        else
+            combine<><<<dim3(16, b), 256, 0, s>>>(tokens, a.x, partial, chunks, dst);
+        projectOutput(out, dst, a.output, b);
     }
     void expert(const string &name, int b, C x, F y, bool down = false) {
         Tensor a = get(name);
@@ -1624,11 +1677,12 @@ struct Engine {
                             } else if (shiftGate && b >= 4) {
                                 dim3 interleaved(128,8*b+(b+1)/2);
                                 if (vectorGate) {
-                                    // The cold stream still uses the original input. The resident and
-                                    // shared experts reuse the projection scratch on the main stream.
-                                    auto buf = prefill.verifyScratch;
+                                    // Only the resident and shared experts consume the packed view.
+                                    bool ready = mixedPanel(b);
+                                    auto buf = ready ? reinterpret_cast<float4 *>(a.gate) : prefill.verifyScratch;
                                     require(buf, "vector gate requires activation scratch");
-                                    packInputs<<<dim3(4,b),128,0,s>>>(a.input,buf,2048,2048);
+                                    if (!ready)
+                                        packInputs<<<dim3(4,b),128,0,s>>>(a.input,buf,2048,2048);
                                     if (bank.gate == 589824)
                                         tiledGate<Q4K,128,8,8,17,2,2,8,2,0,true,false,true>
                                             <<<interleaved,128,0,s>>>(bank,g,u,(C)buf,a.x,a.chosen,peers,8*b);
