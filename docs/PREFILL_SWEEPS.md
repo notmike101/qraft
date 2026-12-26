@@ -95,7 +95,7 @@ The four agent turns requested 22.36 GB of expert weights and 3.64 GB of KV page
 
 ## Wider routed expert tiles
 
-The [routed projection experiment](../tests/routed_tiles.cuh) tests an independent change to the 2048 → 512 gate and up products. It uses real GGUF weights from layers 0 and 25. Synthetic inputs and sampled routes use two seeds and historical expert frequencies. Each token selects eight distinct experts. No previous answers or routes enter the verifier. This is a microbenchmark, separate from the switch trials above.
+The [routed projection experiment](../src/routed_tiles.cuh) tests an independent change to the 2048 → 512 gate and up products. It uses real GGUF weights from layers 0 and 25. Synthetic inputs and sampled routes use two seeds and historical expert frequencies. Each token selects eight distinct experts. No previous answers or routes enter the verifier. This is a microbenchmark, separate from the switch trials above.
 
 For tiles containing five to eight routes, arm 4 assigns eight output rows per warp, up from four. Each warp reuses the input across twice as many rows, then performs two 32-output reductions in the original order. Tiles containing up to four routes keep their existing kernel. The [timings](../benchmarks/v58-routed.csv) include both kernels. Every arm matched the reference computed from unpacked weights for every output. There are eight comparisons per shape and batch across two processes, two routing seeds and both execution orders. Each compares median CUDA event times for four passes of twelve launches per arm.
 

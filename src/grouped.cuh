@@ -295,13 +295,20 @@ inline void launchSplit(cudaStream_t s, const Groups *groups, B w, C x, F y, int
         matrixExpert<Type, 4, Header, 4, false, 1, true, false, Packed, Shape, Decode>
             <<<dim3(m / 16, 256), 128, 0, s>>>(groups, w, x, y, n, m, bytes, down);
 }
+#include "routed_tiles.cuh"
 inline void launchGrouped(cudaStream_t s, Groups *groups, const Tensor &a, C x, F y, int b, bool down,
                           bool hostPacked = false, bool hostSix = false, bool signedSix = false) {
     int n = a.cols, m = a.rows, bytes = int(rowBytes(a.type, n));
     if (prefill.splitTiles) {
         if (prefill.promptExperts && hostPacked && (a.type==Q4K || a.type==Q5K) &&
             ((down && n==512 && m==2048) || (!down && n==2048 && m==512))) {
-            if (a.type == Q4K && !down)
+            if (prefill.wideQ4 && a.type == Q4K && !down && (b == 256 || b == 240)) {
+                // Use the wider tile only for packed 2048 -> 512 products.
+                // The opposing tail list and its 1-4 route kernel stay unchanged.
+                routedTile<Q4K, 8, 2, false><<<dim3(16, b + 96), 128, 0, s>>>(groups, a.gpu, x, y);
+                matrixExpert<Q4K, 8, true, 4, true, 1, true, false, 1, 2048, 2>
+                    <<<dim3(16, 256), 128, 0, s>>>(groups, a.gpu, x, y, n, m, bytes, false);
+            } else if (a.type == Q4K && !down)
                 launchSplit<Q4K,true,1,2048,2>(s,groups,a.gpu,x,y,n,m,bytes,down,b);
             else if (a.type == Q5K && !down)
                 launchSplit<Q5K,true,2,2048,2>(s,groups,a.gpu,x,y,n,m,bytes,down,b);

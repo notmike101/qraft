@@ -161,7 +161,7 @@ struct Prefill {
     bool panels = false, floatMatrices = false, batchQ8 = false, staticQ8 = false, shapeQ8 = false;
     // Optional 8 MiB in the prefill diagnostic only.
     float4 *stripeScratch = nullptr;
-    bool splitTiles = false, promptExperts = false;
+    bool splitTiles = false, promptExperts = false, wideQ4 = false;
     bool stripes = false, denseScatter = false, scatter = false, square = false, tiles = false,
          expertMatrix = false;
     bool packed = false;

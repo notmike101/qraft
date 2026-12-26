@@ -4,7 +4,6 @@
 #include "../src/host_pack.h"
 #include <random>
 #ifdef ROUTED_TILES
-#include "routed_tiles.cuh"
 #include <cuda_profiler_api.h>
 static int sample;
 #endif

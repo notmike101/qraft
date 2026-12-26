@@ -87,6 +87,7 @@ int main(int argc, char **argv) try {
     bool profile = false, adaptive = false, split = false, vectorHead = false, phase = false, rank = false;
     string promptText, auditPath, drawPath, pagePath, session;
     int Prefix = 150000, Reserve = 512, suffix = 512;
+    bool wideQ4 = false;
     bool shapeQ8 = false, packMix = false, packOutput = false, warpCombine = false;
     bool windowKV = false, splitPages = false, skipUncertain = false;
     bool six = false, splitFill = false, workLoan = false, byteGate = false, joint = false;
@@ -153,6 +154,15 @@ int main(int argc, char **argv) try {
         }
         if (s == "--ple-rows") {
             pleBatch = true;
+            continue;
+        }
+        if (s == "--draw-weight" && i + 1 < argc) {
+            policy.drawWeight = std::stod(argv[++i]);
+            require(policy.drawWeight > 0 && policy.drawWeight <= 1, "draw weight must be in (0,1]");
+            continue;
+        }
+        if (s == "--wide-q4") {
+            wideQ4 = true;
             continue;
         }
         if (s == "--shape-q8") {
@@ -648,7 +658,11 @@ int main(int argc, char **argv) try {
     if (shapeQ8)
         fprintf(stderr, "shape_q8=1\n");
     require(!promptExperts || (fresh && hostPack), "prompt experts need fresh packed input");
+    require(!wideQ4 || promptExperts, "wide Q4 needs packed prompt experts");
     prefill.promptExperts = promptExperts;
+    prefill.wideQ4 = wideQ4;
+    if (wideQ4)
+        fprintf(stderr, "wide_q4=1\n");
     prefill.batchQ8 = batchQ8;
     e.midWidths = policy.intermediate();
     e.blockRouter = router;
@@ -680,6 +694,10 @@ int main(int argc, char **argv) try {
         fprintf(stderr, "split_pages=1 slots=%d bytes=%zu\n", kvfifo::count * kvfifo::capacity,
                 kvfifo::count * kvfifo::capacity * kvfifo::page);
     e.blockOverlap = overlapQsa;
+    require(!policy.drawWeight || (adaptive && !greedy && !skipUncertain),
+            "draw policy requires adaptive sampling without draft skips");
+    if (policy.drawWeight)
+        fprintf(stderr, "draw_weight=%.9g\n", policy.drawWeight);
     require(!skipUncertain || (adaptive && !greedy), "skip requires adaptive sampling");
     require(!queueCommit || graphCommit, "queued commits require graph commit");
     require(!compareList || !greedy, "check list requires sampling");
@@ -968,7 +986,8 @@ int main(int argc, char **argv) try {
                 Range range("draft");
                 preds = draft.next(ids.back(), at, nullptr, 1, 2);
                 if (adaptive)
-                    preds.resize(policy.choose(draft.confidence, calibrated) - 1);
+                    preds.resize(policy.schedule(draft.confidence, calibrated, sampler.rng,
+                                                 rounds, anchor - turnStart) - 1);
             }
             int b = 1 + int(preds.size());
             if (e.expertAudit)
@@ -1158,17 +1177,23 @@ int main(int argc, char **argv) try {
             vector<proposal::bf> features(size_t(frontier-turnStart)*5*proposal::D);
             CHECK(cudaMemcpy(features.data(),draft.feature+size_t(2048+turnStart-Prefix)*5*proposal::D,
                              features.size()*2,cudaMemcpyDeviceToHost));
+            std::mt19937 replay(16 + r);
+            int replayRounds = 0;
             for(int i=turnStart; i<int(ids.size()); ++i) {
+                VerifyPolicy::quantile(replay);
                 bool allowed=i+8<=turnStart+Reserve;
                 auto p=draft.next(ids[i],i-Prefix,nullptr,1,2);
                 int match=0;
                 while(match<7 && i+1+match<int(ids.size()) && p[match]==ids[i+1+match]) ++match;
+                int planned = allowed ? policy.schedule(draft.confidence, calibrated, replay,
+                                                        replayRounds, i - turnStart) : 1;
                 draws << r << ',' << i-turnStart << ',' << sampler.drawMass[i-turnStart] << ',' << match
-                      << ',' << (allowed ? policy.choose(draft.confidence,calibrated) : 1);
+                      << ',' << planned;
                 for(double c:draft.confidence) draws << ',' << c;
                 int j=i-turnStart, w=liveWidth[j];
                 if(w>0) {
-                    require(w==(allowed ? policy.choose(draft.confidence,calibrated) : 1),"replayed live width");
+                    ++replayRounds;
+                    require(w==planned,"replayed live width");
                     require(liveKeep[j]==std::min(w,match+1),"replayed live acceptance");
                 }
                 uint64_t hash=14695981039346656037ull;
