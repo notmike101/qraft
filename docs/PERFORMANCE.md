@@ -85,6 +85,8 @@ The [Q8 launch comparison](Q8_ROWS.md) reduced target verification by 48.54 ms a
 
 The [v42 index kernel](INDEX_PANEL.md) saved 192.24 ms of target verification across twelve replies. Width eight accounted for nearly half the saving. The measured 0.70-second reduction in mean prefill is smaller than the 2.47-second spread between starts. Expert and KV requests stayed unchanged.
 
+A [replay of recent expert use](INDEX_PANEL.md#which-expert-transfers-can-eviction-avoid) reduced requested expert bytes by 7.43% on the four-turn history. The same setting did not reduce the fixed workload. The first fixed answer has 706.76 MB of unavoidable fills with the current opening placement.
+
 ## Correctness checks
 
 - All ten [fixed builds](../benchmarks/coding150k.csv) matched the prompt fingerprint, per-seed output fingerprints and complete rendered stdout across two starts. The [recordings](../benchmarks/recordings.json) identify the historical binaries.
@@ -94,7 +96,7 @@ The [v42 index kernel](INDEX_PANEL.md) saved 192.24 ms of target verification ac
 
 ## Generation in a growing session
 
-The [four-turn v41 investigation](Q8_ROWS.md#four-turn-coding-investigation) reached 171.36 tok/s over 4,515 visible tokens and 131.77 tok/s on follow-ups including response waits. All four replies matched v40. Streaming took 84 ms less across the four turns, a small difference in a single comparison. Widths one and two handled 1,886 of 2,497 rounds. By comparison, the same widths handled just 175 of 545 rounds in each fixed session. [Per-width measurements](../benchmarks/v41-session-widths.csv) show why faster wide batches alone are unlikely to close the gap.
+The [four-turn v42 investigation](INDEX_PANEL.md#four-turn-coding-investigation) reached 172.70 tok/s over 4,515 visible tokens and 133.10 tok/s on follow-ups including response waits. All four replies matched v41. Streaming took 204 ms less across the four turns, a small difference in a single comparison. Widths one and two handled 1,886 of 2,497 rounds. By comparison, the same widths handled just 175 of 545 rounds in each fixed session. [Per-width measurements](../benchmarks/v42-session-widths.csv) show why faster wide batches alone are unlikely to close the gap.
 
 ## Remaining bottleneck
 

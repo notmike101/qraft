@@ -39,6 +39,14 @@ The [full table](../benchmarks/v42-index.csv) contains 1,840 medians. The second
 | 8 | 13.94% | 76.02% | 71.55 µs | 39.87 µs |
 | 256 | 75.11% | 99.85% | 1.23 ms | 861.06 µs |
 
+### Inside the engine
+
+[Paired Nsight Systems traces](../benchmarks/v42-trace.txt) used the same executable with the switch off and on. Each captured four verification rounds at width eight from a restored 150K checkpoint. Profiling used 32,768 proposal rows for memory headroom. All four target vocabulary launches in each trace covered 248,320 rows. The unprofiled benchmarks use 65,536 proposal rows.
+
+Both captures contained 5,123 kernels. Across 40 index launches, summed scoring time fell from 2.676 to 1.465 ms, a 45.3% reduction. The GPU time of the expert gate and down projections in the second capture totaled 13.958 and 8.920 ms respectively, about 5.72 ms per round combined. These durations can overlap other work. They indicate where to profile next and cannot be subtracted directly from end-to-end latency.
+
+To repeat the comparison with local restored-prefix runs called `v42-ref` and `v42-qsa`, run `.\tools\profile19.ps1 -Arm v42-ref -Label v42-before32 -WidthEight` and then `.\tools\profile19.ps1 -Arm v42-qsa -Label v42-after32 -WidthEight`. The helper checks the archived executable hash before tracing. Use unused labels on a repeat.
+
 ## Two fresh starts at 150K
 
 Each independent process evaluated all 150,000 prompt tokens with 512 positions reserved for output. Seeds 16 through 21 generated one fresh answer and five prefix hits. Both processes used a 65,536-row DFlash2 head, all 248,320 target rows and the v41 sampler. The profiler was off.
@@ -63,6 +71,44 @@ All 4,262 visible IDs, output bytes and EOS stops matched v4-slim. The [recordin
 The [two fresh prefills](../benchmarks/v42-prefill.csv) took 155.64 and 158.11 seconds. The 156.87-second mean was 0.70 seconds below v41. The 2.47-second spread between starts limits how much we can conclude about that difference. Each process still scheduled 52 uploads totaling 25.30 GB. Mean first-token time was 158.21 seconds excluding the 8.78-second mean load. Including first-token waits, the fresh requests produced 2.38 tok/s.
 
 [Hardware sampling](../benchmarks/v42-host.txt) recorded PCIe Gen3 ×8 under load. Each process requested 1.957 GB of expert fills and 0.773 GB of KV fills during generation, unchanged from v41. Median GPU receive rates during generation were 358 and 406 MiB/s. GPU utilization medians reached 100% during prefill and 98% during generation. CUDA reported 748 MiB free at every reply boundary. WDDM samples peaked at 22.32 GiB dedicated and 23.07 GiB shared per process. The latter includes host backing. Samples cannot exclude transient paging.
+
+## Four-turn coding investigation
+
+The [coding session](../benchmarks/sessions.csv) opened with 192,574 positions from 74 files and ended at 199,194. The engine answered questions about CUDA expert eviction and processed the same tool feedback as v41. Across four replies, all 4,515 generated IDs, rendered bytes, stop conditions and turn checks matched. The first answer hit its 1,536-token cap and had a calculation error in both runs.
+
+| Measurement | v41 | v42 |
+|---|---:|---:|
+| Fresh prefill | 211.93 s | 210.26 s |
+| Median first token on follow-ups | 1.97 s | 1.93 s |
+| Visible generation | 171.36 tok/s | 172.70 tok/s |
+| Follow-ups with first-token waits | 131.77 tok/s | 133.10 tok/s |
+| Verification | 21.973 s | 21.779 s |
+| Streaming over 4,511 intervals | 26.324 s | 26.120 s |
+
+One run per build measured 0.78% faster streaming, or 204 ms saved across four turns. Including model load, prompt processing and first-token waits, the v42 process took 255.40 seconds and delivered 17.68 visible tokens/s. Free memory at turn boundaries stayed at or above 860 MiB. The device reported PCIe Gen3 ×8 under load. Both builds requested 24.68 GB of expert weights and 3.40 GB of KV data, with 11,816 expert misses.
+
+The [batch breakdown](../benchmarks/v42-session-widths.csv) helps explain the smaller improvement. The unmodified scalar path handled 1,159 of 2,497 rounds. Widths two through four accounted for 134.52 ms of the 193.64 ms verification saving. Widths six and eight handled just 145 rounds. The two builds accepted 2,017 of 2,697 proposals each.
+
+The launcher accepts `-Case cache -Tag qsa -ScorePanel -Candidate build/live42/spec150.exe`. Reproduction needs the same local history. Choose a new tag for each run.
+
+## Which expert transfers can eviction avoid?
+
+The [offline replay](../tools/reuse42.py) holds opening placement, per-layer capacities, 96 protected experts and all active experts fixed. It uses the v38 and v34 route captures from the [capacity study](Q8_ROWS.md#could-different-expert-capacities-save-pcie-traffic). Their token IDs, rendered replies and width counts match v42. The control also reproduces the requested expert bytes and misses. These are logical transfers on those archived routes. Only the policy for picking a victim changes.
+
+The first fixed answer required 436 fills or 908.89 MB. Of these, 339 experts totaling 706.76 MB were absent initially and had to be loaded at least once. That leaves at most 202.13 MB for smarter eviction to remove from that answer with the same opening placement.
+
+| Expert bytes requested, decimal GB | Fixed, six replies | Coding session, including tool input |
+|---|---:|---:|
+| First access to initially absent experts | 1.194 | 3.731 |
+| Evict the expert needed farthest in the future | 1.203 | 11.261 |
+| Live policy replay | 1.957 | 24.676 |
+| Add recent use, weight 8 and retention 0.97 | 1.957 | 22.842 |
+
+The first row ignores capacity after startup. The second uses future information as a lower bound under the same capacities and protection rules. Neither is a deployable policy. The two remaining rows use only current and past requests. To reproduce the last row, keep the normal frequency score and add eight times a second score. Start the second score at zero, multiply it by 0.97 per block and add one for each expert used anywhere in the block. Evict the eligible resident with the lowest combined score, breaking ties by expert ID.
+
+The [replay table](../benchmarks/v42-reuse.csv) compares ten settings for the fixed workload and thirty for the agent. The lowest total for the agent saved 1.835 GB or 7.43%, with 10,935 misses instead of 11,816. Its first reply needed 23 MB more. A different setting with weight 8, retention 0.99 and quarter credit for known input saved 7.94% of generation traffic but increased input traffic. Even the best fixed setting saved only one fill and none on the first reply. The live policy remains unchanged. Testing these rules against real latency would require accounting for their additional GPU work.
+
+Run `python tools/check42.py traffic` to compare the published controls with the benchmark tables. With NumPy, `python tests/expert_reuse.py` checks protection, simultaneous loads, recent activity and known input credit. Recomputing all policies via `python tools/reuse42.py` also requires the local route archives.
 
 ## Reproduction
 

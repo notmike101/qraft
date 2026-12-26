@@ -68,6 +68,40 @@ def published():
             print(tag, p, b, a, g, round(old, 2), round(new, 2), round(100-100*new/old, 2))
 
 
+def traffic():
+    """Check replay totals against live requests and summarize the tradeoff."""
+    with (BENCH / "v42-reuse.csv").open() as f:
+        rows = list(csv.DictReader(f))
+    with (BENCH / "coding150k.csv").open() as f:
+        fixed = [r for r in csv.DictReader(f) if r["build"] == "v42" and r["start"] == "A"]
+    with (BENCH / "sessions.csv").open() as f:
+        turns = [r for r in csv.DictReader(f) if r["session"] == AGENT[1]]
+    assert len(rows) == 44 and len(fixed) == 6 and len(turns) == 4
+    for name, live, column in (("fixed", fixed, "link_bytes"), ("agent", turns, "expert_bytes")):
+        sub = [r for r in rows if r["workload"] == name]
+        first, future, *policies = sub
+        assert first["policy"] == "first_access" and future["policy"] == "future"
+        keys = {(float(r["recent_weight"]), float(r["recent_decay"]), float(r["known_credit"]))
+                for r in policies if r["policy"] == "replay"}
+        expected = {(w, d, c) for w, d in [(0, 0)] + [(w, d) for w in (.5, 2, 8) for d in (.90, .97, .99)]
+                    for c in ([1, .25, 0] if name == "agent" else [1])}
+        assert keys == expected and len(policies) == len(expected)
+        base = policies[0]
+        assert float(base["recent_weight"]) == 0 and float(base["known_credit"]) == 1
+        assert int(base["total_bytes"]) == sum(int(r[column]) for r in live)
+        assert int(base["first_verify_bytes"]) == int(live[0][column])
+        assert int(base["misses"]) == sum(int(r["misses"]) for r in live)
+        for r in sub:
+            assert int(r["total_bytes"]) == int(r["verify_bytes"]) + int(r["known_bytes"])
+            assert int(r["verify_bytes"]) >= int(r["first_verify_bytes"]) >= int(first["first_verify_bytes"])
+        assert int(first["total_bytes"]) <= int(future["total_bytes"])
+        assert int(future["total_bytes"]) <= min(int(r["total_bytes"]) for r in policies)
+        for field in ("first_verify_bytes", "verify_bytes", "total_bytes"):
+            best = min(policies, key=lambda r: int(r[field]))
+            print(name, field, "control", base[field], "lowest", best[field], "recent weight, decay, known",
+                  best["recent_weight"], best["recent_decay"], best["known_credit"])
+
+
 def validate(labels):
     from compare16 import process, signatures
     from compare19 import check
@@ -103,6 +137,8 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     if not args:
         published()
+    elif args == ["traffic"]:
+        traffic()
     elif args == ["export"]:
         export()
     elif args == ["blocks"]:
@@ -129,4 +165,4 @@ if __name__ == "__main__":
         from check39 import session_widths
         session_widths(LIVE + AGENT)
     else:
-        raise ValueError("expected export, blocks, saved, fixed, widths, timing, prefill, agent or sessions")
+        raise ValueError("expected export, traffic, blocks, saved, fixed, widths, timing, prefill, agent or sessions")

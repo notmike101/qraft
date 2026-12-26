@@ -1,0 +1,59 @@
+v42-before32 SHA256 ce20f623df44b9b1ceffe3b25c5f0c5af15bf3f8af7e396eff2fdcdc4f546492
+Saved 150000, forced width eight, four rounds, draft rows 32768, target rows 248320
+5123 kernels, span ms 81.73964
+scoreGroups gridX gridY registersPerThread [(1024, 4, 96)]
+kernel calls summed_ms
+tiledGate 160 14.06089
+rowDown 160 8.99578
+jointPanel 160 7.40983
+laneHC 312 4.52438
+tileHead 4 3.62872
+splitOutput 160 3.51553
+draftTile 144 3.08814
+delta 240 2.67751
+scoreGroups 40 2.67646
+copyPlanes 320 2.67019
+blockMix 320 2.21982
+attendTile 40 2.21258
+gemv 88 2.08744
+routerDot 160 1.76273
+injectTile 312 1.18313
+fill 32 1.1553
+lookupBank 160 0.87681
+convolution 248 0.80768
+prepare 240 0.52746
+resolveBlock 32 0.47434
+combine 40 0.40182
+packInputs 324 0.39824
+weighted 160 0.3529
+pageOffsets 40 0.35254
+
+v42-after32 SHA256 ce20f623df44b9b1ceffe3b25c5f0c5af15bf3f8af7e396eff2fdcdc4f546492
+Saved 150000, forced width eight, four rounds, draft rows 32768, target rows 248320
+5123 kernels, span ms 79.417
+indexPanel gridX gridY registersPerThread [(512, 4, 113)]
+kernel calls summed_ms
+tiledGate 160 13.95849
+rowDown 160 8.92035
+jointPanel 160 7.13667
+laneHC 312 4.47087
+tileHead 4 3.60523
+splitOutput 160 3.48614
+draftTile 144 3.07108
+copyPlanes 320 2.66545
+delta 240 2.64385
+blockMix 320 2.19489
+attendTile 40 2.19281
+gemv 88 2.07902
+routerDot 160 1.74125
+indexPanel 40 1.46513
+injectTile 312 1.16813
+fill 32 1.1426
+lookupBank 160 0.86752
+convolution 248 0.79533
+prepare 240 0.52628
+resolveBlock 32 0.46291
+combine 40 0.40086
+packInputs 324 0.39715
+weighted 160 0.35143
+rms 108 0.34234
