@@ -3,6 +3,14 @@
 #include "../src/engine.cuh"
 #include "../src/host_pack.h"
 #include <random>
+#ifdef AFFINE_GATE
+#include "affine_arms.cuh"
+constexpr int variants = 17;
+constexpr int seeds[] = {22,107,62,83};
+#else
+constexpr int variants = 6;
+constexpr int seeds[] = {22,107};
+#endif
 #ifdef ROUTED_TILES
 #include <cuda_profiler_api.h>
 static int sample;
@@ -27,7 +35,7 @@ template<int T,int N> void measure(Weights &model,int layer,const string &role,c
     cudaEvent_t start,stop;
     CHECK(cudaEventCreate(&start));
     CHECK(cudaEventCreate(&stop));
-    for (int seed : {22,107}) for(int b : {240,256}) {
+    for (int seed : seeds) for(int b : {240,256}) {
 #ifdef ROUTED_TILES
         if (sample && (b!=256 || seed!=22)) continue;
 #endif
@@ -50,12 +58,16 @@ template<int T,int N> void measure(Weights &model,int layer,const string &role,c
         CHECK(cudaMemcpy(x,input.data(),input.size()*4,cudaMemcpyHostToDevice));
         auto run=[&](int arm, bool wideOnly=false) {
 #ifdef ROUTED_TILES
-            constexpr int format = T==Q4K ? 1 : 2;
             static_assert(N==2048 && (T==Q4K || T==Q5K));
             if (arm < 0) {
                 launchSplit<T,true>(nullptr,groups,raw,x,y,N,M,stride,false,b);
                 return;
             }
+#ifdef AFFINE_GATE
+            (void)wideOnly;
+            compareAffine<T>(groups,packed,x,y,b,arm);
+#else
+            constexpr int format = T==Q4K ? 1 : 2;
             // Include the short kernel for exact comparisons and CUDA event timing.
             // Nsight Compute inspects only the long kernel that changes.
             switch (arm) {
@@ -74,6 +86,7 @@ template<int T,int N> void measure(Weights &model,int layer,const string &role,c
             if (!wideOnly)
                 matrixExpert<T,8,true,4,true,1,true,false,format,2048,2>
                     <<<dim3(16,256),128>>>(groups,packed,x,y,N,M,stride,false);
+#endif
 #else
             (void)wideOnly;
             switch(arm) {
@@ -89,10 +102,15 @@ template<int T,int N> void measure(Weights &model,int layer,const string &role,c
             }
 #endif
         };
-        for(int a=-1;a<6;a++) {
+        for(int a=-1;a<variants;a++) {
             CHECK(cudaMemset(y,a<0 ? 254 : 255,out.size()*4));
             run(a);
             CHECK(cudaMemcpy(a<0 ? ref.data() : out.data(),y,out.size()*4,cudaMemcpyDeviceToHost));
+#ifdef AFFINE_GATE
+            if (a<0)
+                for (float value : ref)
+                    require(std::isfinite(value),"unwritten or nonfinite raw reference");
+#endif
             if(a>=0) require(!memcmp(ref.data(),out.data(),out.size()*4),"prompt expert mismatch");
         }
         printf("exact layer=%d role=%s seed=%d batch=%d count=%zu\n",layer,role.c_str(),seed,b,ref.size());
@@ -106,8 +124,8 @@ template<int T,int N> void measure(Weights &model,int layer,const string &role,c
             break;
         }
 #endif
-        for(int pass=-1;pass<8;pass++) for(int j=0;j<6;j++) {
-            int a=pass%2 ? 5-j : j;
+        for(int pass=-1;pass<8;pass++) for(int j=0;j<variants;j++) {
+            int a=pass%2 ? variants-1-j : j;
             CHECK(cudaEventRecord(start));
             for(int rep=0;rep<12;rep++) run(a);
             CHECK(cudaEventRecord(stop));
@@ -125,16 +143,20 @@ template<int T,int N> void measure(Weights &model,int layer,const string &role,c
 
 #ifdef ROUTED_TILES
 int main(int argc, char **argv) try {
-    require(argc==1 || argc==3,"usage: routed_tiles [4|5 arm]");
+    require(argc==1 || argc==3,"usage: test [4|5 arm]");
     int bits = argc==3 ? std::stoi(argv[1]) : 0;
     sample = argc==3 ? std::stoi(argv[2]) : 0;
-    require(argc==1 || ((bits==4 || bits==5) && sample>=1 && sample<=5),"invalid tile probe");
+    require(argc==1 || ((bits==4 || bits==5) && sample>=1 && sample<variants),"invalid tile probe");
 #else
 int main() try {
 #endif
     size_t free,total;
     CHECK(cudaMemGetInfo(&free,&total));
+#ifdef AFFINE_GATE
+    require(free>=23000*MiB,"GPU busy");
+#else
     require(free>20ull*1024*MiB,"GPU busy");
+#endif
     Weights model("C:/models/Qwen4-35B-A3B");
     int counts[40][256];
     std::ifstream f("results/prefix-150000.bin",std::ios::binary);

@@ -1,0 +1,6 @@
+turn,pos,forecast_skip,actual_skip,forecast_width,actual_width,forecast_keep,actual_keep,old_match,new_match,max_confidence_delta
+0,370,0,1,2,1,1,1,0,0,0.0020744368271077285
+2,312,0,0,2,1,2,1,1,1,0.0017065000738402947
+2,983,0,0,2,1,2,1,1,1,0.002227194778257613
+2,1073,0,0,1,1,1,1,1,2,0.6167011100044342
+3,187,0,0,3,2,1,1,0,0,0.0035411368705104973

@@ -148,6 +148,77 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v62 draft coverage and target-only rounds
+
+Read the [draft study](../docs/DRAFT_SKIPS.md) for definitions and paired measurements. Run the public checks from the root with Python assertions enabled. These commands use the committed CSV files only.
+
+```powershell
+python tools/replay62.py
+python tools/affine62.py
+python tools/trials62.py
+python tools/session62.py
+```
+
+The [coverage](v62-coverage.csv), [proposal schedules](v62-plans.csv), [reuse and skip estimates](v62-tails.csv) and [extended vocabulary replay](v62-extensions.csv) come from post-turn diagnostics. The [CUDA event timings](v62-table.csv), [Nsight Compute counters](v62-compute.csv) and [v61 draft ranges and kernels](v62-draft.csv) help price the work. Only the unprofiled [trial records](v62-trials.csv), [per-width costs](v62-rounds.csv), [tool waits](v62-waits.csv), [prompt progress](v62-chunks.csv) and [hardware samples](v62-hardware.csv) describe end-to-end performance. The separate v62 Systems trace includes [the schedule audit](v62-audit.csv), [individual differences](v62-drift.csv), [draft calls](v62-ranges.csv), [target launches](v62-targets.csv) and [exclusive kernel time](v62-verification.csv).
+
+For a new local comparison use the [v58 prerequisites and variables](#v58-prefill-investigation) and a fresh set of labels. The agent harness requires the frozen private review and tool history. Use an x64 VS developer shell. Verify the GPU is idle with at least 23,000 MiB free, then run each process separately.
+
+```powershell
+cmake -S . -B build/tails62 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/tails62 --parallel 2 --target spec150 verify draw_policy host_workers selector_test
+ctest --test-dir build/tails62 -R '^(verify|draw_policy|host_workers|selector_test)$' --output-on-failure
+$common.Candidate = 'build/tails62/spec150.exe'
+$common.HistoryLabel = 'agent57-cache-packed'
+$common.ProtectedExperts = 0
+$common.ShapeQ8 = $true
+$common.WideQ4 = $true
+$common.DrawWeight = 0.5
+$common.ZipQ8 = $true
+$common.ZipDown = $true
+.\tools\bench-agent.ps1 @common -Tag newskip62 -TailSkip
+.\tools\bench-agent.ps1 @common -Tag newbase62
+$env:QWEN_EXE = (Resolve-Path $common.Candidate).Path
+$keep = [array]::IndexOf($opts, '--expert-keep') + 1
+if ($keep -lt 1 -or $opts[$keep] -ne '96') { throw 'unexpected expert policy' }
+$opts[$keep] = '0'
+$opts += @('--shape-q8','--wide-q4','--draw-weight','0.5','--zip-q8','--zip-down')
+python tools/spec150.py newbase62 @opts
+python tools/spec150.py newskip62 @opts --tail-skip
+python tools/spec150.py newskip62b @opts --tail-skip
+python tools/spec150.py newbase62b @opts
+.\tools\bench-agent.ps1 @common -Tag newbase62b
+.\tools\bench-agent.ps1 @common -Tag newskip62b -TailSkip
+```
+
+For independent diagnostics, build `spec150`, `proposal_replay` and `draft_table` in `build/ranks62`. Run `tools/choices62.py capture agent` and `tools/choices62.py capture fixed` with Python to repeat the original v61 settings and record private post-turn data. These commands and the `export` modes are tied to the original local artifacts, paths and binary fingerprints. To study a different run, use the same two audit arguments with new destinations. Keep token IDs, draft activations, traces, histories and outputs private.
+
+```powershell
+$dir = 'results/v62-audit-agent'
+.\build\ranks62\draft_table.exe $dir > results/new-table-agent.csv
+$metrics = python -c "import sys; sys.path.insert(0,'tools'); import zip60; print(','.join(zip60.COUNTERS.values()))"
+foreach ($n in 26624,32768,248320) {
+    ncu.bat --profile-from-start off --launch-count 3 --metrics $metrics --export "profiles/new-table-$n" build/ranks62/draft_table.exe $dir $n
+}
+```
+
+Repeat the table test on the fixed capture. The replay exporter invokes the CPU selector on missing local predictions. `python tools/session62.py capture` uses the verified agent candidate in a separate Nsight Systems process with node tracing and live decision replay. Only the normal benchmark harness contributes rates.
+
+The separate [prefill experiment](../docs/DRAFT_SKIPS.md#prefill-experiment-with-shared-quantization-coefficients) tested Q4_K and Q5_K expert gate and up products. See the [paired summary](v62-affine-summary.csv), [individual timings](v62-affine.csv) and [Nsight Compute counters](v62-affine-compute.csv). The test needs the same local weights and routing frequencies as [v61](#v61-routed-down-projections). Run it twice under different output names. Use the metric list above and capture both long and short lists.
+
+```powershell
+cmake -S . -B build/affine62 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/affine62 --parallel 2 --target affine_gate
+foreach ($tag in 'a','b') {
+    .\build\affine62\affine_gate.exe > "results/new-affine-$tag.log"
+    if ($LASTEXITCODE) { throw 'expert projection comparison failed' }
+}
+foreach ($bits in 4,5) {
+    foreach ($arm in 11,13) {
+        ncu.bat --profile-from-start off --launch-count 4 --metrics $metrics --export "profiles/new-affine-$bits-$arm" build/affine62/affine_gate.exe $bits $arm
+    }
+}
+```
+
 ## v61 routed down projections
 
 See the [results and kernel design](../docs/ROUTED_DOWN.md), [initial timings](v61-down.csv), [revised timings](v61-explicit.csv), [initial](v61-compute.csv) and [revised](v61-explicit-compute.csv) Nsight Compute counters. The [trial table](v61-trials.csv) records visible output fingerprints, startup, fresh prefill, first-token times, visible timings and free memory. See also [per-width costs](v61-rounds.csv), [known input waits](v61-waits.csv), [checkpoints](v61-chunks.csv) and [hardware](v61-hardware.csv).

@@ -120,6 +120,8 @@ For the [four-position prompt projections](docs/FOUR_POSITIONS.md), include inpu
 
 For [routed down projections](docs/ROUTED_DOWN.md), include activation and both tile lists in the comparison. Test Q5_K and signed Q6_K independently on 240 and 256 positions. Check all scattered floats against raw weights and verify the register and load-sector costs with Nsight Compute. Keep expert retention identical across kernel comparisons. Run `python tools/down61.py`, `python tools/trials61.py` and `python tools/session61.py` for the published data.
 
+For [draft coverage and skip decisions](docs/DRAFT_SKIPS.md), use `python tools/replay62.py`, `python tools/trials62.py` and `python tools/session62.py`. Use `python tools/affine62.py` to check both routed gate lists in the separate prefill experiment. Keep `--audit-choices` data private and separate from timed runs. Replay width and acceptance on the actual live anchors. A `-2` draw record means a target-only step with one committed row. Check the feature hash, target mass and ordered publication of that row before trusting a skip. Compare both switch settings with the same binary in both orders.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

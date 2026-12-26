@@ -94,9 +94,9 @@ def verify_trace(db,label,sha,binary,base,script,args):
     return log
 
 
-def extract_targets(db,live):
+def extract_targets(db,live,expected=2358):
     ranges = list(db.execute("SELECT start,end FROM NVTX_EVENTS WHERE text='target verify' ORDER BY start"))
-    assert len(ranges)==len(live)==2358
+    assert len(ranges)==len(live)==expected
     calls = list(db.execute("""SELECT start,end FROM CUPTI_ACTIVITY_KIND_RUNTIME
         JOIN StringIds ON nameId=id WHERE value LIKE 'cudaGraphLaunch%' AND start>=? ORDER BY start""",
                             (ranges[0][0],)))

@@ -14,6 +14,8 @@ On the measured system, v57 streamed **316.32 visible tokens/s** on a fixed 150,
 
 ### Next performance goal
 
+The [v62 draft experiments](docs/DRAFT_SKIPS.md) improved visible generation on the 74-file review from **189.48 to 192.25 tok/s** in two matched pairs. Follow-ups including first-token waits rose from 147.20 to 148.49 tok/s. The experimental scheduler skipped 504 draft passes per conversation while preserving every output ID. Fresh prefill averaged **147.43 s at 150K** and **195.20 s at 192,574 tokens**. The new switch acts only after prefill. Fixed replies averaged 311.54 tok/s, with two below 300. **v57 remains the qualified reference.**
+
 The [v61 expert projection tests](docs/ROUTED_DOWN.md) cut fresh prefill from **150.26 to 147.09 seconds** at 150K across two pairs in opposite orders. The 74-file review opened in **191.66 seconds**, down from 199.26 in one matched pair. It streamed at **190.22 tok/s** with 147.48 tok/s across follow-ups including waits. The fixed test reached 313.84 tok/s pooled and missed the 300 tok/s floor twice. The new path remains opt-in. These comparisons use one executable with demand-based expert retention on both sides.
 
 The [v60 four-position Q8 study](docs/FOUR_POSITIONS.md) brought fresh prefill down to **148.10 s** on average at 150K and **194.03 s** in one 74-file review. The fixed test streamed at 316.11 tok/s pooled. One of twelve replies reached 299.949 tok/s, just under the 300 tok/s floor. The agent streamed at 188.57 tok/s with 96 protected expert slots per layer. These projections are opt-in. The qualified reference remains v57.
