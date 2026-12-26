@@ -1,0 +1,63 @@
+"""Recompute paired warp costs from real 150K gate replays, without a GPU."""
+from collections import defaultdict
+import csv
+from pathlib import Path
+from statistics import median
+import sys
+
+WIDTHS = {4: 86, 6: 79, 8: 147}  # v44, one independent process
+LAYERS = {12: 24, 13: 16}
+FILE = Path("benchmarks/v45-gates.csv")
+
+
+def export():
+    from gates19 import read
+
+    header = ["run", "offset", "width", "type", "layers", "arm", "pass", "us_per_layer"]
+    rows = []
+    for tag in "ab":
+        path = Path(f"results/v45-pair-{tag}.log")
+        _, layers = read(path, 6)
+        assert layers == LAYERS
+        for line in path.read_text(encoding="utf-8-sig").splitlines():
+            if line.startswith("tiles "):
+                values = dict(item.split("=") for item in line.split()[1:])
+                rows.append([tag, *(values[k] for k in ("offset", "b", "type", "layers", "arm", "pass", "us"))])
+    with FILE.open("w", newline="") as out:
+        w = csv.writer(out, lineterminator="\n")
+        w.writerow(header)
+        w.writerows(rows)
+
+
+def report():
+    data = defaultdict(dict)
+    with FILE.open() as f:
+        for r in csv.DictReader(f):
+            key = (r["run"], int(r["offset"]), int(r["width"]), int(r["type"]), int(r["arm"]))
+            i = int(r["pass"])
+            assert key[0] in ("a", "b") and key[1] in (24, 96) and key[2] in WIDTHS
+            assert int(r["layers"]) == LAYERS[key[3]] and 0 <= key[4] <= 13
+            assert i not in data[key] and 0 <= i < 8 and 0 < float(r["us_per_layer"]) < 10000
+            data[key][i] = float(r["us_per_layer"])
+    assert len(data) == 2 * 2 * 3 * 2 * 14 and all(len(v) == 8 for v in data.values())
+    for tag in "ab":
+        for q in LAYERS:
+            def cost(arm):
+                return sum(n * median(data[tag, offset, b, q, arm].values())
+                           for b, n in WIDTHS.items() for offset in (24, 96)) / (2 * sum(WIDTHS.values()))
+
+            control = cost(0)
+            fastest = min(range(1, 14), key=cost)
+            print(tag, q, f"control {control:.3f} us, best pair {fastest} at {cost(fastest):.3f} us",
+                  f"({100 * (cost(fastest) / control - 1):+.2f}%), arm 3 {cost(3):.3f} us")
+            print("arms 1-13 %", *[round(100 * (cost(i) / control - 1), 2) for i in range(1, 14)])
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("enable Python assertions")
+    if sys.argv[1:] == ["--export"]:
+        export()
+    elif sys.argv[1:]:
+        raise SystemExit("use --export only with local replay logs")
+    report()

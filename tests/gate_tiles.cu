@@ -5,6 +5,9 @@
 #include "../src/grouped.cuh"
 #include "../src/decode.cuh"
 #include <cuda_profiler_api.h>
+#ifdef Q4_PAIRED_GATE
+#include "paired_gate.cuh"
+#endif
 #ifdef Q4_MORE_GATE
 #include "row_gate.cuh"
 #endif
@@ -73,7 +76,31 @@ static void recordGate(int layer, cudaStream_t s, Bank bank, B g, B u, C input, 
 template<int Type> void launchGate(int l,int b,int arm,cudaStream_t s) {
     auto p = recorded + l;
     auto h = layers[l];
-#ifdef Q4_PLANAR
+#ifdef Q4_PAIRED_GATE
+    #define ARGS h.bank,h.gate,h.up,p->input,p->result,p->slots,p->peers,8*b
+    #define TRY(ID,T,K,U,J,A) case ID: \
+        pairedGate<Type,T,K,U,J,A><<<dim3(32768/T,8*b+(b+1)/2),T,0,s>>>(ARGS); break
+    switch (arm) {
+        case 0:
+            tiledGate<Type,128,8,(Type==Q4K?4:2),17,2,2,8,(Type==Q4K?2:0)>
+                <<<dim3(128,8*b+(b+1)/2),128,0,s>>>(ARGS);
+            break;
+        TRY(1,128,8,2,false,true);
+        TRY(2,128,8,4,false,true);
+        TRY(3,128,8,8,false,true);
+        TRY(4,128,8,4,true,true);
+        TRY(5,128,9,4,true,true);
+        TRY(6,128,10,4,true,true);
+        TRY(7,128,10,2,true,true);
+        TRY(8,128,8,4,true,false);
+        TRY(9,256,4,4,true,true);
+        TRY(10,256,5,4,true,true);
+        TRY(11,256,4,2,false,false);
+        TRY(12,128,9,2,false,false);
+        TRY(13,128,7,8,true,true);
+        default: throw std::runtime_error("invalid paired gate experiment");
+    }
+#elif defined(Q4_PLANAR)
     #define ARGS h.bank,h.gate,h.up,p->input,p->result,p->slots,p->peers,8*b
     #define TRY(ID,K,U,M) case ID: \
         if(b>=4) planarGate<Type,K,U,M,2><<<dim3(128,8*b+(b+1)/2),128,0,s>>>(ARGS); \
@@ -437,10 +464,10 @@ static void measureGates(int b,int offset,int profile) {
         }
         require(count>0,"expected both bank formats");
         constexpr int arms = 14;
-#ifdef Q4_PANEL_DOWN
+#if defined(Q4_PANEL_DOWN) || defined(Q4_PAIRED_GATE)
         if (profile >= 0 && std::getenv("Q4_PROFILE_ARM")) {
             profile = std::stoi(std::getenv("Q4_PROFILE_ARM"));
-            require(profile >= 0 && profile < arms, "invalid down panel arm");
+            require(profile >= 0 && profile < arms, "invalid replay arm");
         }
 #endif
         cudaGraphExec_t exec[arms] = {};

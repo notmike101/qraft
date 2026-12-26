@@ -66,6 +66,8 @@ For expert kernels, time Q5_K and Q6_K layers separately at each affected width.
 
 For concurrent expert fills, exercise both empty and full miss sets. Compare the gate outputs and all three weight planes, including repeated routes that need a second group. In traces measure the interval from lookup to down projection as well as overlap. Separate profiler output names from block test logs. The [transfer study](docs/COLD_GATES.md) shows why more concurrent work can still take longer.
 
+When a warp split adds activation reads, check global load sectors, instructions, barrier stalls and DRAM traffic together. A higher L1 hit rate can accompany more work. The [paired warp replay](docs/PAIRED_WARPS.md) includes a model-free audit of the recorded timings.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.
