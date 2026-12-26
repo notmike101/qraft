@@ -39,6 +39,8 @@ COLLECTION = [
     ("v39-live-shift", "Shifted expert products", "v39-live-shift.html"),
     ("v40-live-tile", "Tiled vocabulary projection", "v40-live-tile.html"),
     ("v41-live-out", "Row-wise Q8 projections", "v41-live-out.html"),
+    ("v42-live-qsa", "Shared sparse index keys", "v42-live-qsa.html"),
+    ("v43-live-both", "Router and shared expert panels", "v43-live-both.html"),
 ]
 
 
@@ -59,7 +61,13 @@ def collect(limit):
             extended = tag in {"v18-live-width","v19-live-gate","v20-live-joint","v21-live-pair","v22-live-pages","v23-live-inter","v25-live-multi","v27-live-lanes","v28-live-bias"}
             # The shared head changes proposal precision and widths. Keep the
             # same exact ID and byte checks across policies below.
-            group = "window" if tag in ("v32-live-window","v33-live-reduce","v37-live-norm","v38-live-three","v39-live-shift","v40-live-tile","v41-live-out") else "tiled" if tag in ("v29-live-tiles","v30-live-six") else "shared" if tag == "v26-live-share" else extended
+            if tag in ("v32-live-window", "v33-live-reduce", "v37-live-norm", "v38-live-three",
+                       "v39-live-shift", "v40-live-tile", "v41-live-out", "v42-live-qsa", "v43-live-both"):
+                group = "window"
+            elif tag in ("v29-live-tiles", "v30-live-six"):
+                group = "tiled"
+            else:
+                group = "shared" if tag == "v26-live-share" else extended
             assert matched.setdefault(group, fingerprint) == fingerprint
             if group:
                 assert len([line for line in fingerprint[0] if line.startswith("widths_123468 ")]) == 6

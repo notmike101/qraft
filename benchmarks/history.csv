@@ -32,3 +32,4 @@ v39,273.691029,157.241669,Decode packed Q4 and Q5 products with fewer shifts in 
 v40,277.866068,157.624562,Reuse activations across four or eight rows in the signed Q6_K target output matrix.
 v41,278.397874,157.570679,Reuse Q8 activation vectors across rows in selected DeltaNet and attention projections.
 v42,281.877674,156.873979,Share QSA index keys across prompt and verification queries.
+v43,286.071143,156.413693,Batch FP32 router scores and share Q8 down weights across verified positions.

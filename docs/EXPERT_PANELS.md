@@ -80,3 +80,44 @@ try {
     $env:Q4_PROFILE_ARM = $old
 }
 ```
+
+## Separating the two switches
+
+The [eight restored runs](../benchmarks/v43-saved.txt) used a single binary. Each started from the saved 150K checkpoint, generated all six answers, and exited. The first four tested control, router, down and both. The last four reversed that order.
+
+| Switches | First pass tok/s | Reverse pass tok/s | Pooled tok/s | Verification saved across both runs |
+|---|---:|---:|---:|---:|
+| Neither | 284.98 | 287.84 | 286.41 | — |
+| Router | 288.52 | 289.95 | 289.23 | 144.0 ms |
+| Down | 289.70 | 290.33 | 290.01 | 186.7 ms |
+| Both | 291.87 | 292.05 | 291.96 | 291.6 ms |
+
+The [width totals](../benchmarks/v43-widths.csv) give 268 µs less verification per round with both switches, a 1.94% gain in pooled visible throughput. The controls themselves differed by 1.00%. Each process ran 545 rounds with 1,867 proposals, 1,586 acceptances and 890 expert misses. The generated IDs, rendered output, EOS, rollback counts, expert and KV requests matched. Starting from a checkpoint changes the opening placement. Compare these rates within this table.
+## Two fresh starts at 150K
+
+Both independent starts used the same [arguments](../benchmarks/v43-args.json), a 65,536-row draft and a 248,320-row target with full sampling. Each evaluated the full 150,000-token coding prompt on seed 16. Seeds 17–21 each restored that prefix. The output reserve stayed at 512. All timings here exclude profilers.
+
+| Seed | v42 pooled tok/s | v43 A | v43 B | v43 pooled | Observed ms/round | Budget at 300 tok/s |
+|---:|---:|---:|---:|---:|---:|---:|
+| 16 | 258.68 | 262.08 | 261.59 | 261.84 | 14.331 | 12.508 |
+| 17 | 268.84 | 273.40 | 271.41 | 272.40 | 12.730 | 11.559 |
+| 18 | 294.96 | 300.46 | 299.94 | 300.20 | 13.967 | 13.976 |
+| 19 | 286.00 | 290.57 | 286.54 | 288.54 | 13.077 | 12.578 |
+| 20 | 275.11 | 280.61 | 279.45 | 280.03 | 13.683 | 12.772 |
+| 21 | 341.27 | 349.64 | 347.81 | 348.72 | 14.834 | 17.244 |
+
+The [two starts](../benchmarks/coding150k.csv) reached 286.86 and 285.29 tok/s. Across 4,250 first-to-last intervals the combined rate of **286.07 tok/s** beat v42 by 1.49% and v4-slim by 87.37%. Fresh generation pooled at 261.84 and warm generation at 291.94 tok/s. Only three of twelve streams cleared 300. Seed 18 crossed the line on the first start and missed by 0.06 tok/s on the second.
+
+[Verification](../benchmarks/v43-widths.csv) took 207.43 ms less than in the two historical v42 starts, including 113.91 ms saved at width eight. Streaming fell by 221.02 ms in total. The [average round](../benchmarks/v43-cost.txt) took 13.63 ms, with 11.73 ms in the target and 1.63 ms in the draft. At this acceptance rate the 305.351 tok/s goal allows 12.77 ms per round. Reaching it takes another 6.74% in throughput. The slowest individual stream needs 14.68% more to reach 300.
+
+The [fingerprints](../benchmarks/recordings.json) and local byte comparisons matched v4-slim on prompt tokens, 4,262 output tokens, rendered answers and twelve EOS stops. The same generated-code errors remain. The seed 17 answer fails an included assertion, and seeds 17, 19 and 20 fail a fractional-input probe. Output parity on this task does not establish general accuracy.
+
+### Fresh prefill and hardware
+
+[Fresh prefill](../benchmarks/v43-prefill.csv) took 155.27 and 157.56 seconds, averaging 156.41 seconds or 959 prompt tokens/s. The mean fell 0.46 s relative to v42. Neither new kernel runs during prefill and the two starts differed by 2.29 s. Both still scheduled 52 uploads totaling 25.30 GB. The first visible token took 157.74 s on average, excluding 8.84 s of model load. Including the first-token waits, the two fresh requests delivered 2.39 tok/s.
+
+[Hardware samples](../benchmarks/v43-host.txt) showed PCIe Gen3 ×8 under load. GPU utilization medians were 100% during prompt processing and 98% during generation. Median receive rates during generation were 379 and 417 MiB/s. Each process requested 1.957 GB of expert weights and 0.773 GB of KV fills for the six answers, unchanged from v42. These logical requests and sampled wire rates measure different things.
+
+CUDA reported 748 MiB free at every reply boundary. The process peaked at 46.00 GiB of working set. WDDM samples reached 22.32 GiB dedicated and 23.07 GiB shared memory, including host backing. Sampling can miss short-lived allocations and paging.
+
+For the [150K protocol](../benchmarks/README.md#fixed-150k-experiment), use the [v42 arguments](../benchmarks/v42-args.json) with `--route-panel --panel-down`. Drop either flag to isolate the other change. `python tools/check43.py timing` recomputes the per-width differences using the published tables.
