@@ -72,6 +72,8 @@ When changing the DFlash2 proposal vocabulary, record its size and selection rul
 
 Before changing recurrent state ownership, test both starting buffers and all rejection lengths. Check that checkpoint save and journal reuse see the committed state. For temporary KV storage, prove that every residual is consumed before its address can receive a live KV write. See [state and storage tests](docs/STATE_BANKS.md).
 
+For dense BF16 projections, preserve each lane’s FP32 accumulation and reduction order. Time the scalar case and odd batch widths separately. Check the actual full-vocabulary outputs after testing individual matrices. The [PLE benchmark](docs/PLE_ROWS.md) includes both levels of testing.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

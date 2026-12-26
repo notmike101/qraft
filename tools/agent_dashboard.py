@@ -199,6 +199,8 @@ def card(run, index=None, turns=None):
         modes.append("Shared expert down projections")
     if report.get("rotate_state"):
         modes.append("Alternating DeltaNet state buffers")
+    if report.get("ple_rows"):
+        modes.append("Batched PLE projections")
     if report.get("future_kv"):
         modes.append("Prefill staging in unused KV rows")
     if report.get("code_vocab"):

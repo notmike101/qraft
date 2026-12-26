@@ -20,6 +20,7 @@
 #include "host_workers.h"
 #include "host_pack.h"
 #include "prefill_chunks.h"
+#include "ple_rows.cuh"
 #include <numeric>
 #include <chrono>
 #include <memory>
@@ -1132,11 +1133,19 @@ struct Engine {
         linear(s, get(name + "up.weight"), a.lo, a.gate, b, nullptr, false, final ? 256 : 260);
         mix<<<dim3(8, b), 256, 0, s>>>(a.normalized, a.gate, a.input);
     }
+    bool pleBatch = false;
     void ple(int b) {
         Range range("PLE");
         auto &a = *work;
-        linear(s, get("blk.1.ple_key.weight"), a.ngram, a.x, b);
-        linear(s, get("blk.1.ple_value.weight"), a.ngram, a.output, b);
+        auto &key = get("blk.1.ple_key.weight");
+        auto &value = get("blk.1.ple_value.weight");
+        if (pleBatch && decoding && b > 1 && blockWidth(b)) {
+            projectPle(s, key, a.ngram, a.x, b);
+            projectPle(s, value, a.ngram, a.output, b);
+        } else {
+            linear(s, key, a.ngram, a.x, b);
+            linear(s, value, a.ngram, a.output, b);
+        }
         pleGate<<<4 * b, 256, 0, s>>>(a.res, a.x, a.output, get("blk.1.ple_norm_key.weight").fp(),
                                       get("blk.1.ple_norm_query.weight").fp(),
                                       get("blk.1.ple_norm_conv.weight").fp(), a.normalized);
@@ -2077,7 +2086,8 @@ struct Engine {
     cudaGraphExec_t captured(int b, bool head, bool io) {
         bool batchIO = decoding && head && verifyList;
         auto &exec =
-            graphs[(rotateState && journal ? 16384 : 0) + (head ? b : -b) + (variant ? 2048 : 0) + (decoding ? 4096 : 0) + (batchIO ? 8192 : 0)];
+            graphs[(pleBatch ? 32768 : 0) + (rotateState && journal ? 16384 : 0) + (head ? b : -b) +
+                   (variant ? 2048 : 0) + (decoding ? 4096 : 0) + (batchIO ? 8192 : 0)];
         if (!exec) {
             cudaGraph_t g;
             CHECK(cudaStreamBeginCapture(s, cudaStreamCaptureModeThreadLocal));

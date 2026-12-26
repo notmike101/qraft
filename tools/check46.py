@@ -58,11 +58,11 @@ def validate(labels, agent=False):
     print("Matched full vocabulary, sampling, outputs, rounds, rollbacks and requests")
 
 
-def saved():
+def saved(labels=SAVED, filename="v46-saved.csv", audit=validate):
     from compare16 import process, signatures
-    validate(SAVED)
+    audit(labels)
     rows = []
-    for label in SAVED:
+    for label in labels:
         folder, meta = process(label)
         with (folder / "timings.csv").open() as f:
             for r, ids, widths in zip(csv.DictReader(f), signatures(folder, "generated_ids "),
@@ -72,22 +72,22 @@ def saved():
                 rows.append(dict(label=label, **{k: r[k] for k in FIELDS}, scalar=widths.split()[1],
                                  **{k: r[k] for k in ("visible_ms", "draft_ms", "verify_ms", "free")},
                                  output_ids_sha256=h, executable_sha256=meta["sha256"]))
-    with (B / "v46-saved.csv").open("w", newline="") as f:
+    with (B / filename).open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]), lineterminator="\n")
         w.writeheader()
         w.writerows(rows)
 
 
-def report():
+def report(labels=SAVED, filename="v46-saved.csv", candidate="rotate", control="v45"):
     from check45 import validate_ranks
     validate_ranks()
     with (B / "coding150k.csv").open() as f:
-        ref = {r["seed"]: r for r in csv.DictReader(f) if r["build"] == "v45" and r["start"] == "A"}
-    with (B / "v46-saved.csv").open() as f:
+        ref = {r["seed"]: r for r in csv.DictReader(f) if r["build"] == control and r["start"] == "A"}
+    with (B / filename).open() as f:
         rows = list(csv.DictReader(f))
     assert len(rows) == 24 and len(ref) == 6 and len({r["executable_sha256"] for r in rows}) == 1
     print("label pooled_tps low_tps draft_ms/round verify_ms/round snapshots restores")
-    for i, label in enumerate(SAVED):
+    for i, label in enumerate(labels):
         batch = rows[6*i:6*i+6]
         for j, r in enumerate(batch):
             assert r["label"] == label and int(r["seed"]) == 16 + j
@@ -102,7 +102,7 @@ def report():
         low = min(1000 * (int(r["visible"])-1) / float(r["visible_ms"]) for r in batch)
         print(label, round(2125000/sum(float(r["visible_ms"]) for r in batch), 3), round(low, 3),
               cost("draft_ms"), cost("verify_ms"), total("rounds")-total("scalar"), total("rollbacks"))
-    for label in ("base", "rotate"):
+    for label in ("base", candidate):
         ms = sum(float(r["visible_ms"]) for r in rows if label in r["label"])
         print(label, "pooled across both orders", 4250000/ms)
 

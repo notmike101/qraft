@@ -14,6 +14,8 @@ On the measured system, v46 streamed **296.26 visible tokens/s** on a fixed 150,
 
 ### Current experiments
 
+The [batched PLE experiment](docs/PLE_ROWS.md) reuses each BF16 embedding projection weight across speculative positions. In isolation the larger projection fell from 300 to 72 µs at width eight. Width one keeps the scalar kernel.
+
 The [v46 verifier](docs/STATE_BANKS.md) rotates between two existing DeltaNet state buffers. In opposite-order tests with the same saved 150K prefix, generation rose from 297.13 to 301.31 tok/s. The change avoided 35.99 GB of GPU-local copies across six replies. A separate prefill option temporarily stores activations in attention cache rows before they are needed. This cut scheduled weight uploads from 35.03 to 17.52 GB per fresh prompt. Mean prefill fell from 156.67 to 155.13 seconds.
 
 The [v45 draft vocabulary](docs/SOURCE_RANKS.md) uses 24,576 rows chosen from the initial prompt and a Python standard-library frequency ranking. The smaller table made room for 115 more experts during generation. Draft time fell from 1.62 to 1.41 ms per round, and requested expert bytes fell 13.14%. The target still scores all 248,320 tokens. A [separate warp experiment](docs/PAIRED_WARPS.md) increased global load traffic and slowed the gate, so the engine kept the original kernel.

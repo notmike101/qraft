@@ -133,7 +133,8 @@ int main(int argc, char **argv) try {
     bool laneUp = option == "--lane-up" || option == "--lane-both";
     bool laneDown = option == "--lane-down" || option == "--lane-both";
     bool singleOverlap = option == "--single-overlap";
-    const bool rotateState = option == "--rotate-state";
+    const bool pleBatch = option == "--ple-rows";
+    const bool rotateState = pleBatch || option == "--rotate-state";
     int coldGates = option == "--cold-gate" ? 1 : (option == "--cold-separate" || rotateState) ? 2 : 0;
     bool expertPanels = coldGates || option == "--expert-panels";
     bool scorePanel = expertPanels || option == "--score-panel";
@@ -176,7 +177,7 @@ int main(int argc, char **argv) try {
     require(
         (option.empty() || paired || option == "--profile4") && (!rollback || pairs),
         "expected --paired, --bank, --compact, --heads, --pairs, --down, --vectors, --hc, "
-        "--hc-up, --qsa, --mid-widths, --split-fill-rollback, --rotate-state, --lane-up, --lane-down, --lane-both, --warp-scales, --dual-gate, --mask-routes, --shared-group, --both-experts, --hc-vec, "
+        "--hc-up, --qsa, --mid-widths, --split-fill-rollback, --rotate-state, --ple-rows, --lane-up, --lane-down, --lane-both, --warp-scales, --dual-gate, --mask-routes, --shared-group, --both-experts, --hc-vec, "
         "--fast-attn, --panels, "
         "--router, --route-codes, --quad or --full, "
         "optionally "
@@ -283,6 +284,7 @@ int main(int argc, char **argv) try {
         e.sharedGroup = (group || both) && fast;
         e.replayGraph = full;
         e.rotateState = rotateState;
+        e.pleBatch = pleBatch;
         e.blockHc = (fast || quad) ? hc : 0;
         e.vectorHead = vectors || hc || attention;
         e.vectorExperts = vectors && fast;
