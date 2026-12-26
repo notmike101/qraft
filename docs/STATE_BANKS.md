@@ -117,3 +117,28 @@ All 4,515 visible tokens, rendered bytes, stop conditions, cue checks and cache 
 In the [width breakdown](../benchmarks/v46-session-widths.csv), widths one and two handled 1,908 of 2,525 rounds. Widths four and above consumed 23.96% of target verification time here and 70.68% on the fixed task. The agent advanced 1.79 visible intervals per round, compared with 3.91 on the fixed prompt. The two benchmarks differ in task, context, reuse and proposal acceptance.
 
 Use `python tools/check46.py agent` with the original logs and `python tools/sweep46.py` with the published data. The [agent replay guide](../benchmarks/README.md) describes how to run a new investigation.
+
+## Counter check on a width-six block
+
+Nsight Compute sampled the fifth matching recurrence kernel in the width-six `blockcost` capture. The first attempt with rotation stopped at the 640 MiB free-memory check. Both profile modes now reserve an additional 256 MiB **in the diagnostic executable only**, which placed nine layers on host memory. The reruns used the same binary, recorded all six exact-width checks and left 1,106 and 1,030 MiB free respectively. These diagnostic runs do not contribute to the generation rates.
+
+| Counter | In place | Rotating |
+| --- | ---: | ---: |
+| Duration | 14.34 µs | 15.14 µs |
+| Warp instructions executed | 1,798,144 | 1,843,200 |
+| Registers per thread | 37 | 37 |
+| Achieved occupancy | 75.68% | 76.14% |
+| L1/TEX hit rate | 82.18% | 76.78% |
+| L2 hit rate | 71.50% | 71.03% |
+| DRAM read | 2.33 MB | 2.30 MB |
+
+The bank selector added 2.51% more instructions. The two isolated kernels had similar occupancy. A single replay cannot establish a production timing difference of less than a microsecond. The Systems traces and the unprofiled comparison above measure the effect of eliminating journal copies.
+
+```powershell
+$metrics = 'dram__bytes_read.sum,dram__bytes_write.sum,smsp__inst_executed.sum'
+foreach ($arm in 'inplace','bank') {
+    $symbol = if ($arm -eq 'bank') { 'bankDelta' } else { 'delta' }
+    $mode = if ($arm -eq 'bank') { '--rotate-state-profile' } else { '--cold-separate-profile' }
+    ncu.bat --profile-from-start off --kernel-name-base function --kernel-name $symbol --launch-skip 4 --launch-count 1 --metrics $metrics --section SpeedOfLight --section LaunchStats --section Occupancy --section WarpStateStats --section MemoryWorkloadAnalysis --export "profiles/v46-$arm" build/blockcost.exe $mode
+}
+```
