@@ -245,8 +245,9 @@ def card(run, index=None, turns=None):
     if report["draft_workspace"]:
         modes.append("Shared prompt workspace")
     if report["width_ms"]:
-        widths = [str(w) for w,ms in zip((1,2,3,4,6,8),report["width_ms"].split(","),strict=True) if float(ms)]
-        modes.append("Verification widths "+", ".join(widths))
+        costs = zip((1, 2, 3, 4, 6, 8), map(float, report["width_ms"].split(",")), strict=True)
+        entries = [f"{width} at {ms:g} ms" for width, ms in costs if ms]
+        modes.append("Verification cost estimates by width · " + ", ".join(entries))
     if report["marginal_rate"]:
         modes.append(f'Marginal cost at {report["marginal_rate"]:g} tok/s')
     wait, reply = report["followup_wait_s"], report["followup_reply_s"]

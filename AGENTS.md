@@ -76,6 +76,8 @@ For dense BF16 projections, preserve each lane’s FP32 accumulation and reducti
 
 For residual gates, compare both attention and FFN matrices with poisoned output buffers. Test odd widths and both state banks. In an adaptive profile, match each layer to its actual verification width and use interval unions for overlapping kernels. Keep kernel durations separate from the measured payload. See [residual gate timings](docs/MIX_ROWS.md).
 
+For speculative width changes, compare the full target outputs, input, stops and arguments independently of the number of proposals. Collect width histograms per reply. Keep offline estimates separate from live decisions and check both against the recorded schedule. Never feed match counts or future token IDs to the serving policy. See [verification costs](docs/VERIFY_COSTS.md).
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

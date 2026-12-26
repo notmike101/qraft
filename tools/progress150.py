@@ -46,6 +46,7 @@ COLLECTION = [
     ("v46-live-banks", "Rotate DeltaNet state and borrow future KV rows", "v46-live-banks.html"),
     ("v47-live-ple", "Batched PLE projections", "v47-live-ple.html"),
     ("v48-live-mix", "Batched residual gates", "v48-live-mix.html"),
+    ("v49-live-linear", "Linear verification costs", "v49-live-linear.html"),
 ]
 
 
@@ -68,7 +69,9 @@ def collect(limit):
             # same exact ID and byte checks across policies below.
             # Changing draft rows changes the width and expert request sequence.
             # The two starts must still agree, including their request counts.
-            if tag in ("v45-live-source", "v46-live-banks", "v47-live-ple", "v48-live-mix"):
+            if tag == "v49-live-linear":
+                group = "linear-widths"
+            elif tag in ("v45-live-source", "v46-live-banks", "v47-live-ple", "v48-live-mix"):
                 group = "source-ranking"
             elif tag in ("v32-live-window", "v33-live-reduce", "v37-live-norm", "v38-live-three",
                        "v39-live-shift", "v40-live-tile", "v41-live-out", "v42-live-qsa", "v43-live-both",
