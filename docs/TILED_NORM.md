@@ -70,3 +70,18 @@ The [paired comparison](../benchmarks/v37-saved.txt) used one executable with 65
 | Tiled first | 276.68 tok/s | 278.49 tok/s | +0.65% |
 
 All four processes matched the 2,131 visible IDs and rendered bytes. Each needed 545 verification rounds, accepted 1,586 of 1,867 proposals, requested 890 expert fills and 94,321 KV pages, and reported 682 MiB free at the lowest response boundary. The difference between the two controls illustrates timing variation. Restoring this diagnostic snapshot also leaves fewer free bytes and a different expert allocation than fresh prefill.
+
+## Two fresh starts at 150K
+
+The [recorded configuration](../benchmarks/v37-args.json) adds only `--tile-norm` to the v33 options. The first request in each process evaluated 150,000 prompt tokens and retained a 512-position output reserve. Five more replies per process reused that prefix. No profiler, launch clock or route recorder ran during these measurements.
+
+| Process | Prefill | First token | Six replies pooled | Slowest reply |
+|---|---:|---:|---:|---:|
+| A | 156.48 s | 157.82 s | 272.28 tok/s | 251.13 tok/s |
+| B | 159.11 s | 160.44 s | 271.53 tok/s | 250.76 tok/s |
+
+Across 4,250 visible intervals v37 took 15.630 seconds, compared with 15.734 for v33. The pooled rate rose **0.66%** to **271.91 tok/s**. The ten prefix hits improved from 274.65 to 276.93 tok/s. The two first replies were essentially even at 251.01 and 250.94 tok/s for v33 and v37 respectively. The normalization change only runs during verification. The difference in prefill is smaller than the spread between the two v37 processes.
+
+All 4,262 visible IDs, output bytes and EOS stops matched v4-slim. The existing failed assertion on seed 17 and fractional-input failures on seeds 17, 19 and 20 remain. Each start matched v33's verification schedule, 934 expert fills and 94,321 KV page requests. Only seed 21 cleared 300 tok/s in both starts. The [time breakdown](../benchmarks/v37-cost.txt) puts target verification at 12.425 ms out of 14.340 ms per round. Reaching the pooled goal at the same acceptance rate requires saving another 1.571 ms per round.
+
+The [hardware samples](../benchmarks/v37-host.txt) show 100% median GPU utilization during prefill and 98% during generation. The link ran at Gen3 ×8 under load. GPU receive rates during generation had medians of 385 and 370 MiB/s. Both processes reported 748 MiB of free GPU memory at their lowest measured reply boundary. WDDM sampled a peak of 22,852 MiB dedicated and 23,626 MiB shared per process. The counters cannot rule out brief paging. The maximum recorded temperature was 78.41 °C. This test covers the fixed workload. The four-turn coding investigation still uses v33.

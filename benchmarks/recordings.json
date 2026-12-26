@@ -38,5 +38,15 @@
     "binary_sha256": "c17c24ec747ef13fe2ec3d8fdbb5d3a1332c2e17beb13ba0ccd70b251abac1b7",
     "prompt_ids_sha256": "90f58268f6482a4aa5a1b9b7710a296563efb4a504c44f7c26bfe5590d29a32f",
     "stdout_sha256": "347787cfe1c29d3ae4a6659f65fd2b4646d39ead4f53401de237f67d8fdb2090"
+  },
+  "v4-v37-live-norm-a": {
+    "binary_sha256": "4ccb70c904250a6eadaeef3e590a33e28b714aaa7444578e9e85a3f88835e636",
+    "prompt_ids_sha256": "90f58268f6482a4aa5a1b9b7710a296563efb4a504c44f7c26bfe5590d29a32f",
+    "stdout_sha256": "347787cfe1c29d3ae4a6659f65fd2b4646d39ead4f53401de237f67d8fdb2090"
+  },
+  "v4-v37-live-norm-b": {
+    "binary_sha256": "4ccb70c904250a6eadaeef3e590a33e28b714aaa7444578e9e85a3f88835e636",
+    "prompt_ids_sha256": "90f58268f6482a4aa5a1b9b7710a296563efb4a504c44f7c26bfe5590d29a32f",
+    "stdout_sha256": "347787cfe1c29d3ae4a6659f65fd2b4646d39ead4f53401de237f67d8fdb2090"
   }
 }

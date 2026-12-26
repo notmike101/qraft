@@ -26,3 +26,4 @@ v29,255.087856,163.620236,"Use custom BF16 Tensor Core kernels for the narrow dr
 v30,259.919173,162.832123,Repack signed six-bit fields for down projections and the full target head. Tune Q5 down projections.
 v32,265.565284,162.377625,Distribute expert reductions across lanes and use TF32 inputs for draft attention.
 v33,270.113373,158.510529,Distribute Q4 expert gate and up sums and joint Q8 projections across warp lanes.
+v37,271.905614,157.793063,Share the residual normalization barrier with activation packing in batched verification.
