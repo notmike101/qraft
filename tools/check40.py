@@ -61,6 +61,64 @@ def validate(labels):
             assert args == json.loads((BENCH / "v39-args.json").read_bytes())
 
 
+def prefill():
+    """Extract measured prefill segments and scheduled weight payload separately."""
+    import re
+    from compare16 import process, signatures
+
+    writer = csv.writer(sys.stdout, lineterminator="\n")
+    writer.writerow(("label", "load_ms", "first_37632_s", "next_37632_s", "third_37632_s",
+                     "next_36864_s", "last_240_s", "sweep_copies", "sweep_bytes", "prefill_ms",
+                     "first_token_ms"))
+    for label in CONTROL + LIVE:
+        folder, _ = process(label)
+        pairs = [line.split() for line in signatures(folder, "prefill pos=")]
+        pos = [int(row[1].split("=")[1]) for row in pairs]
+        assert pos == [37632, 75264, 112896, 149760, 150000]
+        times = [0.] + [float(row[2].split("=")[1]) for row in pairs]
+        parts = [round(t1-t0, 3) for t0, t1 in zip(times, times[1:])]
+        assert min(parts) > 0
+        sweep, = signatures(folder, "sweep_space=")
+        copies, payload = map(int, re.search(r"sweep_copies=(\d+) sweep_bytes=(\d+)", sweep).groups())
+        diagnostic, = signatures(folder, "diagnostic=fresh ")
+        load = float(re.search(r"load_ms=([0-9.]+)", diagnostic)[1])
+        pre = float(signatures(folder, "prefill_ms=")[0].split("=")[1])
+        with (folder / "timings.csv").open() as f:
+            first = float(next(csv.DictReader(f))["ttft_ms"])
+        assert first > pre >= 1000 * times[-1]
+        writer.writerow((label, load, *parts, copies, payload, pre, first))
+
+
+def agent():
+    from check39 import compare_turns
+    from compare19 import check
+
+    check(AGENT, agent=True, switch="--tile-head", marker="tile")
+    compare_turns(*AGENT, LIVE[0], "tile_head")
+
+
+def verify_times(rows, reference, trial):
+    rows = [r for r in rows if r["label"] in reference + trial]
+    samples = {(r["label"], int(r["width"])): r for r in rows}
+    assert len(rows) == len(samples)
+    assert len(reference) == len(trial)
+    assert set(samples) == {(label, width) for label in reference + trial for width in WIDTHS}
+    total_ms = 0.0
+    rounds = 0
+    print("width, rounds per process, control ms, tiled ms, saved us per round")
+    for width in WIDTHS:
+        data = [samples[label, width] for label in reference + trial]
+        assert len({(r["rounds"], r["accepted"]) for r in data}) == 1
+        assert all(0 < float(r["verify_ms"]) <= float(r["total_ms"]) for r in data)
+        count = int(data[0]["rounds"])
+        a, b = [sum(float(samples[name, width]["verify_ms"]) for name in labels)
+                for labels in (reference, trial)]
+        print(width, count, round(a, 2), round(b, 2), round(1000*(a-b)/count/len(trial), 2))
+        rounds += count
+        total_ms += a-b
+    print("overall", rounds, "rounds per process,", round(total_ms, 3), "ms saved across all pairs")
+
+
 def published():
     screen(BENCH / "v40-tile.csv")
     for key in ("more", "repeat"):
@@ -82,8 +140,24 @@ if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("enable assertions")
     args = sys.argv[1:]
-    if not args:
+    if args == ["timing"]:
+        print("Saved prefix")
+        print("The first and last runs were controls.")
+        with (BENCH / "v40-widths.csv").open() as f:
+            data = list(csv.DictReader(f))
+        assert {r["label"] for r in data} == set(SAVED + CONTROL + LIVE)
+        verify_times(data, SAVED[::3], SAVED[1:3])
+        print("Fresh starts and prefix hits")
+        verify_times(data, CONTROL, LIVE)
+    elif not args:
         published()
+    elif args == ["prefill"]:
+        prefill()
+    elif args == ["agent"]:
+        agent()
+    elif args == ["sessions"]:
+        from check39 import session_widths
+        session_widths(LIVE + AGENT)
     elif args == ["blocks"]:
         from check38 import blocks
         blocks("v40")
@@ -93,4 +167,4 @@ if __name__ == "__main__":
     elif args == ["saved"] or args == ["fixed"]:
         validate(SAVED if args == ["saved"] else CONTROL + LIVE)
     else:
-        raise ValueError("expected blocks, widths, saved, fixed or no arguments")
+        raise ValueError("expected timing, prefill, blocks, widths, saved, fixed, agent, sessions or no arguments")

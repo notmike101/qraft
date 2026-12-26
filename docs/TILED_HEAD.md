@@ -49,9 +49,38 @@ Applying the repeat medians to [previously recorded widths](../benchmarks/v39-se
 
 At the restored 150K checkpoint, the target matched 5,959,680 logits at each of six widths (35,758,080 total). The rollback test passed 29 rejection cases, checked 66,181,120 bytes of state and compared 7,201,280 logits on divergent continuations. Expert eviction and reload tests checked 89,898 weight planes over 29,966 forced loads.
 
+## Generation at 150K
+
+The [saved-prefix screen](../benchmarks/v40-saved.txt) used the same executable for four unprofiled processes. The six replies per process produced 2,131 visible tokens with 545 target rounds. In control, candidate, candidate, control order, the rates were 276.66, 283.68, 283.79 and 279.74 tok/s. Pooling by streaming time gives 278.19 for the control and 283.74 for the tiled head. Both orders favored the change.
+
+The [two independent fresh starts](../benchmarks/coding150k.csv) used 65,536 draft rows, all 248,320 target rows and the same 512-position reserve. Each fresh process ran seeds 16 through 21 once, restoring its computed prefix for the last five requests. The two processes reached 278.05 and 277.68 tok/s. Together they streamed 4,250 visible intervals in 15.295 seconds, a gain of **1.53%** over v39 and **82.00%** over v4-slim.
+
+| Seed | v39 pooled tok/s | v40 start A | v40 start B | Intervals per round | Observed ms/round | Budget for 300 tok/s |
+|---:|---:|---:|---:|---:|---:|---:|
+| 16, fresh | 252.81 | 254.11 | 255.00 | 3.752 | 14.741 | 12.508 |
+| 17 | 261.28 | 265.32 | 264.44 | 3.468 | 13.091 | 11.559 |
+| 18 | 283.41 | 288.33 | 289.73 | 4.193 | 14.506 | 13.976 |
+| 19 | 278.37 | 283.13 | 282.38 | 3.773 | 13.345 | 12.578 |
+| 20 | 266.94 | 273.36 | 271.33 | 3.832 | 14.069 | 12.772 |
+| 21 | 331.24 | 337.82 | 336.75 | 5.173 | 15.338 | 17.244 |
+
+The budget assumes the same number of rounds. Divide first-to-last token intervals by target rounds and multiply by 1,000/300 to obtain the last column. Seed 16 has the largest average shortfall at 2.23 ms per round. Seed 17 has the tightest budget. Seed 21 spends the most time per round but commits enough tokens to clear the floor on both starts.
+
+All 4,262 visible IDs, rendered bytes and EOS stops matched v4-slim. Relative to v39 the verification schedules, accepted proposals, rollbacks, expert fills and KV requests matched too. The existing assertion failure for seed 17 and failed fractional probes for seeds 17, 19 and 20 remain. Output parity here covers these fixtures only.
+
+The [width breakdown](../benchmarks/v40-widths.csv) attributes 154.15 ms of the 239.57 ms difference in target verification to width eight over both starts. Overall streaming time fell by 233.32 ms. The per-round saving in verification was about 220 µs. Other phases, clock variation and the end of generation affect total elapsed time. [Round costs](../benchmarks/v40-cost.txt) include the work to detect EOS.
+
+## Prefill, memory and PCIe
+
+The new kernel runs after prefill. [Fresh prefill](../benchmarks/v40-prefill.csv) averaged 157.62 s compared with 157.24 s on v39. Each version scheduled 52 bank uploads totaling 25.30 GB during each prefill. Mean first-token time rose from 158.57 to 158.95 s, excluding roughly nine seconds to load the model. The two fresh requests delivered 2.37 tok/s including their initial waits.
+
+Both starts requested 1.957 GB of expert data and 0.773 GB of KV data each during generation. These quantities count requested payload. [Device measurements](../benchmarks/v40-host.txt) sampled median receive rates of 446 and 416 MiB/s during generation, with PCIe Gen3 ×8 under load. GPU utilization medians were 100% during prefill and 98% during generation. Host activity averaged about one logical core during generation and reached about eight while loading.
+
+Both processes peaked at 22.32 GiB dedicated and 23.07 GiB shared in sampled WDDM counters. Shared allocations include mapped host backing. These peaks alone cannot diagnose paging. CUDA reported 748 MiB free at eleven response boundaries and 693.69 MiB at the last one. All twelve exceeded the 640 MiB check. End-of-response measurements can miss intermediate lows.
+
 ## Reproduction
 
-From the repository root, run `python tools/check40.py` to check all 1,872 timing samples and reproduce the estimates with the Python standard library. To time the kernels locally with the [model files](../benchmarks/README.md#model-files), build these targets in a configured CUDA build directory.
+From the repository root, run `python tools/check40.py` to check all 1,872 timing samples and reproduce the estimates with the Python standard library. Run `python tools/check40.py timing` for the integrated verification costs. To time the kernels locally with the [model files](../benchmarks/README.md#model-files), build these targets in a configured CUDA build directory.
 
 ```powershell
 cmake --build build --parallel 2 --target tile_head fast_head blockcost spec150

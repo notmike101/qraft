@@ -47,13 +47,15 @@ def validate(labels):
                   round(sum(float(r["verify_ms"]) for r in subset), 4))
 
 
-def session_widths():
+def session_widths(labels=None):
     """Compare generation widths on fixed and growing contexts, excluding known inputs."""
     from compare16 import process, signatures
 
     writer = csv.writer(sys.stdout, lineterminator="\n")
     writer.writerow(("label", "width", "rounds", "accepted", "verify_ms", "total_ms"))
-    for label in [*LIVE, "agent33-reduce", "agent39-cache-shift"]:
+    if labels is None:
+        labels = [*LIVE, "agent33-reduce", "agent39-cache-shift"]
+    for label in labels:
         folder, _ = process(label)
         samples = [dict(item.split("=") for item in line.split()[1:])
                    for line in signatures(folder, "width_cost ")]
@@ -78,18 +80,23 @@ def session_widths():
 
 def agent():
     """Compare the same four live turns with the last published cache review."""
-    from compare16 import process, signatures
     from compare19 import check
 
     control, run = "agent33-reduce", "agent39-cache-shift"
     check([control, run], agent=True, switch="--shift-gate", marker="shift",
           additional=("--tile-norm", "--group-three"))
+    compare_turns(control, run, LIVE[0], "shift_gate")
+
+
+def compare_turns(control, run, fixed, flag):
+    from compare16 import process, signatures
+
     ref, _ = process(control)
     root, meta = process(run)
-    assert meta["sha256"] == process(LIVE[0])[1]["sha256"]
-    assert signatures(root, "shift_gate=") == ["shift_gate=1"]
+    assert meta["sha256"] == process(fixed)[1]["sha256"]
+    assert signatures(root, flag + "=") == [flag + "=1"]
     report = json.loads((root / "agent.json").read_bytes())
-    assert all(report[k] for k in ("shift_gate", "tile_norm", "group_three"))
+    assert all(report[k] for k in (flag, "shift_gate", "tile_norm", "group_three"))
     assert report["input_tokens"] == 192574 and report["source_files"] == 74
     with (ref / "turns.csv").open() as f, (root / "turns.csv").open() as g:
         prior, current = list(csv.DictReader(f)), list(csv.DictReader(g))

@@ -22,9 +22,10 @@ All stages below used the same 150,000-token coding fixture. A row represents a 
 | v33 | 270.11 | 158.51 s | [Q4 gate and Q8 panel reductions](REDUCTIONS.md) |
 | v37 | 271.91 | 157.79 s | [Tiled residual normalization](TILED_NORM.md) |
 | v38 | 273.07 | 157.33 s | [Group three positions per expert](THREE_POSITIONS.md) |
-| v39 | **273.69** | 157.24 s | [Use fewer shifts for wide expert gates](SHIFT_GATE.md) |
+| v39 | 273.69 | 157.24 s | [Use fewer shifts for wide expert gates](SHIFT_GATE.md) |
+| v40 | **277.87** | 157.62 s | [Share activations across vocabulary rows](TILED_HEAD.md) |
 
-The twelve replies took 27.84 seconds of streaming on v4-slim, 24.34 on v6, 16.35 on v30, 16.00 on v32, 15.73 on v33, 15.63 on v37, 15.56 on v38 and 15.53 on v39. Faster verification accounts for much of the improvement after v6. The number of target rounds actually grew from 1,064 in v6 to 1,090 in v32. Time per verification fell from 19.55 ms to 12.78 ms.
+The twelve replies took 27.84 seconds of streaming on v4-slim, 24.34 on v6, 16.35 on v30, 16.00 on v32, 15.73 on v33, 15.63 on v37, 15.56 on v38, 15.53 on v39 and 15.30 on v40. Faster verification accounts for much of the improvement after v6. The number of target rounds actually grew from 1,064 in v6 to 1,090 in v32. Time per verification fell from 19.55 ms to 12.78 ms.
 
 The step from v30 to v32 saved about 0.35 seconds across those twelve replies. Most of that change came from drafting, which fell from 1.894 to 1.638 ms per round. The prefill difference of 0.45 seconds falls within the 1.44-second spread of the two v32 trials.
 
@@ -62,7 +63,11 @@ For a new diagnostic, append `--launch-clock` to the [v33 arguments](../benchmar
 
 The [tiled normalization experiment](TILED_NORM.md) targets the residual mixer. Two sweeps measured 5.48% to 8.10% less time for normalization, packing and the following projection. The [fresh-start comparison](TILED_NORM.md#two-fresh-starts-at-150k) improved pooled throughput by 0.66% over v33. The two first replies were nearly unchanged. The gains came from prefix hits.
 
+The [tiled vocabulary projection](TILED_HEAD.md) cut width-eight kernel time by 34% to 36% on the isolated test. Across twelve real replies, target verification fell by 239.57 ms and generation by 233.32 ms. Both fresh starts and all ten prefix hits matched the reference outputs.
+
 ## Hardware use and expert traffic
+
+[The v40 measurements](../benchmarks/v40-host.txt) include per-process WDDM memory peaks and device-wide link readings. The two runs had identical [scheduled prefill uploads](../benchmarks/v40-prefill.csv) and identical expert and KV requests during generation. Mean prefill was 0.38 seconds longer than v39. The new kernel affects generation only.
 
 [Unprofiled hardware samples](../benchmarks/v32-host.txt) showed median GPU utilization of 100% during prefill and 98% during generation. Host activity peaked around eight logical cores during loading and averaged roughly one core during generation. The link operated at PCIe Gen3 ×8. Sampled median GPU receive rates during generation were 389 and 290 MiB/s for the two runs.
 
@@ -77,7 +82,7 @@ The [v34 expert retention study](EXPERT_AGING.md) kept the protected count and m
 ## Correctness checks
 
 - All five [fixed builds](../benchmarks/coding150k.csv) matched the prompt fingerprint, per-seed output fingerprints and complete rendered stdout across two starts. The [recordings](../benchmarks/recordings.json) identify the historical binaries.
-- The v32, v33, v37, v38 and v39 target tests each matched 5,959,680 logits at each width of 1, 2, 3, 4, 6 and 8. Rollback passed 29 cases, including checks across 7,201,280 divergent logits. Forced loads triggered 89,898 plane comparisons.
+- The v32, v33, v37, v38, v39 and v40 target tests each matched 5,959,680 logits at each width of 1, 2, 3, 4, 6 and 8. Rollback passed 29 cases, including checks across 7,201,280 divergent logits. Forced loads triggered 89,898 plane comparisons.
 - The [draft probe](../benchmarks/v32-probe.txt) measured 0.00349 relative L2 error across 11,010,048 proposal logits, with exact repeatability. The change is confined to the proposal path.
 - Preserving target output also preserves existing mistakes. Seed 17 failed an included assertion. Seeds 17, 19 and 20 failed fractional-input probes. Independent integer probes passed.
 
@@ -87,4 +92,4 @@ The [four-turn v39 investigation](SHIFT_GATE.md#four-turn-coding-investigation) 
 
 ## Remaining bottleneck
 
-At 3.90 visible intervals per verification round, reaching 305.351 tok/s requires about 12.77 ms per complete round. The [v39 total](../benchmarks/v39-cost.txt) was 14.25 ms, including 12.36 ms of target verification. The slowest case by output per round needs a tighter budget of 11.56 ms to sustain 300 tok/s. Further improvements need to reduce verification cost, increase committed output per round, or both. The 192K agent replay also exposes much heavier expert traffic, so a change that wins on the fixed prompt needs a separate agent measurement.
+At 3.90 visible intervals per verification round, reaching 305.351 tok/s requires about 12.77 ms per complete round. The [v40 total](../benchmarks/v40-cost.txt) was 14.03 ms, including 12.14 ms of target verification. [Per-seed budgets](TILED_HEAD.md#generation-at-150k) put the largest deficit at 2.23 ms per round on the first reply. The slowest case by output per round needs a tighter budget of 11.56 ms to sustain 300 tok/s. Further improvements need to reduce verification cost, increase committed output per round, or both. The 192K agent replay also exposes much heavier expert traffic, so a change that wins on the fixed prompt needs a separate agent measurement.

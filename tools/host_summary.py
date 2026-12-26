@@ -24,6 +24,13 @@ def summary(name):
     print("peak working set, peak private, min available, physical GiB",
           *[round(func(x[i] for x in host)/2**30, 3)
             for i, func in [(2,max), (3,max), (4,min), (5,max)]])
+    with (root / "wddm.csv").open() as f:
+        process = [[float(r["seconds"]), int(r["dedicated"]), int(r["shared"])]
+                   for r in csv.DictReader(f)]
+    if not process or not any(r[1] for r in process):
+        raise ValueError(f"{name}: missing WDDM process samples")
+    print("WDDM process samples, peak dedicated and shared GiB", len(process),
+          *[round(max(r[i] for r in process)/2**30, 3) for i in (1, 2)])
     # Allow for process and CUDA initialization, prefill transition and shutdown.
     # Bounds are approximate and intentionally exclude phase transitions.
     for phase,a,b in [('load',.5,load-.5), ('prefill',load+2,load+pre-1),
@@ -37,6 +44,9 @@ def summary(name):
         print(phase, "samples",len(h),len(g),"CPU logical cores mean/peak",
               round((h[-1][1]-h[0][1])/(h[-1][0]-h[0][0]),3),round(max(cores),3),
               "GPU median %/W/MHz", *[round(st.median(x[i] for x in g),1) for i in [2,4,5]])
+        # The device-wide link state is sampled independently of NVML TX/RX.
+        links = sorted({(int(x[7]), int(x[8])) for x in g if x[2] > 0})
+        print("  active PCIe generation x lanes", ", ".join(f"{gen}x{lanes}" for gen, lanes in links))
         for i, k in [(6,'TX'),(7,'RX')]:
             vals = [x[i]/1024 for x in h if x[i] is not None]
             if vals:
