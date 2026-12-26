@@ -128,6 +128,7 @@ def summary(name, *, persist=True):
                   rotate_state="--rotate-state" in meta["args"],
                   future_kv="--future-kv" in meta["args"],
                   ple_rows="--ple-rows" in meta["args"],
+                  mix_rows="--mix-rows" in meta["args"],
                   code_vocab="--code-vocab" in meta["args"],
                   source_ranks="--source-ranks" in meta["args"],
                   cold_gate="--cold-gate" in meta["args"],

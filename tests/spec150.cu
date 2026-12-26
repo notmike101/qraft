@@ -91,7 +91,7 @@ int main(int argc, char **argv) try {
     bool six = false, splitFill = false, workLoan = false, byteGate = false, joint = false;
     bool signedDown = false, signedHeadFlag = false, tileOutput = false, rowQ8 = false, scorePanel = false;
     bool routePanels = false, downPanels = false;
-    bool rotateState = false, futureKV = false, pleBatch = false;
+    bool rotateState = false, futureKV = false, pleBatch = false, mixBatch = false;
     bool codeVocab = false;
     string rankPath;
     int coldGates = 0;
@@ -116,6 +116,10 @@ int main(int argc, char **argv) try {
     for (int i = 1; i < argc; i++) {
         string s = argv[i];
         // Keep the main option chain below MSVC's nested block limit.
+        if (s == "--mix-rows") {
+            mixBatch = true;
+            continue;
+        }
         if (s == "--ple-rows") {
             pleBatch = true;
             continue;
@@ -585,6 +589,9 @@ int main(int argc, char **argv) try {
     require(!queueCommit || graphCommit, "queued commits require graph commit");
     require(!compareList || !greedy, "check list requires sampling");
     e.replayGraph = graphCommit;
+    e.mixBatch = mixBatch;
+    if (mixBatch)
+        fprintf(stderr, "mix_rows=1\n");
     e.pleBatch = pleBatch;
     if (pleBatch)
         fprintf(stderr, "ple_rows=1\n");

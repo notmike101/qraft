@@ -21,6 +21,7 @@
 #include "host_pack.h"
 #include "prefill_chunks.h"
 #include "ple_rows.cuh"
+#include "mix_rows.cuh"
 #include <numeric>
 #include <chrono>
 #include <memory>
@@ -1062,7 +1063,13 @@ struct Engine {
                 linear(s, up, a.lo, a.gate, b, nullptr, false, 260);
                 mix<<<dim3(8, b), 256, 0, s>>>(a.normalized, a.gate, a.input);
             } else {
-                if (b == 3)
+                if (mixBatch && !laneUp && b == 2)
+                    launchMixRows<2, 1, 1>(s, up.gpu, a.lo, a.normalized, a.input, b);
+                else if (mixBatch && b == 3)
+                    launchMixRows<3, 1, 1>(s, up.gpu, a.lo, a.normalized, a.input, b);
+                else if (mixBatch && b == 6)
+                    launchMixRows<6, 1, 1, 64>(s, up.gpu, a.lo, a.normalized, a.input, b);
+                else if (b == 3)
                     blockMix<4, false, 3><<<256, 128, 0, s>>>(up.gpu, a.lo, a.normalized, a.input);
                 else if (b == 6)
                     blockMix<8, false, 6><<<512, 128, 0, s>>>(up.gpu, a.lo, a.normalized, a.input);
@@ -1102,7 +1109,9 @@ struct Engine {
             std::swap(a.gate, a.res);
             a.lo = low;
             alternateMixer = !alternateMixer;
-            if (pairedMix)
+            if (mixBatch && pairedMix && b == 1 && decoding)
+                launchMixRows<1, 2, 1>(s, get(name + "up.weight").gpu, a.lo, a.normalized, a.input, b);
+            else if (pairedMix)
                 parallelMix<2, 2>
                     <<<1024, 128, 0, s>>>(get(name + "up.weight").gpu, a.lo, a.normalized, a.input);
             else if (warpMix)
@@ -1133,7 +1142,7 @@ struct Engine {
         linear(s, get(name + "up.weight"), a.lo, a.gate, b, nullptr, false, final ? 256 : 260);
         mix<<<dim3(8, b), 256, 0, s>>>(a.normalized, a.gate, a.input);
     }
-    bool pleBatch = false;
+    bool pleBatch = false, mixBatch = false;
     void ple(int b) {
         Range range("PLE");
         auto &a = *work;
@@ -2086,7 +2095,8 @@ struct Engine {
     cudaGraphExec_t captured(int b, bool head, bool io) {
         bool batchIO = decoding && head && verifyList;
         auto &exec =
-            graphs[(pleBatch ? 32768 : 0) + (rotateState && journal ? 16384 : 0) + (head ? b : -b) +
+            graphs[(mixBatch ? 65536 : 0) + (pleBatch ? 32768 : 0) + (rotateState && journal ? 16384 : 0) +
+                   (head ? b : -b) +
                    (variant ? 2048 : 0) + (decoding ? 4096 : 0) + (batchIO ? 8192 : 0)];
         if (!exec) {
             cudaGraph_t g;

@@ -11,7 +11,7 @@ CATEGORIES = {
     'Expert products': 'upActivation singleGate jointDown rowDown panelDown pairedDown pairedRoutes dualRoutes tiledGate weighted swiglu matrixExpert',
     'Routing': 'warpRouter routerDot routePanel route lookupBank compactDot distribute scheduleTails census',
     'Matrix products': 'gdnInput outputProjection qkvProjection indexProjection verifyMatrix panelQ8 jointPanel splitOutput packedMatrix packInputs gemv pleRows floatPanel',
-    'HC': 'teamDown parallelMix blockMix blockInjectNorm wideDown injectPack downVector laneHC injectTile norm mix inject activate',
+    'HC': 'teamDown parallelMix mixRows blockMix blockInjectNorm wideDown injectPack downVector laneHC injectTile norm mix inject activate',
     'QSA': 'pageHistogram pageOffsets pageGather attendTile combine scoreGroups indexPanel registerSelect prepareIndex rope pool score scoreTiles parallelSelect',
     'DeltaNet and convolution': 'prepareOne delta bankDelta gated prepare convolution pleGate',
     'Output and sample': 'packedHead signedHead wideSix tileHead candidates',

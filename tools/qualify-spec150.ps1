@@ -8,6 +8,7 @@ param(
     [switch]$RotateState,
     [switch]$FutureKV,
     [switch]$PleRows,
+    [switch]$MixRows,
     [string]$SourceRanks,
     [switch]$Quad,
     [switch]$Calibrated,
@@ -143,6 +144,7 @@ try {
     if ($RotateState) { $options += '--rotate-state' }
     if ($FutureKV) { $options += '--future-kv' }
     if ($PleRows) { $options += '--ple-rows' }
+    if ($MixRows) { $options += '--mix-rows' }
     if ($FusedVerification) {
         $options += @('--fuse-hc','--overlap-qsa','--overlap-replay','--graph-commit')
     }

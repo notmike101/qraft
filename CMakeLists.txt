@@ -52,6 +52,9 @@ target_compile_options(spec150 PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo;-Xco
 add_executable(hc_vectors EXCLUDE_FROM_ALL tests/hc_vectors.cu)
 target_compile_options(hc_vectors PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 
+add_executable(mix_rows EXCLUDE_FROM_ALL tests/mix_rows.cu)
+target_compile_options(mix_rows PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+
 add_executable(ple_rows EXCLUDE_FROM_ALL tests/ple_rows.cu)
 target_compile_options(ple_rows PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 
