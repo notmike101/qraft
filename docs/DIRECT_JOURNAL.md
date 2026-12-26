@@ -123,3 +123,31 @@ Seed 20 missed by 0.60 ms in start B despite averaging above 300 across the two 
 Each start requested 1,728,929,792 bytes across 819 expert misses and 785,317,888 bytes across 95,864 KV misses. Device-wide PCIe receive samples during generation had medians of 518 and 458 MiB/s on Gen3 ×8. Short sampled bursts and driver traffic make these rates different from dividing requested bytes by wall time.
 
 The [adaptive trace](../benchmarks/v51-trace.csv) verifies the complete path. Expert products were 26.93% of summed kernel time, other matrix products 20.04%, residual mixing 12.48%, drafting 10.79% and DeltaNet plus convolution 3.97%. Kernel time can overlap. These percentages describe the four profiled rounds only.
+
+## The first use of each CUDA graph
+
+The first reply needs the draft graph and six target shapes. In start A, the [first gaps](../benchmarks/v51-first.csv) at those six target widths totaled 143.94 ms. The sum of the later medians at the same widths was 73.46 ms. In start B those totals were 139.13 and 73.69 ms. This difference includes different expert and KV requests, CPU work and first launches. It cannot all be attributed to graph construction.
+
+A separate Nsight Systems [graph trace](../benchmarks/v51-construction.csv) of the first reply from a restored prefix found 43.15 ms on the host between the start of capture and the first submission, summed across one draft and six target graphs. That includes 22.01 ms capturing and 19.51 ms instantiating graphs. The six target graphs accounted for 37.14 ms of setup. The first launch of each of these seven graphs took another 3.10 ms in total on the host. This excludes publication and rollback graphs.
+
+The [reader](../tools/first51.py) checks the process and binary, all 380 output IDs, the widths of all 94 rounds against the earlier route audit, 304 host and GPU graph launches and the alignment of the unprofiled token bursts. Run `python tools/first51.py` for the archived results. For a new local capture with the saved executable, run `.\tools\profile51.ps1` and `python tools/first51.py export` with unused output paths.
+
+A follow-up experiment could build the six target graphs while the GPU finishes expert placement. The matrix layout, signed projection flags and scratch addresses must be final before capture. Count setup in first-token and wall time even if it moves outside generation. Seed 17 already has these graphs and still needs faster steady-state execution.
+
+## Four-turn coding investigation
+
+The [74-file session](../benchmarks/sessions.csv) started at 192,574 input tokens and ended at 199,194 occupied tokens. It generated the same 4,515 visible tokens as v50, with identical stops, checks, width counts and requested cache traffic. The first answer still reached its 1,536-token limit and contained an arithmetic error.
+
+| Measurement | v50 | v51 |
+| --- | ---: | ---: |
+| Pooled visible tok/s | 182.77 | 184.10 |
+| Streaming time | 24.681 s | 24.503 s |
+| Verification time across 2,420 rounds | 21.138 s | 20.961 s |
+| Fresh prefill | 209.37 s | 209.76 s |
+| Total process time | 252.47 s | 253.09 s |
+
+Generation rose 0.72% in this single comparison, and the whole process took 0.62 s longer. The v51 session delivered 17.84 tok/s including load, prefill and follow-up processing. Follow-ups delivered 141.72 tok/s including their response waits. Median follow-up time to first token was 1.82 s. Minimum free VRAM at turn boundaries was 814 MiB.
+
+[Widths one and two](../benchmarks/v51-session-widths.csv) handled 1,694 of 2,420 rounds. A width-one target skips the new kernel. Widths four and above consumed 24.92% of verification time here and 71.14% in the fixed run. Expert requests totaled 22.326 GB and KV requests 3.454 GB. Changing the target journal leaves those requests intact.
+
+For individual pauses and rolling rates, run `python tools/pace_report.py --v51` and open `results/v51-pacing.html`. The [intervals](../benchmarks/v51-pacing.csv) show that the slowest 64-interval window ran at 195.24 tok/s on the fixed prompt and 108.89 tok/s in the coding investigation.

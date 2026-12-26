@@ -59,8 +59,12 @@ def panel(label, gaps):
     </section>"""
 
 
-def generate(v48=False, v49=False, v50=False):
-    if v50:
+def generate(v48=False, v49=False, v50=False, v51=False):
+    if v51:
+        from check51 import AGENT, BASE, LIVE, B
+        previous, current = "v50", "v51"
+        data = read(B / "v50-pacing.csv") + read(B / "v51-pacing.csv")
+    elif v50:
         from check50 import AGENT, BASE, LIVE, B
         previous, current = "v49", "v50"
         data = read(B / "v49-pacing.csv") + read(B / "v50-pacing.csv")
@@ -95,6 +99,8 @@ def generate(v48=False, v49=False, v50=False):
         experiment = "repricing verification batches"
     if v50:
         experiment = "queuing target replay and scoring candidates with SIMD"
+    if v51:
+        experiment = "writing DeltaNet projections directly into the rollback buffer"
     page = """<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Warpwren · Token pacing</title>
 <style>
@@ -132,4 +138,5 @@ if __name__ == "__main__":
     versions.add_argument("--v48", action="store_true", help="Compare v47 and v48")
     versions.add_argument("--v49", action="store_true", help="Compare v48 and v49")
     versions.add_argument("--v50", action="store_true", help="Compare v49 and v50")
+    versions.add_argument("--v51", action="store_true", help="Compare v50 and v51")
     generate(**vars(parser.parse_args()))
