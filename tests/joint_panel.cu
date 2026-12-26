@@ -38,6 +38,24 @@ void test(Weights &model, bool profile) {
     auto run = [&](int id,int i) {
         auto a=weight[i%4];
         JointInputs p{a[0].gpu,a[1].gpu,a[2].gpu,y,y+M*T,QSA ? y+(M+S)*T : nullptr};
+#ifdef Q4_PANEL_FINISH
+        // Arm zero is the dispatch used by the live v32 verifier.
+        switch(id) {
+            case 0: projectTogether<QSA>(nullptr,p,x,T,buf);break;
+#define ARM(A,R,U,B,F) case A: launchJoint<QSA,T,R,U,B,F>(nullptr,p,x,buf); break
+            ARM(1,2,2,64,1);
+            ARM(2,2,2,128,1);
+            ARM(3,2,4,128,1);
+            ARM(4,4,1,64,1);
+            ARM(5,4,2,64,1);
+            ARM(6,4,2,128,1);
+            ARM(7,4,4,128,1);
+            ARM(8,2,2,64,2);
+            ARM(9,2,4,128,2);
+            ARM(10,4,2,128,2);
+#undef ARM
+        }
+#else
         switch(id){
             case 0:
                 linear(nullptr,a[0],x,p.out,T);
@@ -57,6 +75,7 @@ void test(Weights &model, bool profile) {
             ARM(10,4,2,64);
 #undef ARM
         }
+#endif
     };
     run(0,0);
     CHECK(cudaMemcpy(gold.data(),y,gold.size()*4,cudaMemcpyDeviceToHost));
@@ -64,7 +83,14 @@ void test(Weights &model, bool profile) {
     if(profile) {
         CHECK(cudaProfilerStart());
         run(0,1);
+#ifdef Q4_PANEL_FINISH
+        // Profile the actual production dispatch against the current baseline.
+        auto a=weight[2];
+        projectTogether<QSA>(nullptr,{a[0].gpu,a[1].gpu,a[2].gpu,y,y+M*T,
+                                     QSA ? y+(M+S)*T : nullptr},x,T,buf,true);
+#else
         run(5,2); // width-six GDN dispatch used by projectTogether
+#endif
         CHECK(cudaDeviceSynchronize());
         CHECK(cudaProfilerStop());
         return;
@@ -86,6 +112,14 @@ void test(Weights &model, bool profile) {
         CHECK(cudaEventElapsedTime(&ms,start,stop));
         printf("qsa=%d width=%d exact=%d pass=%d arm=%d us=%.5f\n",QSA,T,width*T,pass,arm,1000*ms/32);
     }
+#ifdef Q4_PANEL_FINISH
+    auto a=weight[0];
+    CHECK(cudaMemset(y,255,gold.size()*4));
+    projectTogether<QSA>(nullptr,{a[0].gpu,a[1].gpu,a[2].gpu,y,y+M*T,
+                                  QSA ? y+(M+S)*T : nullptr},x,T,buf,true);
+    CHECK(cudaMemcpy(result.data(),y,gold.size()*4,cudaMemcpyDeviceToHost));
+    require(!memcmp(result.data(),gold.data(),gold.size()*4),"selected panel changed output");
+#endif
     fflush(stdout);
     CHECK(cudaEventDestroy(start));
     CHECK(cudaEventDestroy(stop));

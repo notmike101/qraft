@@ -1,9 +1,26 @@
 #pragma once
 #include "packed.cuh"
+#include "warp_finish.cuh"
+
+// Complete a contiguous group of token columns. P may include zero
+// padding, which no active output reads. Ownership follows finishTile.
+template<int R, int T, int Start, int P>
+__device__ __forceinline__ void finishPanel(float (&a)[R][T], F y, int m, int row, int lane) {
+    constexpr int N=R*P, D=32/N;
+    static_assert(N<=32 && (N&(N-1))==0 && Start<T);
+    float z[N]={};
+#pragma unroll
+    for(int i=0;i<N;i++)
+        if(Start+i/R<T) z[i]=a[i%R][Start+i/R];
+    float value=finishTile<N>(z,lane);
+    int token=Start+lane/(D*R);
+    if(lane%D==0 && token<T)
+        y[token*m+row+lane/D%R]=value;
+}
 // Exact small-batch Q8 projections. One warp owns R rows with T accumulators
 // per row. We stage each FP32 input once in the same lane order as packQ8.
 // Dispatch only on aligned shapes, never pad or truncate target positions.
-template <int N, int T, int R, int U>
+template <int N, int T, int R, int U, int Finish=0>
 __device__ __forceinline__ void panelRows(B w, const float4 *__restrict__ x, F y, int m, int row) {
     if (row >= m)
         return;
@@ -34,7 +51,15 @@ __device__ __forceinline__ void panelRows(B w, const float4 *__restrict__ x, F y
             }
         }
     }
-    if constexpr (R * T == 32) {
+    if constexpr (Finish) {
+        constexpr int P = T<=2 ? 2 : T<=4 ? 4 : 8;
+        if constexpr(Finish==1 && T<P) {
+            finishPanel<R,T,0,P/2>(a,y,m,row,lane);
+            finishPanel<R,T,P/2,T-P/2>(a,y,m,row,lane);
+        } else {
+            finishPanel<R,T,0,P>(a,y,m,row,lane);
+        }
+    } else if constexpr (R * T == 32) {
         float all[32];
 #pragma unroll
         for (int i = 0; i < 32; i++)
@@ -61,7 +86,7 @@ struct JointInputs {
     B main, side, value;
     F out, aux, v;
 };
-template <int T, int R, int U, bool QSA>
+template <int T, int R, int U, bool QSA, int Finish=0>
 __global__ void jointPanel(JointInputs p, const float4 *__restrict__ x) {
     constexpr int M = QSA ? 8192 : 12288, S = QSA ? 512 : 64;
     static_assert(S % R == 0 && M % R == 0);
@@ -71,15 +96,15 @@ __global__ void jointPanel(JointInputs p, const float4 *__restrict__ x) {
     B w = main ? p.main : value ? p.value : p.side;
     F y = main ? p.out : value ? p.v : p.aux;
     int start = main ? (QSA ? 2 : 1) * S : value ? S : 0;
-    panelRows<2048, T, R, U>(w, x, y, main ? M : S, row - start);
+    panelRows<2048, T, R, U, Finish>(w, x, y, main ? M : S, row - start);
 }
 
-template <bool QSA, int T, int R, int U, int Threads>
+template <bool QSA, int T, int R, int U, int Threads, int Finish=0>
 inline void launchJoint(cudaStream_t s, JointInputs p, C x, float4 *buf) {
     constexpr int M = QSA ? 9216 : 12352, rows = Threads / 32 * R;
     static_assert(M % rows == 0);
     packInputs<<<dim3(4, T), 128, 0, s>>>(x, buf, 2048, 2048);
-    jointPanel<T, R, U, QSA><<<M / rows, Threads, 0, s>>>(p, buf);
+    jointPanel<T, R, U, QSA, Finish><<<M / rows, Threads, 0, s>>>(p, buf);
 }
 
 template <int N, int T, int R, int U, int Threads>
@@ -116,8 +141,25 @@ inline bool panelProjection(cudaStream_t s, B w, C x, F y, int n, int m, int pit
 // These are the exact shapes of Gated DeltaNet and sparse attention
 // projections. All inputs are packed with the original 2048-element stride.
 template <bool QSA>
-inline void projectTogether(cudaStream_t s, JointInputs p, C x, int batch, float4 *buf) {
+inline void projectTogether(cudaStream_t s, JointInputs p, C x, int batch, float4 *buf, bool finish=false) {
     require(buf && p.main && p.side && (!QSA || p.value), "joint projection storage");
+    // Leave full 32-output scatters and the nearly tied two-token QSA path alone.
+    if (finish) {
+        if constexpr (QSA) {
+            switch (batch) {
+                case 3: return launchJoint<true,3,4,2,128,2>(s,p,x,buf);
+                case 4: return launchJoint<true,4,2,2,64,2>(s,p,x,buf);
+                case 6: return launchJoint<true,6,2,2,64,1>(s,p,x,buf);
+            }
+        } else {
+            switch (batch) {
+                case 2: return launchJoint<false,2,2,2,128,1>(s,p,x,buf);
+                case 3: return launchJoint<false,3,2,2,128,1>(s,p,x,buf);
+                case 4: return launchJoint<false,4,4,2,64,1>(s,p,x,buf);
+                case 6: return launchJoint<false,6,2,4,128,2>(s,p,x,buf);
+            }
+        }
+    }
     if (batch == 8)
         launchJoint<QSA, 8, 4, 1, 64>(s, p, x, buf);
     else if constexpr (QSA) {

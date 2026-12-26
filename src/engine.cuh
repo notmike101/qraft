@@ -495,6 +495,7 @@ struct Engine {
     int *locality = nullptr;
     Byte *expertAudit = nullptr;
     bool midWidths = false, jointPanels = false;
+    bool finishGate = false, finishPanel = false;
     bool singleGateEnabled = false, singleOverlap = false, pageFilter = false;
     bool canJoin(const Tensor &t, int rows) const {
         return t.type == Q8 && t.cols == 2048 && t.rows == rows && t.planes == 1;
@@ -1072,7 +1073,7 @@ struct Engine {
         else if (jointPanels && decoding && prefill.packed && blockWidth(b) &&
                  canJoin(get(n + "attn_qkv_gate.weight"), 12288) && canJoin(get(n + "ssm_beta_alpha.weight"), 64)) {
             projectTogether<false>(s, {get(n + "attn_qkv_gate.weight").gpu, get(n + "ssm_beta_alpha.weight").gpu,
-                                       nullptr, a.x, a.ba, nullptr}, a.input, b, prefill.verifyScratch);
+                                       nullptr, a.x, a.ba, nullptr}, a.input, b, prefill.verifyScratch, finishPanel);
         } else {
             linear(s, get(n + "attn_qkv_gate.weight"), a.input, a.x, b);
             linear(s, get(n + "ssm_beta_alpha.weight"), a.input, a.ba, b);
@@ -1205,7 +1206,7 @@ struct Engine {
                    canJoin(get(n + "attn_q.weight"), 8192) && canJoin(get(n + "attn_k.weight"), 512) &&
                    canJoin(get(n + "attn_v.weight"), 512)) {
             projectTogether<true>(s, {get(n + "attn_q.weight").gpu, get(n + "attn_k.weight").gpu,
-                                      get(n + "attn_v.weight").gpu, a.x, a.k, a.v}, a.input, b, prefill.verifyScratch);
+                                      get(n + "attn_v.weight").gpu, a.x, a.k, a.v}, a.input, b, prefill.verifyScratch, finishPanel);
         } else {
             linear(s, get(n + "attn_q.weight"), a.input, a.x, b);
             linear(s, get(n + "attn_k.weight"), a.input, a.k, b);
@@ -1394,7 +1395,14 @@ struct Engine {
                         if (byteGate) {
                             require(!laneUp && !laneDown && !warpScales && !sharedGroup && quadRoutes,
                                     "byte gate requires conventional packed routes");
-                            if (biasGate && b >= 4) {
+                            if (finishGate && biasGate && bank.gate == 589824) {
+                                if (b >= 4)
+                                    tiledGate<Q4K,128,8,4,5,2,2,8,2>
+                                        <<<dim3(128,8*b+(b+1)/2),128,0,s>>>(bank,g,u,a.input,a.x,a.chosen,peers,8*b);
+                                else
+                                    tiledGate<Q4K,128,8,4,5,1,0,4,2>
+                                        <<<grid,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen,peers,8*b);
+                            } else if (biasGate && b >= 4) {
                                 dim3 interleaved(128,8*b+(b+1)/2);
                                 if (bank.gate == 720896)
                                     tiledGate<Q5K,128,8,2,5,2,2,8>

@@ -90,6 +90,7 @@ int main(int argc, char **argv) try {
     bool six = false, splitFill = false, workLoan = false, byteGate = false, joint = false;
     bool signedDown = false, signedHeadFlag = false;
     bool finishDown = false, tensorWindow = false;
+    bool finishGate = false, finishPanel = false;
     bool draftTiles = false, multiRow = false, shareHead = false, laneMixer = false, biasGate = false;
     bool promptExperts = false, interleave = false, single = false, singleOverlap = false, pageFilter = false;
     bool laneUp = false, laneDown = false;
@@ -133,6 +134,10 @@ int main(int argc, char **argv) try {
             shareHead = true;
         else if (s == "--signed-down")
             signedDown = true;
+        else if (s == "--finish-gate")
+            finishGate = true;
+        else if (s == "--finish-panel")
+            finishPanel = true;
         else if (s == "--finish-down")
             finishDown = true;
         else if (s == "--tensor-window")
@@ -394,6 +399,12 @@ int main(int argc, char **argv) try {
     require(!laneMixer || (multiRow && scalarFast && hcVec && fuseHc), "lane mixer requires multi-row scalar and vector paths");
     require(!biasGate || (laneMixer && byteGate && single && interleave), "bias gate requires lane mixer and packed scalar and interleaved gates");
     e.biasGate = biasGate;
+    require(!finishGate || biasGate,"gate reduction needs bias gate");
+    require(!finishPanel || joint,"panel reduction needs joint panels");
+    e.finishGate = finishGate;
+    e.finishPanel = finishPanel;
+    if(finishGate || finishPanel)
+        fprintf(stderr,"finish_gate=%d finish_panel=%d\n",int(finishGate),int(finishPanel));
     e.finishDown = finishDown;
     if (finishDown || tensorWindow)
         fprintf(stderr,"finish_down=%d tensor_window=%d\n",int(finishDown),int(tensorWindow));

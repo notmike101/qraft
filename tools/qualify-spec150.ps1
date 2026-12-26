@@ -29,6 +29,8 @@ param(
     [switch]$SignedHead,
     [switch]$FinishDown,
     [switch]$TensorWindow,
+    [switch]$FinishGate,
+    [switch]$FinishPanel,
     [switch]$ShareHead,
     [switch]$InterleaveGate,
     [switch]$PromptExperts,
@@ -88,6 +90,8 @@ try {
     if ($SignedHead) { $options += '--signed-head' }
     if ($FinishDown) { $options += '--finish-down' }
     if ($TensorWindow) { $options += '--tensor-window' }
+    if ($FinishGate) { $options += '--finish-gate' }
+    if ($FinishPanel) { $options += '--finish-panel' }
     if ($MultiRow) { $options += '--multi-row' }
     if ($PromptExperts) { $options += '--prompt-experts' }
     if ($SingleGate) { $options += '--single-gate' }

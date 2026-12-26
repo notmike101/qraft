@@ -12,6 +12,10 @@ The two model files total about **33.75 GiB**. Warpwren maps the large n-gram em
 
 On the measured system, the v32 experiment streamed **265.57 visible tokens/s** on a fixed 150,000-token coding prompt and **166.88 tokens/s** during a four-turn investigation that grew to 199,194 tokens. Starting from an empty cache took minutes. The distinction matters when choosing between a one-off request and a long-running coding session.
 
+### Current experiments
+
+The [v33 reduction tests](docs/REDUCTIONS.md) cover two opt-in changes to routed Q4 experts and batched Q8 projections. Both preserve the existing CUDA paths when disabled. The tables below use v32 as the measured reference for those experiments.
+
 ## Benchmarks
 
 One RTX 3090, Intel Core i9-10900KF, 128 GiB DDR4, Windows 11 with WDDM, CUDA 13.3 and driver 621.47. The link ran at **PCIe Gen3 ×8** under load. Timing runs had no profiler attached. All rates below describe a single user.

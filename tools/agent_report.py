@@ -115,6 +115,8 @@ def summary(name, *, persist=True):
                   share_head="--share-head" in meta["args"],draft_rows=int(meta["args"][meta["args"].index("--vocab")+1]),
                   signed_down="--signed-down" in meta["args"],
                   finish_down="--finish-down" in meta["args"],
+                  finish_gate="--finish-gate" in meta["args"],
+                  finish_panel="--finish-panel" in meta["args"],
                   tensor_window="--tensor-window" in meta["args"],
                   signed_head="--signed-head" in meta["args"],
                   draft_tiles="--draft-tiles" in meta["args"],

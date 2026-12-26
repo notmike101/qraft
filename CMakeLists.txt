@@ -174,3 +174,11 @@ target_compile_options(finish_down PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>
 add_executable(draft_window EXCLUDE_FROM_ALL tests/draft_window.cu)
 target_link_libraries(draft_window PRIVATE CUDA::cublas)
 target_compile_options(draft_window PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+
+add_executable(reduce_gate EXCLUDE_FROM_ALL tests/gate_tiles.cu)
+target_compile_definitions(reduce_gate PRIVATE Q4_REDUCE_GATE)
+target_compile_options(reduce_gate PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+
+add_executable(finish_panel EXCLUDE_FROM_ALL tests/joint_panel.cu)
+target_compile_definitions(finish_panel PRIVATE Q4_PANEL_FINISH)
+target_compile_options(finish_panel PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)

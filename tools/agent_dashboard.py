@@ -177,6 +177,10 @@ def card(run, index=None, turns=None):
         modes.append("Signed Q6 down projection")
     if report.get("finish_down"):
         modes.append("Warp reductions for down projections")
+    if report.get("finish_gate"):
+        modes.append("Joint Q4 gate sums")
+    if report.get("finish_panel"):
+        modes.append("Warp reductions for joint Q8 projections")
     if report.get("tensor_window"):
         modes.append("TF32 draft attention")
     if report.get("signed_head"):

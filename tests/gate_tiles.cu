@@ -94,6 +94,27 @@ template<int Type> void launchGate(int l,int b,int arm,cudaStream_t s) {
         TRY(12,8,2,6);
         TRY(13,8,2,3);
     }
+#elif defined(Q4_REDUCE_GATE)
+    #define ARGS h.bank,h.gate,h.up,p->input,p->result,p->slots,p->peers,8*b
+    #define TRY(ID,K,U,F) case ID: \
+        if(b>=4) tiledGate<Type,128,K,U,5,2,2,8,F><<<dim3(128,8*b+(b+1)/2),128,0,s>>>(ARGS); \
+        else tiledGate<Type,128,K,U,5,1,0,4,F><<<dim3(128,9*b),128,0,s>>>(ARGS); break
+    switch(arm) {
+        TRY(0,8,2,0);
+        TRY(1,8,2,1);
+        TRY(2,8,2,2);
+        TRY(3,8,2,3);
+        TRY(4,7,2,1);
+        TRY(5,7,2,2);
+        TRY(6,7,2,3);
+        TRY(7,9,2,1);
+        TRY(8,9,2,2);
+        TRY(9,8,1,1);
+        TRY(10,8,1,2);
+        TRY(11,8,4,1);
+        TRY(12,8,4,2);
+        TRY(13,6,2,2);
+    }
 #elif defined(Q4_BIAS_SINGLE)
     #define ARGS h.bank,h.gate,h.up,p->input,p->result,p->slots
     #define TRY(ID,K,U,M) case ID: singleGate<Type,128,K,U,M><<<1152,128,0,s>>>(ARGS);break

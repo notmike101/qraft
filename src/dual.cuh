@@ -1,4 +1,5 @@
 #pragma once
+#include "warp_finish.cuh"
 // One warp handles both products of a single gated channel. Keep the
 // activation in a register across gate and up, with separate FP32 chains.
 template <int Type> struct PackedExpertTile {
@@ -94,7 +95,8 @@ template <int Type> struct PackedExpertTile {
         return a * float(quant(j)) - b;
     }
 };
-template <int Type, int Count, bool WarpScales, bool ReadVec, bool WriteVec, int Unroll = 1, int Mode = 0>
+template <int Type, int Count, bool WarpScales, bool ReadVec, bool WriteVec, int Unroll = 1, int Mode = 0,
+          int Finish = 0>
 __device__ __forceinline__ void dualProduct(B w, size_t stride, C x, F out, int row, int slot, int mate) {
     constexpr int bytes = Type == Q4K ? 144 : 176;
     int lane = threadIdx.x % 32;
@@ -137,13 +139,40 @@ __device__ __forceinline__ void dualProduct(B w, size_t stride, C x, F out, int 
             }
         }
     }
+    // Keep the XOR distances of warpSum. The two projections may either
+    // finish independently, or use opposite half-warps and exchange once.
+    if constexpr (Finish != 0) {
+        static_assert(!WriteVec);
+        constexpr bool joint = Finish == 2 || (Finish == 3 && Count == 1);
+        constexpr int strideOut = (joint ? 16 : 32) / Count;
+        float a,b;
+        if constexpr (joint) {
+            float sums[2*Count];
 #pragma unroll
-    for (int i = 0; i < Count; i++) {
-        float a = warpSum(g[i]), b = warpSum(u[i]);
-        // The down warp consumes rows l, l+32, l+64 and l+96 as one float4.
-        int dst = WriteVec ? (row & ~127) + (row & 31) * 4 + ((row & 127) >> 5) : row;
-        if (!lane && (i != 3 || ids[3] != ids[2]))
-            out[(ids[i] / 8) * 9216 + (ids[i] % 8) * 512 + dst] = silu(a) * b;
+            for(int i=0;i<Count;i++) {
+                sums[i]=g[i];
+                sums[Count+i]=u[i];
+            }
+            a=finishTile<2*Count>(sums,lane);
+            b=__shfl_xor_sync(0xffffffff,a,16);
+        } else {
+            a=finishTile<Count>(g,lane);
+            b=finishTile<Count>(u,lane);
+        }
+#pragma unroll
+        for(int i=0;i<Count;i++) {
+            if(lane==i*strideOut && (i!=3 || ids[3]!=ids[2]))
+                out[(ids[i]/8)*9216+(ids[i]%8)*512+row]=silu(a)*b;
+        }
+    } else {
+#pragma unroll
+        for (int i = 0; i < Count; i++) {
+            float a = warpSum(g[i]), b = warpSum(u[i]);
+            // The down warp consumes rows l, l+32, l+64 and l+96 as one float4.
+            int dst = WriteVec ? (row & ~127) + (row & 31) * 4 + ((row & 127) >> 5) : row;
+            if (!lane && (i != 3 || ids[3] != ids[2]))
+                out[(ids[i] / 8) * 9216 + (ids[i] % 8) * 512 + dst] = silu(a) * b;
+        }
     }
 }
 template <int Type, bool WarpScales = false, bool ReadVec = false, bool WriteVec = false>
@@ -177,7 +206,8 @@ __global__ void dualRoutes(Bank bank, B g, B u, C x, F out, const int *ids, cons
 
 // For the conventional packed layout use the selected CTA register budget.
 // Retain the original scalar, pair and quad reduction order.
-template<int Type,int Threads,int Blocks,int Unroll,int Mode,int Group=1,int Order=0,int SharedUnroll=4>
+template<int Type,int Threads,int Blocks,int Unroll,int Mode,int Group=1,int Order=0,int SharedUnroll=4,
+         int Finish=0>
 __global__ void __launch_bounds__(Threads,Blocks) tiledGate(Bank bank, B g, B u, C x, F out,
                                                               const int *ids, const int *peer, int routes) {
     int slot = sharedSlot<Group,Order>(routes), row = blockIdx.x * (Threads / 32) + threadIdx.x / 32;
@@ -205,11 +235,11 @@ __global__ void __launch_bounds__(Threads,Blocks) tiledGate(Bank bank, B g, B u,
     B w = bank.base + size_t(ids[slot]) * bank.gate;
     size_t stride = bank.offset(1, bank.slots);
     if (mate == slot)
-        dualProduct<Type,1,false,false,false,Unroll,Mode>(w,stride,x,out,row,slot,mate);
+        dualProduct<Type,1,false,false,false,Unroll,Mode,Finish>(w,stride,x,out,row,slot,mate);
     else if (mate < 256)
-        dualProduct<Type,2,false,false,false,Unroll,Mode>(w,stride,x,out,row,slot,mate);
+        dualProduct<Type,2,false,false,false,Unroll,Mode,Finish>(w,stride,x,out,row,slot,mate);
     else
-        dualProduct<Type,4,false,false,false,Unroll,Mode>(w,stride,x,out,row,slot,mate);
+        dualProduct<Type,4,false,false,false,Unroll,Mode,Finish>(w,stride,x,out,row,slot,mate);
 }
 
 
