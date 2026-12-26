@@ -1,5 +1,6 @@
 #pragma once
 #include "residency.cuh"
+#include <functional>
 
 // All three expert formats have plane strides divisible by 8 KiB.
 // Each wave reads only pages that are not destinations in that wave.
@@ -15,7 +16,8 @@ __global__ void movePages(Byte *base, B host, const int2 *moves, bool mapped) {
 // Rearrange raw resident pages before converting their quantization layout.
 // Defer host reads until all reusable GPU pages are out of harm's way.
 inline void relocateBanks(cudaStream_t stream, Byte *base, size_t used, Bank *raw, Bank *live, int hostLayers,
-                          const vector<Directory> &table, void *workspace, size_t capacity) {
+                          const vector<Directory> &table, void *workspace, size_t capacity,
+                          const std::function<void()> &onSubmitted = {}) {
     require(used % pageBytes == 0 && capacity >= sizeof(int2), "page alignment");
     int n = int(used / pageBytes);
     vector<int> src(n, -1);
@@ -93,6 +95,16 @@ inline void relocateBanks(cudaStream_t stream, Byte *base, size_t used, Bank *ra
             cycles++;
         }
     copy(remote, true);
+    // Keep all host move lists alive until the last DMA is complete, including
+    // when the caller fails while building graphs behind the final page move.
+    if (onSubmitted) {
+        try {
+            onSubmitted();
+        } catch (...) {
+            cudaStreamSynchronize(stream);
+            throw;
+        }
+    }
     CHECK(cudaStreamSynchronize(stream));
     fprintf(stderr, "relocate waves=%d cycle_pages=%d d2d=%zu host=%zu metadata=%zu\n", waves, cycles,
             size_t(moved) * pageBytes, remote.size() * pageBytes, (moved + remote.size()) * sizeof(int2));

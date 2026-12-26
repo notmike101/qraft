@@ -12,6 +12,7 @@ param(
     [switch]$QueueReplay,
     [switch]$LaneSelector,
     [switch]$DirectJournal,
+    [switch]$PrimeGraphs,
     [string]$SourceRanks,
     [switch]$Quad,
     [switch]$Calibrated,
@@ -151,6 +152,7 @@ try {
     if ($QueueReplay) { $options += '--queue-replay' }
     if ($LaneSelector) { $options += '--lane-selector' }
     if ($DirectJournal) { $options += '--direct-journal' }
+    if ($PrimeGraphs) { $options += '--prime-graphs' }
     if ($FusedVerification) {
         $options += @('--fuse-hc','--overlap-qsa','--overlap-replay','--graph-commit')
     }

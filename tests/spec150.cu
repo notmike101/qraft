@@ -93,6 +93,7 @@ int main(int argc, char **argv) try {
     bool routePanels = false, downPanels = false;
     bool rotateState = false, futureKV = false, pleBatch = false, mixBatch = false;
     bool codeVocab = false;
+    bool primeGraphs = false, lateWarmup = false;
     bool directJournal = false, laneSelector = false, checkSelector = false, queueReplay = false;
     string rankPath;
     int coldGates = 0;
@@ -124,6 +125,14 @@ int main(int argc, char **argv) try {
         }
         if (s == "--queue-replay") {
             queueReplay = true;
+            continue;
+        }
+        if (s == "--late-warmup") {
+            lateWarmup = true;
+            continue;
+        }
+        if (s == "--prime-graphs") {
+            primeGraphs = true;
             continue;
         }
         if (s == "--direct-journal") {
@@ -611,6 +620,10 @@ int main(int argc, char **argv) try {
     if (queueReplay)
         fprintf(stderr, "queue_replay=1\n");
     e.replayGraph = graphCommit;
+    require(!lateWarmup || primeGraphs, "late warmup needs early graph setup");
+    require(!primeGraphs || (phase && six && scalarFast && laneMixer && signedHeadFlag && queueReplay &&
+                             e.midWidths && adaptive && rotateState && directJournal),
+            "early graph setup requires the six-width rotating verifier with packed head and mixer");
     e.directJournal = directJournal;
     if (directJournal)
         fprintf(stderr, "direct_journal=1\n");
@@ -761,8 +774,47 @@ int main(int argc, char **argv) try {
             prefill.verifyScratch = temp.get<float4>(8 * 4096 / 4);
             if (auditFile.is_open())
                 e.expertAudit = temp.get<Byte>(40 * 8 * 4096);
-            e.enterDecode();
-            if (signedHeadFlag) e.packSignedOutput();
+            auto finalizeLayout = [&] {
+                if (signedHeadFlag)
+                    e.packSignedOutput();
+                if (scalarFast) {
+                    e.special = e.shareSM = e.filter = e.bins = e.slim = true;
+                    e.vecMixer = e.pairedMix = true;
+                    if (laneMixer)
+                        e.packLaneMixer();
+                    e.enableMixer();
+                }
+            };
+            if (primeGraphs) {
+                // No materialization scratch is used by the eight-row draft.
+                // Let its first uncaptured launch run beside KV compaction.
+                // Keep its host staging untouched until captureDraft joins it.
+                if (!lateWarmup)
+                    draft.warmDraft(prompt.back());
+                e.enterDecode(finalizeLayout, [&] {
+                    Range setup("verification graph setup");
+                    require(e.graph && e.verifyList && e.journal && e.signedOutput && e.laneMixer &&
+                                !e.journalWidth && !e.capturedList && e.decoding,
+                            "graph setup before final layout");
+                    double begin = now();
+                    if (lateWarmup)
+                        draft.warmDraft(prompt.back());
+                    draft.captureDraft();
+                    CHECK(cudaGraphUpload(draft.graph, draft.stream));
+                    double target = now();
+                    for (int width : {1, 2, 3, 4, 6, 8}) {
+                        auto graph = e.captured(width, true, false);
+                        CHECK(cudaGraphUpload(graph, e.s));
+                    }
+                    CHECK(cudaStreamSynchronize(draft.stream));
+                    fprintf(stderr, "late_warmup=%d\n", int(lateWarmup));
+                    fprintf(stderr, "prime_graphs=6 draft_ms=%.4f target_ms=%.4f\n",
+                            (target - begin) * 1000, (now() - target) * 1000);
+                });
+            } else {
+                e.enterDecode();
+                finalizeLayout();
+            }
             if (signedHeadFlag || signedDown)
                 fprintf(stderr,"signed_six down=%d head=%d\n",int(model.signedSix),int(e.signedOutput));
             if (agent && e.expertAudit) {
@@ -775,12 +827,6 @@ int main(int argc, char **argv) try {
                 auditFile.write((const char *)header,sizeof(header));
                 for (const auto &layer : table)
                     auditFile.write((const char *)layer.histogram,sizeof(layer.histogram));
-            }
-            if (scalarFast) {
-                e.special = e.shareSM = e.filter = e.bins = e.slim = true;
-                e.vecMixer = e.pairedMix = true;
-                if (laneMixer) e.packLaneMixer();
-                e.enableMixer();
             }
         }
         int turnStart = int(ids.size()), limit = turnStart - Prefix + Reserve;

@@ -748,7 +748,10 @@ struct Engine {
             switchScratch();
         }
     }
-    void enterDecode() {
+    void enterDecode(const std::function<void()> &finalizeLayout = {},
+                     const std::function<void()> &recordGraphs = {}) {
+        require(!recordGraphs || (finalizeLayout && relocate && model.hostSix && !earlyGraph),
+                "overlapped graph capture requires final layouts and host-packed relocation");
         require(!model.hostPacked || (relocate && codes && bankLayout && oneStep && !pooled),
                 "packed decoder layout");
         if (!bankMode || decoding)
@@ -881,11 +884,18 @@ struct Engine {
                     keepExperts, prefixWeight, loaded, total, deferred);
         }
         require(used <= available, "bank size");
+        if (finalizeLayout) {
+            // The relative bank addresses and decode scratch are final. Recode
+            // the head and mixer before submitting the long mapped page move.
+            decoding = true;
+            switchScratch();
+            finalizeLayout();
+        }
         CHECK(
             cudaMemcpyAsync(model.directory, table.data(), sizeof(Directory) * 40, cudaMemcpyHostToDevice, s));
         if (relocate)
             relocateBanks(s, model.poolBase, used, model.banks, live, model.hostLayers, table, groups,
-                          sizeof(Groups));
+                          sizeof(Groups), recordGraphs);
         for (int i = 0; i < 40 && !model.hostSix; i++)
             if (model.hostPacked)
                 loadPackedBank<true, true, true>
@@ -898,8 +908,10 @@ struct Engine {
                 loadPackedBank<<<dim3(8, 256, 3), 128, 0, s>>>(live[i], model.directory + i, true);
             else
                 fillBank<<<dim3(8, 256, 3), 128, 0, s>>>(live[i], model.directory + i, true);
-        decoding = true;
-        switchScratch();
+        if (!finalizeLayout) {
+            decoding = true;
+            switchScratch();
+        }
         if (earlyGraph) {
             // Recording does not run the kernels. Build the fixed batch-one
             // graph on the CPU while the GPU repacks the newly placed banks.

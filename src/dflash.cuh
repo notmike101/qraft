@@ -590,6 +590,24 @@ struct Probe {
         }
         CHECK(cudaMemcpyAsync(answer->hidden, h, sizeof(answer->hidden), cudaMemcpyDeviceToHost, stream));
     }
+    void captureDraft() {
+        require(!graph, "draft already captured");
+        CHECK(cudaStreamSynchronize(stream));
+        cudaGraph_t captured;
+        CHECK(cudaStreamBeginCapture(stream, cudaStreamCaptureModeThreadLocal));
+        launch(true);
+        CHECK(cudaStreamEndCapture(stream, &captured));
+        CHECK(cudaGraphInstantiate(&graph, captured, 0));
+        CHECK(cudaGraphDestroy(captured));
+    }
+    // Run only the existing uncaptured cuBLAS warmup. Use a prompt token at
+    // offset zero. The first actual draft overwrites row, request and answer.
+    void warmDraft(int token) {
+        require(token >= 0 && token < N && projection, "dedicated draft warmup");
+        memcpy(row, embeddings + 1152 * token, 1152);
+        *request = make_int2(token, 0);
+        launch(true);
+    }
     vector<int> next(int anchor, int offset, std::mt19937 *copy = nullptr, double temp = 1, int mode = 0) {
         require(anchor >= 0 && anchor < N && offset >= 0 && offset < historyRows - 2048, "draft position");
         memcpy(row, embeddings + 1152 * anchor, 1152);
@@ -597,13 +615,7 @@ struct Probe {
         if (mode == 2) {
             if (!graph) {
                 launch(true);
-                CHECK(cudaStreamSynchronize(stream));
-                cudaGraph_t captured;
-                CHECK(cudaStreamBeginCapture(stream, cudaStreamCaptureModeThreadLocal));
-                launch(true);
-                CHECK(cudaStreamEndCapture(stream, &captured));
-                CHECK(cudaGraphInstantiate(&graph, captured, 0));
-                CHECK(cudaGraphDestroy(captured));
+                captureDraft();
             }
             CHECK(submission::launch(graph, stream, submission::Draft));
         } else

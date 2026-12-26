@@ -82,6 +82,8 @@ For changes to draft scoring, compare the individual candidate scores as well as
 
 When changing the DeltaNet journal, keep raw inputs available through partial replay. Check both zero and full commits and every intermediate length with `--direct-journal-rollback` and `--queued-journal-rollback`. In Nsight Systems, measure from the end of the input projection to the start of the recurrence. This includes copies and launch gaps. Report PCIe traffic separately from device copies. See [direct journal writes](docs/DIRECT_JOURNAL.md).
 
+For graph setup changes, measure request start to last visible token as well as first-token latency and generation. Compare first visits and repeated shapes. Use a graph-level Nsight Systems trace to check host capture and instantiation against the GPU page moves. A callback timer can include stream waits. See [graph setup](docs/GRAPH_SETUP.md).
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.
