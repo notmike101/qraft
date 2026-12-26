@@ -51,8 +51,8 @@ def products(db, version):
             yield dict(version=version,sweep=sweep,kernel=kernel,role=role,n=n,x=x,y=y,z=z,calls=calls,elapsed_ns=ns)
 
 
-def audit(rows):
-    with Path("profiles/v62-session.csv").open() as before,DRAWS.open() as after:
+def audit(rows, prior=Path("profiles/v62-session.csv"), current=DRAWS):
+    with prior.open() as before,current.open() as after:
         pairs = iter(zip(csv.reader(before),csv.reader(after),strict=True))
         live,checks = [],[]
         for turn,row in enumerate(rows):

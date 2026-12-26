@@ -27,6 +27,27 @@ class AgentChecks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 reuse(Path("mismatch"),"sample","cache")
 
+    def test_pytest_incident(self):
+        from pytest_case import feedback
+
+        inspect = {"tool":"inspect_reports", "producer":"call_and_report", "hook":"pytest_runtest_logreport"}
+        self.assertTrue(feedback(0,json.dumps(inspect))[0]["passed"])
+        edits = {"ci/phases.py":"when in ('setup', 'call', 'teardown')","ci/status.py":"outcome == 'failed'"}
+        self.assertTrue(feedback(1,json.dumps(edits))[0]["passed"])
+        self.assertTrue(feedback(1,json.dumps({**edits, "ci/phases.py":"True"}))[0]["passed"])
+        for invalid in ("outcome != 'passed'", "broken(outcome)", "unknown == 'failed'",
+                        "outcome in ['failed', 0]", "outcome in (1/0,)", "outcome == 'failed' #\x00"):
+            self.assertFalse(feedback(1,json.dumps({**edits,"ci/status.py":invalid}))[0]["passed"])
+        fixture = {k:dict(ms=n,failed=bad) for k,n,bad in [
+            ("test_export",221,True),("test_import",71,True),
+            ("test_parse",60,True),("test_skip",8,False)]}
+        self.assertTrue(feedback(2,json.dumps(fixture))[0]["passed"])
+        fixture["test_skip"]["failed"] = 0
+        self.assertFalse(feedback(2,json.dumps(fixture))[0]["passed"])
+        for malformed in ("", "null", "[]", "not JSON", '{"a":1,"a":2}'):
+            for i in range(4):
+                self.assertFalse(feedback(i,malformed)[0]["passed"])
+
     def test_archive(self):
         from archive_case import feedback, pack, parse, START
         from agent15 import prepare

@@ -1,6 +1,6 @@
 # Run locally from any directory with one model process at a time.
 param(
-    [ValidateSet('report','async','cache','release','invoices','reopen','archive','cursor','retry','transfers','rollout','ledger','hot','workday','all')][string]$Case='all',
+    [ValidateSet('report','async','cache','release','invoices','reopen','archive','cursor','retry','transfers','rollout','ledger','hot','pytest','workday','all')][string]$Case='all',
     [ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Tag=(Get-Date -Format yyyyMMdd-HHmmss),
     [switch]$Build,
     [switch]$Pages,
@@ -188,6 +188,9 @@ if ($Pages) {
         $Candidate = 'build/filter22/spec150.exe'
     }
 }
+# A first count freezes only the unseen sources. Measured replays need that label.
+if ($Case -eq 'pytest' -and $Count -and !$HistoryLabel) { $Frozen = $false }
+if ($Case -eq 'pytest' -and $Frozen -and !$HistoryLabel) { throw 'Specify -HistoryLabel for the held-out pytest case' }
 if ($Smoke -and $Frozen) { throw 'Use one history source' }
 if ($Smoke -and $WindowKV) {throw 'Paging requires at least 150000 input tokens'}
 if ($SplitFill -and !$HostSix) {throw 'Use -HostSix with -SplitFill'}
@@ -305,7 +308,8 @@ foreach ($job in $cases) {
     $runs += $run
 }
 if (!$Count) {
-    python tools/agent_dashboard.py --output "$variant-$Tag.html" @runs
+    $dashboard = if ($Case -eq 'pytest') { "$variant-$Case-$Tag.html" } else { "$variant-$Tag.html" }
+    python tools/agent_dashboard.py --output $dashboard @runs
     if ($LASTEXITCODE) {throw 'Report validation failed'}
-    Write-Output (Join-Path $PWD "results/$variant-$Tag.html")
+    Write-Output (Join-Path $PWD "results/$dashboard")
 }

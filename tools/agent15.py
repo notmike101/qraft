@@ -122,7 +122,8 @@ def prepare(root, case, smoke):
     from archive_case import scenario as archive
     from cursor_case import scenario as cursor
     from retry_case import scenario as retry
-    intro, groups, question = {"retry":retry,"cursor":cursor,"archive":archive,"invoices":invoices,"release":scenario,"report":engine,"async":lambda:service(root),"cache":cache_review}[case]()
+    from pytest_case import scenario as ci_incident
+    intro, groups, question = {"pytest":lambda:ci_incident(smoke),"retry":retry,"cursor":cursor,"archive":archive,"invoices":invoices,"release":scenario,"report":engine,"async":lambda:service(root),"cache":cache_review}[case]()
     save(root/"turn-0.txt", intro)
     save(root/"case.txt",case)
     entries, seen = [], set()
@@ -130,7 +131,7 @@ def prepare(root, case, smoke):
         groups=[("Check the glob matcher.",[Path(sysconfig.get_path("stdlib"))/"glob.py"])]
     elif smoke and case=="invoices":
         groups=[("Inspect how CSV fields become dictionaries.",[Path(sysconfig.get_path("stdlib"))/"csv.py"])]
-    elif smoke:
+    elif smoke and case != "pytest":
         groups = [("Inspect the expert cache.",[Path("src/residency.cuh")])] if case=="cache" else [("Inspect the launcher and host instrumentation.", [Path("tools/bench.py"),Path("tools/host_samples.py")])]
     for i, (reason, paths) in enumerate(groups):
         files, names = [], []
@@ -140,7 +141,11 @@ def prepare(root, case, smoke):
             if sha in seen:
                 continue
             seen.add(sha)
-            name = path.as_posix() if not path.is_absolute() else "Lib/"+path.relative_to(sysconfig.get_path("stdlib")).as_posix()
+            if case == "pytest":
+                anchors = [i for i,part in enumerate(path.parts) if part in ("_pytest","pluggy")]
+                name = Path(*path.parts[anchors[-1]:]).as_posix()
+            else:
+                name = path.as_posix() if not path.is_absolute() else "Lib/"+path.relative_to(sysconfig.get_path("stdlib")).as_posix()
             names.append(name)
             entries.append(dict(group=i,path=name,sha256=sha,bytes=len(data)))
             files.append(f"--- {name} ---\n{data.decode('utf-8-sig').replace(chr(13), '')}")
@@ -222,7 +227,7 @@ def main():
     if not __debug__:
         raise RuntimeError("Run with assertions enabled")
     p = argparse.ArgumentParser()
-    p.add_argument("case", choices=["report","async","cache","release","invoices","reopen","archive","cursor","retry","transfers","ledger","rollout","hot"])
+    p.add_argument("case", choices=["report","async","cache","release","invoices","reopen","archive","cursor","retry","transfers","ledger","rollout","hot","pytest"])
     p.add_argument("name")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--smoke",action="store_true")

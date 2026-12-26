@@ -41,6 +41,7 @@ class Series:
     source: Callable[[bool],str]
     flags: tuple
     writer: Callable[[str,list],None]
+    inherited: tuple = ()
 
     @property
     def changes_policy(self):
@@ -71,10 +72,16 @@ def validate(name, agent, enabled, series=SKIPS):
         for before,after in zip(read(old/"turns.csv"),read(root/"turns.csv"),strict=True):
             assert all(before[k]==after[k] for k in "turn task passed input added cached occupied visible eos".split())
     if enabled:
-        at = expected.index("--zip-down" if series.changes_policy else "--tail-skip")+1
+        base = "--zip-down" if series.changes_policy else "--tail-skip"
+        at = expected.index(series.inherited[-1] if series.inherited else base)+1
         expected[at:at] = series.flags
     assert expected==meta["args"][1:]
     assert expected[expected.index("--expert-keep")+1]=="0"
+    for flag in series.inherited:
+        key = flag[2:].replace("-","_")
+        assert expected.count(flag)==1 and signatures(root,key+"=")==signatures(old,key+"=")==[key+"=1"]
+        if agent:
+            assert report[key]
     for flag in series.flags:
         key = flag[2:].replace("-","_")
         assert signatures(root,key+"=")==([key+"=1"] if enabled else [])
@@ -119,6 +126,7 @@ def validate(name, agent, enabled, series=SKIPS):
         row.update(zip_q8=1,zip_down=1,protected=0,tail_skip=int(tail),
                    skips=int(skips[i]["count"]) if tail else 0,
                    skipped_ms=float(skips[i]["elapsed_ms"]) if tail else 0)
+        row.update({flag[2:].replace("-","_"):1 for flag in series.inherited})
         row.update({flag[2:].replace("-","_"):int(enabled) for flag in series.flags})
     if agent:
         assert report["bypassed"]==sum(r["skips"] for r in rows)
@@ -176,6 +184,7 @@ def check(series=SKIPS):
         for i,(row,ref,current) in enumerate(zip(data,old,same,strict=True)):
             assert row["binary_sha256"]==series.binary and int(row["tail_skip"])==tail
             assert all(int(row[flag[2:].replace("-","_")])==enabled for flag in series.flags)
+            assert all(int(row[flag[2:].replace("-","_")])==1 for flag in series.inherited)
             if not series.changes_policy:
                 assert all(row[k]==ref[k] for k in (*STABLE,"skips","fallbacks"))
             assert all(int(row[k])==1 for k in ("wide_q4","shape_q8","zip_q8","zip_down"))
