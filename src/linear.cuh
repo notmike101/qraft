@@ -410,9 +410,9 @@ __global__ void prepare(F x, F ba, C A, C bias) {
         b[32] = expf(A[h] * (v > 20 ? v : log1pf(expf(v))));
     }
 }
-__global__ void delta(C x, C ba, F state, F out, int batch) {
+__device__ __forceinline__ void deltaRows(C x, C ba, C src, F dst, F out, int batch) {
     int i = blockIdx.x * 4 + threadIdx.x / 32, h = i / 128, l = threadIdx.x % 32;
-    F mem = state + i * 128 + l;
+    C mem = src + i * 128 + l;
     float v[4];
     for (int j = 0; j < 4; j++)
         v[j] = mem[j * 32];
@@ -433,7 +433,17 @@ __global__ void delta(C x, C ba, F state, F out, int batch) {
             out[t * 4096 + i] = y;
     }
     for (int j = 0; j < 4; j++)
-        mem[j * 32] = v[j];
+        dst[i * 128 + l + j * 32] = v[j];
+}
+__global__ void delta(C x, C ba, F state, F out, int batch) {
+    deltaRows(x, ba, state, state, out, batch);
+}
+template <bool Speculative>
+__global__ void bankDelta(C x, C ba, F primary, F alternate, F out, int batch, const Byte *active) {
+    bool second = *active != 0;
+    F src = second ? alternate : primary;
+    F dst = second ? primary : alternate;
+    deltaRows(x, ba, src, Speculative ? dst : src, out, batch);
 }
 __global__ void gated(F y, C x, C w) {
     int l = threadIdx.x, i = blockIdx.x * 128 + l;

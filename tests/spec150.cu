@@ -91,6 +91,7 @@ int main(int argc, char **argv) try {
     bool six = false, splitFill = false, workLoan = false, byteGate = false, joint = false;
     bool signedDown = false, signedHeadFlag = false, tileOutput = false, rowQ8 = false, scorePanel = false;
     bool routePanels = false, downPanels = false;
+    bool rotateState = false, futureKV = false;
     bool codeVocab = false;
     string rankPath;
     int coldGates = 0;
@@ -115,6 +116,14 @@ int main(int argc, char **argv) try {
     for (int i = 1; i < argc; i++) {
         string s = argv[i];
         // Keep the main option chain below MSVC's nested block limit.
+        if (s == "--future-kv") {
+            futureKV = true;
+            continue;
+        }
+        if (s == "--rotate-state") {
+            rotateState = true;
+            continue;
+        }
         if (s == "--source-ranks") {
             require(rankPath.empty() && i + 1 < argc && *argv[i + 1], "expected one source rank file");
             rankPath = argv[++i];
@@ -444,6 +453,7 @@ int main(int argc, char **argv) try {
     Engine e(model, cap, chunk, true, false, phase ? 8 : 2);
     require(!wideSweep || (fresh && padBanks), "wide sweep needs fresh padded banks");
     e.wideSweep = wideSweep;
+    require(!futureKV || (fresh && loan && phase && hostPack && chunk == 256), "future KV requires fresh sweeps");
     require(!loan || (wideSweep && workers > 0), "loan needs wide sweep and host workers");
     if (hostCheck) {
         require(fresh, "host-check needs --fresh");
@@ -571,6 +581,9 @@ int main(int argc, char **argv) try {
     require(!queueCommit || graphCommit, "queued commits require graph commit");
     require(!compareList || !greedy, "check list requires sampling");
     e.replayGraph = graphCommit;
+    e.rotateState = rotateState;
+    if (rotateState)
+        fprintf(stderr, "rotate_state=1 delta_bank_bytes=%zu\n", sizeof(Recurrent::state));
     if (overlapQsa && !fresh) {
         e.enableOverlap();
         e.regSelect = e.prepIndex = true;
@@ -647,6 +660,8 @@ int main(int argc, char **argv) try {
                 frontier += lastBatch;
             }
             if (workLoan) {
+                // Bulk draft projection may borrow the entire inactive journal.
+                e.publishState();
                 require(!e.journalWidth, "active journal during prompt projection");
                 e.sync();
             }
@@ -664,6 +679,7 @@ int main(int argc, char **argv) try {
                 size_t limit = size_t(reinterpret_cast<Byte *>(draft.feature) - draft.a.data);
                 shadow.alloc(std::min(size_t(720 * MiB), limit), true);
                 CHECK(cudaMemcpy(shadow.data, draft.a.data, shadow.size, cudaMemcpyDeviceToHost));
+                e.futureKV = futureKV;
                 e.sweepInputs = &temp;
                 e.sweepExtra = draft.a.data;
                 e.sweepExtraBytes = shadow.size;
@@ -686,6 +702,7 @@ int main(int argc, char **argv) try {
                 Range range("draft restore");
                 e.sync();
                 CHECK(cudaMemcpy(draft.a.data, shadow.data, shadow.size, cudaMemcpyHostToDevice));
+                e.futureKV = false;
                 e.sweepInputs = nullptr;
                 e.sweepExtra = nullptr;
                 e.sweepExtraBytes = 0;

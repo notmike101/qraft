@@ -19,6 +19,7 @@
 #include "vector_q8.cuh"
 #include "host_workers.h"
 #include "host_pack.h"
+#include "prefill_chunks.h"
 #include <numeric>
 #include <chrono>
 #include <memory>
@@ -326,10 +327,49 @@ __global__ void traceMixed(const Input *tokens, C mixed, int layer, __nv_bfloat1
 struct VerifyJournal {
     Recurrent before;
     float x[30][8 * 12288], beta[30][8 * 64], key[10][8 * 128], ple[8 * 8192];
+    Byte active;
 };
 struct Engine {
     VerifyJournal *journal = nullptr;
     int journalWidth = 0;
+    // The two DeltaNet banks are the existing live and rollback arrays. A
+    // multi-row step reads the committed bank and writes the other. Scalar
+    // steps update just the committed bank. The graph reads a stream-ordered
+    // selector, so either parity can replay the same captured launch.
+    bool rotateState = false, alternateState = false;
+    void publishState() {
+        require(!journalWidth, "publish uncommitted state");
+        if (alternateState) {
+            require(rotateState && journal, "missing alternate state");
+            CHECK(cudaMemcpyAsync(state->state, journal->before.state, sizeof(state->state),
+                                  cudaMemcpyDeviceToDevice, s));
+            alternateState = false;
+        }
+    }
+    void journalCopy(bool restore) {
+        Recurrent *other = &journal->before;
+        auto dst = restore ? state : other;
+        auto src = restore ? other : state;
+        // Convolution and QSA tails always use the primary addresses.
+        static_assert(offsetof(Recurrent, conv) == sizeof(Recurrent::state));
+        size_t offset = rotateState ? offsetof(Recurrent, conv) : 0;
+        CHECK(cudaMemcpyAsync(reinterpret_cast<Byte *>(dst) + offset,
+                              reinterpret_cast<const Byte *>(src) + offset, sizeof(Recurrent) - offset,
+                              cudaMemcpyDeviceToDevice, s));
+    }
+    void updateDelta(int layer, C x, C ba, F out, int count, bool speculative) {
+        auto first = state->state[layer];
+        if (rotateState && journal) {
+            auto second = journal->before.state[layer];
+            if (speculative)
+                bankDelta<true><<<1024, 128, 0, s>>>(x, ba, first, second, out, count, &journal->active);
+            else
+                bankDelta<false><<<1024, 128, 0, s>>>(x, ba, first, second, out, count, &journal->active);
+        } else {
+            delta<<<1024, 128, 0, s>>>(x, ba, first, out, count);
+        }
+    }
+
     bool replayGraph = false;
     void recordProjection(F dest, C src, size_t floats) {
         CHECK(cudaMemcpyAsync(dest, src, floats * sizeof(float), cudaMemcpyDeviceToDevice, s));
@@ -341,6 +381,10 @@ struct Engine {
         Range range("verification rollback");
         int width = journalWidth;
         journalWidth = 0;
+        // The device selector stays fixed through rollback. A partial replay
+        // recomputes from the same old bank into the speculative destination.
+        if (rotateState && keep)
+            alternateState = !alternateState;
         if (keep == width)
             return;
         if (!replayGraph || !graph || !keep) {
@@ -361,7 +405,7 @@ struct Engine {
         CHECK(submission::launch(exec, s, submission::Replay));
     }
     void replayPrefix(int keep) {
-        CHECK(cudaMemcpyAsync(state, &journal->before, sizeof(Recurrent), cudaMemcpyDeviceToDevice, s));
+        journalCopy(true);
         if (!keep)
             return;
         auto &a = *work;
@@ -380,7 +424,7 @@ struct Engine {
                 convolution<1><<<32, 256, 0, s>>>(x, x, state->conv[l], get(n + "ssm_conv1d.weight").gpu, keep);
                 prepare<<<dim3(32, keep), 128, 0, s>>>(x, ba, get(n + "ssm_a").fp(),
                                                        get(n + "ssm_dt.bias").fp());
-                delta<<<1024, 128, 0, s>>>(x, ba, state->state[l], a.z, keep);
+                updateDelta(l, x, ba, a.z, keep, true);
             }
         }
         CHECK(cudaGetLastError());
@@ -420,7 +464,26 @@ struct Engine {
     Arena *sweepInputs = nullptr;
     Byte *sweepExtra = nullptr;
     size_t sweepExtraBytes = 0;
+    bool futureKV = false;
+    // Reserve a contiguous input range in the parked draft. The old input
+    // arena then holds residuals. Neither buffer needs a new allocation.
+    static constexpr int parkedPlanes = 19;
+    SweepPlan futurePlan(int pos, int limit) const {
+        constexpr int plane = 8192 * sizeof(float);
+        static_assert(16 * kvfifo::rowBytes == plane);
+        size_t bytes = size_t(plane) * chunk;
+        require(!decoding && wideSweep && sweepExtra && hostWorkers && sweepInputs &&
+                    !sweepInputs->used && !sweepInputs->host && sweepExtraBytes >= parkedPlanes * bytes &&
+                    pos >= 0 && pos <= cap && model.hostLayers < 39, "invalid future KV sweep");
+        int permanent = int(sweepSpace() / bytes + sweepExtraBytes / bytes + sweepInputs->size / bytes)
+                        - parkedPlanes;
+        int inputs = parkedPlanes * plane / sizeof(Input);
+        return cacheSweep(pos, cap, chunk, model.hostLayers + int(pipeline), permanent,
+                          std::min(limit, inputs));
+    }
     int sweepCapacity() const {
+        if (futureKV)
+            return futurePlan(0, cap / chunk).count;
         if (!sweepInputs)
             return int(sweepSpace() / ((sizeof(Input) + 8192 * sizeof(float)) * chunk));
         size_t plane = size_t(chunk) * 8192 * sizeof(float);
@@ -919,6 +982,7 @@ struct Engine {
         return value.id;
     }
     void reset() {
+        alternateState = false;
         CHECK(cudaMemsetAsync(state, 0, sizeof(*state), s));
         sync();
     }
@@ -1122,7 +1186,7 @@ struct Engine {
             convolution<1><<<32, 256, 0, s>>>(a.x, a.x, state->conv[l], get(n + "ssm_conv1d.weight").gpu, b);
             prepare<<<dim3(32, b), 128, 0, s>>>(a.x, a.ba, get(n + "ssm_a").fp(), get(n + "ssm_dt.bias").fp());
         }
-        delta<<<1024, 128, 0, s>>>(a.x, a.ba, state->state[l], a.z, b);
+        updateDelta(l, a.x, a.ba, a.z, b, b > 1);
         gated<<<32 * b, 128, 0, s>>>(a.z, a.x, get(n + "ssm_norm.weight").fp());
         projectOutput(get(n + "ssm_out.weight"), a.z, a.output, b);
     }
@@ -1818,7 +1882,9 @@ struct Engine {
     }
     int sweep(const vector<int> &ids, int pos, int remaining) {
         constexpr int width = 8192;
-        int count = std::min((remaining - 1) / chunk, sweepCapacity());
+        int limit = (remaining - 1) / chunk;
+        SweepPlan borrowed = futureKV ? futurePlan(pos, limit) : SweepPlan{};
+        int count = futureKV ? borrowed.count : std::min(limit, sweepCapacity());
         if (!sweepMode || count < 2)
             return 0;
         int b = chunk, first = model.hostLayers, stop = first + int(pipeline);
@@ -1842,11 +1908,29 @@ struct Engine {
                     "wide sweep placement");
         F rows = (F)(prefill.staging - (wideSweep ? model.extraSlotsBytes : 0));
         int local = int(sweepSpace() / (b * width * sizeof(float)));
-        auto residual = [&](int j) {
-            return j < local ? rows + j * b * width : reinterpret_cast<F>(sweepExtra) + (j - local) * b * width;
+        const size_t elements = size_t(b) * width;
+        int staged = borrowed.count ? int(sweepInputs->size / (elements * sizeof(float))) : 0;
+        auto residual = [&](int j) -> F {
+            if (futureKV) {
+                if (j < borrowed.borrowed()) {
+                    int row = borrowed.startRow(j, pos, b);
+                    return reinterpret_cast<F>(cache[borrowed.layer(j)].kv + size_t(row) * 1024);
+                }
+                j -= borrowed.borrowed();
+                if (j < staged)
+                    return reinterpret_cast<F>(sweepInputs->data) + j * elements;
+                j -= staged;
+            }
+            if (j < local)
+                return rows + j * elements;
+            return reinterpret_cast<F>(sweepExtra) + (j - local + (futureKV ? parkedPlanes : 0)) * elements;
         };
-        Input *all =
-            sweepInputs ? reinterpret_cast<Input *>(sweepInputs->data) : (Input *)(rows + count * b * width);
+        Input *all = futureKV ? reinterpret_cast<Input *>(sweepExtra)
+                              : sweepInputs ? reinterpret_cast<Input *>(sweepInputs->data)
+                                            : reinterpret_cast<Input *>(rows + count * elements);
+        if (futureKV)
+            fprintf(stderr, "future_sweep pos=%d chunks=%d borrowed=%d first_cache=%d permanent=%d\n",
+                    pos, count, borrowed.borrowed(), borrowed.firstCache, borrowed.permanent);
         Range range("prefill layer sweep");
         stageSweep(ids, pos, count, b, all);
         for (int l = 0; l <= stop; l++) {
@@ -1904,7 +1988,7 @@ struct Engine {
                 "phase workspace exceeded");
         if (journal && b > 1) {
             require(decoding && verifyOutput && head && b <= 8, "journal requires block verification");
-            CHECK(cudaMemcpyAsync(&journal->before, state, sizeof(Recurrent), cudaMemcpyDeviceToDevice, s));
+            journalCopy(false);
         }
         auto &a = *work;
         bool mapped = mappedInput || (decoding && directIO && head && b == 1);
@@ -1993,7 +2077,7 @@ struct Engine {
     cudaGraphExec_t captured(int b, bool head, bool io) {
         bool batchIO = decoding && head && verifyList;
         auto &exec =
-            graphs[(head ? b : -b) + (variant ? 2048 : 0) + (decoding ? 4096 : 0) + (batchIO ? 8192 : 0)];
+            graphs[(rotateState && journal ? 16384 : 0) + (head ? b : -b) + (variant ? 2048 : 0) + (decoding ? 4096 : 0) + (batchIO ? 8192 : 0)];
         if (!exec) {
             cudaGraph_t g;
             CHECK(cudaStreamBeginCapture(s, cudaStreamCaptureModeThreadLocal));
@@ -2037,6 +2121,7 @@ struct Engine {
                     pos + count <= int(ids.size()) && chunk >= 8,
                 "known input range");
         Range range("known input");
+        publishState();
         auto saved = journal;
         journal = nullptr;
         auto exec = captured(8, false, false);
@@ -2061,6 +2146,10 @@ struct Engine {
             require(!journalWidth, "uncommitted verification");
             if (b > 1)
                 journalWidth = b;
+        }
+        if (rotateState && journal) {
+            require(decoding && head && b <= 8 && traceDir.empty(), "rotating state requires verifier");
+            CHECK(cudaMemsetAsync(&journal->active, alternateState ? 1 : 0, 1, s));
         }
         gather(ids, pos, b);
         bool io = decoding && capturedList && head && b == 1;

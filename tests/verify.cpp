@@ -42,6 +42,37 @@ static void checkCodeRows() {
         throw std::runtime_error("code rank mismatch");
 }
 
+static void checkCacheSweep() {
+    // Cross-check the planner against actual consumption order in the
+    // last stage. Only late layers and rows not yet produced can be lent.
+    for (int stop : {9, 10, 11, 12, 15, 16})
+        for (int base : {83, 93, 115, 136})
+            for (int remaining = 0; remaining <= 1024; ++remaining) {
+                int cap = 262144, pos = cap - remaining * 256;
+                int limit = remaining < 269 ? remaining : 269;
+                auto plan = cacheSweep(pos, cap, 256, stop, base, limit);
+                if (plan.count > limit || plan.count < (limit < base ? limit : base))
+                    throw std::runtime_error("sweep capacity");
+                int next[10] = {};
+                for (int j = 0; j < plan.borrowed(); ++j) {
+                    int layer = plan.layer(j), row = plan.startRow(j, pos, 256);
+                    if (layer < 0 || layer >= 10 || 4 * layer + 3 < stop || row < pos + (j + 1) * 256 ||
+                        row < next[layer] || row + 4096 > cap)
+                        throw std::runtime_error("live cache overlap");
+                    next[layer] = row + 4096;
+                }
+            }
+    int n = 0;
+    for (int pos = 0; pos < 149760; ++n) {
+        auto p = cacheSweep(pos, 150528, 256, 11, 93, std::min(269, (149999 - pos) / 256));
+        if (p.count <= 0)
+            throw std::runtime_error("stalled sweep");
+        pos += 256 * p.count;
+    }
+    if (n != 3)
+        throw std::runtime_error("expected three sweeps");
+}
+
 static void checkPrefillPlan() {
     for (int remaining = 64; remaining <= 262144; ++remaining) {
         auto plan = prefillPlan(remaining, 256, true);
@@ -57,6 +88,7 @@ static void checkPrefillPlan() {
 int main() {
     checkCodeRows();
     checkPrefillPlan();
+    checkCacheSweep();
     auto test = [](std::vector<int> actual, int remaining, int accepted, bool eos, std::vector<int> expected) {
         int draws = 0;
         auto d = verify({5, 7}, remaining, [&](int i) {

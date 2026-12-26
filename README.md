@@ -14,6 +14,8 @@ On the measured system, v45 streamed **293.12 visible tokens/s** on a fixed 150,
 
 ### Current experiments
 
+The [v46 verifier](docs/STATE_BANKS.md) rotates between two existing DeltaNet state buffers. In opposite-order tests with the same saved 150K prefix, generation rose from 297.13 to 301.31 tok/s. The change avoided 35.99 GB of GPU-local copies across six replies. A separate prefill option temporarily stores activations in attention cache rows before they are needed.
+
 The [v45 draft vocabulary](docs/SOURCE_RANKS.md) uses 24,576 rows chosen from the initial prompt and a Python standard-library frequency ranking. The smaller table made room for 115 more experts during generation. Draft time fell from 1.62 to 1.41 ms per round, and requested expert bytes fell 13.14%. The target still scores all 248,320 tokens. A [separate warp experiment](docs/PAIRED_WARPS.md) increased global load traffic and slowed the gate, so the engine kept the original kernel.
 
 The [v44 transfer experiment](docs/COLD_GATES.md) starts work on resident experts while missing weights arrive from host memory. On a restored 150K prompt, separating copies from computation improved generation by 0.39%. Fusing them into one kernel reduced throughput by 0.32%. Both schedules preserve every route. Across two fresh starts and ten prefix hits, the 0.16% gain over v43 was smaller than the spread between starts.

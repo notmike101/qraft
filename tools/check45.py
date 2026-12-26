@@ -119,14 +119,14 @@ def live(agent):
                     assert a[key] == b[key], key
 
 
-def prefill():
+def prefill(labels=None):
     """Write each actual segment. A smaller draft table can change the host layer count."""
     from compare16 import process, signatures
 
     w = csv.writer(sys.stdout, lineterminator="\n")
     w.writerow("label host_layers chunk_capacity end_pos segment_tokens segment_s load_ms prefill_ms "
                "first_token_ms sweep_copies sweep_bytes".split())
-    for label in CONTROL + LIVE:
+    for label in labels or CONTROL + LIVE:
         folder, _ = process(label)
         def value(prefix, key):
             line, = signatures(folder, prefix)

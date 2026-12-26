@@ -5,6 +5,8 @@ param(
     [switch]$FusedVerification,
     [switch]$PromptVocab,
     [switch]$CodeVocab,
+    [switch]$RotateState,
+    [switch]$FutureKV,
     [string]$SourceRanks,
     [switch]$Quad,
     [switch]$Calibrated,
@@ -137,6 +139,8 @@ try {
         $options += @('--source-ranks', $SourceRanks)
     }
     if ($VectorExperts) { $options += '--vector-experts' }
+    if ($RotateState) { $options += '--rotate-state' }
+    if ($FutureKV) { $options += '--future-kv' }
     if ($FusedVerification) {
         $options += @('--fuse-hc','--overlap-qsa','--overlap-replay','--graph-commit')
     }

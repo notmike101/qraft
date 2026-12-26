@@ -70,6 +70,8 @@ When a warp split adds activation reads, check global load sectors, instructions
 
 When changing the DFlash2 proposal vocabulary, record its size and selection rule, the full target vocabulary, table memory, expert capacity and rounds. Build source rankings from independent inputs. Compare arrays of generated IDs, rendered bytes and stop conditions even when the verification schedule changes. See [proposal vocabulary tests](docs/SOURCE_RANKS.md).
 
+Before changing recurrent state ownership, test both starting buffers and all rejection lengths. Check that checkpoint save and journal reuse see the committed state. For temporary KV storage, prove that every residual is consumed before its address can receive a live KV write. See [state and storage tests](docs/STATE_BANKS.md).
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

@@ -197,6 +197,10 @@ def card(run, index=None, turns=None):
         modes.append("Batched router scores")
     if report.get("panel_down"):
         modes.append("Shared expert down projections")
+    if report.get("rotate_state"):
+        modes.append("Alternating DeltaNet state buffers")
+    if report.get("future_kv"):
+        modes.append("Prefill staging in unused KV rows")
     if report.get("code_vocab"):
         rule = "Source-ranked" if report.get("source_ranks") else "Code-aware"
         modes.append(f'{rule} proposal table · {report["draft_rows"]:,} rows')

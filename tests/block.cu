@@ -19,7 +19,7 @@ static void rollbackTest(Engine &e, Checkpoint &cp, const vector<int> &seq) {
     for (int width : {1, 2, 3, 4, 6, 8}) {
         if (width == 1 ? !e.singleGateEnabled : !e.blockWidth(width))
             continue;
-        for (int keep = width == 1 ? 1 : 0; keep <= width; keep++) {
+        auto checkPrefix = [&](int keep, bool alternate) {
             int offset = (keep + 1) % 4;
             auto branch = seq;
             int begin = 150000 + offset;
@@ -44,6 +44,14 @@ static void rollbackTest(Engine &e, Checkpoint &cp, const vector<int> &seq) {
                 }
                 CHECK(cudaMemcpy(e.model.directory, empty.data(), sizeof(Directory) * 40,
                                  cudaMemcpyHostToDevice));
+            }
+            if (alternate) {
+                // Start in the second bank, including single-position and
+                // zero-commitment cases. Poison the first to detect stale reads.
+                CHECK(cudaMemcpyAsync(e.journal->before.state, e.state->state, sizeof(Recurrent::state),
+                                      cudaMemcpyDeviceToDevice, e.s));
+                CHECK(cudaMemsetAsync(e.state->state, 255, sizeof(Recurrent::state), e.s));
+                e.alternateState = true;
             }
             e.run(seq, begin, width, true);
             if (e.overlapDown) {
@@ -76,7 +84,12 @@ static void rollbackTest(Engine &e, Checkpoint &cp, const vector<int> &seq) {
             e.sync();
             if (keep > 0 && keep < width)
                 replay.push_back(1000 * (now() - start));
+            if (e.rotateState)
+                require(e.alternateState == (alternate != (width > 1 && keep > 0)), "state parity");
             CHECK(cudaMemcpy(check.get(), e.state, sizeof(Recurrent), cudaMemcpyDeviceToHost));
+            if (e.alternateState)
+                CHECK(cudaMemcpy(check->state, e.journal->before.state, sizeof(Recurrent::state),
+                                 cudaMemcpyDeviceToHost));
             require(!memcmp(state.get(), check.get(), sizeof(Recurrent)), "replayed recurrent state mismatch");
             e.run(branch, begin + keep, 1, true);
             CHECK(cudaMemcpy(after.data(), e.verifyOutput, vocab * 4, cudaMemcpyDeviceToHost));
@@ -86,7 +99,10 @@ static void rollbackTest(Engine &e, Checkpoint &cp, const vector<int> &seq) {
             low = std::min(free, low);
             require(free >= 640 * MiB, "rollback headroom");
             ++cases;
-        }
+        };
+        for (int trial = 0; trial < (e.rotateState ? 2 : 1); ++trial)
+            for (int keep = width == 1 ? 1 : 0; keep <= width; ++keep)
+                checkPrefix(keep, trial != 0);
     }
     std::sort(replay.begin(), replay.end());
     printf("exact cases=%d state_bytes=%zu divergent_logits=%d partial_median_ms=%.5f journal_bytes=%zu "
@@ -94,6 +110,8 @@ static void rollbackTest(Engine &e, Checkpoint &cp, const vector<int> &seq) {
            cases, sizeof(Recurrent), cases * vocab, replay[replay.size() / 2], sizeof(VerifyJournal), low);
     if (e.overlapDown)
         printf("verified forced loads=%lld plane comparisons=%lld\n", forced, 3 * forced);
+    e.publishState();
+    e.sync();
     e.journal = nullptr;
 }
 int main(int argc, char **argv) try {
@@ -115,7 +133,8 @@ int main(int argc, char **argv) try {
     bool laneUp = option == "--lane-up" || option == "--lane-both";
     bool laneDown = option == "--lane-down" || option == "--lane-both";
     bool singleOverlap = option == "--single-overlap";
-    int coldGates = option == "--cold-gate" ? 1 : option == "--cold-separate" ? 2 : 0;
+    const bool rotateState = option == "--rotate-state";
+    int coldGates = option == "--cold-gate" ? 1 : (option == "--cold-separate" || rotateState) ? 2 : 0;
     bool expertPanels = coldGates || option == "--expert-panels";
     bool scorePanel = expertPanels || option == "--score-panel";
     bool rowQ8 = scorePanel || option == "--row-q8";
@@ -157,7 +176,7 @@ int main(int argc, char **argv) try {
     require(
         (option.empty() || paired || option == "--profile4") && (!rollback || pairs),
         "expected --paired, --bank, --compact, --heads, --pairs, --down, --vectors, --hc, "
-        "--hc-up, --qsa, --mid-widths, --split-fill-rollback, --lane-up, --lane-down, --lane-both, --warp-scales, --dual-gate, --mask-routes, --shared-group, --both-experts, --hc-vec, "
+        "--hc-up, --qsa, --mid-widths, --split-fill-rollback, --rotate-state, --lane-up, --lane-down, --lane-both, --warp-scales, --dual-gate, --mask-routes, --shared-group, --both-experts, --hc-vec, "
         "--fast-attn, --panels, "
         "--router, --route-codes, --quad or --full, "
         "optionally "
@@ -191,6 +210,10 @@ int main(int argc, char **argv) try {
     // plus graph instances for each width and both timing arms.
     const int chunk = 128;
     size_t extra = compact ? 24 * MiB : 0;
+    // Allow for the two-bank journal and Nsight counters on both sides
+    // of the width-six comparison. Keep the 640 MiB free-memory check.
+    if (profile && coldGates == 2)
+        extra += 256 * MiB;
     std::unique_ptr<HostWorkers> team;
     if (splitFill)
         team = std::make_unique<HostWorkers>(8);
@@ -259,6 +282,7 @@ int main(int argc, char **argv) try {
         e.maskRoutes = dual || ((masks || both) && fast);
         e.sharedGroup = (group || both) && fast;
         e.replayGraph = full;
+        e.rotateState = rotateState;
         e.blockHc = (fast || quad) ? hc : 0;
         e.vectorHead = vectors || hc || attention;
         e.vectorExperts = vectors && fast;
@@ -345,11 +369,17 @@ int main(int argc, char **argv) try {
 #endif
         // 24 is divisible by every width. Compare each target row before
         // measuring any batch cost. Restore the original state for each pass.
+        Arena bankStorage;
+        if (rotateState) {
+            bankStorage.alloc(sizeof(VerifyJournal) + 256);
+            e.journal = bankStorage.get<VerifyJournal>(1);
+        }
         vector<float> gold(size * 24), values(size * 24);
         for (int width : {1, 2, 3, 4, 6, 8}) {
             require(cp.restore(seq) == 150000, "mid restore");
             for (int i = 0; i < 24; i += width) {
                 e.run(seq, 150000 + i, width, true);
+                if (rotateState && width > 1) e.commitPrefix(width);
                 CHECK(cudaMemcpy(values.data() + i * size, e.verifyOutput, width * size * sizeof(float),
                                  cudaMemcpyDeviceToHost));
             }
@@ -378,6 +408,7 @@ int main(int argc, char **argv) try {
                     if (profile && i == 72)
                         CHECK(cudaProfilerStart());
                     e.run(seq, 150000 + i, width, true);
+                    if (rotateState && width > 1) e.commitPrefix(width);
                     if (profile && i == 72) {
                         e.sync();
                         CHECK(cudaProfilerStop());

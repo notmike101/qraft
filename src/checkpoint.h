@@ -25,6 +25,10 @@ struct Checkpoint {
                                   : cudaMemcpyDeviceToHost;
             CHECK(cudaMemcpyAsync(restore ? live : snapshot, restore ? snapshot : live, bytes, kind, e.s));
         };
+        if (restore)
+            e.alternateState = false; // The complete checkpoint replaces the primary bank.
+        else
+            e.publishState();
         move(state, e.state, sizeof(Recurrent));
         move(logits, e.logits, 248320 * 4);
         if (draft)

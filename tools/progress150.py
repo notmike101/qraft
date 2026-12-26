@@ -43,6 +43,7 @@ COLLECTION = [
     ("v43-live-both", "Router and shared expert panels", "v43-live-both.html"),
     ("v44-live-split", "Concurrent resident and missing gates", "v44-live-split.html"),
     ("v45-live-source", "24,576 source-ranked draft rows", "v45-live-source.html"),
+    ("v46-live-banks", "Rotate DeltaNet state and borrow future KV rows", "v46-live-banks.html"),
 ]
 
 
@@ -65,7 +66,7 @@ def collect(limit):
             # same exact ID and byte checks across policies below.
             # Changing draft rows changes the width and expert request sequence.
             # The two starts must still agree, including their request counts.
-            if tag == "v45-live-source":
+            if tag in ("v45-live-source", "v46-live-banks"):
                 group = "source-ranking"
             elif tag in ("v32-live-window", "v33-live-reduce", "v37-live-norm", "v38-live-three",
                        "v39-live-shift", "v40-live-tile", "v41-live-out", "v42-live-qsa", "v43-live-both",
