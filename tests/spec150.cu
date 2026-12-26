@@ -93,7 +93,7 @@ int main(int argc, char **argv) try {
     bool routePanels = false, downPanels = false;
     bool rotateState = false, futureKV = false, pleBatch = false, mixBatch = false;
     bool codeVocab = false;
-    bool laneSelector = false, checkSelector = false, queueReplay = false;
+    bool directJournal = false, laneSelector = false, checkSelector = false, queueReplay = false;
     string rankPath;
     int coldGates = 0;
     bool finishDown = false, tensorWindow = false;
@@ -124,6 +124,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--queue-replay") {
             queueReplay = true;
+            continue;
+        }
+        if (s == "--direct-journal") {
+            directJournal = true;
             continue;
         }
         if (s == "--mix-rows") {
@@ -607,6 +611,9 @@ int main(int argc, char **argv) try {
     if (queueReplay)
         fprintf(stderr, "queue_replay=1\n");
     e.replayGraph = graphCommit;
+    e.directJournal = directJournal;
+    if (directJournal)
+        fprintf(stderr, "direct_journal=1\n");
     e.mixBatch = mixBatch;
     if (mixBatch)
         fprintf(stderr, "mix_rows=1\n");

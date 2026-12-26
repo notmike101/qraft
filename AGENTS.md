@@ -80,6 +80,8 @@ For speculative width changes, compare the full target outputs, input, stops and
 
 For changes to draft scoring, compare the individual candidate scores as well as final IDs. `--check-selector --check-list` checks both CPU and target results. Time the same binary without those checks. When moving a stream wait, include both phases on either side in the timing comparison. Confirm which buffers and streams the next round can touch before rollback ends. Use both `blockcost.exe --mix-rows-rollback` and `blockcost.exe --queue-replay-rollback` to check state before and after an immediate divergent continuation. See the [ordering test](docs/QUEUED_REPLAY.md#stress-test-for-the-stream-dependency).
 
+When changing the DeltaNet journal, keep raw inputs available through partial replay. Check both zero and full commits and every intermediate length with `--direct-journal-rollback` and `--queued-journal-rollback`. In Nsight Systems, measure from the end of the input projection to the start of the recurrence. This includes copies and launch gaps. Report PCIe traffic separately from device copies. See [direct journal writes](docs/DIRECT_JOURNAL.md).
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

@@ -11,6 +11,7 @@ param(
     [switch]$MixRows,
     [switch]$QueueReplay,
     [switch]$LaneSelector,
+    [switch]$DirectJournal,
     [string]$SourceRanks,
     [switch]$Quad,
     [switch]$Calibrated,
@@ -149,6 +150,7 @@ try {
     if ($MixRows) { $options += '--mix-rows' }
     if ($QueueReplay) { $options += '--queue-replay' }
     if ($LaneSelector) { $options += '--lane-selector' }
+    if ($DirectJournal) { $options += '--direct-journal' }
     if ($FusedVerification) {
         $options += @('--fuse-hc','--overlap-qsa','--overlap-replay','--graph-commit')
     }

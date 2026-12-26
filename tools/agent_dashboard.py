@@ -203,6 +203,8 @@ def card(run, index=None, turns=None):
         modes.append("Target replay queued during drafting")
     if report.get("lane_selector"):
         modes.append("SIMD draft scoring")
+    if report.get("direct_journal"):
+        modes.append("Direct DeltaNet journal writes")
     if report.get("mix_rows"):
         modes.append("Batched residual gates")
     if report.get("ple_rows"):

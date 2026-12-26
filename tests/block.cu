@@ -150,8 +150,9 @@ int main(int argc, char **argv) try {
     bool laneUp = option == "--lane-up" || option == "--lane-both";
     bool laneDown = option == "--lane-down" || option == "--lane-both";
     bool singleOverlap = option == "--single-overlap";
-    const bool queueReplay = option == "--queue-replay" && rollback;
-    const bool mixBatch = queueReplay || option == "--mix-rows";
+    const bool directJournal = option == "--direct-journal" || option == "--queued-journal";
+    const bool queueReplay = (option == "--queue-replay" || option == "--queued-journal") && rollback;
+    const bool mixBatch = directJournal || queueReplay || option == "--mix-rows";
     const bool pleBatch = mixBatch || option == "--ple-rows";
     const bool rotateState = pleBatch || option == "--rotate-state";
     int coldGates = option == "--cold-gate" ? 1 : (option == "--cold-separate" || rotateState) ? 2 : 0;
@@ -196,7 +197,7 @@ int main(int argc, char **argv) try {
     require(
         (option.empty() || paired || option == "--profile4") && (!rollback || pairs),
         "expected --paired, --bank, --compact, --heads, --pairs, --down, --vectors, --hc, "
-        "--hc-up, --qsa, --mid-widths, --split-fill-rollback, --rotate-state, --ple-rows, --mix-rows, --lane-up, --lane-down, --lane-both, --warp-scales, --dual-gate, --mask-routes, --shared-group, --both-experts, --hc-vec, "
+        "--hc-up, --qsa, --mid-widths, --split-fill-rollback, --rotate-state, --ple-rows, --mix-rows, --direct-journal, --queued-journal-rollback, --lane-up, --lane-down, --lane-both, --warp-scales, --dual-gate, --mask-routes, --shared-group, --both-experts, --hc-vec, "
         "--fast-attn, --panels, "
         "--router, --route-codes, --quad or --full, "
         "optionally "
@@ -305,6 +306,7 @@ int main(int argc, char **argv) try {
         e.rotateState = rotateState;
         e.pleBatch = pleBatch;
         e.mixBatch = mixBatch;
+        e.directJournal = directJournal && fast;
         e.blockHc = (fast || quad) ? hc : 0;
         e.vectorHead = vectors || hc || attention;
         e.vectorExperts = vectors && fast;

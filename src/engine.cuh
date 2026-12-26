@@ -372,6 +372,13 @@ struct Engine {
         }
     }
 
+    bool directJournal = false;
+    void prepareFromJournal(const string &n, int layer, int count) {
+        prepareJournal<<<dim3(64, count), 128, 0, s>>>(
+            journal->x[layer], journal->beta[layer], journal->before.conv[layer], state->conv[layer],
+            get(n + "ssm_conv1d.weight").fp(), get(n + "ssm_a").fp(), get(n + "ssm_dt.bias").fp(),
+            work->x, work->ba);
+    }
     bool replayGraph = false;
     void recordProjection(F dest, C src, size_t floats) {
         CHECK(cudaMemcpyAsync(dest, src, floats * sizeof(float), cudaMemcpyDeviceToDevice, s));
@@ -395,7 +402,7 @@ struct Engine {
         }
         // Captures depend on the committed length only. All projections and
         // positions remain at the same device addresses across target widths.
-        auto &exec = graphs[-10000 - keep];
+        auto &exec = graphs[(directJournal ? -20000 : -10000) - keep];
         if (!exec) {
             cudaGraph_t g;
             CHECK(cudaStreamBeginCapture(s, cudaStreamCaptureModeThreadLocal));
@@ -422,6 +429,11 @@ struct Engine {
                                        keep);
             } else {
                 int l = i - i / 4;
+                if (directJournal) {
+                    prepareFromJournal(n, l, keep);
+                    updateDelta(l, a.x, a.ba, a.z, keep, true);
+                    continue;
+                }
                 auto x = journal->x[l], ba = journal->beta[l];
                 convolution<1><<<32, 256, 0, s>>>(x, x, state->conv[l], get(n + "ssm_conv1d.weight").gpu, keep);
                 prepare<<<dim3(32, keep), 128, 0, s>>>(x, ba, get(n + "ssm_a").fp(),
@@ -1182,22 +1194,27 @@ struct Engine {
     void gdn(const string &n, int l, int b) {
         Range range("DeltaNet");
         auto &a = *work;
+        bool direct = directJournal && journal && b > 1;
+        F raw = direct ? journal->x[l] : a.x;
+        F beta = direct ? journal->beta[l] : a.ba;
         if (fusedHc && b == 1)
             gdnInput<<<3088, 128, 0, s>>>(get(n + "attn_qkv_gate.weight").gpu,
                                           get(n + "ssm_beta_alpha.weight").gpu, a.input, a.x, a.ba);
         else if (jointPanels && decoding && prefill.packed && blockWidth(b) &&
                  canJoin(get(n + "attn_qkv_gate.weight"), 12288) && canJoin(get(n + "ssm_beta_alpha.weight"), 64)) {
             projectTogether<false>(s, {get(n + "attn_qkv_gate.weight").gpu, get(n + "ssm_beta_alpha.weight").gpu,
-                                       nullptr, a.x, a.ba, nullptr}, a.input, b, prefill.verifyScratch, finishPanel, rowQ8);
+                                       nullptr, raw, beta, nullptr}, a.input, b, prefill.verifyScratch, finishPanel, rowQ8);
         } else {
-            linear(s, get(n + "attn_qkv_gate.weight"), a.input, a.x, b);
-            linear(s, get(n + "ssm_beta_alpha.weight"), a.input, a.ba, b);
+            linear(s, get(n + "attn_qkv_gate.weight"), a.input, raw, b);
+            linear(s, get(n + "ssm_beta_alpha.weight"), a.input, beta, b);
         }
-        if (journal && b > 1) {
+        if (journal && b > 1 && !direct) {
             recordProjection(journal->x[l], a.x, b * 12288);
             recordProjection(journal->beta[l], a.ba, b * 64);
         }
-        if (oneStep && decoding && b == 1) {
+        if (direct) {
+            prepareFromJournal(n, l, b);
+        } else if (oneStep && decoding && b == 1) {
             prepareOne<<<64, 128, 0, s>>>(a.x, a.ba, state->conv[l], get(n + "ssm_conv1d.weight").fp(),
                                           get(n + "ssm_a").fp(), get(n + "ssm_dt.bias").fp());
         } else {
@@ -1205,7 +1222,7 @@ struct Engine {
             prepare<<<dim3(32, b), 128, 0, s>>>(a.x, a.ba, get(n + "ssm_a").fp(), get(n + "ssm_dt.bias").fp());
         }
         updateDelta(l, a.x, a.ba, a.z, b, b > 1);
-        gated<<<32 * b, 128, 0, s>>>(a.z, a.x, get(n + "ssm_norm.weight").fp());
+        gated<<<32 * b, 128, 0, s>>>(a.z, raw, get(n + "ssm_norm.weight").fp());
         projectOutput(get(n + "ssm_out.weight"), a.z, a.output, b);
     }
     void qsa(const string &n, int l, int b) {
@@ -2095,7 +2112,7 @@ struct Engine {
     cudaGraphExec_t captured(int b, bool head, bool io) {
         bool batchIO = decoding && head && verifyList;
         auto &exec =
-            graphs[(mixBatch ? 65536 : 0) + (pleBatch ? 32768 : 0) + (rotateState && journal ? 16384 : 0) +
+            graphs[(directJournal ? 131072 : 0) + (mixBatch ? 65536 : 0) + (pleBatch ? 32768 : 0) + (rotateState && journal ? 16384 : 0) +
                    (head ? b : -b) +
                    (variant ? 2048 : 0) + (decoding ? 4096 : 0) + (batchIO ? 8192 : 0)];
         if (!exec) {

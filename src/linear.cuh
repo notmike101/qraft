@@ -410,6 +410,33 @@ __global__ void prepare(F x, F ba, C A, C bias) {
         b[32] = expf(A[h] * (v > 20 ? v : log1pf(expf(v))));
     }
 }
+// Raw projections and the three rows saved at block entry stay immutable.
+// Each (position, head) CTA can read all four causal taps independently.
+// Only the final position publishes the new history, even on a short replay.
+__global__ void prepareJournal(C raw, C beta, C before, F history, C kernel, C A, C bias, F x, F ba) {
+    int t = blockIdx.y, h = blockIdx.x, l = threadIdx.x, j = h * 128 + l;
+    int i = t * 12288 + j;
+    float p = t < 3 ? before[t * 8192 + j] : raw[i - 3 * 12288];
+    float q = t < 2 ? before[(t + 1) * 8192 + j] : raw[i - 2 * 12288];
+    float r = t < 1 ? before[2 * 8192 + j] : raw[i - 12288];
+    float v = raw[i];
+    C k = kernel + 4 * j;
+    float a = silu(p * k[0] + q * k[1] + r * k[2] + v * k[3]);
+    if (t + 1 == gridDim.y) {
+        history[j] = q;
+        history[8192 + j] = r;
+        history[16384 + j] = v;
+    }
+    if (h < 32)
+        a = a * rsqrtf(reduce(a * a) + 1e-6f) * (h < 16 ? rsqrtf(128.f) : 1.f);
+    x[i] = a;
+    if (j < 32) {
+        int b = t * 64 + j;
+        float z = beta[b + 32] + bias[j];
+        ba[b] = sig(beta[b]);
+        ba[b + 32] = expf(A[j] * (z > 20 ? z : log1pf(expf(z))));
+    }
+}
 __device__ __forceinline__ void deltaRows(C x, C ba, C src, F dst, F out, int batch) {
     int i = blockIdx.x * 4 + threadIdx.x / 32, h = i / 128, l = threadIdx.x % 32;
     C mem = src + i * 128 + l;
