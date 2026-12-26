@@ -133,3 +133,38 @@ For the four-turn comparison, the local `agent15-cache-b` archive supplies the f
 ```powershell
 .\tools\bench-agent.ps1 -Case cache -Tag pricesedge -Candidate build/split54/spec150.exe -SourceRanks benchmarks/python314.ids -DraftRows 26624 -WidthMs '8,9.25,11.25,13,15.5,17.75' -MarginalRate 250 -RotateState -FutureKV -PleRows -MixRows -QueueReplay -LaneSelector -DirectJournal -PrimeGraphs -ShortGate -VectorGate -SplitPages -Frozen
 ```
+
+## Sensitivity to smaller price changes
+
+The results from the first two fresh starts left both seed 17 replies below 300 tok/s. We repeated the offline search at 0.125 ms spacing with the same range and slope limits. For each reply, we predicted the cost from both the v55 and v56 measurements and kept the slower estimate. We applied the same six prices to every reply. The recorded matches advance the simulator only after the decision.
+
+Out of 217,503 candidate schedules, **one** had a projected minimum above 300 tok/s. The prices were `8,9.375,10.625,12.875,15.5,17.75`. The minimum of the six estimates was 300.47 tok/s and the pool was 313.65 tok/s. None reached 301 tok/s on the slowest reply. These estimates average the two starts of each version before comparing schedules. They are highly sensitive to the particular workload and cannot establish that all twelve streams will pass.
+
+[The additional replay](../benchmarks/v56-sensitivity.csv) predicts that the smaller price difference between two and three positions will move many rounds to three. On seed 17 the prediction is 29 triples, up from 13, and 22 pairs, down from 35. The predicted round count falls from 127 to 126.
+
+### What actually ran
+
+We ran [four more restored processes](../benchmarks/v56-pairs.csv) with the same binary and prompt, in edge, fine, fine, edge order. Both fine runs took 507 rounds, compared with the forecast of 506. The edge schedule needed 510. All four runs produced the same 2,131 visible IDs, bytes and six EOS stops per process.
+
+| Rule | First pooled tok/s | Reverse pooled tok/s | Combined tok/s | Minimum tok/s |
+| --- | ---: | ---: | ---: | ---: |
+| Edge | 317.50 | 317.64 | 317.57 | 304.30 |
+| Fine | 316.55 | 317.78 | 317.16 | 299.23 |
+
+The candidate lost 5.07 tok/s at the minimum and 0.40 tok/s pooled. It requested 860 expert loads and 63,683 KV pages per process, compared with 859 loads and 63,448 pages for edge. It did not advance to the fresh trial.
+
+### Why the estimate missed a round
+
+We repeated the diagnostic with fine prices. Across 2,131 positions, the recorded target feature hashes and target mass values matched those from the control. At least one of seven draft confidence values changed at 1,805 positions. The number of sequentially matching proposals changed at one position. We did not establish exactly which operation caused the confidence differences.
+
+Applying the fine rule to both sets of confidence values at the positions actually visited by fine gave three different choices. The margin is the difference between the two highest scores in expected tokens after charging for time. Positions count from zero.
+
+| Seed | Position | Forecast width | Observed width | Forecast margin | Observed margin |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | 128 | 2 | 3 | 0.001849 | 0.000623 |
+| 16 | 148 | 4 | 6 | 0.008089 | 0.003616 |
+| 17 | 89 | 6 | 3 | 0.005854 | 0.002473 |
+
+On seed 16 both changes kept the same number of positions. On seed 17 the draft matched six proposals at position 89. The live decision retained three positions including the pending token, where the forecast would have kept six. The next round therefore started at a different point. This explains the extra round and the change in width counts. The [confidence comparison](../benchmarks/v56-confidence.csv) keeps the observed differences separate from the forecast.
+
+Run `python tools/sensitivity56.py` and `python tools/confidence56.py` to audit the published results. The former checks the measured deviations against both orders, including the extra round on seed 17. The latter checks the summary of differences at live decision points. Their `export` modes require the original local archives and both draw diagnostics. For the fine diagnostic we appended `--audit-draws results/v56-fine-draw.csv` to the same fine command used for timing.

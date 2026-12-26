@@ -46,6 +46,8 @@ Use `python tools/warm54.py` with NumPy to pair the [518 round counts](v54-reque
 
 Use `python tools/critical54.py` for the [Nsight Systems measurements](v54-fill.csv) of the interval from KV lookup to attention across [four rounds](../docs/PAGE_BUDGET.md#gpu-timeline).
 
+The [finer price comparison](../docs/BATCH_COSTS.md#sensitivity-to-smaller-price-changes) includes [estimates](v56-sensitivity.csv), [24 measured replies](v56-pairs.csv) and [decision differences](v56-confidence.csv). Run `python tools/sensitivity56.py` and `python tools/confidence56.py` with NumPy.
+
 Run `python tools/trace56.py` to compare the [four Nsight Systems captures](v56-reply.csv) of seed 17. The [trace analysis](../docs/BATCH_COSTS.md#nsight-systems-comparison) separates graph submission and GPU kernel time.
 
 For the [v56 fresh runs](../docs/BATCH_COSTS.md#two-fresh-starts), run `python tools/check56.py` and `python tools/width48.py --v56` with NumPy. See [time by seed](v56-seed-widths.csv), [batch sizes](v56-fixed-widths.csv), [phase costs](v56-cost.txt), [prefill](v56-prefill.csv) and [hardware samples](v56-host.txt).

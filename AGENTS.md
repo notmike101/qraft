@@ -102,6 +102,8 @@ When changing the proposal table, keep the ranking independent of generated answ
 
 For a price search, validate the predictions against observed batch counts in both orders. Use the [batch cost replay](docs/BATCH_COSTS.md) to check the sum of verified positions and accepted proposals. Report the worst individual reply alongside the pooled rate. Separate estimates from restored and fresh measurements.
 
+When an offline width forecast and a live histogram diverge, collect a new `--audit-draws` log under the candidate policy. Compare both confidence sequences at the positions the candidate actually visited. Check feature hashes and sample mass separately. A changed width can move all later decisions even with [identical output](docs/BATCH_COSTS.md#why-the-estimate-missed-a-round).
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

@@ -14,7 +14,7 @@ On the measured system, v55 streamed **315.50 visible tokens/s** on a fixed 150,
 
 ### Current experiments
 
-The [v56 batch size study](docs/BATCH_COSTS.md#two-fresh-starts) raised the slowest reply from 293.27 to **298.86 tok/s** with two independent fresh starts. Ten of twelve replies cleared 300. Pooled generation fell to 312.55 tok/s, so v55 remains the fastest overall configuration. The two seed 17 replies still need 6.14 and 4.43 ms less streaming time.
+The [v56 batch size study](docs/BATCH_COSTS.md#two-fresh-starts) raised the slowest reply from 293.27 to **298.86 tok/s** with two independent fresh starts. Ten of twelve replies cleared 300. Pooled generation fell to 312.55 tok/s, so v55 remains the fastest overall configuration. The two seed 17 replies still need 6.14 and 4.43 ms less streaming time. A [finer price search](docs/BATCH_COSTS.md#sensitivity-to-smaller-price-changes) lowered the minimum in the restored test.
 
 The [v55 proposal table](docs/DRAFT_COVERAGE.md) gives DFlash2 26,624 candidate rows. The target still samples all 248,320. Seed 20 needed two fewer verification rounds per start, saving most of the 46.91 ms gained over v54. The [full-reply Nsight study](docs/WARM_REPLY.md) shows why a batch of eight can cost more late in the slowest reply. The router picked more distinct experts and attention requested more pages.
 
