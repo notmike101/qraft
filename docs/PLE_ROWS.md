@@ -52,3 +52,22 @@ The [24 streams](../benchmarks/v47-saved.csv) used the same 150K checkpoint, bin
 | Original | 300.96 | 279.26 | 11.360 |
 
 Across the two orders the original ran at 299.58 tok/s and the candidate at 303.09 (+1.17%). These are restored-prefix screens. Run `python tools/check47.py` for the published comparison or `python tools/check47.py saved` with the local binaries and logs to recheck settings and IDs.
+
+## Nsight Systems in the full verifier
+
+Both traces forced four width-eight rounds and recorded 4,920 kernels from the same executable. In each round the two projections immediately precede the embedding gate on its CUDA stream. Their combined mean time fell from 348.38 to 91.54 µs, a 73.72% reduction. Each trace retained the full target projection, 24,576 proposal rows, 160 routed gates and two partial replays.
+
+| Projection | Reference grid | Batched grid | Reference µs | Batched µs |
+| --- | --- | --- | ---: | ---: |
+| Key | 2,048 × 8 | 2,048 × 1 | 299.88 | 68.26 |
+| Value | 512 × 8 | 512 × 1 | 48.50 | 23.28 |
+
+Run `python tools/trace47.py` to inspect the [recorded categories](../benchmarks/v47-trace.csv) without a GPU. The table separates the two PLE projections from the remaining matrix products. In the batched trace, expert products accounted for 32.80% of summed kernel time, other matrix products 17.37% and residual mixing 11.73%. Kernels can overlap, and forcing width eight changes the workload.
+
+The traces confirm that the engine dispatched the intended kernels. They do not measure unprofiled generation speed. With the saved-prefix logs and archived executables, use unused labels for new captures.
+
+```powershell
+.\tools\profile19.ps1 -Arm v47-base -Label v47-base-trace -DraftRows 24576 -WidthEight
+.\tools\profile19.ps1 -Arm v47-ple -Label v47-ple-trace -DraftRows 24576 -WidthEight
+python tools/trace47.py --export
+```
