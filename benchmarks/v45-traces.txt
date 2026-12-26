@@ -1,0 +1,18 @@
+v4-v45-base-trace.exe 5123 launches sha256 269922c70007fa817222b8449e4a38e7cc403e6117698a4d2258432ee4d9a868
+32768 draft rows, 248320 target rows, four width-eight rounds
+projection or gate, calls, grids, summed ms
+draftTile 4 [(2048, 1, 1)] 0.604768
+shortlist 4 [(128, 7, 1)] 0.109857
+mergeRuns 4 [(7, 1, 1)] 0.054112
+tiledGate 160 [(128, 68, 1)] 14.135922
+panelDown 160 [(128, 66, 1), (128, 68, 1)] 8.254269
+mixed-workload counts prepare=240 convolution=248 delta=240 pool=40
+v4-v45-source-trace.exe 4920 launches sha256 269922c70007fa817222b8449e4a38e7cc403e6117698a4d2258432ee4d9a868
+24576 draft rows, 248320 target rows, four width-eight rounds
+projection or gate, calls, grids, summed ms
+draftTile 4 [(1536, 1, 1)] 0.460035
+shortlist 4 [(96, 7, 1)] 0.091009
+mergeRuns 4 [(7, 1, 1)] 0.052928
+tiledGate 160 [(128, 68, 1)] 14.08252
+panelDown 160 [(128, 66, 1), (128, 68, 1)] 8.222914
+mixed-workload counts prepare=180 convolution=186 delta=180 pool=20

@@ -107,6 +107,8 @@ The [v44 expert schedules](COLD_GATES.md) separated resident and missing gate pr
 
 ## Generation in a growing session
 
+The [v45 four-turn investigation](SOURCE_RANKS.md#four-turn-coding-investigation) reached 177.18 tok/s. The new draft table needed 28 more rounds but saved 496 ms of proposal time and 2.68 GB of requested expert weights. All four replies matched v44.
+
 The [four-turn v44 investigation](COLD_GATES.md#four-turn-coding-investigation) reached 174.37 tok/s over 4,515 visible tokens and 134.90 tok/s on follow-ups including response waits. All four replies matched v43. Widths one and two handled 1,886 of 2,497 rounds. The same widths handled just 175 of 545 rounds in each fixed session. [Per-width measurements](../benchmarks/v44-session-widths.csv) show why faster wide batches alone are unlikely to close the gap.
 
 ## Remaining bottleneck

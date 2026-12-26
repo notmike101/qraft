@@ -98,3 +98,35 @@ Run `python tools/budget45.py` to verify these figures against the published str
 | 21 | 348.43 | 357.66 | 356.62 | 357.14 | 14.769 | 17.582 |
 
 The two starts reached 293.53 and 292.71 tok/s. The pooled result is 91.99% above v4-slim and 2.30% above v44. Four of twelve streams reached 300 tok/s. The gate returned 2. To reach 305.351 pooled, the twelve replies need to finish streaming 580.83 ms sooner. The slowest stream needs 9.40% more throughput to reach 300. The original fixed answers still include an incorrect assertion for seed 17 and three failures on the fractional-input probe. Every answer retrieved the key, and each function passed the independent integer tests. The identical outputs preserve those successes and failures.
+
+## Four-turn coding investigation
+
+The [frozen 74-file session](../benchmarks/sessions.csv) opened at 192,574 tokens and ended at 199,194. It asked for a trace plan, traffic analysis, a speed bound and a handoff. Warpwren processed each follow-up with the conversation state left by the previous turn. The v45 run used the same executable and ranking as the fixed qualification. All four replies matched v44 in visible IDs, output bytes, stop conditions and cue checks. The first answer hit the 1,536-token limit and retained its calculation error. The other three stopped at EOS.
+
+| Turn | Visible tokens | v44 tok/s | v45 tok/s |
+|---|---:|---:|---:|
+| Trace plan | 1,536 | 165.63 | 168.71 |
+| Traffic analysis | 612 | 177.05 | 179.47 |
+| Speed bound | 1,185 | 184.04 | 186.50 |
+| Handoff | 1,182 | 175.78 | 178.72 |
+| All turns | **4,515** | **174.37** | **177.18** |
+
+The ranking added 28 verification rounds, bringing the total to 2,525. Draft time fell from 3.931 to 3.435 seconds. Verification rose from 21.548 to 21.589 seconds. The net saving was 411 ms of first-to-last time, or 1.61% more visible tokens per second. Follow-ups including first-token waits reached 137.34 tok/s. The entire session including load and fresh prefill delivered 17.66 tok/s.
+
+Expert capacity rose from 8,138 to 8,243 slots. Expert misses fell from 11,816 to 10,522. Requested expert weights dropped from 24.68 to 22.00 GB, while KV requests rose from 3.40 to 3.42 GB. Fresh sweep copies went from 46.71 to 58.38 GB. Prefill took 210.29 seconds versus 210.20 on v44. Minimum free VRAM at turn boundaries was 812 MiB. These comparisons use one process per build.
+
+The [width table](../benchmarks/v45-session-widths.csv) explains part of the gap between workloads. At 150K, widths four and above consumed 70.59% of verification time. On the four-turn investigation they accounted for 23.99%. Widths one and two handled 1,908 of the 2,525 agent rounds. Mean visible intervals per round fell from 3.91 on the fixed task to 1.79 on the investigation. Context length and task both changed.
+
+## Nsight Systems
+
+The [two captures](../benchmarks/v45-traces.txt) use the same binary as the unprofiled comparison. Both replay a saved prefix, price width eight to force the shape and capture rounds 12 through 15. The control uses 32,768 draft rows for profiler headroom, half its unprofiled size. The candidate keeps 24,576. Both have four target output grids of 15,520 blocks × 16 rows and four candidate grids of 485 × 8 blocks. All 248,320 target vocabulary entries participate.
+
+Across four calls, the draft output projection took 0.605 ms with 32,768 rows and 0.460 ms with 24,576. The shortlist kernel took 0.110 and 0.091 ms. Both windows contained 160 resident gate calls, taking 14.136 and 14.083 ms. The amount of replay work after rejection varied. For example, DeltaNet updates ran 240 times in the control window and 180 times in the candidate. The windows contain 5,123 and 4,920 launches. Their total spans cannot isolate the effect of vocabulary size.
+
+To regenerate the diagnostic with the local saved processes and executable archives, run these commands once per new label. The [auditor](../tools/trace45.py) checks the captured executable and both projection grids.
+
+```powershell
+.\tools\profile19.ps1 -Arm v45-control -Label v45-base-trace -DraftRows 32768 -WidthEight
+.\tools\profile19.ps1 -Arm v45-rank24 -Label v45-source-trace -DraftRows 24576 -WidthEight
+python tools/trace45.py
+```
