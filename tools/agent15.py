@@ -240,6 +240,8 @@ def main():
     p.add_argument("--page-filter",action="store_true")
     p.add_argument("--share-head",action="store_true")
     p.add_argument("--draft-rows",type=int,default=65536)
+    p.add_argument("--code-vocab", action="store_true")
+    p.add_argument("--source-ranks")
     p.add_argument("--signed-down",action="store_true")
     p.add_argument("--finish-down",action="store_true")
     p.add_argument("--finish-gate",action="store_true")
@@ -284,6 +286,12 @@ def main():
     if a.draft_rows%256 or not 256<=a.draft_rows<=248320:
         p.error("draft rows must be a multiple of 256 in [256,248320]")
     flags[flags.index("--vocab")+1]=str(a.draft_rows)
+    if a.code_vocab or a.source_ranks:
+        flags.append("--code-vocab")
+    if a.source_ranks:
+        if not Path(a.source_ranks).is_file():
+            p.error("missing source ranking")
+        flags.extend(["--source-ranks", a.source_ranks])
     flags[flags.index("--expert-keep")+1]=str(a.protected_experts)
     if a.split_fill and not a.host_six:
         p.error("--split-fill needs --host-six")

@@ -1,6 +1,7 @@
 #pragma once
 // Experimental block proposer. Only the target sampler can emit tokens.
 #include "engine.cuh"
+#include "code_rows.h"
 #include <cublas_v2.h>
 #include <cuda_profiler_api.h>
 #include <sstream>
@@ -264,7 +265,8 @@ struct Probe {
     }
     int historyRows, prefixLength;
     Probe(Weights &model, string rootDir, int vocabSize, const vector<int> *prompt = nullptr, int base = 150000,
-          int suffix = 512, bool borrow = false, bool shareHead = false)
+          int suffix = 512, bool borrow = false, bool shareHead = false,
+          const vector<string> *codePieces = nullptr, const vector<int> &source = {})
         : root(rootDir), vocab(vocabSize), historyRows(2048 + suffix), prefixLength(base) {
         require(base >= 2048 && suffix >= 512 && suffix <= 16384, "draft history");
         require(vocab >= 256 && vocab <= N && vocab % 256 == 0, "proposal vocabulary");
@@ -311,7 +313,11 @@ struct Probe {
         // prompt. Fill all other slots in vocabulary order. The vocabulary
         // used by the verifier and the original embedding table never change.
         vector<int> ids;
-        if (prompt) {
+        if (codePieces) {
+            require(prompt && codePieces->size() == N, "code vocabulary needs prompt and tokenizer");
+            ids = codeRows(*codePieces, *prompt, vocab, source);
+            fprintf(stderr, "code_rows=%d\n", vocab);
+        } else if (prompt) {
             vector<int> counts(N), chosen;
             for (int id : *prompt) {
                 require(id >= 0 && id < N, "prompt token range");
@@ -334,6 +340,8 @@ struct Probe {
                     --need;
                 }
             }
+        }
+        if (prompt) {
             require(int(ids.size()) == vocab, "draft vocabulary size");
             vocabIds = a.get<int>(vocab);
             upload(vocabIds, ids.data(), vocab * 4);

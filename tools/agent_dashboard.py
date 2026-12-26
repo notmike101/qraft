@@ -197,6 +197,9 @@ def card(run, index=None, turns=None):
         modes.append("Batched router scores")
     if report.get("panel_down"):
         modes.append("Shared expert down projections")
+    if report.get("code_vocab"):
+        rule = "Source-ranked" if report.get("source_ranks") else "Code-aware"
+        modes.append(f'{rule} proposal table · {report["draft_rows"]:,} rows')
     if report.get("cold_gate"):
         modes.append("Fused cold expert staging")
     if report.get("cold_separate"):

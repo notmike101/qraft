@@ -186,6 +186,8 @@ add_executable(finish_panel EXCLUDE_FROM_ALL tests/joint_panel.cu)
 target_compile_definitions(finish_panel PRIVATE Q4_PANEL_FINISH)
 target_compile_options(finish_panel PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 
+add_executable(token_ranks EXCLUDE_FROM_ALL tests/token_ranks.cpp)
+
 add_executable(paired_gate EXCLUDE_FROM_ALL tests/gate_tiles.cu)
 target_compile_definitions(paired_gate PRIVATE Q4_WIDE_GATE Q4_PAIRED_GATE)
 target_compile_options(paired_gate PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)

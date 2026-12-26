@@ -1,6 +1,8 @@
 param([switch]$Scalar,[switch]$WidthEight,[ValidatePattern('^[a-z0-9-]+$')][string]$Label='v19-reference32',
-      [ValidatePattern('^[a-z0-9-]+$')][string]$Arm='v18-stage-marg')
+      [ValidatePattern('^[a-z0-9-]+$')][string]$Arm='v18-stage-marg',
+      [ValidateRange(256,248320)][int]$DraftRows=32768)
 $ErrorActionPreference='Stop'
+if ($DraftRows % 256) { throw 'draft rows must be a multiple of 256' }
 if ($Scalar -and $WidthEight) {throw 'choose one trace width'}
 Set-Location "$PSScriptRoot\.."
 if(Get-Process -Name qwen,v2-*,v3-*,v4-*,v5-*,v6-*,v7-*,spec150,verify_matrix,attention,batches,relocate,experts,fast,mixer,llama*,ninfer*,strata,ollama,ncu,nsys,blockcost,gate_tiles,proposal -ErrorAction SilentlyContinue){throw 'busy'}
@@ -14,9 +16,10 @@ if ($id.code -ne 0 -or (Get-FileHash $id.args[0]).Hash -ne $id.sha256) {throw "c
 Copy-Item $id.args[0] $binary
 Get-FileHash $binary |ConvertTo-Json |Set-Content "$base.hash" -Encoding utf8
 $opts=$id.args[1..($id.args.Count-1)]
-# Diagnostic only. Keep room for CUDA graph tracing. The full target and the
-# 65,536-row unprofiled experiments are unchanged.
-$opts[[array]::IndexOf($opts, '--vocab') + 1] = '32768'
+# Diagnostic only. Trace buffers require headroom. Keep the full target.
+$index = [array]::IndexOf($opts, '--vocab')
+if ($index -lt 0) { throw 'expected an explicit proposal table size' }
+$opts[$index + 1] = "$DraftRows"
 if ($Scalar -or $WidthEight) {
     $costIndex=[array]::IndexOf($opts,'--width-ms')
     if ($costIndex -lt 0) { throw 'fixed-width trace requires explicit width prices' }

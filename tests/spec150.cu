@@ -91,6 +91,8 @@ int main(int argc, char **argv) try {
     bool six = false, splitFill = false, workLoan = false, byteGate = false, joint = false;
     bool signedDown = false, signedHeadFlag = false, tileOutput = false, rowQ8 = false, scorePanel = false;
     bool routePanels = false, downPanels = false;
+    bool codeVocab = false;
+    string rankPath;
     int coldGates = 0;
     bool finishDown = false, tensorWindow = false;
     bool finishGate = false, finishPanel = false, rowAging = false;
@@ -113,6 +115,15 @@ int main(int argc, char **argv) try {
     for (int i = 1; i < argc; i++) {
         string s = argv[i];
         // Keep the main option chain below MSVC's nested block limit.
+        if (s == "--source-ranks") {
+            require(rankPath.empty() && i + 1 < argc && *argv[i + 1], "expected one source rank file");
+            rankPath = argv[++i];
+            continue;
+        }
+        if (s == "--code-vocab") {
+            codeVocab = true;
+            continue;
+        }
         if (s == "--cold-gate" || s == "--cold-separate") {
             require(!coldGates, "choose one cold gate mode");
             coldGates = s == "--cold-gate" ? 1 : 2;
@@ -371,7 +382,16 @@ int main(int argc, char **argv) try {
         require(in.good() && in.peek() == EOF, "prompt-only input");
     }
     require(!shareHead || (padBanks && phase && vectorHead), "shared draft head requires phased padded banks");
-    proposal::Probe draft(w, "", vocab, remap ? &prompt : nullptr, Prefix, suffix, workLoan, shareHead);
+    require(!codeVocab || remap, "--code-vocab requires --prompt-vocab");
+    vector<int> source;
+    if (!rankPath.empty()) {
+        require(codeVocab, "--source-ranks requires --code-vocab");
+        std::ifstream file(rankPath);
+        source = proposal::readRanks(file, Vocab);
+        fprintf(stderr, "source_ranks=%zu\n", source.size());
+    }
+    proposal::Probe draft(w, "", vocab, remap ? &prompt : nullptr, Prefix, suffix, workLoan, shareHead,
+                          codeVocab ? &tok.piece : nullptr, source);
     require(!groupDraft || split, "grouped draft needs split attention");
     require(!knownInput || (agent && phase), "known input needs phased session");
     if (draftTiles) draft.packTiles();

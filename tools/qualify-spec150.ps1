@@ -4,6 +4,8 @@ param(
     [switch]$VectorExperts,
     [switch]$FusedVerification,
     [switch]$PromptVocab,
+    [switch]$CodeVocab,
+    [string]$SourceRanks,
     [switch]$Quad,
     [switch]$Calibrated,
     [switch]$BatchedRouter,
@@ -128,7 +130,12 @@ try {
     if ($WideSweep) { $options += '--wide-sweep' }
     if ($Quad) { $options += '--quad' }
     if ($Calibrated) { $options += '--calibrated' }
-    if ($PromptVocab) { $options += '--prompt-vocab' }
+    if ($PromptVocab -or $CodeVocab -or $SourceRanks) { $options += '--prompt-vocab' }
+    if ($CodeVocab -or $SourceRanks) { $options += '--code-vocab' }
+    if ($SourceRanks) {
+        if (!(Test-Path -LiteralPath $SourceRanks -PathType Leaf)) { throw 'Missing source ranks' }
+        $options += @('--source-ranks', $SourceRanks)
+    }
     if ($VectorExperts) { $options += '--vector-experts' }
     if ($FusedVerification) {
         $options += @('--fuse-hc','--overlap-qsa','--overlap-replay','--graph-commit')
