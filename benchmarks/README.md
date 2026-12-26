@@ -148,6 +148,58 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v60 four-position Q8 projections
+
+The [projection study](../docs/FOUR_POSITIONS.md) includes [timing samples](v60-zip.csv), [Compute metrics](v60-compute.csv), [per-turn trials](v60-trials.csv), [width counts](v60-rounds.csv), [telemetry](v60-hardware.csv), [fresh prefill checkpoints](v60-chunks.csv) and [input waits](v60-waits.csv). Use Python with assertions enabled from the repository root to check the public data.
+
+```powershell
+python tools/zip60.py
+python tools/trials60.py
+python tools/session60.py
+python tools/bounds60.py
+```
+
+For local tests use the [v58 prerequisites](#v58-prefill-investigation) and the same weights and toolchain. The projection test requires the two target shards. Run one workload at a time with at least 23,000 MiB of free VRAM. Choose unused file names and experiment labels.
+
+```powershell
+cmake -S . -B build/zip60 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/zip60 --parallel 2 --target spec150 prompt_zip verify draw_policy host_workers selector_test
+ctest --test-dir build/zip60 -R '^(verify|draw_policy|host_workers|selector_test)$' --output-on-failure
+foreach ($seed in 60..63) {
+    .\build\zip60\prompt_zip.exe $seed > "results/new-zip-$seed.csv"
+    if ($LASTEXITCODE) { throw 'projection comparison failed' }
+}
+```
+
+To collect Nsight Compute metrics for the reference product, staging and candidate product in order, run this once per tensor. `tools/zip60.py` lists the exact counters. Arm 6 is the variant in the engine.
+
+```powershell
+$metrics = python -c "import sys; sys.path.insert(0,'tools'); import zip60; print(','.join(zip60.COUNTERS.values()))"
+foreach ($key in 'blk.0.attn_qkv_gate.weight','blk.3.attn_q.weight','blk.0.ssm_out.weight') {
+    ncu.bat --profile-from-start off --launch-count 3 --metrics $metrics --export "profiles/new-$key" build/zip60/prompt_zip.exe 60 $key 6
+    if ($LASTEXITCODE) { throw 'counter capture failed' }
+}
+```
+
+To repeat the end-to-end comparison on the original workstation, initialize the `$common` and `$opts` variables in the v58 instructions without starting their examples. The explicit history label requires the original manifest and inputs. This option fails if the history is missing. The agent harness replays the source history, generates new answers and provides tool feedback on each turn.
+
+```powershell
+$common.Candidate = 'build/zip60/spec150.exe'
+$common.HistoryLabel = 'agent57-cache-packed'
+.\tools\bench-agent.ps1 @common -Tag newzip60 -ShapeQ8 -WideQ4 -DrawWeight 0.5 -ZipQ8
+.\tools\bench-agent.ps1 @common -Tag newbase60 -ShapeQ8 -WideQ4 -DrawWeight 0.5
+$env:QWEN_EXE = (Resolve-Path $common.Candidate).Path
+python tools/spec150.py newbase60 @opts --shape-q8 --wide-q4 --draw-weight 0.5
+python tools/spec150.py newzip60 @opts --shape-q8 --wide-q4 --draw-weight 0.5 --zip-q8
+# A second pair in the opposite order after the separate diagnostic session.
+python tools/spec150.py newzip60b @opts --shape-q8 --wide-q4 --draw-weight 0.5 --zip-q8
+python tools/spec150.py newbase60b @opts --shape-q8 --wide-q4 --draw-weight 0.5
+# Separate retention test following the projection comparisons.
+.\tools\bench-agent.ps1 @common -Tag newheat60 -ProtectedExperts 0 -ShapeQ8 -WideQ4 -DrawWeight 0.5 -ZipQ8
+```
+
+The [scheduling estimate](v60-bounds.csv) uses the v59 replay and its per-turn width costs. Only aggregate costs and counts are exported. The original private archives are required for `export` modes. `python tools/session60.py capture` checks the previously measured candidate and starts a separate Nsight Systems run with expert logging. Run it only on the original machine with an unused capture destination. Its SQLite export includes the native output. Keep transcripts and route IDs local. `python tools/session60.py export` requires NumPy and produces aggregated [kernel timings](v60-shapes.csv), [copy overlap](v60-sweeps.csv), [miss counts](v60-misses.csv), [copy and gate times](v60-costs.csv), [known-input reuse](v60-known-work.csv) and [policy comparisons](v60-policies.csv).
+
 ## v59 expert and scheduling study
 
 [Results and decision rule](../docs/DRAW_AWARE.md) · [Unprofiled trials](v59-trials.csv) · [Round counts](v59-rounds.csv) · [Hardware](v59-hardware.csv) · [Prefill checkpoints](v59-chunks.csv)

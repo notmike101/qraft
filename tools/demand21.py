@@ -19,6 +19,11 @@ def read(name):
     assert path==ROOT/(name+"-routes.bin")
     log=(root/"log.txt").read_text()
     session=json.loads((root/"agent.json").read_text())
+    return read_routes(path,log,session)
+
+
+def read_routes(path,log,session):
+    """Parse a private route capture and check it against a completed timed session."""
     meta=[]
     chunks=[]
     with path.open("rb") as f:

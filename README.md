@@ -14,6 +14,10 @@ On the measured system, v57 streamed **316.32 visible tokens/s** on a fixed 150,
 
 ### Next performance goal
 
+The [v60 four-position Q8 study](docs/FOUR_POSITIONS.md) brought fresh prefill down to **148.10 s** on average at 150K and **194.03 s** in one 74-file review. The fixed test streamed at 316.11 tok/s pooled. One of twelve replies reached 299.949 tok/s, just under the 300 tok/s floor. The agent streamed at 188.57 tok/s with 96 protected expert slots per layer. These projections are opt-in. The qualified reference remains v57.
+
+A separate [expert retention test](docs/FOUR_POSITIONS.md#testing-the-retention-policy-in-the-engine) let Qraft evict any inactive expert according to its demand score. The engine requested 15.73% fewer expert bytes, streamed at **190.14 tok/s** and delivered **147.73 tok/s** across follow-ups including waits. In this single comparison, the full conversation took 4.47 seconds longer because the run spent more time in prefill. The 150K numbers above use the original reservation policy.
+
 The [v59 scheduling experiment](docs/DRAW_AWARE.md) used 46 fewer verification rounds on the 74-file review. One matched pair improved agent generation from 186.70 to 188.56 tok/s and fresh prefill from 207.52 to 203.30 seconds. The fixed exercise reached 314.65 tok/s. The experiment remains opt-in.
 
 The [first prefill study](docs/PREFILL_SWEEPS.md) measures the 74-file opening and the first 851 verification rounds with NVIDIA Nsight. The experimental Q8 kernels cut fresh prefill by 3.93 seconds at 150K and 2.79 seconds on the agent opening in a single [paired comparison](docs/PREFILL_SWEEPS.md#end-to-end-switch-comparison). Agent generation remained near 186 tok/s. The qualified configuration remains v57.

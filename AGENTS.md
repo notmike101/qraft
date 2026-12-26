@@ -116,6 +116,8 @@ For the draw-aware width policy, run `draw_policy` on the target C++ standard li
 
 Run `python tools/session59.py` and `python tools/narrow59.py` for the [four-turn trace and narrow Q8 tests](docs/DRAW_AWARE.md#where-the-four-turns-spend-time). Keep the cumulative tool input timer separate from the GPU range. Count each turn once when using the repeated spans in `v59-known.csv`. Separate overlapping gate and copy work from elapsed time.
 
+For the [four-position prompt projections](docs/FOUR_POSITIONS.md), include input staging in timing and check both 256 and 240 positions. Keep the routed buffer free until the product completes on the compute stream. Run `python tools/zip60.py`, `python tools/trials60.py`, `python tools/session60.py` and `python tools/bounds60.py` for the saved evidence. Pass `-HistoryLabel agent57-cache-packed` to the single-case agent harness for the frozen review. Route traces and retrospective matches are for offline evaluation only.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

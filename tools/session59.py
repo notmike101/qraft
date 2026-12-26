@@ -38,41 +38,48 @@ def idle():
     if int(smi("--query-gpu=memory.free")) < 23000:
         raise RuntimeError("insufficient VRAM")
     apps=smi("--query-compute-apps=process_name")
-    if re.search(r"(python|spec150|llama|vllm|ninfer|strata|qwen\.exe|routed_tiles|narrow_input|v4-)",apps,re.I):
+    if re.search(r"(python|spec150|llama|vllm|ninfer|strata|qwen\.exe|routed_tiles|narrow_input|prompt_zip|v4-)",apps,re.I):
         raise RuntimeError("GPU workload detected")
 
 
 def capture():
     idle()
     verify(SOURCE,True,True)
-    assert NSYS.is_file() and not BINARY.exists() and not list(BASE.parent.glob(BASE.name+".*"))
-    args = options()
+    record(SOURCE,SHA,BINARY,BASE,__file__,options())
+
+
+def record(label,sha,binary,base,script,args):
+    assert NSYS.is_file() and not binary.exists() and not list(base.parent.glob(base.name+".*"))
     # The verifier receives only three "next" handshakes on stdin. Tool responses
     # are read at the appropriate turn from the unmodified matched transcript.
-    source = Path(process(SOURCE)[1]["args"][0])
-    shutil.copy2(source,BINARY)
-    assert digest(BINARY.read_bytes())==SHA
-    BASE.with_suffix(".args").write_text(json.dumps(args))
+    source = Path(process(label)[1]["args"][0])
+    shutil.copy2(source,binary)
+    assert digest(binary.read_bytes())==sha
+    base.with_suffix(".args").write_text(json.dumps(args))
     # This Windows Nsight installation kept the stdin probe waiting.
     # A local parent supplies the handshakes to the same binary instead.
     flags = ["profile","--sample=none","--cpuctxsw=none","--cuda-graph-trace=node"]
-    command = [sys.executable, __file__, "child"]
+    command = [sys.executable, script, "child"]
     idle()
-    with BASE.with_suffix(".out").open("xb") as out, BASE.with_suffix(".log").open("xb") as err:
-        subprocess.run([NSYS,*flags,"-t","cuda,nvtx","-o",BASE,*command],
+    with base.with_suffix(".out").open("xb") as out, base.with_suffix(".log").open("xb") as err:
+        subprocess.run([NSYS,*flags,"-t","cuda,nvtx","-o",base,*command],
                        stdin=subprocess.DEVNULL,stdout=out,stderr=err,check=True)
-    with BASE.with_suffix(".export").open("xb") as out:
-        subprocess.run([NSYS,"export","--type","sqlite","-o",BASE.with_suffix(".sqlite"),
-                        BASE.with_suffix(".nsys-rep")],stdout=out,stderr=subprocess.STDOUT,check=True)
+    with base.with_suffix(".export").open("xb") as out:
+        subprocess.run([NSYS,"export","--type","sqlite","-o",base.with_suffix(".sqlite"),
+                        base.with_suffix(".nsys-rep")],stdout=out,stderr=subprocess.STDOUT,check=True)
 
 
 def validate(db):
-    assert digest(BINARY.read_bytes())==SHA
-    assert json.loads(BASE.with_suffix(".args").read_text())==options()
-    root, _ = process(SOURCE)
+    return verify_trace(db,SOURCE,SHA,BINARY,BASE,__file__,options())
+
+
+def verify_trace(db,label,sha,binary,base,script,args):
+    assert digest(binary.read_bytes())==sha
+    assert json.loads(base.with_suffix(".args").read_text())==args
+    root, _ = process(label)
     launch = dict(db.execute("SELECT name,value FROM META_DATA_CAPTURE WHERE name LIKE 'PROCESS_0:%'"))
     assert Path(launch["PROCESS_0:COMMAND"]).name.lower()=="python.exe"
-    assert Path(launch["PROCESS_0:ARGUMENT_0"]).resolve()==Path(__file__).resolve()
+    assert Path(launch["PROCESS_0:ARGUMENT_0"]).resolve()==Path(script).resolve()
     assert launch["PROCESS_0:ARGUMENT_1"]=="child"
     contents = [r[0] for r in db.execute("""SELECT s.value FROM ProcessStreams p JOIN StringIds s
         ON s.id=p.contentId WHERE length(s.value)>0""")]
@@ -110,7 +117,7 @@ def extract_targets(db,live):
     for step,(r,(turn,width)) in enumerate(zip(target_rounds(ranges,calls,kernels),live,strict=True)):
         assert r["step"]==step and r["width"]==width
         summary.append(dict(turn=turn,**r))
-    save("targets",summary)
+    return summary
 
 
 def audit():
@@ -187,7 +194,7 @@ def export():
         save("sweeps",summary)
         save("shapes",shapes)
         extract_tools(db,log)
-        extract_targets(db,audit())
+        save("targets",extract_targets(db,audit()))
 
 
 def check():

@@ -17,12 +17,15 @@ CASES = [
 ]
 
 
-def verify(name, agent, active):
+def verify(name, agent, active, *, binary=SHA, zip_q8=False):
     label = AGENT if agent else FIXED
     prior, ref = process(label)
     root, meta = process(name)
-    assert meta["sha256"]==SHA
+    assert meta["sha256"]==binary
     options = ["--shape-q8"] + (["--wide-q4","--draw-weight","0.5"] if active else [])
+    if zip_q8:
+        options.append("--zip-q8")
+    assert signatures(root,"zip_q8=")==(["zip_q8=1"] if zip_q8 else [])
     args = meta["args"][1:]
     expected = ref["args"][1:]
     if agent:
@@ -33,6 +36,7 @@ def verify(name, agent, active):
         report = json.loads((root/"agent.json").read_bytes())
         assert report["input_tokens"]==192574 and report["source_files"]==74
         assert report["shape_q8"] and report["wide_q4"]==active
+        assert report.get("zip_q8",False)==zip_q8
         assert report["draw_weight"]==(.5 if active else None)
         for a,b in zip(old,turns,strict=True):
             assert all(a[k]==b[k] for k in "turn task passed input added cached occupied visible eos".split())
@@ -53,10 +57,10 @@ def verify(name, agent, active):
     return request_rows(name,root,meta,agent,True)
 
 
-def export():
+def export(cases=CASES, validator=verify, writer=save):
     rows, events, hosts, blocks, waits = [], [], [], [], []
-    for name,agent,active in CASES:
-        group = verify(name,agent,active)
+    for name,agent,active in cases:
+        group = validator(name,agent,active)
         root,_ = process(name)
         rows.extend(dict(wide_q4=int(active),draw_weight=.5 if active else 0,**r) for r in group)
         sweep, = signatures(root,"sweep_space=")
@@ -72,11 +76,11 @@ def export():
             events.append(dict(label=name,**dict(x.split("=") for x in line.split()[1:])))
         for line in signatures(root,"prefill pos="):
             blocks.append(dict(label=name,**dict(x.split("=") for x in line.split()[1:])))
-    save("trials",rows)
-    save("rounds",events)
-    save("hardware",hosts)
-    save("waits",waits)
-    save("chunks",blocks)
+    writer("trials",rows)
+    writer("rounds",events)
+    writer("hardware",hosts)
+    writer("waits",waits)
+    writer("chunks",blocks)
 
 
 def summary(rows,events,agent,active):
