@@ -1,0 +1,15 @@
+exact suffix split=0 cap=150512 occupied=150001 words=4096
+exact suffix split=0 cap=185344 occupied=177017 words=110661632
+exact suffix split=0 cap=200960 occupied=192574 words=174383104
+exact suffix split=0 cap=227840 occupied=219602 words=285089792
+exact suffix split=0 cap=262144 occupied=262143 words=459337728
+exact suffix split=1 cap=150512 occupied=150001 words=4096
+exact suffix split=1 cap=185344 occupied=177017 words=110661632
+exact suffix split=1 cap=200960 occupied=192574 words=174383104
+exact suffix split=1 cap=227840 occupied=219602 words=285089792
+exact suffix split=1 cap=262144 occupied=262143 words=459337728
+pages=10000 176 steps, 147456 full pages checked, 82419 exact FIFO fills
+pages=11000 176 steps, 147456 full pages checked, 79361 exact FIFO fills
+pages=12000 176 steps, 147456 full pages checked, 76270 exact FIFO fills
+pages=14000 176 steps, 147456 full pages checked, 70297 exact FIFO fills
+pages=20000 176 steps, 147456 full pages checked, 52778 exact FIFO fills

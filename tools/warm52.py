@@ -178,7 +178,7 @@ def delivery(version="v52", variant="prime"):
             payload = sum(d["expert_bytes"] for d in part)/1e6
             first = sum(d["compulsory_bytes"] for d in part)/1e6
             print(seed, "rounds with misses", sum(d["misses"] > 0 for d in part),
-                  "requested MB", round(payload, 3), "first touches MB", round(first, 3),
+                  "requested MB", round(payload, 3), "initially absent first uses MB", round(first, 3),
                   "associated ms", round(payload*fit[-1], 2),
                   "other ms", round((payload-first)*fit[-1], 2))
 

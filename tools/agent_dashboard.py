@@ -203,6 +203,8 @@ def card(run, index=None, turns=None):
         modes.append("Target replay queued during drafting")
     if report.get("lane_selector"):
         modes.append("SIMD draft scoring")
+    if report.get("split_pages"):
+        modes.append("Layer-specific prompt KV page budgets")
     if report.get("vector_gate"):
         modes.append("Vector loads for wide expert gates")
     if report.get("short_gate"):

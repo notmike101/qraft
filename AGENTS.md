@@ -90,6 +90,8 @@ For expert down projections, include all 18,432 outputs per position and layer i
 
 For concurrent expert fills, measure lookup start to down projection start per layer. Compute overlap from the actual copy and cold gate intervals, excluding idle gaps between them. Repeat in reverse order when a single dispatch gap changes the result. See the [integrated trace comparison](docs/SHORT_GATES.md#integrated-cuda-graphs).
 
+For a change to the KV page budget, preserve the entire suffix and every selected prompt page. Compare the exact eviction cursor and full pages at each capacity. Verify the [budget replay](docs/PAGE_BUDGET.md#page-audit-and-allocation) against the uniform layout first. A weight loaded at startup may be evicted before its first request. Distinguish that event from a miss on an expert already used during generation.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

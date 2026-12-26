@@ -14,11 +14,13 @@ On the measured system, v53 streamed **312.59 visible tokens/s** on a fixed 150,
 
 ### Current experiments
 
+The [v54 cache experiment](docs/PAGE_BUDGET.md) gives busier attention layers more of the existing 750 MiB of prompt page storage. This cut page requests by 35.02% on the 150K workload. Generation on the restored prefix rose from 316.68 to 319.32 tok/s across two comparisons.
+
 The [v54 down projection tests](docs/DOWN_INPUTS.md) compared 8,960 timing samples from real expert routes. Preparing vector inputs separately took more time than it saved. Splitting repeated experts into smaller groups of output rows also slowed the weighted replay. The highest measured pooled rate remains the v53 measurement below.
 
 The [v53 expert gate experiment](docs/SHORT_GATES.md) specializes widths one to three and uses explicit vector loads at widths four, six and eight. The wide kernels saved 5.58–5.92% of gate time across two replays with packing included. The original packing attempt slowed every measured shape. Nsight Compute showed where those extra memory requests came from.
 
-The [v52 graph setup experiment](docs/GRAPH_SETUP.md) prepares six verification widths before generation. In two restored-prefix comparisons, early draft warmup delayed the first token by 20.62 ms on average but delivered the 380-token opening reply 24.68 ms sooner. The control finished the full six-request process faster. The [slowest v53 warm reply](docs/SHORT_GATES.md#where-warm-replies-saved-time) needs 41.19 ms less streaming time to clear 300 tok/s. A timing model attributed about 22 ms to repeat expert loads.
+The [v52 graph setup experiment](docs/GRAPH_SETUP.md) prepares six verification widths before generation. In two restored-prefix comparisons, early draft warmup delayed the first token by 20.62 ms on average but delivered the 380-token opening reply 24.68 ms sooner. The control finished the full six-request process faster. The [slowest v53 warm reply](docs/SHORT_GATES.md#where-warm-replies-saved-time) needs 41.19 ms less streaming time to clear 300 tok/s. A timing model attributed about 22 ms to [experts evicted before their first use](docs/PAGE_BUDGET.md#expert-cache-misses).
 
 The [v51 DeltaNet experiment](docs/DIRECT_JOURNAL.md) writes input projections directly into the rollback buffer. With the same 150K prefix restored, turning it on raised the pooled rate from 306.95 to 311.86 tok/s. Nsight Systems showed 60 fewer device copies per multi-token round.
 

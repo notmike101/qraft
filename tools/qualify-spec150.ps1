@@ -15,6 +15,7 @@ param(
     [switch]$PrimeGraphs,
     [switch]$ShortGate,
     [switch]$VectorGate,
+    [switch]$SplitPages,
     [string]$SourceRanks,
     [switch]$Quad,
     [switch]$Calibrated,
@@ -157,6 +158,7 @@ try {
     if ($PrimeGraphs) { $options += '--prime-graphs' }
     if ($ShortGate) { $options += '--short-gate' }
     if ($VectorGate) { $options += '--vector-gate' }
+    if ($SplitPages) { $options += '--split-pages' }
     if ($FusedVerification) {
         $options += @('--fuse-hc','--overlap-qsa','--overlap-replay','--graph-commit')
     }

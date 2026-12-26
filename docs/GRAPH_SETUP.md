@@ -162,10 +162,10 @@ The script verifies the [v50 routing record](../benchmarks/v50-demand.csv) again
 | Fit error with requested bytes, ms | 0.225 | 0.172 |
 | Slope, µs per requested MB | 136.03 | 137.65 |
 | Seed 17 time associated with all requested bytes, ms | 50.21 | 50.81 |
-| Seed 17 time associated with repeat loads alone, ms | 21.48 | 21.73 |
+| Seed 17 time associated with restoring evicted weights, ms | 21.48 | 21.73 |
 
-Seed 17 had misses in 79 of 133 rounds. Of the 369.12 MB it requested, 211.25 MB belonged to experts absent at startup and never touched in the preceding rounds. Changing eviction alone cannot avoid those first loads with the same initial placement. The remaining 157.88 MB includes every repeat load, even when capacity makes a reload unavoidable.
+Seed 17 had misses in 79 of 133 rounds. Of the 369.12 MB it requested, 211.25 MB belonged to experts absent at startup and never touched in the preceding rounds. Changing eviction alone cannot avoid those first loads with the same initial placement. The later [first-use audit](PAGE_BUDGET.md#expert-cache-misses) found that the remaining 157.88 MB belonged entirely to experts initially resident but evicted before the first request.
 
-The slopes describe associations within these recordings. They do not measure physical PCIe bandwidth or predict how much time an implementation will save. They suggest that reducing repeat loads alone is unlikely to close the gap. The next experiment should also reduce the cost of batched target verification on rounds with resident experts. Width eight alone consumed 554.22 and 541.95 ms across 33 rounds of this reply.
+The slopes describe associations within these recordings. They do not measure physical PCIe bandwidth or predict how much time an implementation will save. They suggest that changing eviction alone is unlikely to close the gap. The next experiment should also reduce the cost of batched target verification on rounds with resident experts. Width eight alone consumed 554.22 and 541.95 ms across 33 rounds of this reply.
 
 Run `python tools/warm52.py` with NumPy to reproduce both fits using the published tables. The optional `export` argument rebuilds the opening-reply table from the local early-warmup SQLite report and the recorded routing audit.

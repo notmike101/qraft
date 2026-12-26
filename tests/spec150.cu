@@ -85,9 +85,9 @@ int main(int argc, char **argv) try {
     int vocab = 65536;
     bool launchClock = false, tileNorm = false, groupThree = false, shiftGate = false;
     bool profile = false, adaptive = false, split = false, vectorHead = false, phase = false, rank = false;
-    string promptText, auditPath, drawPath, session;
+    string promptText, auditPath, drawPath, pagePath, session;
     int Prefix = 150000, Reserve = 512, suffix = 512;
-    bool windowKV = false, skipUncertain = false;
+    bool windowKV = false, splitPages = false, skipUncertain = false;
     bool six = false, splitFill = false, workLoan = false, byteGate = false, joint = false;
     bool signedDown = false, signedHeadFlag = false, tileOutput = false, rowQ8 = false, scorePanel = false;
     bool routePanels = false, downPanels = false;
@@ -145,6 +145,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--ple-rows") {
             pleBatch = true;
+            continue;
+        }
+        if (s == "--split-pages") {
+            splitPages = true;
             continue;
         }
         if (s == "--future-kv") {
@@ -302,6 +306,8 @@ int main(int argc, char **argv) try {
             skipUncertain = true;
         else if (s == "--audit-draws" && i + 1 < argc)
             drawPath = argv[++i];
+        else if (s == "--audit-pages" && i + 1 < argc)
+            pagePath = argv[++i];
         else if (s == "--audit-experts" && i + 1 < argc)
             auditPath = argv[++i];
         else if (s == "--static-q8")
@@ -627,6 +633,12 @@ int main(int argc, char **argv) try {
         e.loadKV("results/v4-qprobe/prior.bin");
     e.vectorHead = vectorHead;
     e.blockHc = fuseHc ? 2 : 0;
+    require(!splitPages || (model.kvBytes && overlapQsa && pagePath.empty()),
+            "split pages requires compact KV, overlap and no uniform page audit");
+    e.splitPages = splitPages;
+    if (splitPages)
+        fprintf(stderr, "split_pages=1 slots=%d bytes=%zu\n", kvfifo::count * kvfifo::capacity,
+                kvfifo::count * kvfifo::capacity * kvfifo::page);
     e.blockOverlap = overlapQsa;
     require(!skipUncertain || (adaptive && !greedy), "skip requires adaptive sampling");
     require(!queueCommit || graphCommit, "queued commits require graph commit");
@@ -684,6 +696,22 @@ int main(int argc, char **argv) try {
                 "expert audit needs new path and ranked quad router");
         auditFile.open(auditPath, std::ios::binary);
         require(auditFile.good(), "expert audit open");
+    }
+    std::ofstream pageFile;
+    Arena pageStorage;
+    int lastMisses[10] = {};
+    if (!pagePath.empty()) {
+        require(!agent && !profile && drawPath.empty() && overlapQsa && !greedy && auditFile.is_open() &&
+                    model.kvBytes && cap == kvfifo::defaultTokens && !std::filesystem::exists(pagePath),
+                "page audit needs fixed 150K, expert audit, compact KV and a new destination");
+        pageFile.open(pagePath, std::ios::binary);
+        int header[] = {0x504B5634, 1, runs, kvfifo::capacity, kvfifo::prefix, kvfifo::first};
+        pageFile.write(reinterpret_cast<const char *>(header), sizeof(header));
+        require(pageFile.good(), "page audit open");
+        pageStorage.alloc(size_t(kvfifo::count) * 4096 * 512 * sizeof(unsigned short));
+        CHECK(cudaMemset(pageStorage.data, 255, pageStorage.size));
+        e.pageOrder.resize(kvfifo::count * kvfifo::prefix);
+        e.pageAudit = reinterpret_cast<unsigned short *>(pageStorage.data);
     }
     vector<int> history;
     int frontier = Prefix, pendingDraft = Prefix;
@@ -1025,6 +1053,29 @@ int main(int argc, char **argv) try {
             int count = int(batchLog.size());
             int positions = std::accumulate(batchLog.begin(), batchLog.end(), 0);
             require(positions <= 4096 && (agent ? count >= rounds : count == rounds), "audit overflow");
+            if (pageFile.is_open()) {
+                if (!r)
+                    pageFile.write(reinterpret_cast<const char *>(e.pageOrder.data()),
+                                   e.pageOrder.size() * sizeof(int));
+                pageFile.write(reinterpret_cast<const char *>(&positions), sizeof(positions));
+                vector<unsigned short> pages(positions * 512);
+                for (int i = kvfifo::first; i < 10; ++i) {
+                    int total;
+                    CHECK(cudaMemcpy(&total, &e.kvTable(i)->total, sizeof(int), cudaMemcpyDeviceToHost));
+                    int misses = total - lastMisses[i];
+                    lastMisses[i] = total;
+                    pageFile.write(reinterpret_cast<const char *>(&misses), sizeof(misses));
+                    CHECK(cudaMemcpy(pages.data(), e.pageAudit + (i - kvfifo::first) * 4096 * 512,
+                                     pages.size() * sizeof(unsigned short), cudaMemcpyDeviceToHost));
+                    require(*std::max_element(pages.begin(), pages.end()) < kvfifo::prefix + kvfifo::reserve,
+                            "invalid logical page");
+                    pageFile.write(reinterpret_cast<const char *>(pages.data()),
+                                   pages.size() * sizeof(unsigned short));
+                }
+                pageFile.flush();
+                require(pageFile.good(), "page audit write");
+                CHECK(cudaMemset(pageStorage.data, 255, pageStorage.size));
+            }
             if (agent) {
                 int header[] = {r,count-rounds,rounds};
                 auditFile.write((const char *)header,sizeof(header));

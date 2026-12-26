@@ -34,6 +34,8 @@ for build in ("v4-slim", "v30", "v32", "v33", "v37", "v38", "v39", "v40", "v41",
 
 The stored fingerprints allow comparisons of the records. Independent byte verification requires the original or newly generated outputs. For ID fingerprints, join decimal token IDs with single ASCII spaces and hash the result without a trailing newline. [Process metadata](recordings.json) gives the complete stdout, prompt and binary hashes. Each pair lists the first start before the second.
 
+The [page allocation study](../docs/PAGE_BUDGET.md) compares [expert placement](v54-placement.csv), [uniform page counts](v54-budget.csv) and [four restored runs](v54-saved.csv). Run `python tools/placement54.py`, `python tools/budget54.py` and `python tools/check54.py` with NumPy. The [GPU checks](v54-fifo-test.txt) cover each FIFO size and long suffix relocation.
+
 Run `python tools/gate54.py` and `python tools/trace54.py` to compare [packed down inputs](v54-packed.csv), [smaller row groups](v54-lean.csv) and [Q6_K counters](v54-counters.csv). The [down projection study](../docs/DOWN_INPUTS.md) explains the difference between an isolated layer and the weighted schedule.
 
 Run `python tools/gate53.py` for the [one to three position](v53-short.csv), [packed input](v53-input.csv) and [explicit vector load](v53-vector.csv) expert replays. Run `python tools/trace53.py` for the [Nsight Systems](v53-nodes.csv) and [Compute](v53-counters.csv) checks. The [gate study](../docs/SHORT_GATES.md) separates kernel timings from complete requests. Run `python tools/critical53.py` for [four integrated graph captures](v53-critical.csv), including input packing, overlap with the cold gate and the delay before the down projection.

@@ -181,7 +181,7 @@ def report():
             whole = [d for d in rows if d["seed"] == seed]
             first_mb = sum(d["compulsory_bytes"] for d in whole)/1e6
             total_mb = sum(d["expert_bytes"] for d in whole)/1e6
-            print(seed, "total MB", round(total_mb, 2), "first touches", round(first_mb, 2),
+            print(seed, "total MB", round(total_mb, 2), "initially absent first uses", round(first_mb, 2),
                   "other MB", round(total_mb-first_mb, 2))
             print(seed, "rounds", len(sub), "with misses", sum(d["misses"] > 0 for d in sub),
                   "MB", round(payload, 2), "associated ms", round(payload*slope, 2))

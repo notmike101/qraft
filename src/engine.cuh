@@ -331,6 +331,16 @@ struct VerifyJournal {
     float x[30][8 * 12288], beta[30][8 * 64], key[10][8 * 128], ple[8 * 8192];
     Byte active;
 };
+// Diagnostic only. Record logical page numbers before FIFO remapping.
+// The expert step for this layer runs after attention, so its counter still
+// points at the first row of this batch during graph replay.
+__global__ void recordPages(unsigned short *out, const int *ids, const Directory *experts) {
+    int row = experts->calls + blockIdx.x;
+    int lane = threadIdx.x;
+    if (row < 4096)
+        out[row * 512 + lane] = static_cast<unsigned short>(ids[blockIdx.x * 512 + lane]);
+}
+
 struct Engine {
     VerifyJournal *journal = nullptr;
     int journalWidth = 0;
@@ -580,6 +590,8 @@ struct Engine {
     }
     int *locality = nullptr;
     Byte *expertAudit = nullptr;
+    unsigned short *pageAudit = nullptr;
+    vector<int> pageOrder;
     bool midWidths = false, jointPanels = false;
     bool finishGate = false, finishPanel = false;
     bool singleGateEnabled = false, singleOverlap = false, pageFilter = false;
@@ -659,6 +671,7 @@ struct Engine {
         require(in.peek() == EOF, "oversize routing prior");
     }
     Arena kvHost, kvMeta;
+    bool splitPages = false;
     vector<float> kvPrior;
     int kvReported = 0, kvOccupied = kvfifo::firstSuffix;
     kvfifo::Directory *kvTable(int i) {
@@ -666,7 +679,7 @@ struct Engine {
     }
     Byte *kvBacking(int i) { return kvHost.data + (i - kvfifo::first) * kvfifo::prefix * kvfifo::page; }
     Byte *kvLocal(int i) {
-        return model.poolBase + model.poolSize + model.overlayBytes + kvfifo::Layout(cap).after(i);
+        return model.poolBase + model.poolSize + model.overlayBytes + kvfifo::Layout(cap, splitPages).after(i);
     }
     void loadKV(const string &path) {
         std::ifstream in(path, std::ios::binary);
@@ -691,7 +704,7 @@ struct Engine {
         vector<float> avg(kvfifo::prefix);
         auto temp = std::make_unique<kvfifo::Directory>();
         auto buffer = model.poolBase + model.poolSize;
-        static_assert(kvfifo::keptBytes < 210 * MiB);
+        static_assert(kvfifo::maxPages * kvfifo::page < 210 * MiB);
         kvfifo::prepare<<<1, kvfifo::probes, 0, s>>>(tokens);
         // Highest layers first. Each destination starts at or above the original
         // layer. Stage the selected pages to handle overlap within a layer.
@@ -713,16 +726,19 @@ struct Engine {
                 temp->slot[j] = -1;
             }
             std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return avg[a] < avg[b]; });
-            for (int j = 0; j < kvfifo::capacity; j++) {
-                int key = order[j + kvfifo::gap];
+            if (pageAudit)
+                std::copy(order.begin(), order.end(), pageOrder.begin() + (i - kvfifo::first) * kvfifo::prefix);
+            const int pages = kvfifo::pages(i, splitPages);
+            for (int j = 0; j < pages; j++) {
+                int key = order[j + kvfifo::prefix - pages];
                 temp->slot[key] = j;
                 temp->owner[j] = key;
             }
             CHECK(cudaMemcpyAsync(kvTable(i), temp.get(), sizeof(*temp), cudaMemcpyHostToDevice, s));
-            kvfifo::gather<<<kvfifo::capacity, 256, 0, s>>>(kvTable(i), (const uint4 *)src, (uint4 *)buffer);
-            kvfifo::Layout(cap).preserve(s, model.poolBase + model.poolSize + model.overlayBytes, i,
+            kvfifo::gather<<<pages, 256, 0, s>>>(kvTable(i), (const uint4 *)src, (uint4 *)buffer);
+            kvfifo::Layout(cap, splitPages).preserve(s, model.poolBase + model.poolSize + model.overlayBytes, i,
                                          kvOccupied);
-            CHECK(cudaMemcpyAsync(kvLocal(i), buffer, kvfifo::capacity * kvfifo::page, cudaMemcpyDeviceToDevice,
+            CHECK(cudaMemcpyAsync(kvLocal(i), buffer, pages * kvfifo::page, cudaMemcpyDeviceToDevice,
                                   s));
         }
         sync();
@@ -1243,7 +1259,7 @@ struct Engine {
         Cache c = cache[l];
         bool compactKVRows = decoding && model.kvBytes && l >= kvfifo::first;
         if (compactKVRows)
-            c.kv = (half *)(kvLocal(l) - kvfifo::gap * kvfifo::page);
+            c.kv = (half *)(kvLocal(l) - (kvfifo::prefix - kvfifo::pages(l, splitPages)) * kvfifo::page);
         // The order statistic uses one CTA at decode. Compute it beside the
         // independent Q/K/V projections. Join before any selected ID is read.
         bool multi = blockOverlap && verifyOutput && decoding && b >= 2 && b <= 8;
@@ -1325,10 +1341,10 @@ struct Engine {
                     else
                         parallelSelect<<<b, 512, 0, side>>>(tokens, scores, stride, a.sel);
                     if (compactKVRows) {
-                        if (multi)
-                            kvfifo::resolveBlock<<<1, 512, 0, side>>>(kvTable(l), a.sel, b);
-                        else
-                            kvfifo::resolve<<<1, 512, 0, side>>>(kvTable(l), a.sel);
+                        if (pageAudit)
+                            recordPages<<<b, 512, 0, side>>>(pageAudit + (l - kvfifo::first) * 4096 * 512,
+                                                             a.sel, model.directory + 4 * l + 3);
+                        kvfifo::resolvePages(side, kvTable(l), a.sel, b, multi, kvfifo::pages(l, splitPages));
                         kvfifo::fill<<<64, 256, 0, side>>>(kvTable(l), (const uint4 *)kvBacking(l),
                                                            (uint4 *)kvLocal(l));
                     }
@@ -1338,8 +1354,11 @@ struct Engine {
                 else
                     selectBlocks<<<b, 256, 0, s>>>(tokens, scores, stride, a.sel, warpSelect);
                 if (compactKVRows && !overlap) {
+                    if (pageAudit)
+                        recordPages<<<b, 512, 0, s>>>(pageAudit + (l - kvfifo::first) * 4096 * 512,
+                                                      a.sel, model.directory + 4 * l + 3);
                     require(b <= 8 && verifyOutput, "compact KV needs single-stream overlap or verification");
-                    kvfifo::resolveBlock<<<1, 512, 0, s>>>(kvTable(l), a.sel, b);
+                    kvfifo::resolvePages(s, kvTable(l), a.sel, b, true, kvfifo::pages(l, splitPages));
                     kvfifo::fill<<<64, 256, 0, s>>>(kvTable(l), (const uint4 *)kvBacking(l),
                                                     (uint4 *)kvLocal(l));
                 }

@@ -8,6 +8,20 @@ constexpr int prefix = 37500, reserve = 128, capacity = 12000, first = 2, count 
 constexpr int gap = prefix - capacity, probes = 128;
 constexpr size_t page = 8192, full = (prefix + reserve) * page, keptBytes = (capacity + reserve) * page;
 constexpr size_t pool = full * count, reclaimed = (full - keptBytes) * count;
+// Redistribute the same 96,000 page slots. Indices refer to attention
+// layers, not backbone blocks. The generated suffix never enters the FIFO.
+constexpr int maxPages = 20000;
+constexpr int pages(int i, bool split) {
+    return !split ? capacity : i == 2 ? maxPages : i <= 6 ? 10000 : i <= 8 ? 11000 : 14000;
+}
+constexpr size_t removedAfter(int i, bool split) {
+    size_t bytes = 0;
+    for (int j = i + 1; j < first + count; ++j)
+        bytes += (prefix - pages(j, split)) * page;
+    return bytes;
+}
+static_assert(removedAfter(first - 1, true) == reclaimed);
+static_assert(removedAfter(first - 1, false) == reclaimed);
 // The immutable FIFO window always covers the first 150000 positions.
 // Any later prompt rows and all generated rows have permanent device slots.
 constexpr size_t rowBytes = page / 4;
@@ -15,18 +29,21 @@ constexpr int firstSuffix = prefix * 4;
 constexpr int defaultTokens = (prefix + reserve) * 4;
 struct Layout {
     size_t layer;
-    explicit Layout(int tokens) : layer(size_t(tokens) * rowBytes) {
+    bool split;
+    explicit Layout(int tokens, bool distribute = false) : layer(size_t(tokens) * rowBytes), split(distribute) {
         require(tokens >= defaultTokens && tokens <= 262144 && tokens % 4 == 0, "KV window size");
     }
     size_t before(int i) const { return (i - first) * layer; }
-    size_t after(int i) const { return reclaimed + (i - first) * (layer - gap * page); }
+    size_t after(int i) const {
+        return before(i) + removedAfter(i - 1, split);
+    }
     void preserve(cudaStream_t stream, Byte *base, int i, int occupied) const {
         require(i >= first && i < first + count && occupied >= firstSuffix &&
                     size_t(occupied) * rowBytes <= layer,
                 "KV suffix bounds");
         size_t offset = prefix * page;
-        size_t delta = after(i) + capacity * page - before(i) - offset;
-        require(delta == size_t(9 - i) * gap * page, "KV relocation direction");
+        size_t delta = after(i) + pages(i, split) * page - before(i) - offset;
+        require(delta == removedAfter(i, split), "KV relocation direction");
         if (!delta)
             return;
         // Direct D2D copies cannot overlap. Traverse the original rows from
@@ -42,7 +59,7 @@ struct Layout {
 };
 struct Directory {
     int cursor, misses, total;
-    int slot[prefix], owner[capacity];
+    int slot[prefix], owner[maxPages];
     int2 copy[8 * 512];
 };
 
@@ -70,7 +87,9 @@ __device__ inline int rank(bool keep, int *offset) {
     __syncthreads();
     return offset[i / 32] + __popc(bits & ((1u << lane) - 1));
 }
+template<int Pages = capacity>
 __global__ void resolve(Directory *d, int *ids) {
+    constexpr int capacity = Pages, gap = prefix - Pages;
     __shared__ int busy[512], available[512], hitScan[17], missScan[17];
     int i = threadIdx.x, key = ids[i], cursor = d->cursor;
     int slot = key < prefix ? d->slot[key] : key - gap;
@@ -112,7 +131,9 @@ __global__ void resolve(Directory *d, int *ids) {
 // union of hits before eviction, then resolve misses in token order. Each
 // position is sorted and unique. Repeated pages across positions hit the
 // slot filled by an earlier position. The suffix is always resident.
+template<int Pages = capacity>
 __global__ void resolveBlock(Directory *d, int *ids, int batch) {
+    constexpr int capacity = Pages, gap = prefix - Pages;
     __shared__ int busy[4096], available[4096], scan[17];
     int lane = threadIdx.x, cursor = d->cursor;
     for (int i = lane; i < batch * 512; i += 512)
@@ -160,6 +181,27 @@ __global__ void resolveBlock(Directory *d, int *ids, int batch) {
         d->total += used;
         if (used)
             d->cursor = (available[used - 1] + 1) % capacity;
+    }
+}
+// Keep integer indexing specialized. Runtime division on every page would
+// also change the uniform control. The layout is fixed before graph capture.
+template<int Pages>
+inline void dispatch(cudaStream_t stream, Directory *d, int *ids, int batch, bool multi) {
+    static_assert(Pages >= 8 * 512 && Pages <= maxPages);
+    if (multi)
+        resolveBlock<Pages><<<1, 512, 0, stream>>>(d, ids, batch);
+    else
+        resolve<Pages><<<1, 512, 0, stream>>>(d, ids);
+}
+inline void resolvePages(cudaStream_t stream, Directory *d, int *ids, int batch, bool multi, int n) {
+    require(batch > 0 && batch <= 8 && (multi || batch == 1), "invalid FIFO verification width");
+    switch (n) {
+    case capacity: return dispatch<capacity>(stream, d, ids, batch, multi);
+    case 10000: return dispatch<10000>(stream, d, ids, batch, multi);
+    case 11000: return dispatch<11000>(stream, d, ids, batch, multi);
+    case 14000: return dispatch<14000>(stream, d, ids, batch, multi);
+    case maxPages: return dispatch<maxPages>(stream, d, ids, batch, multi);
+    default: require(false, "unknown FIFO size");
     }
 }
 __global__ void fill(const Directory *d, const uint4 *host, uint4 *device) {

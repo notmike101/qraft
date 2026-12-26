@@ -88,7 +88,7 @@ def agent():
     compare_turns(control, run, LIVE[0], "shift_gate")
 
 
-def compare_turns(control, run, fixed, flag, *, log_mode=None):
+def compare_turns(control, run, fixed, flag, *, log_mode=None, same_kv=True):
     from compare16 import process, signatures
 
     ref, _ = process(control)
@@ -105,11 +105,15 @@ def compare_turns(control, run, fixed, flag, *, log_mode=None):
     for a, b in zip(prior, current, strict=True):
         for k in ("turn", "task", "passed", "input", "added", "cached", "occupied", "visible",
                   "eos", "rounds", "accepted", "proposed", "misses", "kv_bytes", "expert_bytes"):
+            if k == "kv_bytes" and not same_kv:
+                assert int(a[k]) % 8192 == 0 and int(b[k]) % 8192 == 0
+                continue
             assert a[k] == b[k], (k, a[k], b[k])
     intervals = sum(int(r["visible"]) - 1 for r in current)
     seconds = sum(float(r["last_ms"]) - float(r["ttft_ms"]) for r in current) / 1000
     assert intervals == 4511 and abs(intervals / seconds - report["pooled_visible_tps"]) < 1e-5
-    print("Matched 74 source files, all generated IDs and bytes, stops, turn checks and cache requests")
+    print("Matched 74 source files, all generated IDs and bytes, stops, turn checks and",
+          "cache requests" if same_kv else "expert requests")
     print("prefill, follow-up TTFT s, generation, process s", report["prefill_s"],
           report["followup_ttft_median_ms"] / 1000, intervals / seconds, meta["wall"])
 

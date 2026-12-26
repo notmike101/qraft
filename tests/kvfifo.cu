@@ -4,10 +4,10 @@
 
 // Cover physical addressing, protected FIFO wrap, suffix rows, and every
 // word of the pages, independently of the model and query calibration.
-__global__ void verifyPages(const unsigned *cache, const int *logical, const int *physical, int *bad) {
+__global__ void verifyPages(const unsigned *cache, const int *logical, const int *physical, int *bad, int capacity) {
     int i = blockIdx.x;
-    int slot = physical[i] - kvfifo::gap;
-    if (slot < 0 || slot >= kvfifo::capacity + kvfifo::reserve) {
+    int slot = physical[i] - (kvfifo::prefix - capacity);
+    if (slot < 0 || slot >= capacity + kvfifo::reserve) {
         if (!threadIdx.x)
             atomicAdd(bad, 1);
         return;
@@ -26,9 +26,15 @@ __global__ void checkTail(const unsigned *p, size_t words, int layer, int *bad) 
     if (i < words && p[i] != (unsigned(i) ^ unsigned(layer * 0x91919u)))
         atomicExch(bad, 1);
 }
-static void testSuffix(int cap, int occupied) {
+static void testSuffix(int cap, int occupied, bool split) {
     namespace k = kvfifo;
-    k::Layout layout(cap);
+    k::Layout layout(cap, split);
+    size_t cursor = k::reclaimed;
+    for (int i = k::first; i < 10; ++i) {
+        require(layout.after(i) == cursor, "noncontiguous compact KV");
+        cursor += layout.layer - (k::prefix - k::pages(i, split)) * k::page;
+    }
+    require(cursor == layout.layer * k::count, "KV layout budget");
     Arena storage;
     storage.alloc(layout.layer * k::count + 512);
     auto ptr = storage.get<Byte>(layout.layer * k::count);
@@ -40,44 +46,37 @@ static void testSuffix(int cap, int occupied) {
         initTail<<<blocks, 256>>>((unsigned *)(ptr + layout.before(i) + k::prefix * k::page), words, i);
     for (int i = 9; i >= k::first; --i) {
         layout.preserve(nullptr, ptr, i, occupied);
-        CHECK(cudaMemset(ptr + layout.after(i), 0xff, k::capacity * k::page));
+        CHECK(cudaMemset(ptr + layout.after(i), 0xff, k::pages(i, split) * k::page));
     }
     CHECK(cudaMemset(ptr, 0xcd, k::reclaimed));
     for (int i = k::first; i < 10; ++i)
-        checkTail<<<blocks, 256>>>((unsigned *)(ptr + layout.after(i) + k::capacity * k::page), words, i, bad);
+        checkTail<<<blocks, 256>>>((unsigned *)(ptr + layout.after(i) + k::pages(i, split) * k::page), words, i, bad);
     int errors;
     CHECK(cudaMemcpy(&errors, bad, 4, cudaMemcpyDeviceToHost));
     require(!errors, "suffix relocation mismatch");
-    printf("exact suffix cap=%d occupied=%d words=%zu\n", cap, occupied, words * k::count);
+    printf("exact suffix split=%d cap=%d occupied=%d words=%zu\n", split, cap, occupied, words * k::count);
 }
-int main() try {
+static void testPages(int capacity) {
     namespace k = kvfifo;
-    size_t free, all;
-    CHECK(cudaMemGetInfo(&free, &all));
-    require(free > 6ull * 1024 * MiB, "GPU busy");
-    testSuffix(150512, 150001);
-    testSuffix(185344, 177017);
-    testSuffix(200960, 192574);
-    testSuffix(227840, 219602);
-    testSuffix(262144, 262143);
+    const size_t bytes = (capacity + k::reserve) * k::page;
     Arena host, device;
     host.alloc(k::full, true);
-    device.alloc(k::keptBytes + 2 * MiB);
+    device.alloc(bytes + 2 * MiB);
     auto backing = host.get<unsigned>(k::full / 4);
     std::iota(backing, backing + k::full / 4, 0u);
-    auto cache = device.get<unsigned>(k::keptBytes / 4);
+    auto cache = device.get<unsigned>(bytes / 4);
     auto ids = device.get<int>(4096), orig = device.get<int>(4096), bad = device.get<int>(1);
     auto table = device.get<k::Directory>(1);
     auto expected = std::make_unique<k::Directory>(), observed = std::make_unique<k::Directory>();
     std::fill_n(expected->slot, k::prefix, -1);
-    for (int i = 0; i < k::capacity; i++)
+    for (int i = 0; i < capacity; i++)
         expected->owner[i] = expected->slot[i] = i;
-    expected->cursor = k::capacity - 46;
+    expected->cursor = capacity - 46;
     CHECK(cudaMemcpy(table, expected.get(), sizeof(*table), cudaMemcpyHostToDevice));
     CHECK(cudaMemset(bad, 0, 4));
-    k::gather<<<k::capacity, 256>>>(table, (const uint4 *)backing, (uint4 *)cache);
+    k::gather<<<capacity, 256>>>(table, (const uint4 *)backing, (uint4 *)cache);
     CHECK(cudaDeviceSynchronize());
-    CHECK(cudaMemcpy(cache + k::capacity * 2048, backing + k::prefix * 2048, k::reserve * k::page,
+    CHECK(cudaMemcpy(cache + capacity * 2048, backing + k::prefix * 2048, k::reserve * k::page,
                      cudaMemcpyHostToDevice));
     std::mt19937 rng(192);
     vector<int> pool(k::prefix + k::reserve);
@@ -90,10 +89,10 @@ int main() try {
             std::iota(keys.begin(), keys.end(), 0);
         else if (step == 1) {
             for (int i = 0; i < 511; i++)
-                keys[i] = (expected->cursor + i) % k::capacity;
-            keys.back() = k::capacity + 7;
+                keys[i] = (expected->cursor + i) % capacity;
+            keys.back() = capacity + 7;
         } else if (step == 2)
-            std::iota(keys.begin(), keys.end(), k::capacity + 512);
+            std::iota(keys.begin(), keys.end(), capacity + 512);
         else if (step == 3)
             std::iota(keys.begin(), keys.end(), k::prefix + k::reserve - 512);
         else {
@@ -108,27 +107,24 @@ int main() try {
         checked += int(keys.size());
         CHECK(cudaMemcpy(ids, keys.data(), 2048 * b, cudaMemcpyHostToDevice));
         CHECK(cudaMemcpy(orig, keys.data(), 2048 * b, cudaMemcpyHostToDevice));
-        if (step < 144)
-            k::resolve<<<1, 512>>>(table, ids);
-        else
-            k::resolveBlock<<<1, 512>>>(table, ids, b);
+        k::resolvePages(nullptr, table, ids, b, step >= 144, capacity);
         k::fill<<<64, 256>>>(table, (const uint4 *)backing, (uint4 *)cache);
-        verifyPages<<<512 * b, 256>>>(cache, orig, ids, bad);
+        verifyPages<<<512 * b, 256>>>(cache, orig, ids, bad, capacity);
         auto &d = *expected;
         d.misses = 0;
-        vector<bool> busy(k::capacity);
+        vector<bool> busy(capacity);
         for (int key : keys)
             if (key < k::prefix && d.slot[key] >= 0)
                 busy[d.slot[key]] = true;
         for (int key : keys)
             if (key < k::prefix && d.slot[key] < 0) {
                 while (busy[d.cursor])
-                    d.cursor = (d.cursor + 1) % k::capacity;
+                    d.cursor = (d.cursor + 1) % capacity;
                 int slot = d.cursor;
                 d.slot[d.owner[slot]] = -1;
                 d.owner[slot] = key;
                 d.slot[key] = slot;
-                d.cursor = (slot + 1) % k::capacity;
+                d.cursor = (slot + 1) % capacity;
                 d.misses++;
                 d.total++;
             }
@@ -141,7 +137,22 @@ int main() try {
     int errors;
     CHECK(cudaMemcpy(&errors, bad, 4, cudaMemcpyDeviceToHost));
     require(!errors, "KV page data mismatch");
-    printf("176 steps, %d full pages checked, %d exact FIFO fills\n", checked, expected->total);
+    printf("pages=%d 176 steps, %d full pages checked, %d exact FIFO fills\n", capacity, checked, expected->total);
+}
+
+int main() try {
+    size_t free, all;
+    CHECK(cudaMemGetInfo(&free, &all));
+    require(free > 6ull * 1024 * MiB, "GPU busy");
+    for (bool split : {false, true}) {
+        testSuffix(150512, 150001, split);
+        testSuffix(185344, 177017, split);
+        testSuffix(200960, 192574, split);
+        testSuffix(227840, 219602, split);
+        testSuffix(262144, 262143, split);
+    }
+    for (int n : {10000, 11000, 12000, 14000, 20000})
+        testPages(n);
     return 0;
 } catch (const std::exception &e) {
     fprintf(stderr, "%s\n", e.what());

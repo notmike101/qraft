@@ -133,6 +133,7 @@ def summary(name, *, persist=True):
                   prime_graphs="--prime-graphs" in meta["args"],
                   short_gate="--short-gate" in meta["args"],
                   vector_gate="--vector-gate" in meta["args"],
+                  split_pages="--split-pages" in meta["args"],
                   direct_journal="--direct-journal" in meta["args"],
                   lane_selector="--lane-selector" in meta["args"],
                   code_vocab="--code-vocab" in meta["args"],
