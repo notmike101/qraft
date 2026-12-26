@@ -62,6 +62,8 @@ Only the target sampler consumes the live random draws. A proposal can be emitte
 
 With `--tile-head`, [the verifier](../src/engine.cuh) sends batches of two or more positions through the [tiled output projection](../src/tile_head.cuh). A warp shares each activation load across four or eight vocabulary rows and preserves the FP32 multiply and reduction order. Scalar generation retains the original signed head. The [v40 measurements](TILED_HEAD.md) cover both the fixed prefix and a four-turn session.
 
+With `--row-q8` the verifier also uses the [Q8 row kernel](../src/split_output.cuh) at selected widths in DeltaNet and sparse attention. It reuses the activation vectors across rows in the existing packed layout. [Shape selection and hardware measurements](Q8_ROWS.md) cover both input and output projections.
+
 ## Reference work
 
 [Nowayz/strix-qwen4](https://github.com/Nowayz/strix-qwen4/tree/f5ecb14eaa5c9ca3b74118a5a9402acdb7a08ecd) informed the investigation of draft feature selection, recurrent prefix restore and expert reuse. Its HIP kernels and AMD performance figures are separate from these measurements. See the [Strix reference notice](../refs/LICENSE).

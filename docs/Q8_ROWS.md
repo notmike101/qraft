@@ -89,6 +89,25 @@ The fixed replay used v38 route records and the agent replay used a v34 route ca
 
 Across the [21 settings](../benchmarks/v41-capacity.csv), no alternative reduced verification traffic on both workloads. The best fixed policy saved 2.42% of the requested bytes but raised agent generation traffic. The best agent generation policy saved 4.38% there but raised fixed traffic. The live cache policy stays unchanged. This study does not establish a latency improvement.
 
+## Four-turn coding investigation
+
+The v41 process read a 192,574-token opening history from 74 files, then handled tool feedback and follow-up questions about CUDA expert eviction. The session finished at 199,194 occupied tokens. The [four replies](../benchmarks/sessions.csv) matched v40 on all 4,515 generated IDs, rendered output, stops and turn checks. The first reply still reached its 1,536-token cap and contained a calculation error.
+
+| Measurement | v40 | v41 |
+|---|---:|---:|
+| Fresh prefill | 212.09 s | 211.93 s |
+| Median follow-up first token | 1.98 s | 1.97 s |
+| Four-turn visible generation | 170.82 tok/s | 171.36 tok/s |
+| Follow-ups including first-token waits | 131.21 tok/s | 131.77 tok/s |
+| Target verification | 22.028 s | 21.973 s |
+| Streaming time over 4,511 intervals | 26.408 s | 26.324 s |
+
+Streaming took 84 ms less. One process per build leaves uncertainty around a 0.32% gain. The full v41 process took 257.24 seconds or 17.55 tok/s when including startup, prompt processing and response waits. The minimum reported free VRAM at turn boundaries was 860 MiB.
+
+The [per-width data](../benchmarks/v41-session-widths.csv) shows why the longer session benefits from narrow kernels. Of 2,497 rounds, 1,159 used width one and 727 used width two. Verification at width two took 33.33 ms less across the session. Width eight appeared in only 39 rounds. Both builds accepted 2,017 of 2,697 proposals, recorded 11,816 expert misses and requested 24.68 GB of expert weights and 3.40 GB of KV data.
+
+The agent launcher accepts `-Case cache -Tag out -RowQ8 -Candidate build/live41/spec150.exe`. An exact comparison depends on the frozen local history. Choose a fresh tag when repeating the run.
+
 ## Reproduction
 
 Run `python tools/check41.py` at the repository root with assertions enabled to check the published timing tables and reproduce the estimated savings. The default command needs only the Python standard library. For the integrated comparison, run `python tools/check41.py timing`. Regenerating the capacity table with `python tools/capacity41.py` requires the original route archives and NumPy. For a new screen with [local weights](../benchmarks/README.md#model-files), use a configured CUDA build directory and run one process at a time.

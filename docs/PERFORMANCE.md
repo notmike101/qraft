@@ -91,7 +91,7 @@ The [Q8 launch comparison](Q8_ROWS.md) reduced target verification by 48.54 ms a
 
 ## Generation in a growing session
 
-The [four-turn v40 investigation](TILED_HEAD.md#four-turn-coding-investigation) reached 170.82 tok/s over 4,515 visible tokens and 131.21 tok/s on follow-ups including response waits. All four replies matched v39. Streaming took 106 ms less across the four turns, a small difference in a single comparison. Widths one and two handled 1,886 of 2,497 rounds. By comparison, the same widths handled just 175 of 545 rounds in each fixed session. [Per-width measurements](../benchmarks/v40-session-widths.csv) show why faster wide batches alone are unlikely to close the gap.
+The [four-turn v41 investigation](Q8_ROWS.md#four-turn-coding-investigation) reached 171.36 tok/s over 4,515 visible tokens and 131.77 tok/s on follow-ups including response waits. All four replies matched v40. Streaming took 84 ms less across the four turns, a small difference in a single comparison. Widths one and two handled 1,886 of 2,497 rounds. By comparison, the same widths handled just 175 of 545 rounds in each fixed session. [Per-width measurements](../benchmarks/v41-session-widths.csv) show why faster wide batches alone are unlikely to close the gap.
 
 ## Remaining bottleneck
 
