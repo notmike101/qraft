@@ -98,3 +98,22 @@ python tools/sweep46.py
 ```
 
 Both commands use checked-in records. With the original run files, `python tools/check46.py fixed` checks all four v45 and v46 processes, including the settings, token arrays, output bytes and exact work. The raw outputs, models and profiler captures stay local.
+
+## Four-turn coding investigation
+
+The frozen history covers 74 files, with tool feedback and follow-up questions about expert eviction. The same v46 binary started at 192,574 tokens and ended at 199,194. The agent used 13 host layers. Its four sweeps comprised 269, 247, 170 and 65 chunks, with 176, 154, 77 and zero borrowed planes. Two shorter steps handled the remaining 318 tokens. Compared with v45, scheduled uploads fell from 120 to 60 (58.38 to 29.19 GB) and observed prefill fell from 210.29 to 209.48 seconds. This is one session per build.
+
+| Turn | Context after reply | Visible tokens | v45 tok/s | v46 tok/s |
+| --- | ---: | ---: | ---: | ---: |
+| Cache trace | 194,110 | 1,536 | 168.71 | 170.40 |
+| Traffic analysis | 195,328 | 612 | 179.47 | 180.78 |
+| Throughput bound | 197,260 | 1,185 | 186.50 | 188.34 |
+| Handoff | 199,194 | 1,182 | 178.72 | 179.67 |
+
+The [four replies](../benchmarks/sessions.csv) pooled at 178.67 tok/s, up 0.84% from 177.18. Follow-ups averaged 138.18 tok/s including the waits for the first token. The median follow-up wait was 1.84 seconds. Including loading, fresh prefill and all four responses, the process delivered 17.73 tok/s in 254.69 seconds.
+
+All 4,515 visible tokens, rendered bytes, stop conditions, cue checks and cache requests matched v45. The first answer hit its length cap and retained a calculation error. The other three ended at EOS. GPU headroom at reply boundaries stayed at or above 812 MiB. Requests totaled 21.995 GB of expert weights and 3.419 GB of KV data.
+
+In the [width breakdown](../benchmarks/v46-session-widths.csv), widths one and two handled 1,908 of 2,525 rounds. Widths four and above consumed 23.96% of target verification time here and 70.68% on the fixed task. The agent advanced 1.79 visible intervals per round, compared with 3.91 on the fixed prompt. The two benchmarks differ in task, context, reuse and proposal acceptance.
+
+Use `python tools/check46.py agent` with the original logs and `python tools/sweep46.py` with the published data. The [agent replay guide](../benchmarks/README.md) describes how to run a new investigation.
