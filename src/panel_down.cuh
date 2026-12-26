@@ -46,7 +46,8 @@ __device__ __forceinline__ void sharedDownPanel(B w, C input, F out, int row, in
 
 // Distribute shared work within the routed grid. One physical expert
 // leader still scatters into the original one, two or four route slots.
-template <int Type, int Blocks, int Mode, int Group, int Order, int Unroll, int Triple = 0>
+template <int Type, int Blocks, int Mode, int Group, int Order, int Unroll, int Triple = 0,
+          bool Vector = false, int RoutedUnroll = 2>
 __global__ void __launch_bounds__(128, Blocks)
     panelDown(Bank bank, B shared, C x, F routed, F dense, const int *ids, const int *peer, int routes) {
     int slot = sharedSlot<Group, Order>(routes);
@@ -60,13 +61,13 @@ __global__ void __launch_bounds__(128, Blocks)
         return;
     B w = bank.base + bank.offset(2, bank.slots) + size_t(ids[slot]) * bank.down;
     if (mate == slot)
-        downRows<Type, 1, 2, Mode, 4, 2>(w, x, routed, slot, mate, row);
+        downRows<Type, 1, RoutedUnroll, Mode, 4, 2, Vector>(w, x, routed, slot, mate, row);
     else if (mate < 256)
-        downRows<Type, 2, 2, Mode, 4, 2>(w, x, routed, slot, mate, row);
+        downRows<Type, 2, RoutedUnroll, Mode, 4, 2, Vector>(w, x, routed, slot, mate, row);
     else if (Triple == 1 || (Triple == 2 && ((mate >> 8) & 255) == (mate >> 16)))
-        downRows<Type, 3, 2, Mode, 4, 2>(w, x, routed, slot, mate, row);
+        downRows<Type, 3, RoutedUnroll, Mode, 4, 2, Vector>(w, x, routed, slot, mate, row);
     else
-        downRows<Type, 4, 2, Mode, 4, 2>(w, x, routed, slot, mate, row);
+        downRows<Type, 4, RoutedUnroll, Mode, 4, 2, Vector>(w, x, routed, slot, mate, row);
 }
 
 inline void launchPanelDown(cudaStream_t s, Bank bank, B shared, C x, F routed, F dense, const int *ids,

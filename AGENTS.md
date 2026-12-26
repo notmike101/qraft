@@ -86,6 +86,8 @@ For graph setup changes, measure request start to last visible token as well as 
 
 For expert activation layouts, measure the gate with packing included and with inputs prepared ahead of time. Check the compiled loads and Nsight Compute global load sectors alongside DRAM bytes. When specializing for fewer positions, replay scalar, paired and three-position inputs and verify the shared expert too. The number of positions limits how often a single expert can appear in a batch.
 
+For expert down projections, include all 18,432 outputs per position and layer in the byte comparison. Pair the same launch and weight format for Nsight Compute. A single profiled layer may move in the opposite direction from the unprofiled schedule. See the [down input tests](docs/DOWN_INPUTS.md).
+
 For concurrent expert fills, measure lookup start to down projection start per layer. Compute overlap from the actual copy and cold gate intervals, excluding idle gaps between them. Repeat in reverse order when a single dispatch gap changes the result. See the [integrated trace comparison](docs/SHORT_GATES.md#integrated-cuda-graphs).
 
 ## Repository operations

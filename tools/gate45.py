@@ -10,15 +10,15 @@ LAYERS = {12: 24, 13: 16}
 FILE = Path("benchmarks/v45-gates.csv")
 
 
-def export(path_template="results/v45-pair-{}.log", dest=FILE):
+def export(path_template="results/v45-pair-{}.log", dest=FILE, counts=LAYERS, shapes=6):
     from gates19 import read
 
     header = ["run", "offset", "width", "type", "layers", "arm", "pass", "us_per_layer"]
     rows = []
     for tag in "ab":
         path = Path(path_template.format(tag))
-        _, layers = read(path, 6)
-        assert layers == LAYERS
+        _, layers = read(path, shapes)
+        assert layers == counts
         for line in path.read_text(encoding="utf-8-sig").splitlines():
             if line.startswith("tiles "):
                 values = dict(item.split("=") for item in line.split()[1:])
@@ -29,14 +29,14 @@ def export(path_template="results/v45-pair-{}.log", dest=FILE):
         w.writerows(rows)
 
 
-def read_samples(source=FILE, widths=WIDTHS):
+def read_samples(source=FILE, widths=WIDTHS, counts=LAYERS):
     data = defaultdict(dict)
     with source.open() as f:
         for r in csv.DictReader(f):
             key = (r["run"], int(r["offset"]), int(r["width"]), int(r["type"]), int(r["arm"]))
             i = int(r["pass"])
             assert key[0] in ("a", "b") and key[1] in (24, 96) and key[2] in widths
-            assert int(r["layers"]) == LAYERS[key[3]] and 0 <= key[4] <= 13
+            assert int(r["layers"]) == counts[key[3]] and 0 <= key[4] <= 13
             assert i not in data[key] and 0 <= i < 8 and 0 < float(r["us_per_layer"]) < 10000
             data[key][i] = float(r["us_per_layer"])
     assert len(data) == 2 * 2 * len(widths) * 2 * 14 and all(len(v) == 8 for v in data.values())

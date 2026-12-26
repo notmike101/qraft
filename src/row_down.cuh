@@ -4,7 +4,7 @@
 // Multi-row down projection on the existing bank layout. Signed Q6_K
 // integer products are in [-4064,4096], well inside the 2^23 binade when
 // centered at 1.5 * 2^23. Do not reassociate the activation * d multiply.
-template<int Type,int Count,int U,int Mode,int Rows,int Finish=0>
+template<int Type,int Count,int U,int Mode,int Rows,int Finish=0,bool Vector=false>
 __device__ __forceinline__ void downRows(B w,C input,F routed,int slot,int mate,int row) {
     static_assert(Type == Q5K || Type == Q6K);
     int lane=threadIdx.x&31;
@@ -18,9 +18,21 @@ __device__ __forceinline__ void downRows(B w,C input,F routed,int slot,int mate,
     for (int block=0;block<2;block++) {
         float act[Count][8];
 #pragma unroll
-        for(int i=0;i<Count;i++)
+        for (int i = 0; i < Count; ++i) {
+            if constexpr (Vector) {
 #pragma unroll
-            for(int j=0;j<8;j++) act[i][j]=x[i][block*256+32*j+lane];
+                for (int j = 0; j < 8; j += 4) {
+                    C src = x[i] + block * 256 + j * 32 + lane * 4;
+                    asm volatile("ld.global.v4.f32 {%0,%1,%2,%3}, [%4];"
+                                 : "=f"(act[i][j]), "=f"(act[i][j + 1]), "=f"(act[i][j + 2]),
+                                   "=f"(act[i][j + 3]) : "l"(src) : "memory");
+                }
+            } else {
+#pragma unroll
+                for (int j = 0; j < 8; ++j)
+                    act[i][j] = x[i][block * 256 + 32 * j + lane];
+            }
+        }
 #pragma unroll
         for(int r=0;r<Rows;r++) {
             if constexpr (Type==Q5K) {

@@ -17,6 +17,9 @@
 #include "../src/row_down.cuh"
 #ifdef Q4_PANEL_DOWN
 #include "../src/panel_down.cuh"
+#ifdef Q4_LEAN_DOWN
+#include "lean_down.cuh"
+#endif
 #endif
 #endif
 constexpr int inputWidth=9216, outputWidth=9*2048, typeA=Q5K,typeB=Q6K;
@@ -25,7 +28,7 @@ constexpr int inputWidth=2048, outputWidth=9216, typeA=Q4K,typeB=Q5K;
 #endif
 struct GateRows {
     float input[8 * inputWidth], expected[8 * outputWidth], result[8 * outputWidth];
-#ifdef Q4_INPUT_GATE
+#if defined(Q4_INPUT_GATE) || defined(Q4_PACKED_DOWN)
     alignas(16) float packed[8 * inputWidth];
 #endif
     int slots[64], peers[64];
@@ -77,6 +80,22 @@ static void recordGate(int layer, cudaStream_t s, Bank bank, B g, B u, C input, 
 #endif
 #ifdef Q4_SIX_TUNE
 #include "recode_bank.cuh"
+#endif
+
+#ifdef Q4_PACKED_DOWN
+// Reorder only the routed activations. Leave the Q8 shared expert canonical.
+// The second half of each token is scratch which no down projection reads.
+__global__ void packDownRows(C input, float4 *out) {
+    int j = blockIdx.x * 128 + threadIdx.x;
+    int start = blockIdx.y * 9216;
+    C x = input + start;
+    if (j < 1024) {
+        x += (j / 32) * 128 + j % 32;
+        out[start / 4 + j] = make_float4(x[0], x[32], x[64], x[96]);
+    } else {
+        out[start / 4 + j] = reinterpret_cast<const float4 *>(x)[j];
+    }
+}
 #endif
 
 template<int Type> void launchGate(int l,int b,int arm,cudaStream_t s) {
@@ -351,6 +370,58 @@ template<int Type> void launchGate(int l,int b,int arm,cudaStream_t s) {
         TRY(12,128,5,2,1,0);
         TRY(13,128,6,2,1,0);
     }
+#elif defined(Q4_LEAN_DOWN)
+    constexpr int K = Type == Q5K ? 7 : 5;
+    #define ARGS h.bank,h.gate,p->input,p->result,p->result+b*8*2048,p->slots,p->peers,8*b
+    #define TRY(ID,T,B,R,D,G,H,U) case ID: \
+        leanDown<Type,T,B,R,D,G,H,U><<<dim3(16384/T,8*b+(b+G-1)/G),T,0,s>>>(ARGS); break
+    switch (arm) {
+    case 0:
+        launchPanelDown(s,h.bank,h.gate,p->input,p->result,p->result+b*8*2048,p->slots,p->peers,b);
+        break;
+    TRY(1,128,K,4,4,4,0,2);
+    TRY(2,128,K,4,4,4,1,1);
+    TRY(3,128,K+1,4,4,4,1,1);
+    TRY(4,128,K,2,4,4,1,2);
+    TRY(5,128,K+1,2,4,4,1,2);
+    TRY(6,128,K+1,2,4,4,1,1);
+    TRY(7,128,K+1,2,2,2,1,1);
+    TRY(8,128,K+2,2,2,2,1,1);
+    TRY(9,64,2*K,4,4,4,1,2);
+    TRY(10,64,2*K+1,4,4,4,1,1);
+    TRY(11,64,2*K+1,2,4,4,1,2);
+    TRY(12,256,(K+1)/2,4,4,4,1,1);
+    TRY(13,256,(K+1)/2,2,4,4,1,2);
+    }
+#elif defined(Q4_PACKED_DOWN)
+    constexpr bool five = Type == Q5K;
+    constexpr int Blocks = five ? 7 : 5;
+    if (arm == 0) {
+        launchPanelDown(s,h.bank,h.gate,p->input,p->result,p->result+b*8*2048,p->slots,p->peers,b);
+        return;
+    }
+    if (arm >= 7 && arm <= 12) {
+        packDownRows<<<dim3(9,b),128,0,s>>>(p->input,reinterpret_cast<float4 *>(p->packed));
+        arm -= 6;
+    }
+    #define ARGS h.bank,h.gate,p->packed,p->result,p->result+b*8*2048,p->slots,p->peers,8*b
+    #define PANEL(K,G,O,T,U,M) panelDown<Type,K,(five ? 17 : M),G,O,4,T,true,U> \
+        <<<dim3(128,8*b+(b+G-1)/G),128,0,s>>>(ARGS)
+    #define TRY(ID,K,G,O,T,U,M) case ID: PANEL(K,G,O,T,U,M); break
+    switch (arm) {
+    case 1:
+        if (five && b != 3 && b != 4) { PANEL(Blocks,2,0,0,2,14); }
+        else if (!five && b == 2) { PANEL(Blocks,2,1,0,2,14); }
+        else { PANEL(Blocks,4,1,2,2,14); }
+        break;
+    TRY(2,Blocks,2,1,2,2,14);
+    TRY(3,Blocks,4,1,0,2,14);
+    TRY(4,Blocks+1,4,1,2,2,14);
+    TRY(5,Blocks-1,4,1,2,2,14);
+    TRY(6,Blocks,4,1,2,1,14);
+    TRY(13,Blocks,4,1,2,2,15);
+    }
+    #undef PANEL
 #elif defined(Q4_PANEL_DOWN)
     #define ARGS h.bank,h.gate,p->input,p->result,p->result+b*8*2048,p->slots,p->peers,8*b
     #define TRY(ID,G,O,U,K,M,T) case ID: \
@@ -562,7 +633,10 @@ static void measureGates(int b,int offset,int profile) {
     CHECK(cudaEventCreate(&start));
     CHECK(cudaEventCreate(&stop));
     auto copy = std::make_unique<GateRows[]>(40);
-#ifdef Q4_INPUT_GATE
+#ifdef Q4_PACKED_DOWN
+    for (int l=0;l<40;l++)
+        packDownRows<<<dim3(9,b),128,0,s>>>(recorded[l].input,reinterpret_cast<float4 *>(recorded[l].packed));
+#elif defined(Q4_INPUT_GATE)
     for (int l=0;l<40;l++)
         packInputs<<<dim3(4,b),128,0,s>>>(recorded[l].input,reinterpret_cast<float4 *>(recorded[l].packed),
                                            2048,2048);

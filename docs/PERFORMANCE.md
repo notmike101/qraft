@@ -106,6 +106,8 @@ The [v43 trace](EXPERT_PANELS.md#nsight-systems-and-pcie-overlap) showed 71% of 
 
 A [replay of recent expert use](INDEX_PANEL.md#which-expert-transfers-can-eviction-avoid) reduced requested expert bytes by 7.43% on the four-turn history. The same setting did not reduce the fixed workload. The first fixed answer has 706.76 MB of unavoidable fills with the current opening placement.
 
+The [v54 down projection experiments](DOWN_INPUTS.md) left the v53 configuration unchanged. Both replays passed byte comparisons, but neither change lowered the weighted time with input preparation included.
+
 The [v53 gates](SHORT_GATES.md#integrated-cuda-graphs) saved time at width eight in both Nsight comparisons. A 282 µs delay at width four affected one capture. The unprofiled fresh trials averaged 312.59 tok/s, a 1.01% increase over v52. Both configurations made the same expert and KV requests.
 
 The [v52 setup](GRAPH_SETUP.md) saves 94.92 ms of streaming across two first replies. The ten warm replies took 27.98 ms longer. Once prefill completed, the first answer finished 40.42 ms sooner on average. The mean time including prefill increased by 0.91 s.
