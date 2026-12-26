@@ -181,6 +181,10 @@ def card(run, index=None, turns=None):
         modes.append("Joint Q4 gate sums")
     if report.get("finish_panel"):
         modes.append("Warp reductions for joint Q8 projections")
+    if report.get("row_aging"):
+        modes.append("Age experts per processed row")
+    if report.get("route_trace"):
+        modes.append("Expert route capture enabled")
     if report.get("tensor_window"):
         modes.append("TF32 draft attention")
     if report.get("signed_head"):

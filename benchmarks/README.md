@@ -36,6 +36,8 @@ The stored fingerprints allow comparisons of the records. Independent byte verif
 
 For the agent sessions use `sum(visible - 1) / sum((last_ms - ttft_ms) / 1000)` within a session. The `process_s` and `prefill_s` fields appear only on turn zero. `input` is occupied context before generation, `occupied` is measured after the reply. The `passed` flag records the particular turn check. Some checks only look for key details in the answer. See [task outcomes](../README.md#coding-sessions-with-tool-feedback).
 
+The [v34 route capture](v34-turns.csv) is a separate diagnostic. Compare its output hashes with `agent33-reduce` in [sessions.csv](sessions.csv). The [per-turn traffic](v34-traffic.csv) includes a total row for each policy. See the [replay and live experiment](../docs/EXPERT_AGING.md) for the distinction between requested payload and measured latency.
+
 ## Model files
 
 Follow the [directory layout](../README.md#place-the-weights). The development machine recorded the following files. The speculative loader uses byte offsets from [the tensor manifest](../results/v2-taps/manifest.txt), so a differently serialized draft can be incompatible even when the tensor shapes match.

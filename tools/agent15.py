@@ -244,6 +244,7 @@ def main():
     p.add_argument("--finish-down",action="store_true")
     p.add_argument("--finish-gate",action="store_true")
     p.add_argument("--finish-panel",action="store_true")
+    p.add_argument("--row-aging",action="store_true")
     p.add_argument("--tensor-window",action="store_true")
     p.add_argument("--signed-head",action="store_true")
     p.add_argument("--draft-tiles",action="store_true")
@@ -290,7 +291,7 @@ def main():
     interactive = a.case in ("cursor","retry","ledger","rollout")
     opts = ["--agent-session",str(root),"--runs", "6" if interactive else "4",
             "--max-new", "768" if interactive else "1536"]
-    for flag in ("group_draft","known_input","warp_scales","window_kv","host_six","split_fill","draft_workspace","byte_gate","joint_panels","static_q8","single_gate","single_overlap","page_filter","interleave_gate","prompt_experts","multi_row","lane_mixer","bias_gate","draft_tiles","signed_down","signed_head","finish_down","tensor_window","finish_gate","finish_panel","share_head","skip_uncertain"):
+    for flag in ("group_draft","known_input","warp_scales","window_kv","host_six","split_fill","draft_workspace","byte_gate","joint_panels","static_q8","single_gate","single_overlap","page_filter","interleave_gate","prompt_experts","multi_row","lane_mixer","bias_gate","draft_tiles","signed_down","signed_head","finish_down","tensor_window","finish_gate","finish_panel","row_aging","share_head","skip_uncertain"):
         if getattr(a,flag):
             opts.append("--"+flag.replace("_","-"))
     if a.draw_trace:

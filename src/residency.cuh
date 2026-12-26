@@ -75,7 +75,8 @@ __device__ __forceinline__ void selectRoutes(C logits, int *ids, F weights) {
 
 // Age every expert at the same rate. Never evict an expert used in this step.
 // The selected slots replace the original routed IDs only after lookup.
-template <bool Pair = false, bool Quad = false, bool Select = false, bool Mask = false>
+template <bool Pair = false, bool Quad = false, bool Select = false, bool Mask = false,
+          bool Once = false>
 __global__ void lookupBank(Directory *d, int *ids, float decay = .985f, int active = 8, int *peer = nullptr,
                            C logits = nullptr, F coeff = nullptr, Byte *audit = nullptr) {
     int e = threadIdx.x;
@@ -111,7 +112,9 @@ __global__ void lookupBank(Directory *d, int *ids, float decay = .985f, int acti
     }
     __syncthreads();
     int hits;
-    if constexpr (Mask)
+    if constexpr (Once)
+        hits = wanted[e] != 0;
+    else if constexpr (Mask)
         hits = __popcll(wanted[e]);
     else
         hits = wanted[e];

@@ -16,6 +16,8 @@ On the measured system, v33 streamed **270.11 visible tokens/s** on a fixed 150,
 
 The [v33 reduction tests](docs/REDUCTIONS.md) cover two opt-in changes to routed Q4 experts and batched Q8 projections. Both preserve the existing CUDA paths when disabled. On the same day, a fresh v32 control reached 270.19 tok/s, within the range of the two v33 starts. The measured kernel savings have yet to yield a clear end-to-end advantage over that control.
 
+The [v34 cache experiment](docs/EXPERT_AGING.md) reduced requested expert weights by **3.82%** on the four-turn investigation while preserving every output token. The change in generation speed was too small to establish a win. The policy is opt-in.
+
 ## Benchmarks
 
 One RTX 3090, Intel Core i9-10900KF, 128 GiB DDR4, Windows 11 with WDDM, CUDA 13.3 and driver 621.47. The link ran at **PCIe Gen3 ×8** under load. Timing runs had no profiler attached. All rates below describe a single user.

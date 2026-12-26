@@ -3,6 +3,7 @@
 #include "page_filter.cuh"
 #include "kvfifo.cuh"
 #include <cfloat>
+#include <cmath>
 #include "grouped.cuh"
 #include "decode.cuh"
 #include "relocate.cuh"
@@ -453,6 +454,7 @@ struct Engine {
     bool graph, warpSelect = false, groupedMode = false, variant = false;
     string traceDir;
     float decay = .985f;
+    bool rowAging = false;
     bool slim = false, earlyGraph = false, bins = false, narrowList = false, shareSM = false, poolRank = false,
          pairedMix = false, shortKeys = false, vecMixer = false, codes = false, gatherKV = false,
          prepIndex = false, groupScores = false, relocate = false, scoreTiles = false, narrow = false,
@@ -1319,7 +1321,17 @@ struct Engine {
                         if (batchRoute) {
                             require(!vectorExperts && verifyDown, "block routing needs paired down");
                             auto peer = reinterpret_cast<int *>(a.up);
-                            if (maskRoutes && quadRoutes && b >= 4)
+                            if (rowAging) {
+                                // Age by processed rows. Credit each fetched or resident expert
+                                // once per group. A scalar lookup already has those semantics.
+                                const float retention = float(std::pow(.999, b));
+                                if (b >= 4)
+                                    lookupBank<true, true, true, true, true><<<1, 256, 0, s>>>(
+                                        d, a.chosen, retention, b * 8, peer, a.router, a.coeff, audit);
+                                else
+                                    lookupBank<true, false, true, true, true><<<1, 256, 0, s>>>(
+                                        d, a.chosen, retention, b * 8, peer, a.router, a.coeff, audit);
+                            } else if (maskRoutes && quadRoutes && b >= 4)
                                 lookupBank<true, true, true, true><<<1, 256, 0, s>>>(
                                     d, a.chosen, decay, b * 8, peer, a.router, a.coeff, audit);
                             else if (maskRoutes)

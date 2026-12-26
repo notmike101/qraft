@@ -90,7 +90,7 @@ int main(int argc, char **argv) try {
     bool six = false, splitFill = false, workLoan = false, byteGate = false, joint = false;
     bool signedDown = false, signedHeadFlag = false;
     bool finishDown = false, tensorWindow = false;
-    bool finishGate = false, finishPanel = false;
+    bool finishGate = false, finishPanel = false, rowAging = false;
     bool draftTiles = false, multiRow = false, shareHead = false, laneMixer = false, biasGate = false;
     bool promptExperts = false, interleave = false, single = false, singleOverlap = false, pageFilter = false;
     bool laneUp = false, laneDown = false;
@@ -136,6 +136,8 @@ int main(int argc, char **argv) try {
             signedDown = true;
         else if (s == "--finish-gate")
             finishGate = true;
+        else if (s == "--row-aging")
+            rowAging = true;
         else if (s == "--finish-panel")
             finishPanel = true;
         else if (s == "--finish-down")
@@ -388,6 +390,10 @@ int main(int argc, char **argv) try {
     e.rankBanks = rank;
     e.keepExperts = keep;
     e.maskRoutes = masks;
+    require(!rowAging || (masks && router && quad && rank && phase), "row aging needs ranked, masked quad routing");
+    e.rowAging = rowAging;
+    if (rowAging)
+        fprintf(stderr, "row_aging=1 credit=once retention=.999\n");
     require(!splitFill || (six && dual && router && overlapQsa), "split fill needs host six and overlap");
     require(!byteGate || (dual && routeCodes && router && quad && !warpScales && !laneUp && !laneDown && !sharedGroup),
             "byte gate requires packed dual route verification");

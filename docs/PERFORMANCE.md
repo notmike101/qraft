@@ -53,6 +53,8 @@ Each v32 start requested 934 expert fills and 94,321 KV pages across six replies
 
 A separate experiment protected 16 experts per layer instead of 96 on a discussion that grew beyond 256K. It reduced requested expert data by 7.17 GB and saved 0.84 seconds over three follow-ups. Total process time rose from 327.53 to 328.13 seconds. One pair does not support changing the default. Sharing the target vocabulary matrix with the draft in v26 also freed cache slots, but speed fell from 247.60 to 246.82 tok/s. The dedicated draft matrix remained in use.
 
+The [v34 expert retention study](EXPERT_AGING.md) kept the protected count and memory budget fixed. Aging by processed positions saved 0.94 GB of expert requests over four turns. The first turn needed more fills. The three follow-ups each needed fewer.
+
 ## Correctness checks
 
 - All four [fixed builds](../benchmarks/coding150k.csv) matched the prompt fingerprint, per-seed output fingerprints and complete rendered stdout across two starts. The [recordings](../benchmarks/recordings.json) identify the historical binaries.
