@@ -92,10 +92,15 @@ if __name__ == "__main__":
         raise RuntimeError("enable assertions")
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--v49", action="store_true", help="Use linear scheduling trials")
+    versions = parser.add_mutually_exclusive_group()
+    versions.add_argument("--v49", action="store_true", help="Use linear scheduling trials")
+    versions.add_argument("--v50", action="store_true", help="Use queued replay trials")
     parser.add_argument("action", nargs="?", choices=["export"])
     args = parser.parse_args()
-    if args.v49:
+    if args.v50:
+        import check50
+        version, audit = "v50", check50
+    elif args.v49:
         import check49
         version, audit = "v49", check49
     else:
