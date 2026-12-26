@@ -105,6 +105,57 @@ Free device memory was 692 MiB at the ends of replies. Peak sampled WDDM allocat
 
 All 4,262 visible IDs, rendered bytes and twelve EOS stops matched v52 and the frozen baseline. The [quality tests](../tests/quality.py) reproduced the existing failures. Seed 17 fails an assertion in its own answer. With the self-tests removed for that answer, each implementation passed 100 integer cases. Seeds 17, 19 and 20 still failed the fractional probe. The gate switches remain optional.
 
+## Where warm replies saved time
+
+The [timing analysis](../tools/warm52.py) pairs each visible burst with the corresponding verification round in v52. It uses the [same routing checks](GRAPH_SETUP.md#warm-replies-in-the-two-fresh-starts) on both builds before assigning expert requests from the earlier routing record. A gap includes draft, verification, prior replay and CPU scheduling. Faster gaps can have multiple causes. Each start contributes 424 warm rounds.
+
+| Batch | Expert misses | Rounds per start | Total saved A / B, ms | Median saved per gap A / B, µs |
+| --- | --- | ---: | ---: | ---: |
+| 1–3 positions | None | 133 | 3.88 / 5.36 | 18.9 / 43.3 |
+| 1–3 positions | At least one | 45 | 5.75 / 1.13 | 102.4 / 8.4 |
+| 4–8 positions | None | 87 | 19.44 / 15.94 | 202.1 / 159.4 |
+| 4–8 positions | At least one | 159 | 41.60 / 25.87 | 289.9 / 132.6 |
+
+For seed 17, 49 of the 54 wide rounds with misses ran faster in each start. Their total savings differed considerably at 27.17 and 9.74 ms. This comparison covers the same 369.12 MB of requested expert data in each reply. It supplies no evidence of reduced PCIe traffic.
+
+The warm timing model estimates 135.42 and 139.34 µs per decimal MB after controlling for seed and width, prior replay length and distinct expert count. On seed 17, repeat loads accounted for an estimated 21.38 and 22.00 ms. Even eliminating that entire modeled cost falls short of the measured deficits of 37.67 and 41.19 ms. The other 211.25 MB consists of first requests for experts missing at startup. A different starting placement could change those loads. Any cache policy has to include the cost of bringing weights in and displacing other experts.
+
+Holding every other cost fixed, the [width analysis](../tools/width48.py) puts the largest remaining deficit at 2.84% of verification time if every width improves equally, or 4.33% if only widths four and above improve. These are required reductions in total verification time, including work outside the gate. The next test should measure the down projection and attention separately from expert transfers.
+
+## Four-turn agent session
+
+The [74-file cache review](../benchmarks/sessions.csv) started with 192,574 occupied tokens and finished at 199,194. Prefill took 209.52 s. Median follow-up time to first token was 1.80 s. The whole process took 252.71 s, including model load, prompt work and 24.33 s of visible streaming. That gives 17.87 output tokens per second of process time and 185.38 tok/s during visible generation.
+
+| Reply | Visible tokens | v52 tok/s | v53 tok/s | Stop |
+| --- | ---: | ---: | ---: | --- |
+| 1 | 1,536 | 175.93 | 176.74 | Limit |
+| 2 | 612 | 185.60 | 186.87 | EOS |
+| 3 | 1,185 | 195.29 | 197.01 | EOS |
+| 4 | 1,182 | 185.62 | 185.43 | EOS |
+
+The single session saved 109 ms of streaming over v52, a 0.45% increase in pooled rate. It matched all 4,515 output IDs and bytes, four recorded task checks and all stop conditions. The first answer still contains the earlier arithmetic error and ends at its output limit.
+
+Of 2,420 verification rounds, 1,694 used only one or two positions. The [width comparison](../benchmarks/v53-session-widths.csv) puts batches of at least four positions at 24.80% of verification time in this session and 71.07% in the fixed study. The draft accepted 2,094 of 3,042 proposals. The active link was PCIe 3.0 ×8. The engine requested 22.33 GB of expert data and 3.45 GB of KV data, unchanged from v52. Each turn ended with at least 812 MiB of device memory free.
+
+[Within-reply pacing](../benchmarks/v53-pacing.csv) also varies. The slowest 64-interval window on the fixed prompt moved from 221.20 to 221.14 tok/s. Gaps longer than 20 ms fell from 16 to 10. For the agent investigation the slowest window moved from 115.67 to 116.18 tok/s and the long gap count fell from 35 to 31. The windows overlap and their counts do not represent independent trials.
+
+## Integrated CUDA graphs
+
+Four [Nsight Systems recordings](../benchmarks/v53-critical.csv) use the same executable as the combined test. The [reader](../tools/critical53.py) verifies the saved arguments and binary hash, then checks the launch shapes and gate template arguments across 40 layers in each of four verification graphs. The recorded widths in order were three, eight, four and one. Each graph had 24 Q4_K layers and 16 Q5_K layers. These are short profiled samples from a restored prefix.
+
+| Capture order | Gate plus packing, ms | Lookup to down projection, ms | Copy and cold gate active, ms | Overlap with resident gate, ms |
+| --- | ---: | ---: | ---: | ---: |
+| Control | 7.665 | 10.262 | 2.940 | 1.050 |
+| Both changes | 7.524 | 10.458 | 3.163 | 0.851 |
+| Both changes | 7.473 | 10.191 | 2.947 | 0.841 |
+| Control | 7.693 | 10.292 | 2.938 | 1.049 |
+
+The second column sums resident gate and input packing durations. The next column measures the elapsed GPU time from lookup start until the down projection begins, including waits for the side stream. The last two columns use only the intervals of the copy and cold gate kernels, excluding idle time between them. Adding overlapping columns would count some work twice.
+
+At width eight, packing plus the gate took 3.296 and 3.298 ms, down from 3.478 and 3.484 ms. At width four, the first candidate recording had a 281.95 µs gap between the end of packing and the start of the gate on layer 5, counting from zero. The cold gate spanned this interval. In the repeat the maximum gap at that width was 0.16 µs. The traces cannot establish why the delay occurred. The full lookup interval regressed in the first pair and improved in the second. Both results remain in the table.
+
+For scale, the candidate runs spent 4.742 and 4.727 ms on expert down projections, 4.430 and 4.404 ms in `jointPanel` and 1.016 and 1.006 ms in `attendTile`. These last two figures measure specific kernels. They exclude the rest of each projection or attention block.
+
 ## Check the kernels locally
 
 Follow the [build and model instructions](../benchmarks/README.md) from the repository root. The CUDA replays require the local 150K prefix fixture, a free GPU and the model weights. The Python reports work from the published tables.
@@ -135,6 +186,29 @@ Run the following from the repository root after building the targets above. The
 python tools/check53.py
 python tools/width48.py --v53
 .\tools\qualify-spec150.ps1 -Label v53-live-both -Exe build/packs53/spec150.exe -GroupDraft -HostSix -SplitFill -DraftWorkspace -ByteGate -JointPanels -StaticQ8 -SingleGate -PageFilter -InterleaveGate -MultiRow -LaneMixer -BiasGate -DraftTiles -SignedDown -SignedHead -FinishDown -TensorWindow -FinishGate -FinishPanel -TileNorm -GroupThree -ShiftGate -TileHead -RowQ8 -ScorePanel -RoutePanel -PanelDown -ColdSeparate -PromptExperts -WidthMs '8,9.5,11,12.5,15.5,18.5' -MarginalRate 250 -DualGate -BatchQ8 -GraphList -QueueCommit -MaskRoutes -HotExperts -FloatMatrices -HcVec -HostPack -Loan -FastAttention -Panels -ScalarFast -RouteCodes -BatchedRouter -HostWorkers 8 -HostLoad -WideSweep -Quad -Calibrated -PromptVocab -SourceRanks benchmarks/python314.ids -Vocab 24576 -RotateState -FutureKV -PleRows -MixRows -QueueReplay -LaneSelector -DirectJournal -PrimeGraphs -ShortGate -VectorGate -FusedVerification
+```
+
+### Reproduce the agent and trace reports
+
+The published data support all four Python commands below. The agent launcher also needs the frozen 74-file history and local reference runs. The [benchmark guide](../benchmarks/README.md) describes which fixtures stay on the test machine.
+
+```powershell
+python tools/pace_report.py --v53
+python tools/warm52.py --v53
+python tools/critical53.py
+python tools/check53.py
+.\tools\bench-agent.ps1 -Case cache -Tag both -Candidate build/packs53/spec150.exe -SourceRanks benchmarks/python314.ids -DraftRows 24576 -WidthMs '8,9.5,11,12.5,15.5,18.5' -MarginalRate 250 -RotateState -FutureKV -PleRows -MixRows -QueueReplay -LaneSelector -DirectJournal -PrimeGraphs -ShortGate -VectorGate -Frozen
+```
+
+To record the integrated graphs again on a machine with the original `results/v53-plain` and `results/v53-both` process archives, run the following in a fresh output directory layout. The profiler script preserves existing captures and fails if a label exists.
+
+```powershell
+foreach ($label in 'v53-plain','v53-both','v53-both-repeat','v53-plain-repeat') {
+    $arm = $label -replace '-repeat$',''
+    .\tools\profile19.ps1 -Arm $arm -Label "$label-nsys" -DraftRows 24576
+    if ($LASTEXITCODE) { throw "Trace failed for $label" }
+}
+python tools/critical53.py export
 ```
 
 ### Nsight commands

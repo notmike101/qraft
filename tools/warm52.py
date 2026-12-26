@@ -114,14 +114,12 @@ def table(name):
         return list(csv.DictReader(f))
 
 
-def delivery():
+def gaps_by_start(version, variant):
     """Check every burst against the reference before attributing host-side gaps."""
-    import numpy as np
-
     rows = table("coding150k.csv")
     ref = {(r["start"], r["seed"]): r for r in rows if r["build"] == "v50"}
-    clocks = table("v52-pacing.csv")
-    widths = table("v52-seed-widths.csv")
+    clocks = table(version + "-pacing.csv")
+    widths = table(version + "-seed-widths.csv")
     plan = [{k: v if k == "start" else int(v) for k, v in row.items()}
             for row in table("v50-demand.csv")]
     assert len(ref) == 12 and len(plan) == 1036
@@ -129,7 +127,7 @@ def delivery():
     for start in "AB":
         paired = []
         for seed in range(16, 22):
-            run, = [r for r in rows if r["build"] == "v52" and r["start"] == start and int(r["seed"]) == seed]
+            run, = [r for r in rows if r["build"] == version and r["start"] == start and int(r["seed"]) == seed]
             base = ref[start, str(seed)]
             assert all(run[k] == base[k] for k in ("visible", "eos", "rounds", "accepted", "proposals",
                                                    "misses", "link_bytes", "kv_link_bytes", "output_ids_sha256"))
@@ -140,7 +138,7 @@ def delivery():
             for w in WIDTHS:
                 row, = [r for r in widths if r["start"] == start and int(r["seed"]) == seed and int(r["width"]) == w]
                 assert sum(d["width"] == w for d in part) == int(row["rounds"])
-            clock, = [r for r in clocks if r["label"] == "v4-v52-live-prime-"+start.lower()
+            clock, = [r for r in clocks if r["label"] == f"v4-{version}-live-{variant}-"+start.lower()
                       and int(r["reply"]) == seed-16]
             gaps = list(map(int, clock["gaps_100ns"].split()))
             assert len(gaps)+1 == int(run["visible"])
@@ -157,6 +155,12 @@ def delivery():
         # is the entire visible gap, including draft, target and previous replay.
         warm = [d for d in paired if d["seed"] != 16]
         assert len(warm) == 424
+        yield start, warm
+
+
+def delivery(version="v52", variant="prime"):
+    import numpy as np
+    for start, warm in gaps_by_start(version, variant):
         groups = sorted({(d["seed"], d["width"]) for d in warm})
         replays = sorted({d["prior_replay"] for d in warm} - {0})
         x = np.array([[*((d["seed"], d["width"]) == key for key in groups),
@@ -179,11 +183,39 @@ def delivery():
                   "other ms", round((payload-first)*fit[-1], 2))
 
 
+def compare_gaps():
+    """Contrast matched verification gaps, excluding the first request."""
+    from statistics import median
+    old = gaps_by_start("v52", "prime")
+    new = gaps_by_start("v53", "both")
+    for (key, a), (other, b) in zip(old, new, strict=True):
+        assert key == other and len(a) == len(b) == 424
+        pairs = []
+        for x, y in zip(a, b, strict=True):
+            assert {k: v for k, v in x.items() if k != "gap"} == {k: v for k, v in y.items() if k != "gap"}
+            pairs.append((x, x["gap"] - y["gap"]))
+        print("Start", key, "matched warm gaps (positive means faster on v53)")
+        print("seed widths misses n v52_ms saved_ms median_saved_us faster")
+        for seed in (None, 17):
+            for shape, widths in (("short", (1, 2, 3)), ("wide", (4, 6, 8))):
+                for miss in (False, True):
+                    group = [(x["gap"], dt) for x, dt in pairs if (seed is None or x["seed"] == seed)
+                             and x["width"] in widths and bool(x["misses"]) == miss]
+                    times, changes = zip(*group)
+                    print(seed or "all", shape, int(miss), len(group), round(sum(times), 3),
+                          round(sum(changes), 3), round(1000*median(changes), 2),
+                          sum(dt > 0 for dt in changes))
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("enable assertions")
+    if sys.argv[1:] == ["--v53"]:
+        compare_gaps()
+        delivery("v53", "both")
+        sys.exit(0)
     if sys.argv[1:] not in ([], ["export"]):
-        raise SystemExit("use no arguments or export")
+        raise SystemExit("use no arguments, --v53 or export")
     if sys.argv[1:] == ["export"]:
         records = extract()
         with OUT.open("w", newline="") as f:

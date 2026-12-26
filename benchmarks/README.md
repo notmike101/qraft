@@ -4,7 +4,7 @@
 
 ## Inspect the saved measurements without a GPU
 
-[Fixed prompt](coding150k.csv) has 252 rows across twenty-one configurations. [Sessions](sessions.csv) has 88 turns across twenty-one runs. Each fixed row records the seed, occupied and cached input, prefill and first-token times, visible count, stop state, duration and SHA-256 of the token IDs. Times with an `_ms` suffix use milliseconds. `free` is reported device memory in bytes. Empty fields were unavailable or inapplicable.
+[Fixed prompt](coding150k.csv) has 252 rows across twenty-one configurations. [Sessions](sessions.csv) has 92 turns across twenty-two runs. Each fixed row records the seed, occupied and cached input, prefill and first-token times, visible count, stop state, duration and SHA-256 of the token IDs. Times with an `_ms` suffix use milliseconds. `free` is reported device memory in bytes. Empty fields were unavailable or inapplicable.
 
 Run this Python snippet at the repository root with the standard library. It recalculates throughput from durations and checks the reported output fingerprints against the baseline. It needs no CUDA installation.
 
@@ -34,7 +34,7 @@ for build in ("v4-slim", "v30", "v32", "v33", "v37", "v38", "v39", "v40", "v41",
 
 The stored fingerprints allow comparisons of the records. Independent byte verification requires the original or newly generated outputs. For ID fingerprints, join decimal token IDs with single ASCII spaces and hash the result without a trailing newline. [Process metadata](recordings.json) gives the complete stdout, prompt and binary hashes. Each pair lists the first start before the second.
 
-Run `python tools/gate53.py` for the [one to three position](v53-short.csv), [packed input](v53-input.csv) and [explicit vector load](v53-vector.csv) expert replays. Run `python tools/trace53.py` for the [Nsight Systems](v53-nodes.csv) and [Compute](v53-counters.csv) checks. The [gate study](../docs/SHORT_GATES.md) separates kernel timings from complete requests.
+Run `python tools/gate53.py` for the [one to three position](v53-short.csv), [packed input](v53-input.csv) and [explicit vector load](v53-vector.csv) expert replays. Run `python tools/trace53.py` for the [Nsight Systems](v53-nodes.csv) and [Compute](v53-counters.csv) checks. The [gate study](../docs/SHORT_GATES.md) separates kernel timings from complete requests. Run `python tools/critical53.py` for [four integrated graph captures](v53-critical.csv), including input packing, overlap with the cold gate and the delay before the down projection.
 
 Run `python tools/check53.py` to compare the [short](v53-saved.csv) and [combined](v53-combined.csv) changes, including [restored verification times](v53-restored-widths.csv). For the [full fresh trial](../docs/SHORT_GATES.md#two-empty-cache-starts), run `python tools/width48.py --v53` and inspect [time per seed](v53-seed-widths.csv), [widths](v53-fixed-widths.csv), [phase costs](v53-cost.txt), [prefill](v53-prefill.csv) and [memory and PCIe samples](v53-host.txt).
 
@@ -63,6 +63,8 @@ The [v48 width breakdown](v48-session-widths.csv) compares both fixed starts wit
 The [v47 width breakdown](v47-session-widths.csv) covers the new starts and the [v46 and v47 investigation](../docs/PLE_ROWS.md#four-turn-coding-investigation). The [v46 width breakdown](v46-session-widths.csv) compares the two new starts and the same [four-turn investigation](../docs/STATE_BANKS.md#four-turn-coding-investigation) on v45 and v46. The [v45 width breakdown](v45-session-widths.csv) includes both fresh starts and the [four-turn investigation](../docs/SOURCE_RANKS.md#four-turn-coding-investigation) on v44 and v45. The [v44 width breakdown](v44-session-widths.csv) compares both fresh starts and the four-turn runs on v43 and v44. The [v43 width breakdown](v43-session-widths.csv) covers the two fresh starts and both v42 and v43 replays of the same 74-file history. The [v42 width breakdown](v42-session-widths.csv) compares verification costs on the v42 fixed runs and the same agent history on v41 and v42. The [v40 width breakdown](v40-session-widths.csv) includes the new fixed runs and compares the same four-turn investigation on v39 and v40. The [prior breakdown](v39-session-widths.csv) compares both v39 fixed starts with the four-turn cache investigations on v33 and v39. Sum the verification milliseconds for widths 4, 6 and 8 and divide by all verification milliseconds for each workload to measure how much time the wide gate can affect. The table excludes known input processing.
 
 ### Compare delivery within a reply
+
+Run `python tools/pace_report.py --v53` to build `results/v53-pacing.html` from [v52](v52-pacing.csv) and [v53](v53-pacing.csv). See the [fixed and agent batch sizes](v53-session-widths.csv) and use `python tools/warm52.py --v53` with NumPy to compare [848 matched warm rounds](../docs/SHORT_GATES.md#where-warm-replies-saved-time) by width and expert misses.
 
 Run `python tools/pace_report.py --v52` to build `results/v52-pacing.html` from [v51](v51-pacing.csv) and [v52](v52-pacing.csv). The [width counts](v52-session-widths.csv) compare the fixed study with a four-turn investigation. See the [graph setup study](../docs/GRAPH_SETUP.md) for the time to first token, completion times and Nsight traces.
 

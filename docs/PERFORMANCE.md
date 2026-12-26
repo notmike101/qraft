@@ -106,6 +106,8 @@ The [v43 trace](EXPERT_PANELS.md#nsight-systems-and-pcie-overlap) showed 71% of 
 
 A [replay of recent expert use](INDEX_PANEL.md#which-expert-transfers-can-eviction-avoid) reduced requested expert bytes by 7.43% on the four-turn history. The same setting did not reduce the fixed workload. The first fixed answer has 706.76 MB of unavoidable fills with the current opening placement.
 
+The [v53 gates](SHORT_GATES.md#integrated-cuda-graphs) saved time at width eight in both Nsight comparisons. A 282 µs delay at width four affected one capture. The unprofiled fresh trials averaged 312.59 tok/s, a 1.01% increase over v52. Both configurations made the same expert and KV requests.
+
 The [v52 setup](GRAPH_SETUP.md) saves 94.92 ms of streaming across two first replies. The ten warm replies took 27.98 ms longer. Once prefill completed, the first answer finished 40.42 ms sooner on average. The mean time including prefill increased by 0.91 s.
 
 The [v51 journal](DIRECT_JOURNAL.md) eliminated 60 device copies and 30 preparation launches per multi-token round. This saved 159.25 ms of streaming across the two processes and brought pooled generation to 2.017 times v4-slim. Target sampling, expert and KV requests and all 4,262 visible token IDs matched v50. The implementation leaves fresh prefill unchanged.
@@ -133,6 +135,8 @@ The [v44 expert schedules](COLD_GATES.md) separated resident and missing gate pr
 - Preserving target output also preserves existing mistakes. Seed 17 failed an included assertion. Seeds 17, 19 and 20 failed fractional-input probes. Independent integer probes passed.
 
 ## Generation in a growing session
+
+The [v53 investigation](SHORT_GATES.md#four-turn-agent-session) generated 4,515 tokens at 185.38 tok/s. Its six verification widths used the same number of rounds as v52. Visible streaming took 109 ms less in one comparison. The initial answer hit the same cap and contained the same arithmetic mistake.
 
 The [v52 investigation](GRAPH_SETUP.md#four-turn-agent-session) generated the same 4,515 tokens at 184.56 tok/s. The process took 252.84 s including 209.69 s of prefill. Generation rose 0.25% in one comparison with v51. The first turn still reached its output limit and made an arithmetic error.
 

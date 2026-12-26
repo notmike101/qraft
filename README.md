@@ -10,13 +10,13 @@ Warpwren runs the two-shard Unsloth `UD-Q4_K_XL` checkpoint on Windows. It imple
 
 The two model files total about **33.75 GiB**. Warpwren maps the large n-gram embedding table from host memory and retrieves the rows needed for each token. It keeps frequently used experts on the GPU and fetches missing weights from pinned system RAM. The router still chooses eight of 256 experts per layer, plus a shared expert. A rare route never loses its place because its weights are cold.
 
-On the measured system, v53 streamed **312.59 visible tokens/s** on a fixed 150,000-token coding prompt, up **104.74%** from v4-slim. Seven of twelve replies reached 300 tok/s. The previous v52 configuration averaged **184.56 tokens/s** during a four-turn investigation that grew to 199,194 tokens. Starting from an empty cache took minutes. The distinction matters when choosing between a one-off request and a long-running coding session.
+On the measured system, v53 streamed **312.59 visible tokens/s** on a fixed 150,000-token coding prompt, up **104.74%** from v4-slim. Seven of twelve replies reached 300 tok/s. The same v53 configuration averaged **185.38 tokens/s** during a four-turn investigation that grew to 199,194 tokens. Starting from an empty cache took minutes. The distinction matters when choosing between a one-off request and a long-running coding session.
 
 ### Current experiments
 
 The [v53 expert gate experiment](docs/SHORT_GATES.md) specializes widths one to three and uses explicit vector loads at widths four, six and eight. The wide kernels saved 5.58–5.92% of gate time across two replays with packing included. The original packing attempt slowed every measured shape. Nsight Compute showed where those extra memory requests came from.
 
-The [graph setup experiment](docs/GRAPH_SETUP.md) prepares six verification widths before generation. In two restored-prefix comparisons, early draft warmup delayed the first token by 20.62 ms on average but delivered the 380-token opening reply 24.68 ms sooner. The control finished the full six-request process faster. The [slowest warm reply](docs/GRAPH_SETUP.md#expert-transfers-on-the-slowest-reply) needs 77 ms less streaming time to clear 300 tok/s. Repeat expert loads accounted for about 22 ms in a timing model.
+The [v52 graph setup experiment](docs/GRAPH_SETUP.md) prepares six verification widths before generation. In two restored-prefix comparisons, early draft warmup delayed the first token by 20.62 ms on average but delivered the 380-token opening reply 24.68 ms sooner. The control finished the full six-request process faster. The [slowest v53 warm reply](docs/SHORT_GATES.md#where-warm-replies-saved-time) needs 41.19 ms less streaming time to clear 300 tok/s. A timing model attributed about 22 ms to repeat expert loads.
 
 The [v51 DeltaNet experiment](docs/DIRECT_JOURNAL.md) writes input projections directly into the rollback buffer. With the same 150K prefix restored, turning it on raised the pooled rate from 306.95 to 311.86 tok/s. Nsight Systems showed 60 fewer device copies per multi-token round.
 
@@ -120,15 +120,16 @@ These sessions start with source files, investigation history or earlier tool ou
 | Same investigation | v49 | 192,574 → 199,194 | 210.29 s | 1.82 s | 181.63 tok/s |
 | Same investigation | v50 | 192,574 → 199,194 | 209.37 s | 1.82 s | 182.77 tok/s |
 | Same investigation | v51 | 192,574 → 199,194 | 209.76 s | 1.82 s | 184.10 tok/s |
-| Same investigation | v52 | 192,574 → 199,194 | 209.69 s | 1.83 s | **184.56 tok/s** |
+| Same investigation | v52 | 192,574 → 199,194 | 209.69 s | 1.83 s | 184.56 tok/s |
+| Same investigation | v53 | 192,574 → 199,194 | 209.52 s | 1.80 s | **185.38 tok/s** |
 | Fix duplicate invoice totals | v30 | 251,669 → 253,404 | 286.30 s | 312 ms | 183.84 tok/s |
 | Decide whether a release passes CI | v30 | 248,830 → 251,539 | 284.52 s | 343 ms | 182.66 tok/s |
 | Trace rare experts, 96 protected per layer | v30 | 251,633 → 256,318 | 288.50 s | 2.57 s | 159.35 tok/s |
 | Same discussion, 16 protected | v30 | 251,633 → 256,318 | 290.07 s | 2.36 s | 160.96 tok/s |
 
-The [v52 workload comparison](docs/GRAPH_SETUP.md#four-turn-agent-session) shows that batches of four or more positions consumed 71.25% of verification time on the fixed prompt and 24.87% in the cache review. The investigation averaged 1.86 visible intervals per verification round, versus 4.10 on the fixed prompt. It also requested 22.33 GB of expert weights. The longer context and different text both matter. These measurements cannot isolate a context-length penalty.
+The [v53 workload comparison](docs/SHORT_GATES.md#four-turn-agent-session) shows that batches of four or more positions consumed 71.07% of verification time on the fixed prompt and 24.80% in the cache review. The investigation averaged 1.86 visible intervals per verification round, versus 4.10 on the fixed prompt. It also requested 22.33 GB of expert weights. The longer context and different text both matter. These measurements cannot isolate a context-length penalty.
 
-The [interactive pacing report](benchmarks/README.md#compare-delivery-within-a-reply) compares v51 and v52 within each reply. The slowest 64-interval window rose from 195.24 to 221.20 tok/s on the fixed prompt and from 108.89 to 115.67 tok/s during the agent investigation. Run `python tools/pace_report.py --v52` and open `results/v52-pacing.html`.
+The [interactive pacing report](benchmarks/README.md#compare-delivery-within-a-reply) compares v52 and v53 within each reply. The slowest 64-interval window moved from 221.20 to 221.14 tok/s on the fixed prompt and from 115.67 to 116.18 tok/s during the agent investigation. Run `python tools/pace_report.py --v53` and open `results/v53-pacing.html`.
 
 **Task quality matters.** The invoice repair failed. The release checker passed 19 revised cases twice, but the model misstated the aggregate speed. The first cache-review answer reached its 1,536-token cap and contained a calculation error. [Per-turn data](benchmarks/sessions.csv) includes EOS, accepted proposals, traffic, latency and individual checks. A passing check can cover just one part of a task.
 
@@ -191,7 +192,7 @@ For long-context experiments, follow the [benchmark instructions](benchmarks/REA
 
 ## Validation and limitations
 
-The saved v53, v52, v51, v50, v49, v48, v47, v46, v45, v44, v43, v42, v41, v40, v39, v38, v37, v33, v32, v30 and v4-slim runs used the same fixed input and seeds 16–21. They matched on all 4,262 visible token IDs, rendered output bytes and twelve EOS stops. The matched v30, v32, v33, v39, v40, v41, v42, v43, v44, v45, v46, v47, v48, v49, v50, v51 and v52 cache investigations produced the same 4,515 output tokens. These checks establish parity for the recorded inputs. They do not establish general model accuracy. The fixed answers still fail one included assertion and three fractional-input probes across the six seeds.
+The saved v53, v52, v51, v50, v49, v48, v47, v46, v45, v44, v43, v42, v41, v40, v39, v38, v37, v33, v32, v30 and v4-slim runs used the same fixed input and seeds 16–21. They matched on all 4,262 visible token IDs, rendered output bytes and twelve EOS stops. The matched v30, v32, v33, v39, v40, v41, v42, v43, v44, v45, v46, v47, v48, v49, v50, v51, v52 and v53 cache investigations produced the same 4,515 output tokens. These checks establish parity for the recorded inputs. They do not establish general model accuracy. The fixed answers still fail one included assertion and three fractional-input probes across the six seeds.
 
 Warpwren is a research snapshot for this model and hardware. The repository includes the native code, experiments, tests, selected calibration inputs and benchmark tables. Some historical analysis scripts depend on earlier binaries, local fixtures and profiler captures that are absent from the checkout. The documented reproduction paths identify those boundaries.
 
