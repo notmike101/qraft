@@ -148,6 +148,118 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v64 paired expert routes
+
+See [results and kernel design](../docs/PAIRED_ROUTES.md), [native source](https://github.com/notmike101/qraft/commit/242e2b5933b9dfd2d90ce8c2fefc14b010bab35f) and [qualification targets](../docs/PERFORMANCE_GOAL.md). Recalculate the public records on a CPU from the repository root with assertions enabled.
+
+```powershell
+python tools/route64.py
+python tools/pairs64.py
+python tools/trials64.py
+python tools/session64.py
+python tools/window64.py
+python tools/incident64.py
+python tools/dialect64.py
+```
+
+- The [routing counts](v64-routing.csv) summarize one separate fresh 74-file review. The engine wrote its routing choices for offline inspection. No inference program reads the trace.
+- The [gate/up samples](v64-pairs.csv), [down samples](v64-down.csv), [paired comparisons](v64-summary.csv), [Nsight Compute counters](v64-compute.csv) and [compiled instruction counts](v64-assembly.csv) describe the isolated CUDA tests.
+- For elapsed time, see the [process order](v64-attempts.csv), [requests](v64-trials.csv), [per-width measurements](v64-rounds.csv), [input progress](v64-chunks.csv), [waits](v64-waits.csv) and [hardware samples](v64-hardware.csv).
+- Separate Nsight Systems diagnostics cover [sweeps](v64-sweeps.csv), [launch shapes](v64-shapes.csv), [routed products](v64-experts.csv), [individual verification rounds](v64-targets.csv), [exclusive kernel time](v64-verification.csv) and [draw comparisons](v64-audit.csv).
+
+Use the [v58 setup](#v58-prefill-investigation) in a fresh x64 developer shell. Initialize `$common` and `$opts` there, removing the obsolete saved prompt path after `--fresh` as shown. Use the local model and draft files and original frozen review. Run one standalone process at a time with at least 23,000 MiB free before launch. Use fresh labels each time.
+
+```powershell
+cmake -S . -B build/routes64 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/routes64 --parallel 2 --target spec150 route_pairs route_down route_window verify draw_policy host_workers selector_test
+ctest --test-dir build/routes64 -R '^(verify|draw_policy|host_workers|selector_test)$' --output-on-failure
+$common.Candidate = 'build/routes64/spec150.exe'
+$common.HistoryLabel = 'agent57-cache-packed'
+$common.ProtectedExperts = 0
+$common.ShapeQ8 = $true
+$common.WideQ4 = $true
+$common.DrawWeight = 0.5
+$common.ZipQ8 = $true
+$common.ZipDown = $true
+$common.TailSkip = $true
+$common.ResidualQ8 = $true
+$common.NarrowQ8 = $true
+$env:QWEN_EXE = (Resolve-Path $common.Candidate).Path
+$keep = [array]::IndexOf($opts, '--expert-keep') + 1
+if ($keep -lt 1 -or $opts[$keep] -ne '96') { throw 'unexpected expert policy' }
+$opts[$keep] = '0'
+$opts += @('--shape-q8','--wide-q4','--draw-weight','0.5','--zip-q8','--zip-down','--tail-skip','--residual-q8','--narrow-q8')
+.\tools\bench-agent.ps1 @common -Tag newpaired64 -PairRoutes
+.\tools\bench-agent.ps1 @common -Tag newbase64
+python tools/spec150.py newbase64 @opts
+python tools/spec150.py newpaired64 @opts --pair-routes
+python tools/spec150.py newpaired64b @opts --pair-routes
+python tools/spec150.py newbase64b @opts
+.\tools\bench-agent.ps1 @common -Tag newbase64b
+.\tools\bench-agent.ps1 @common -Tag newpaired64b -PairRoutes
+```
+
+For a separate route diagnostic, append `--audit-prefill results/v64-route.bin` to a fresh native command using the original 192,574-token opening. Use a new output path. The raw file is private and contains eight bytes per input token in layer-major order over all 40 layers. The original diagnostic ran the entire four-turn transcript. The offline tests expect this particular length and file path. Use a separate output directory for a new experiment if the file exists already.
+
+```powershell
+foreach ($seed in 64..67) {
+    .\build\routes64\route_pairs.exe $seed
+    .\build\routes64\route_down.exe $seed
+}
+ncu.bat --profile-from-start off --launch-count 11 .\build\routes64\route_pairs.exe 64 4 17
+ncu.bat --profile-from-start off --launch-count 11 .\build\routes64\route_pairs.exe 64 5 26
+ncu.bat --profile-from-start off --launch-count 7 .\build\routes64\route_down.exe 64 5 9
+ncu.bat --profile-from-start off --launch-count 7 .\build\routes64\route_down.exe 64 6 11
+```
+
+For the [512-position samples](v64-window.csv), [summary](v64-window-summary.csv) and [Compute captures](v64-window-compute.csv), use the same local route trace.
+
+```powershell
+.\build\routes64\route_window.exe 64
+.\build\routes64\route_window.exe 65
+ncu.bat --profile-from-start off --launch-count 27 --set detailed --export profiles/new-window4 build/routes64/route_window.exe 64 4
+ncu.bat --profile-from-start off --launch-count 28 --set detailed --export profiles/new-window5 build/routes64/route_window.exe 64 5
+```
+
+For a new [pytest incident](v64-incident.csv), start from the v64 `$common` above in a clean PowerShell session. Use pytest 9.1.1 and pluggy 1.6.0 in the selected Python installation or an existing frozen opening. The [manifest](v64-incident-files.csv) allows source verification without publishing dependency code. Compare file and prompt fingerprints before comparing user-visible results. The initial count freezes the history. Each measured start tokenizes and evaluates it again. The harness interprets a restricted predicate syntax and never runs a generated patch.
+
+```powershell
+$common.Case = 'pytest'
+$common.Remove('HistoryLabel')
+.\tools\bench-agent.ps1 @common -Count -Tag newcount
+$common.HistoryLabel = 'agent63-pytest-newcount'
+.\tools\bench-agent.ps1 @common -Tag newcontrol
+.\tools\bench-agent.ps1 @common -Tag newcandidate -PairRoutes
+.\tools\bench-agent.ps1 @common -Tag newcandidateb -PairRoutes
+.\tools\bench-agent.ps1 @common -Tag newcontrolb
+```
+
+To compare [device instructions](v64-dialect.csv) without launching a workload, use a new directory. The exporter also needs the recorded v64 native executable.
+
+```powershell
+New-Item -Type Directory build/dialect64-new
+foreach ($std in 17,20) {
+    nvcc --cubin -arch=sm_86 -std=c++$std -lineinfo -DNDEBUG -Xcompiler=/utf-8 tests/dialect64.cu -o build/dialect64-new/std$std.cubin
+}
+python tools/dialect64.py export build/dialect64-new
+```
+
+For a separate test of the activation layout, run the following in the x64 developer shell with an idle RTX 3090, the CUDA 13.3 Windows toolkit and Python assertions enabled. Use fresh output directories. The [layout results](v64-layouts.csv) and [instruction records](v64-layouts-code.csv) are checked with `python tools/layouts64.py`.
+
+```powershell
+python tools/nvvm64.py build/ir-new
+cl /std:c++17 /O2 /EHsc /I"$env:CUDA_PATH\include" tests/layouts.cpp /Fo:build/ir-new/layouts.obj /Fe:build/ir-new/layouts.exe /link "$env:CUDA_PATH\lib\x64\cuda.lib"
+$symbols = cuobjdump --dump-resource-usage build/dialect64-new/std17.cubin
+$fn = ($symbols | Select-String 'Function (_Z12zipPositions[^:]+):').Matches.Groups[1].Value
+if (!$fn) { throw 'layout kernel not found' }
+foreach ($trial in 1..4) {
+    .\build\ir-new\layouts.exe build/dialect64-new/std17.cubin build/dialect64-new/std20.cubin build/ir-new/zip4.cubin $fn > "results/newlayout-$trial.csv"
+    if ($LASTEXITCODE) { throw 'layout trial failed' }
+}
+```
+
+The [probe list and assembly checks](../tools/pairs64.py) define the compared arms and use `cuobjdump`. Use the counters from [zip60.py](../tools/zip60.py) with the selected launches. The `export` subcommands read original private measurements, traces and executable archives to regenerate the published tables. `python tools/route64.py capture` and `python tools/session64.py capture` require the original archived binaries, histories, matching fingerprints and unused paths. New runs need their own records. Keep both diagnostics separate from the eight unprofiled trials.
+
 ## v63 grouped Q8 projections
 
 [Results and limitations](../docs/Q8_TILES.md) · [Engine source](https://github.com/notmike101/qraft/commit/1e0e3c5edbbfc0e62baa9f827e0d80c05de46d65) · [Frozen performance goals](../docs/PERFORMANCE_GOAL.md)

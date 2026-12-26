@@ -46,6 +46,10 @@ Sparse attention selects up to 512 blocks of four positions each. This budget is
 
 With `--score-panel`, the [index kernel](../src/index_panel.cuh) reuses pooled keys across queries and distributes the reductions across lanes during prefill and multi-position verification. Each query keeps its own causal limit. The [scoring study](INDEX_PANEL.md) includes byte comparisons, L2 counters and launch geometry.
 
+### Experimental pairing in prefill
+
+With `--pair-routes`, [grouped expert dispatch](../src/engine.cuh) stages router-selected activations in the completed attention partial buffer on the compute stream. Gate and up share that layout. Consecutive regular tiles for the same expert can [reuse a weight block](../src/route_pair.cuh) across up to 16 positions. Scatter still uses the original token and rank. The shared expert, down projection, recurrent steps, sampling and decode policy follow the existing paths. [Profiling and replay checks](PAIRED_ROUTES.md) cover 240- and 256-position input batches.
+
 ## 3. Move from prefill to decode
 
 The v32 fixed experiment processes prompt chunks of 256 positions and groups work into layer sweeps. [CPU packers](../src/host_pack.h) arrange quantized weights for the GPU. Temporary allocations can be borrowed during prefill and returned before the draft runs. [Relocation](../src/relocate.cuh) then changes the placement of the experts and prompt pages.
@@ -81,5 +85,7 @@ With `--row-q8` the verifier also uses the [Q8 row kernel](../src/split_output.c
 ## Reference work
 
 [Nowayz/strix-qwen4](https://github.com/Nowayz/strix-qwen4/tree/f5ecb14eaa5c9ca3b74118a5a9402acdb7a08ecd) informed the investigation of draft feature selection, recurrent prefix restore and expert reuse. Its HIP kernels and AMD performance figures are separate from these measurements. See the [Strix reference notice](../refs/LICENSE).
+
+The [follow-up Strix review](OPTIMIZATION_ROADMAP.md#what-transfers-from-strix) at `96959d6` examines grouped experts, compact weights, native MTP, prefix snapshots and the differences between shared RAM and a discrete GPU.
 
 The [independent numerical oracle](../tests/oracle.py) uses Python and NumPy. The [external comparison script](../tools/reference.ps1) targets a separate local llama.cpp installation. Neither is a dependency of the CUDA inference loop.

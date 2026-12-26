@@ -124,6 +124,10 @@ For [draft coverage and skip decisions](docs/DRAFT_SKIPS.md), use `python tools/
 
 For [grouped prompt and single-position Q8 projections](docs/Q8_TILES.md), run `python tools/tiles63.py`, `python tools/trials63.py` and `python tools/session63.py`. Test the 260-float residual pitch and the shared expert scratch lifetime. Check width one and two independently. Distinguish overlapping kernels from exclusive time in the full trace. Keep failed starts and headroom checks in the record. Windows can reuse a process ID, so verify start and end times too.
 
+For [paired expert routes](docs/PAIRED_ROUTES.md), run `python tools/route64.py`, `python tools/pairs64.py`, `python tools/trials64.py` and `python tools/session64.py`. Keep private route traces out of inference. Only pair adjacent long tiles for the same expert within a prompt batch. Keep short routes separate. Include input staging in both timings and operation counts. The attention partial buffer must be free on the compute stream through both gate and up projections. Check both weight types and preserve the original down path unless the independent test also improves.
+
+Use the [prioritized roadmap](docs/OPTIMIZATION_ROADMAP.md) when choosing follow-ups. Check the larger expert group with `python tools/window64.py` and GPU target `route_window`. Use `python tools/dialect64.py` to check published compiler comparisons. The pytest incident is held out from tuning. Keep its original source hashes, regenerate replies and feedback, and check the published runs with `python tools/incident64.py`. Run standalones only and preserve the qualified defaults.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.
