@@ -4,7 +4,7 @@
 
 ## Inspect the saved measurements without a GPU
 
-[Fixed prompt](coding150k.csv) has 84 rows across seven builds. [Sessions](sessions.csv) has 32 turns across seven runs. Each fixed row records the seed, occupied and cached input, prefill and first-token times, visible count, stop state, duration and SHA-256 of the token IDs. Times with an `_ms` suffix use milliseconds. `free` is reported device memory in bytes. Empty fields were unavailable or inapplicable.
+[Fixed prompt](coding150k.csv) has 84 rows across seven builds. [Sessions](sessions.csv) has 36 turns across eight runs. Each fixed row records the seed, occupied and cached input, prefill and first-token times, visible count, stop state, duration and SHA-256 of the token IDs. Times with an `_ms` suffix use milliseconds. `free` is reported device memory in bytes. Empty fields were unavailable or inapplicable.
 
 Run this Python snippet at the repository root with the standard library. It recalculates throughput from durations and checks the reported output fingerprints against the baseline. It needs no CUDA installation.
 
@@ -33,6 +33,8 @@ for build in ("v4-slim", "v30", "v32", "v33", "v37", "v38", "v39"):
 ```
 
 The stored fingerprints allow comparisons of the records. Independent byte verification requires the original or newly generated outputs. For ID fingerprints, join decimal token IDs with single ASCII spaces and hash the result without a trailing newline. [Process metadata](recordings.json) gives the complete stdout, prompt and binary hashes. Each pair lists the first start before the second.
+
+The [session width breakdown](v39-session-widths.csv) compares both v39 fixed starts with the four-turn cache investigations on v33 and v39. Sum the verification milliseconds for widths 4, 6 and 8 and divide by all verification milliseconds for each workload to measure how much time the wide gate can affect. The table excludes known input processing.
 
 For the agent sessions use `sum(visible - 1) / sum((last_ms - ttft_ms) / 1000)` within a session. The `process_s` and `prefill_s` fields appear only on turn zero. `input` is occupied context before generation, `occupied` is measured after the reply. The `passed` flag records the particular turn check. Some checks only look for key details in the answer. See [task outcomes](../README.md#coding-sessions-with-tool-feedback).
 
@@ -95,6 +97,8 @@ Use the same Release build and run the [agent harness](../tools/agent15.py) from
 $trial = 'cache-' + (Get-Date -Format yyyyMMdd-HHmmss)
 python tools/agent15.py cache $trial --candidate build/spec150.exe --group-draft --known-input --window-kv --host-six --split-fill --draft-workspace --byte-gate --joint-panels --static-q8 --single-gate --page-filter --interleave-gate --prompt-experts --multi-row --lane-mixer --bias-gate --draft-tiles --signed-down --signed-head --finish-down --tensor-window --finish-gate --finish-panel --width-ms '9.9,12.0,14.1,15.8,19.8,23.6' --marginal-rate 225
 ```
+
+To use the v39 configuration, append `--tile-norm --group-three --shift-gate` to that v33 command.
 
 The harness writes `results/<label>/turns.csv` and `agent.json`. Adding `--count` selects the input count path. The source files have evolved since the frozen 192,574-token opening history. A newly assembled conversation will have a different length and may exceed the configured capacity. Use `--history <previous-label>` to reuse a locally prepared opening history with a new label.
 

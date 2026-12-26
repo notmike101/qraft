@@ -81,6 +81,10 @@ The [v34 expert retention study](EXPERT_AGING.md) kept the protected count and m
 - The [draft probe](../benchmarks/v32-probe.txt) measured 0.00349 relative L2 error across 11,010,048 proposal logits, with exact repeatability. The change is confined to the proposal path.
 - Preserving target output also preserves existing mistakes. Seed 17 failed an included assertion. Seeds 17, 19 and 20 failed fractional-input probes. Independent integer probes passed.
 
+## Generation in a growing session
+
+The [four-turn v39 investigation](SHIFT_GATE.md#four-turn-coding-investigation) reached 170.13 tok/s over 4,515 visible tokens and 130.74 tok/s on follow-ups including response waits. All four replies matched the earlier v33 run. Widths one and two handled 1,886 of 2,497 rounds. By comparison, the same widths handled just 175 of 545 rounds in each fixed session. [Per-width measurements](../benchmarks/v39-session-widths.csv) show why faster wide batches alone are unlikely to close the gap.
+
 ## Remaining bottleneck
 
 At 3.90 visible intervals per verification round, reaching 305.351 tok/s requires about 12.77 ms per complete round. The [v39 total](../benchmarks/v39-cost.txt) was 14.25 ms, including 12.36 ms of target verification. The slowest case by output per round needs a tighter budget of 11.56 ms to sustain 300 tok/s. Further improvements need to reduce verification cost, increase committed output per round, or both. The 192K agent replay also exposes much heavier expert traffic, so a change that wins on the fixed prompt needs a separate agent measurement.

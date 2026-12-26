@@ -71,6 +71,25 @@ All 4,262 visible IDs, rendered bytes and twelve EOS stops matched v4-slim. Seed
 
 The GPU ran at Gen3 ×8 under load. The [hardware samples](../benchmarks/v39-host.txt) show median utilization of 100% during prefill and 98% during generation. GPU receive medians in generation were 362 and 412 MiB/s. Each process requested 934 expert fills and 94,321 KV pages, the same as v38. At the lowest measured stream boundary, the GPU reported 748 MiB free. Peak sampled WDDM dedicated and shared usage was 22,852 and 23,626 MiB per process. Brief paging between samples remains possible. The highest sampled temperature was 78.50 °C.
 
+## Four-turn coding investigation
+
+The same executable also ran a fresh cache-eviction review over 74 source files. The opening prompt occupied 192,574 tokens and the session grew to 199,194. Each follow-up used the preceding answer and new tool feedback. The original input files, four answers, rendered bytes, checks and stopping points matched the archived v33 run. This comparison includes v37 normalization and v38 three-position grouping as well as the new wide gate. One pair cannot isolate any individual change.
+
+| Measure | v33 | v39 |
+|---|---:|---:|
+| Fresh prefill | 213.12 s | 212.19 s |
+| Median follow-up time to first token | 2.00 s | 1.97 s |
+| Generation over four turns | 168.37 tok/s | 170.13 tok/s |
+| Follow-ups including their waits | 129.41 tok/s | 130.74 tok/s |
+| Whole process including loading and prefill | 259.98 s | 258.53 s |
+| Whole process output rate | 17.37 tok/s | 17.46 tok/s |
+
+The [turn records](../benchmarks/sessions.csv) include 4,515 visible tokens. The opening answer reached its 1,536-token cap and retained the calculation error from v33. The other three answers stopped at EOS. Both runs needed 2,497 verification rounds, accepted 2,017 of 2,697 proposals and requested 24.68 GB of expert weights and 3.40 GB of KV pages. The lowest sampled reply boundary showed 860 MiB free. The link ran at Gen3 ×8.
+
+The [generation breakdown](../benchmarks/v39-session-widths.csv) excludes prompt ingestion. For the fixed v39 runs, widths four, six and eight handled 57.25% of rounds and took **72.35% of target verification time**. For the agent, those same widths handled 15.22% of rounds and took **24.87% of target verification time**. Widths one and two alone handled 1,886 of the agent's 2,497 rounds. A gain on the wide gate has much less opportunity to help this workload.
+
+The original workstation can repeat the archived case with `.\tools\bench-agent.ps1 -Case cache -ShiftGate -Tag newrun -Candidate build/live39/spec150.exe`. For a new history use the [agent instructions](../benchmarks/README.md#new-multi-turn-investigation) and add `--tile-norm --group-three --shift-gate` to the v33 flags. The local audit commands `python tools/check39.py agent` and `python tools/check39.py session-widths` require the original result directories.
+
 ## CPU prompt lookup
 
 [llama.cpp's n-gram draft search](https://github.com/ggml-org/llama.cpp/blob/525dba5653262812d0a607e9ef1d81a9c74a2fee/common/ngram-map.cpp) suggested testing whether recent text could supply draft tokens while the GPU verifies them. [This independent Python replay](../tools/lookup39.py) maintains a fresh index per reply. It looks back at the 128 most recent matches of the last two tokens, chooses the longest matching suffix up to 32 tokens, and proposes only tokens already seen. Recorded outputs score those guesses offline. The control reproduces all 545 original rounds from the recorded confidence and match trace.
@@ -81,7 +100,7 @@ The [18 comparisons](../benchmarks/v39-lookup.txt) use the measured v38 average 
 
 The [offline width replay](../tools/width39.py) first reproduced the 545 v38 rounds at 150K and the 2,496 rounds in a separate archived v23 coding investigation that grew from 192,574 to 199,194 tokens. It substituted average measured times per width for the older cost estimates and tried three confidence exponents and three prices per millisecond. All nine choices raised the estimated cost for seed 17. The best pooled estimate for the fixed prompt saved 0.93%, but the same setting added 0.82% on the archived investigation. All nine were slower on that investigation. See the [per-stream estimates](../benchmarks/v39-policy.txt).
 
-A separate calculation used future match counts to find the cheapest possible sequence of widths under this simplified cost model. It reduced estimated time by 15.84% on the fixed task and 17.75% on the historical session. These are hindsight calculations. Actual inference has no access to future matches, and changing the schedule can change cache misses and per-round time. Neither replay measures real throughput or runs a new v39 agent session. The engine retains the v38 selection policy.
+A separate calculation used future match counts to find the cheapest possible sequence of widths under this simplified cost model. It reduced estimated time by 15.84% on the fixed task and 17.75% on the historical session. These are hindsight calculations. Actual inference has no access to future matches, and changing the schedule can change cache misses and per-round time. Neither replay measures real throughput or uses the new v39 agent replies. The engine retains the v38 selection policy.
 
 ## Reproduction
 

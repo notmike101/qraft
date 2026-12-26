@@ -47,6 +47,35 @@ def validate(labels):
                   round(sum(float(r["verify_ms"]) for r in subset), 4))
 
 
+def session_widths():
+    """Compare generation widths on fixed and growing contexts, excluding known inputs."""
+    from compare16 import process, signatures
+
+    writer = csv.writer(sys.stdout, lineterminator="\n")
+    writer.writerow(("label", "width", "rounds", "accepted", "verify_ms", "total_ms"))
+    for label in [*LIVE, "agent33-reduce", "agent39-cache-shift"]:
+        folder, _ = process(label)
+        samples = [dict(item.split("=") for item in line.split()[1:])
+                   for line in signatures(folder, "width_cost ")]
+        runs = [dict(item.split("=") for item in line.split()) for line in signatures(folder, "run=")]
+        assert len(runs) == (4 if label.startswith("agent") else 6)
+        for i, run in enumerate(runs):
+            rows = [r for r in samples if int(r["run"]) == i]
+            assert len(set(r["width"] for r in rows)) == len(rows)
+            for key in ("rounds", "accepted"):
+                assert sum(int(r[key]) for r in rows) == int(run[key])
+            assert sum((int(r["width"]) - 1) * int(r["rounds"]) for r in rows) == int(run["proposals"])
+        assert {int(r["run"]) for r in samples} == set(range(len(runs)))
+        widths = (1, 2, 3, 4, 6, 8)
+        assert {int(r["width"]) for r in samples} == set(widths)
+        for width in widths:
+            part = [r for r in samples if int(r["width"]) == width]
+            writer.writerow([label, width, sum(int(r["rounds"]) for r in part),
+                             sum(int(r["accepted"]) for r in part),
+                             f'{sum(float(r["verify_ms"]) for r in part):.6f}',
+                             f'{sum(float(r["total_ms"]) for r in part):.6f}'])
+
+
 def agent():
     """Compare the same four live turns with the last published cache review."""
     from compare16 import process, signatures
@@ -196,6 +225,9 @@ def summary(rows):
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("enable assertions")
+    if sys.argv[1:] == ["session-widths"]:
+        session_widths()
+        sys.exit(0)
     if sys.argv[1:] == ["agent"]:
         agent()
         sys.exit(0)
