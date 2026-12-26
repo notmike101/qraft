@@ -155,9 +155,10 @@ Read the [sweep and agent measurements](../docs/PREFILL_SWEEPS.md). From the rep
 ```powershell
 python tools/opening58.py
 python tools/projections58.py
+python tools/trials58.py
 ```
 
-The opening audit checks the archived controls against the historical CSV files, recomputes the per-reply rates, checks the 751 full chunks, and matches the graph node counts to all 851 target rounds. The projection audit checks the two independent CUDA event series and the Nsight Compute counters. The 64-token arm is an exploratory measurement.
+The opening audit checks the archived controls against the historical CSV files, recomputes the per-reply rates, checks the 751 full chunks, and matches the graph node counts to all 851 target rounds. The projection audit checks the two independent CUDA event series and the Nsight Compute counters. The 64-token arm is an exploratory measurement. The trial audit compares both switch settings against the same v57 output fingerprints, per-width counts, transfer volumes and memory checks.
 
 For new local runs, use the [fixed setup](#fixed-150k-experiment) and the same machine and model prerequisites as v57. Build the two targets together. Run only one GPU workload at a time with at least 23,000 MiB free, no other inference or profiler processes, and a unique label for each run.
 

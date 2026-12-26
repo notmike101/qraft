@@ -61,3 +61,34 @@ The `--shape-q8` experiment makes the input width and stride compile-time consta
 | 512 → 2048 | 9.09% | 8.01% | 8.82% |
 
 [Nsight Compute](../benchmarks/v58-compute.csv) profiled both implementations at 256 positions for each tensor. The 8192 → 260 launch cut registers per thread from 167 to 96 and raised achieved occupancy from 20.06% to 31.63%. Executed instructions fell from 52.29 to 47.55 million. DRAM read traffic rose from 12.06 to 24.95 MB. All five specializations reduced instructions and increased occupancy, with zero local load sectors measured. DRAM counters may exclude writes held in cache. Profiled times are separate from the CUDA event comparison.
+
+## End-to-end switch comparison
+
+The [four unprofiled trials](../benchmarks/v58-trials.csv) use one [executable](https://github.com/notmike101/qraft/commit/000bed0) and change only `--shape-q8` and the run label. We ran the fixed test on then off and the agent test off then on. Each cell has **one fresh process**. This is an initial comparison. Qualification requires opposite-order repeats on each workload and the independent transfer cases. The [v57 configuration](../benchmarks/v57-args.json) remains the fallback alongside [v4-slim](../benchmarks/v4-args.json).
+
+| Workload | Switch | Fresh prefill | Fresh TTFT | Process wall | Visible tok/s | Slowest reply | Follow-ups with waits |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fixed 150K | Off | 157.44 s | 158.79 s | 178.40 s | 316.26 | 301.35 | — |
+| Fixed 150K | On | 153.52 s | 154.83 s | 174.75 s | 314.76 | 302.97 | — |
+| Agent 192K | Off | 210.20 s | 211.63 s | 252.92 s | 186.79 | 177.91 | 143.90 |
+| Agent 192K | On | 207.40 s | 208.84 s | 250.13 s | 186.09 | 177.50 | 143.29 |
+
+The fixed run saved **3.93 s (2.49%)** in prefill. All six visible rates exceeded 300 tok/s, but their pooled 314.76 fell short of 316. The agent opening saved **2.79 s (1.33%)**. The full session took 250.13 s for 4,515 tokens, or 18.05 tok/s including startup. Both generation measures fell slightly. One pair gives no reliable estimate of such small differences. The switch stays experimental.
+
+Each process evaluated every input token from empty state. The [cumulative prefill timers](../benchmarks/v58-chunks.csv) stop at the indicated token boundaries. The end-of-prefill timer also includes final setup. The native `load_ms` field is inclusive startup inside the executable, including tokenization, prompt construction and weight setup. `map_tokenizer_ms` covers GGUF mapping and tokenizer construction. `tokenize_ms` covers prompt preparation and encoding. Both are nested in startup. The original fixed executable has no separate tokenization timer. TTFT is measured from the start of the native request. Process wall time includes startup and teardown.
+
+### Output and memory checks
+
+Both settings agreed with the v57 replays on every output ID, rendered byte, stop, prompt, tool input, accepted count by width and rollback count. The fixed runs kept all six EOS stops. Each agent run hit the 1,536-token cap on the first turn and EOS on the next three. All four task checks passed. These checks establish that expected cues appear. They cannot establish that every claim in an answer is correct.
+
+At reply boundaries, at least 690 MiB remained free on the fixed exercise and 812 MiB on the review. The minimum rate across any 64 visible intervals with the switch enabled was 214.03 tok/s on the fixed test and 116.29 tok/s on the review. Per-turn gap percentiles appear in the trial CSV. Several tokens can arrive together after verification.
+
+During prefill the GPU showed 100% median utilization at 1,365–1,395 MHz across the four switch trials. The CPU averaged 0.071–0.085 logical cores in this window. The link negotiated PCIe Gen 3 ×8 under load. The WDDM peaks remained at 22.374 GiB dedicated on the fixed task, 22.254 GiB on the review and 23.039 GiB shared on both. The transfer counters matched in each pair, with 17.52 GB in fixed sweeps and 29.19 GB in agent sweeps. Nsight also counts n-gram and other explicit copies outside those engine counters.
+
+The [device and host samples](../benchmarks/v58-hardware.csv) give per-process memory peaks and windowed telemetry. Prefill sampling excludes the boundaries. The first-reply window is estimated from native load time, TTFT and the last token, so the short fixed reply has only a few samples. The Windows shared allocation is a process memory counter. It does not measure PCIe transfer volume. The [artifact hashes](../benchmarks/v58-artifacts.csv) identify the v57 control executable, model shards, DFlash2 weights, ranking, options and observed CUDA libraries. The candidate and control used the same five observed CUDA DLLs and NVIDIA driver 621.47.
+
+### What limits agent speed
+
+The [unprofiled per-width counters](../benchmarks/v58-rounds.csv) show that widths one and two used **16.41 s** in the archived-binary agent replay. The entire first-to-last budget for 300 tok/s is **15.04 s**. The other widths took another 7.73 s. The replay averaged 1.88 visible intervals per round, compared with 4.17 on the fixed exercise. The fixed run used width eight 186 times out of 510 rounds. The agent used it only 67 times out of 2,404. Forcing wider verification also risks more rejected proposals and rollback work.
+
+The four agent turns requested 22.36 GB of expert weights and 3.64 GB of KV pages. The engine executed every selected expert. These are requested bytes, including requests that can overlap compute. They do not directly give elapsed PCIe time. A prefill-only projection change cannot improve acceptance. The next generation experiment needs to lower the cost of narrow target passes or commit more tokens per round at unchanged target sampling.
