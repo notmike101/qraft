@@ -23,17 +23,24 @@ def account(label, seq, cost):
     # Sum packed gate, up and down bytes once per logical group. No hardware counters here.
     data = np.concatenate(seq)
     widths = data[:, 0, :].sum(1)//8
-    total = saved = 0
-    print("trace width rounds triples original_weight_bytes avoided_weight_bytes")
+    total = saved = beyond_four = 0
+    print("trace width rounds triples original_weight_bytes avoided_weight_bytes second_group_bytes")
     for width in (1, 2, 3, 4, 6, 8):
         a = data[widths == width]
         baseline = ((a+1)//2 if width < 4 else (a+3)//4).sum(axis=2) @ cost
         triples = (a%4 == 3).sum(axis=2)
-        extra = triples @ cost if width == 3 else np.zeros(len(a))
+        extra = int((triples @ cost).sum()) if width == 3 else 0
+        # With at most eight positions, an expert used five or more times
+        # costs a second set of matrix reads even after grouping triples.
+        repeated = int(((a > 4).sum(axis=2) @ cost).sum())
+        assert int(((a > 0).sum(axis=2) @ cost).sum()) + extra + repeated == int(baseline.sum())
         total += int(baseline.sum())
-        saved += int(extra.sum())
-        print(label, width, len(a), int(triples.sum()), int(baseline.sum()), int(extra.sum()))
-    print("overall", total, saved, round(100*saved/total, 4), "%")
+        saved += extra
+        beyond_four += repeated
+        print(label, width, len(a), int(triples.sum()), int(baseline.sum()), extra, repeated)
+    print("overall", total, saved, round(100 * saved / total, 4), "%")
+    print("after grouping triples", total - saved, "second group", beyond_four,
+          round(100 * beyond_four / (total - saved), 4), "%")
 
 
 def routes():
@@ -88,6 +95,60 @@ def sweep(rows):
                     change = [100 * (t[i] / times[0][i] - 1) for i in range(12)]
                     print(name, offset, w, groups[offset, w], a, f"{median(t.values()):.6f}",
                           f"{median(change):.3f}", sum(v < 0 for v in change))
+
+
+def width_table(labels):
+    """Preserve all widths so that unaffected work is a visible timing control."""
+    writer = csv.writer(sys.stdout, lineterminator="\n")
+    writer.writerow(["label", "width", "rounds", "accepted", "verify_ms", "total_ms"])
+    reference = None
+    for label in labels:
+        folder, _ = process(label)
+        rows = [dict(item.split("=") for item in text.split()[1:])
+                for text in signatures(folder, "width_cost ")]
+        stats = {}
+        for width in (1, 2, 3, 4, 6, 8):
+            sub = [row for row in rows if int(row["width"]) == width]
+            assert sorted(int(row["run"]) for row in sub) == list(range(6))
+            rounds = sum(int(row["rounds"]) for row in sub)
+            accepted = sum(int(row["accepted"]) for row in sub)
+            verify = sum(float(row["verify_ms"]) for row in sub)
+            total = sum(float(row["total_ms"]) for row in sub)
+            assert 0 < verify <= total and 0 <= accepted <= (width - 1) * rounds
+            stats[width] = (rounds, accepted)
+            writer.writerow([label, width, rounds, accepted, f"{verify:.6f}", f"{total:.6f}"])
+        if reference is None:
+            reference = stats
+        assert stats == reference
+
+
+def compare_widths(path):
+    """Recompute the contribution of changed and unchanged widths without log archives."""
+    with path.open(newline="") as source:
+        rows = list(csv.DictReader(source))
+    widths = (1, 2, 3, 4, 6, 8)
+    groups = SAVED + CONTROL + LIVE
+    assert len(rows) == len(widths) * len(groups)
+    costs = {}
+    schedule = {}
+    for row in rows:
+        label, width = row["label"], int(row["width"])
+        assert label in groups and width in widths and (label, width) not in costs
+        work = int(row["rounds"]), int(row["accepted"])
+        assert schedule.setdefault(width, work) == work
+        verify = float(row["verify_ms"])
+        assert 0 < verify <= float(row["total_ms"])
+        costs[label, width] = verify
+    assert sum(n for n, _ in schedule.values()) == 545
+    assert sum(a for _, a in schedule.values()) == 1586
+    assert sum((w - 1) * n for w, (n, _) in schedule.items()) == 1867
+    print("prefix width control_ms grouped_ms change_pct")
+    controls = [SAVED[0], SAVED[-1]]
+    for kind, before, after in (("saved", controls, SAVED[1:3]), ("fresh", CONTROL, LIVE)):
+        for w in widths:
+            old = sum(costs[tag, w] for tag in before)
+            new = sum(costs[tag, w] for tag in after)
+            print(kind, w, f"{old:.3f}", f"{new:.3f}", f"{100 * (new / old - 1):.3f}")
 
 
 def blocks():
@@ -152,6 +213,9 @@ if __name__ == "__main__":
         elif arg == "published":
             with Path("benchmarks/v38-samples.csv").open(newline="") as source:
                 sweep(list(csv.DictReader(source)))
+            compare_widths(Path("benchmarks/v38-widths.csv"))
+        elif arg == "widths":
+            width_table(SAVED + CONTROL + LIVE)
         elif arg == "blocks":
             blocks()
         elif arg == "saved":

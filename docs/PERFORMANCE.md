@@ -20,13 +20,16 @@ All stages below used the same 150,000-token coding fixture. A row represents a 
 | v30 | 259.92 | 162.83 s | Signed six-bit layouts for expert and vocabulary projections |
 | v32 | 265.57 | 162.38 s | Distributed warp sums and TF32 draft attention |
 | v33 | 270.11 | 158.51 s | [Q4 gate and Q8 panel reductions](REDUCTIONS.md) |
-| v37 | **271.91** | 157.79 s | [Tiled residual normalization](TILED_NORM.md) |
+| v37 | 271.91 | 157.79 s | [Tiled residual normalization](TILED_NORM.md) |
+| v38 | **273.07** | 157.33 s | [Group three positions per expert](THREE_POSITIONS.md) |
 
-The twelve replies took 27.84 seconds of streaming on v4-slim, 24.34 on v6, 16.35 on v30, 16.00 on v32, 15.73 on v33 and 15.63 on v37. Faster verification accounts for much of the improvement after v6. The number of target rounds actually grew from 1,064 in v6 to 1,090 in v32. Time per verification fell from 19.55 ms to 12.78 ms.
+The twelve replies took 27.84 seconds of streaming on v4-slim, 24.34 on v6, 16.35 on v30, 16.00 on v32, 15.73 on v33, 15.63 on v37 and 15.56 on v38. Faster verification accounts for much of the improvement after v6. The number of target rounds actually grew from 1,064 in v6 to 1,090 in v32. Time per verification fell from 19.55 ms to 12.78 ms.
 
 The step from v30 to v32 saved about 0.35 seconds across those twelve replies. Most of that change came from drafting, which fell from 1.894 to 1.638 ms per round. The prefill difference of 0.45 seconds falls within the 1.44-second spread of the two v32 trials.
 
 A single restart of the v32 control reached 270.19 tok/s with a 157.50 s prefill. The two v33 starts bracketed that rate at 270.81 and 269.42 tok/s. Both changes apply during verification, so the faster prefill compared with historical v32 cannot be attributed to the reductions. [Paired saved-prefix tests and Nsight results](REDUCTIONS.md) give a closer comparison.
+
+The [v38 comparison](THREE_POSITIONS.md) saved 20.52 ms in width-three verification across both fresh starts and their ten prefix hits. The total streaming time fell by 66.71 ms. The unchanged widths also ran faster, so the full 0.43% increase cannot be assigned to the new kernel. The [breakdown by width](../benchmarks/v38-widths.csv) shows that width eight consumed 5.44 seconds of target verification across twelve replies.
 
 ## What the profilers measured
 
@@ -71,10 +74,10 @@ The [v34 expert retention study](EXPERT_AGING.md) kept the protected count and m
 ## Correctness checks
 
 - All five [fixed builds](../benchmarks/coding150k.csv) matched the prompt fingerprint, per-seed output fingerprints and complete rendered stdout across two starts. The [recordings](../benchmarks/recordings.json) identify the historical binaries.
-- The v32, v33 and v37 target tests each matched 5,959,680 logits at each width of 1, 2, 3, 4, 6 and 8. Rollback passed 29 cases, including checks across 7,201,280 divergent logits. Forced loads triggered 89,898 plane comparisons.
+- The v32, v33, v37 and v38 target tests each matched 5,959,680 logits at each width of 1, 2, 3, 4, 6 and 8. Rollback passed 29 cases, including checks across 7,201,280 divergent logits. Forced loads triggered 89,898 plane comparisons.
 - The [draft probe](../benchmarks/v32-probe.txt) measured 0.00349 relative L2 error across 11,010,048 proposal logits, with exact repeatability. The change is confined to the proposal path.
 - Preserving target output also preserves existing mistakes. Seed 17 failed an included assertion. Seeds 17, 19 and 20 failed fractional-input probes. Independent integer probes passed.
 
 ## Remaining bottleneck
 
-At 3.90 visible intervals per verification round, reaching 305.351 tok/s requires about 12.77 ms per complete round. The [v37 total](../benchmarks/v37-cost.txt) was 14.34 ms, including 12.42 ms of target verification. The slowest case by output per round needs a tighter budget of 11.56 ms to sustain 300 tok/s. Further improvements need to reduce verification cost, increase committed output per round, or both. The 192K agent replay also exposes much heavier expert traffic, so a change that wins on the fixed prompt needs a separate agent measurement.
+At 3.90 visible intervals per verification round, reaching 305.351 tok/s requires about 12.77 ms per complete round. The [v38 total](../benchmarks/v38-cost.txt) was 14.28 ms, including 12.38 ms of target verification. The slowest case by output per round needs a tighter budget of 11.56 ms to sustain 300 tok/s. Further improvements need to reduce verification cost, increase committed output per round, or both. The 192K agent replay also exposes much heavier expert traffic, so a change that wins on the fixed prompt needs a separate agent measurement.

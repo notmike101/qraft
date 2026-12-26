@@ -4,7 +4,7 @@
 
 ## Inspect the saved measurements without a GPU
 
-[Fixed prompt](coding150k.csv) has 60 rows across five builds. [Sessions](sessions.csv) has 32 turns across seven runs. Each fixed row records the seed, occupied and cached input, prefill and first-token times, visible count, stop state, duration and SHA-256 of the token IDs. Times with an `_ms` suffix use milliseconds. `free` is reported device memory in bytes. Empty fields were unavailable or inapplicable.
+[Fixed prompt](coding150k.csv) has 72 rows across six builds. [Sessions](sessions.csv) has 32 turns across seven runs. Each fixed row records the seed, occupied and cached input, prefill and first-token times, visible count, stop state, duration and SHA-256 of the token IDs. Times with an `_ms` suffix use milliseconds. `free` is reported device memory in bytes. Empty fields were unavailable or inapplicable.
 
 Run this Python snippet at the repository root with the standard library. It recalculates throughput from durations and checks the reported output fingerprints against the baseline. It needs no CUDA installation.
 
@@ -15,7 +15,7 @@ from pathlib import Path
 with Path("benchmarks/coding150k.csv").open() as f:
     rows = list(csv.DictReader(f))
 baseline = {}
-for build in ("v4-slim", "v30", "v32", "v33", "v37"):
+for build in ("v4-slim", "v30", "v32", "v33", "v37", "v38"):
     group = [r for r in rows if r["build"] == build]
     assert len(group) == 12
     assert {(r["start"], int(r["seed"])) for r in group} == {
@@ -37,6 +37,8 @@ The stored fingerprints allow comparisons of the records. Independent byte verif
 For the agent sessions use `sum(visible - 1) / sum((last_ms - ttft_ms) / 1000)` within a session. The `process_s` and `prefill_s` fields appear only on turn zero. `input` is occupied context before generation, `occupied` is measured after the reply. The `passed` flag records the particular turn check. Some checks only look for key details in the answer. See [task outcomes](../README.md#coding-sessions-with-tool-feedback).
 
 The [v34 route capture](v34-turns.csv) is a separate diagnostic. Compare its output hashes with `agent33-reduce` in [sessions.csv](sessions.csv). The [per-turn traffic](v34-traffic.csv) includes a total row for each policy. See the [replay and live experiment](../docs/EXPERT_AGING.md) for the distinction between requested payload and measured latency.
+
+The [three-position study](../docs/THREE_POSITIONS.md) includes [individual kernel samples](v38-samples.csv), [route accounting](v38-screen.txt), [saved-prefix tests](v38-saved.txt), [verification times by batch width](v38-widths.csv), [per-round cost](v38-cost.txt) and [host and GPU readings](v38-host.txt). The width table lists four saved-prefix processes followed by the paired fresh starts for v37 and v38. Each row aggregates six responses. Phase counters include terminal EOS work, so use the visible intervals in [coding150k.csv](coding150k.csv) for generation speed.
 
 ## Model files
 
@@ -66,7 +68,7 @@ Start in the repository root after [configuring CMake](../README.md#compile). Us
 cmake --build build --parallel 2 --target qwen spec150
 nvidia-smi
 $dest = New-Item -ItemType Directory -Path ("results/replay-" + (Get-Date -Format yyyyMMdd-HHmmss))
-foreach ($version in 'v4','v37') {
+foreach ($version in 'v4','v38') {
     $binary = if ($version -eq 'v4') { '.\build\qwen.exe' } else { '.\build\spec150.exe' }
     $options = @(Get-Content "benchmarks/$version-args.json" -Raw | ConvertFrom-Json)
     foreach ($start in 'A','B') {
@@ -79,7 +81,7 @@ foreach ($version in 'v4','v37') {
 }
 ```
 
-[v4 flags](v4-args.json) select the scalar path. [v30](v30-args.json), [v32](v32-args.json), [v33](v33-args.json) and [v37](v37-args.json) run on `spec150.exe`. All four verifier configurations include `--fresh` and the complete task in one argument. The [fixture generator](../src/benchmark_prompt.h) supplies the Python modules to reach exactly 150,000 tokens. Do not pass the JSON as a single string. These settings can be replayed on a new build, but recompilation does not recreate historical binaries.
+[v4 flags](v4-args.json) select the scalar path. [v30](v30-args.json), [v32](v32-args.json), [v33](v33-args.json), [v37](v37-args.json) and [v38](v38-args.json) run on `spec150.exe`. All five verifier configurations include `--fresh` and the complete task in one argument. The [fixture generator](../src/benchmark_prompt.h) supplies the Python modules to reach exactly 150,000 tokens. Do not pass the JSON as a single string. These settings can be replayed on a new build, but recompilation does not recreate historical binaries.
 
 Look for one full evaluation and five complete prefix hits per process. The recorded answer lengths were 380, 483, 349, 284, 365 and 270 tokens, each followed by EOS. Recompute rates from first and last visible timestamps. A different stop, output hash, input or sampling configuration changes the comparison.
 

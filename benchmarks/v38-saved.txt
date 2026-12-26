@@ -1,0 +1,11 @@
+Six widths, rollback and forced loads passed
+v38-ref pooled 274.4284 low 251.0 rounds/proposed/accepted/misses/kv 545 1867 1586 890 94321 draft/verify ms 889.8 6687.2 free MiB 682.0 widths {1: 106, 2: 69, 3: 58, 4: 86, 6: 79, 8: 147}
+v38-three pooled 277.278 low 251.1 rounds/proposed/accepted/misses/kv 545 1867 1586 890 94321 draft/verify ms 886.6 6615.1 free MiB 682.0 widths {1: 106, 2: 69, 3: 58, 4: 86, 6: 79, 8: 147}
+v38-three2 pooled 279.1176 low 256.84 rounds/proposed/accepted/misses/kv 545 1867 1586 890 94321 draft/verify ms 877.5 6588.4 free MiB 682.0 widths {1: 106, 2: 69, 3: 58, 4: 86, 6: 79, 8: 147}
+v38-ref2 pooled 278.6609 low 256.2 rounds/proposed/accepted/misses/kv 545 1867 1586 890 94321 draft/verify ms 878.2 6600.4 free MiB 682.0 widths {1: 106, 2: 69, 3: 58, 4: 86, 6: 79, 8: 147}
+Equal input, generated IDs, rendered bytes, seeds and stopping points
+v38-ref width 3 58 rounds, mean verify ms 10.22358
+v38-three width 3 58 rounds, mean verify ms 9.97586
+v38-three2 width 3 58 rounds, mean verify ms 9.91427
+v38-ref2 width 3 58 rounds, mean verify ms 10.09351
+Matched widths, inputs, acceptance, rollback, expert fills and KV requests

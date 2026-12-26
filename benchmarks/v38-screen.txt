@@ -50,27 +50,30 @@ b 96 8 145 1 6.677952 0.976 2
 v37-tile pooled 277.6958 low 256.43 rounds/proposed/accepted/misses/kv 545 1867 1586 890 94321 draft/verify ms 877.4 6637.0 free MiB 682.0 widths {1: 106, 2: 69, 3: 58, 4: 86, 6: 79, 8: 147}
 v38-audit pooled 272.9323 low 250.54 rounds/proposed/accepted/misses/kv 545 1867 1586 890 94321 draft/verify ms 895.7 6718.4 free MiB 682.0 widths {1: 106, 2: 69, 3: 58, 4: 86, 6: 79, 8: 147}
 Equal input, generated IDs, rendered bytes, seeds and stopping points
-trace width rounds triples original_weight_bytes avoided_weight_bytes
-fixed 1 106 0 70857523200 0
-fixed 2 69 0 70641451008 0
-fixed 3 58 4178 89847095296 8724381696
-fixed 4 86 6466 142358634496 0
-fixed 6 79 7737 184733474816 0
-fixed 8 147 21173 443328774144 0
+trace width rounds triples original_weight_bytes avoided_weight_bytes second_group_bytes
+fixed 1 106 0 70857523200 0 0
+fixed 2 69 0 70641451008 0 0
+fixed 3 58 4178 89847095296 8724381696 0
+fixed 4 86 6466 142358634496 0 0
+fixed 6 79 7737 184733474816 0 10778132480
+fixed 8 147 21173 443328774144 0 29712793600
 overall 1001766952960 8724381696 0.8709 %
-trace width rounds triples original_weight_bytes avoided_weight_bytes
-agent 1 1159 0 774753484800 0
-agent 2 727 0 768074424320 0
-agent 3 231 16019 354624421888 33654734848
-agent 4 235 18516 406056894464 0
-agent 6 106 11774 253453729792 0
-agent 8 39 5687 120187265024 0
+after grouping triples 993042571264 second group 40490926080 4.0775 %
+trace width rounds triples original_weight_bytes avoided_weight_bytes second_group_bytes
+agent 1 1159 0 774753484800 0 0
+agent 2 727 0 768074424320 0 0
+agent 3 231 16019 354624421888 33654734848 0
+agent 4 235 18516 406056894464 0 0
+agent 6 106 11774 253453729792 0 9777750016
+agent 8 39 5687 120187265024 0 6643564544
 overall 2677150220288 33654734848 1.2571 %
-trace width rounds triples original_weight_bytes avoided_weight_bytes
-known 1 2 0 1336934400 0
-known 2 2 0 2242199552 0
-known 3 0 0 0 0
-known 4 1 135 1591468032 0
-known 6 0 0 0 0
-known 8 262 37458 817474240512 0
+after grouping triples 2643495485440 second group 16421314560 0.6212 %
+trace width rounds triples original_weight_bytes avoided_weight_bytes second_group_bytes
+known 1 2 0 1336934400 0 0
+known 2 2 0 2242199552 0 0
+known 3 0 0 0 0 0
+known 4 1 135 1591468032 0 0
+known 6 0 0 0 0 0
+known 8 262 37458 817474240512 0 45145563136
 overall 822644842496 0 0.0 %
+after grouping triples 822644842496 second group 45145563136 5.4879 %
