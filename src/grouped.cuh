@@ -110,11 +110,43 @@ __global__ void grouped(const Groups *g, B weights, C x, F y, int n, int m, int 
     }
 }
 #include "scatter.cuh"
+// Layout for expert down projections. The first 352 long tiles take
+// two float4 rows each. At most 256 short tails need one row each.
+// 960 * 512 * 4 floats fit in Scratch::x at both supported batch sizes.
+constexpr int LongDownRows = 2 * (256 + 96);
+
+template <bool ByTile> __global__ void activateDown(const Groups *g, C gate, C up, float4 *dst) {
+    int col = blockIdx.x * 256 + threadIdx.x;
+    int group = blockIdx.y;
+    float v[4];
+    if constexpr (ByTile) {
+        bool tail = group >= LongDownRows;
+        int index = tail ? group - LongDownRows : group / 2;
+        if (index >= (tail ? g->shortCount : g->used))
+            return;
+        Tile tile = g->list[tail ? 767 - index : index];
+#pragma unroll
+        for (int i = 0; i < 4; ++i) {
+            int pos = (tail ? 0 : 4 * (group % 2)) + i;
+            int slot = pos < tile.size ? g->rows[tile.expert][tile.offset + pos] : 0;
+            int k = slot * 512 + col;
+            v[i] = silu(gate[k]) * up[k];
+        }
+    } else {
+        int base = group * 2048 + (col / 32) * 128 + col % 32;
+#pragma unroll
+        for (int i = 0; i < 4; ++i)
+            v[i] = silu(gate[base + 32*i]) * up[base + 32*i];
+    }
+    dst[group * 512 + col] = make_float4(v[0], v[1], v[2], v[3]);
+}
+
 // Warp computes an R-by-eight expert tile. Input rows are gathered once
 // per tile and reused for R adjacent output channels. Tail slots use a
 // valid input address and never scatter, avoiding divergence in the dot.
 template <int T, int R, bool Header = false, int Width = Group, bool Scatter = false, int Minimum = 1,
-          bool Short = false, bool Vector = false, int Packed = 0, int Shape=0, int Decode=0>
+          bool Short = false, bool Vector = false, int Packed = 0, int Shape=0, int Decode=0,
+          bool Zipped = false>
 __global__ void matrixExpert(const Groups *g, B weights, C x, F y, int n, int m, int bytes, bool down) {
     static_assert(Packed == 0 || (Packed == 3 && T == Q6K) || (Header && T != Q6K && (Packed == 1 || Packed == 2)));
     if constexpr (Shape) {
@@ -226,7 +258,12 @@ __global__ void matrixExpert(const Groups *g, B weights, C x, F y, int n, int m,
 #pragma unroll
             for (int i = 0; i < Width; i++) {
                 float v;
-                if constexpr (Vector) {
+                if constexpr (Zipped) {
+                    static_assert(!Vector && Shape == 512 && Width == (Short ? 4 : 8));
+                    int group = Short ? LongDownRows + blockIdx.y : 2 * blockIdx.y + i / 4;
+                    float4 a4 = reinterpret_cast<const float4 *>(x)[group * 512 + k + 32 * j + lane];
+                    v = i % 4 == 0 ? a4.x : i % 4 == 1 ? a4.y : i % 4 == 2 ? a4.z : a4.w;
+                } else if constexpr (Vector) {
                     int group = (offsets[i] - lane + k) / 4 + (j / 4) * 32 + lane;
                     float4 part = ((const float4 *)x)[group];
                     v = j % 4 == 0 ? part.x : j % 4 == 1 ? part.y : j % 4 == 2 ? part.z : part.w;
@@ -243,18 +280,19 @@ __global__ void matrixExpert(const Groups *g, B weights, C x, F y, int n, int m,
         }
     }
     if constexpr (Scatter) {
-        static_assert(R * Width == 32);
-        float partial[32];
+        static_assert(R * Width % 32 == 0 && 32 % R == 0);
 #pragma unroll
-        for (int i = 0; i < Width; i++) {
+        for (int base = 0; base < Width; base += 32 / R) {
+            float partial[32];
 #pragma unroll
-            for (int r = 0; r < R; r++)
-                partial[i * R + r] = sums[r][i];
-        }
-        float z = reduceScatter<16>(partial, lane);
-        if (lane / R < tile.size) {
-            int id = g->rows[tile.expert][tile.offset + lane / R];
-            y[id * m + row + (lane % R)] = z;
+            for (int j = 0; j < 32; ++j)
+                partial[j] = sums[j % R][base + j / R];
+            float z = reduceScatter<16>(partial, lane);
+            int i = base + lane / R;
+            if (i < tile.size) {
+                int id = g->rows[tile.expert][tile.offset + i];
+                y[id * m + row + (lane % R)] = z;
+            }
         }
     } else {
 #pragma unroll
