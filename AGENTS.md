@@ -118,6 +118,8 @@ Run `python tools/session59.py` and `python tools/narrow59.py` for the [four-tur
 
 For the [four-position prompt projections](docs/FOUR_POSITIONS.md), include input staging in timing and check both 256 and 240 positions. Keep the routed buffer free until the product completes on the compute stream. Run `python tools/zip60.py`, `python tools/trials60.py`, `python tools/session60.py` and `python tools/bounds60.py` for the saved evidence. Pass `-HistoryLabel agent57-cache-packed` to the single-case agent harness for the frozen review. Route traces and retrospective matches are for offline evaluation only.
 
+For [routed down projections](docs/ROUTED_DOWN.md), include activation and both tile lists in the comparison. Test Q5_K and signed Q6_K independently on 240 and 256 positions. Check all scattered floats against raw weights and verify the register and load-sector costs with Nsight Compute. Keep expert retention identical across kernel comparisons. Run `python tools/down61.py`, `python tools/trials61.py` and `python tools/session61.py` for the published data.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

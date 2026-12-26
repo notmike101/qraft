@@ -148,6 +148,56 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v61 routed down projections
+
+See the [results and kernel design](../docs/ROUTED_DOWN.md), [initial timings](v61-down.csv), [revised timings](v61-explicit.csv), [initial](v61-compute.csv) and [revised](v61-explicit-compute.csv) Nsight Compute counters. The [trial table](v61-trials.csv) records visible output fingerprints, startup, fresh prefill, first-token times, visible timings and free memory. See also [per-width costs](v61-rounds.csv), [known input waits](v61-waits.csv), [checkpoints](v61-chunks.csv) and [hardware](v61-hardware.csv).
+
+From the repository root, use Python with assertions enabled for the public checks.
+
+```powershell
+python tests/verification_intervals.py
+python tools/down61.py
+python tools/trials61.py
+python tools/session61.py
+```
+
+Use the [v58 prerequisites](#v58-prefill-investigation) for local measurements. The projection test reads the original model and the 40 × 256 route counts from the local `results/prefix-150000.bin` fixture. Its inputs are synthetic. The full replays start from empty model state. Keep Python assertions enabled, use new labels and leave at least 23,000 MiB free before each workload. Run one GPU process at a time.
+
+```powershell
+cmake -S . -B build/lanes61 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/lanes61 --parallel 2 --target spec150 prompt_down verify draw_policy host_workers selector_test
+ctest --test-dir build/lanes61 -R '^(verify|draw_policy|host_workers|selector_test)$' --output-on-failure
+foreach ($seed in 61..64) {
+    .\build\lanes61\prompt_down.exe $seed > "results/new-down-$seed.csv"
+    if ($LASTEXITCODE) { throw 'down projection test failed' }
+}
+$metrics = python -c "import sys; sys.path.insert(0,'tools'); import zip60; print(','.join(zip60.COUNTERS.values()))"
+ncu.bat --profile-from-start off --launch-count 6 --metrics $metrics --export profiles/new-q5 build/lanes61/prompt_down.exe 61 5 5
+ncu.bat --profile-from-start off --launch-count 6 --metrics $metrics --export profiles/new-q6 build/lanes61/prompt_down.exe 61 6 6
+```
+
+For the first version, build `prompt_down` from commit `5846e5d` in a separate directory. Profile arm 5 for both formats. The second build also profiled arm 5 for Q6_K to investigate the register cost. The `export` modes in the audit scripts require the original local files and hashes.
+
+Prepare `$common` and `$opts` as in [v58](#v58-prefill-investigation). Select the original 74-file history and the same demand-based eviction policy in both variants. The control uses the v60 choices inside the new executable. The only switch that differs in a pair is `--zip-down`. The agent run requires the original private history and tools.
+
+```powershell
+$common.Candidate = 'build/lanes61/spec150.exe'
+$common.HistoryLabel = 'agent57-cache-packed'
+$common.ProtectedExperts = 0
+.\tools\bench-agent.ps1 @common -Tag newdown61 -ShapeQ8 -WideQ4 -DrawWeight 0.5 -ZipQ8 -ZipDown
+.\tools\bench-agent.ps1 @common -Tag newbase61 -ShapeQ8 -WideQ4 -DrawWeight 0.5 -ZipQ8
+$env:QWEN_EXE = (Resolve-Path $common.Candidate).Path
+$keep = [array]::IndexOf($opts, '--expert-keep') + 1
+if ($keep -lt 1 -or $opts[$keep] -ne '96') { throw 'unexpected expert policy' }
+$opts[$keep] = '0'
+python tools/spec150.py newbase61 @opts --shape-q8 --wide-q4 --draw-weight 0.5 --zip-q8
+python tools/spec150.py newdown61 @opts --shape-q8 --wide-q4 --draw-weight 0.5 --zip-q8 --zip-down
+python tools/spec150.py newdown61b @opts --shape-q8 --wide-q4 --draw-weight 0.5 --zip-q8 --zip-down
+python tools/spec150.py newbase61b @opts --shape-q8 --wide-q4 --draw-weight 0.5 --zip-q8
+```
+
+For a separate Nsight Systems run, `python tools/session61.py capture` uses the validated agent process arguments and an unused capture destination. The local `export` mode uses both v60 and v61 traces. Keep the raw histories, model and profiler exports private. The public tables contain [sweep intervals](v61-sweeps.csv), [kernel sizes](v61-shapes.csv), [expert stages](v61-experts.csv), [verification rounds](v61-targets.csv) and [exclusive kernel time](v61-verification.csv).
+
 ## v60 four-position Q8 projections
 
 The [projection study](../docs/FOUR_POSITIONS.md) includes [timing samples](v60-zip.csv), [Compute metrics](v60-compute.csv), [per-turn trials](v60-trials.csv), [width counts](v60-rounds.csv), [telemetry](v60-hardware.csv), [fresh prefill checkpoints](v60-chunks.csv) and [input waits](v60-waits.csv). Use Python with assertions enabled from the repository root to check the public data.
