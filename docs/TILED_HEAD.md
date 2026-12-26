@@ -1,0 +1,73 @@
+# Sharing the output projection across vocabulary rows
+
+[Performance history](PERFORMANCE.md) · [CUDA kernel](../src/tile_head.cuh) · [Timing harness](../tests/signed_head.cu) · [Audit script](../tools/check40.py)
+
+The target has to score all 248,320 token IDs at each verified position. Every output row is a dot product of 2,048 values. The signed Q6_K weights take 417,177,600 bytes. When a batch holds eight positions, those rows all read the same 64 KiB of FP32 activations.
+
+The [v39 Nsight Systems capture](../benchmarks/v40-capture.txt) measured 5.428 ms for four calls to `signedHead`, or about 1.36 ms per verification round. The capture forced width eight and reduced the draft vocabulary to 32,768 rows for profiler space. It had 5,123 kernels over 84.322 ms. The measurement includes tracing overhead. All target rows stayed enabled.
+
+## What changed
+
+The previous kernel assigned one row to a warp. The new one loads an activation vector and uses it for several rows before moving to the next vector. Each lane owns a running sum for every pair of a row and a position. The kernel keeps each row's own scale and computes `(activation * d) * weight` in the original order. Moving the scale to the weight could change the rounding.
+
+The reduction follows the same XOR steps as the earlier kernel. At each step, lanes split ownership of the remaining outputs in half using [finishTile](../src/warp_finish.cuh). Padding the width-three and width-six cases gives a power of two. The extra lanes write nothing. The row groups divide the existing 64-row storage tiles evenly, so the kernel needs no new weight layout, workspace or PCIe transfers. This adapts the engine's [routed down projection](../src/row_down.cuh) and [distributed reductions](REDUCTIONS.md) to the vocabulary matrix.
+
+## Screening on the RTX 3090
+
+The harness uses the checkpoint's actual output weights and deterministic synthetic FP32 inputs. Every candidate has to match the v39 output byte for byte on every logit before timing that width. Each screen checks 5,959,680 logits per variant across six widths. Eight passes alternate ascending and descending order. Each sample times eight launches with CUDA events.
+
+The [first screen](../benchmarks/v40-tile.csv) found that two rows per warp saved 24% at width eight. The [second screen](../benchmarks/v40-more.csv) tried larger groups and different loop orders. A [repeat](../benchmarks/v40-repeat.csv) checked the ranking again. The table gives medians in microseconds. Each column compares against its own control.
+
+| Width | Rows per warp | Arm | Second screen, old → new | Repeat, old → new | Repeat time saved |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 1 | 0 | 479 → 479 | 490 → 490 | unchanged |
+| 2 | 4 | 1 | 622 → 525 | 638 → 536 | 15.9% |
+| 3 | 8 | 10 | 694 → 625 | 698 → 630 | 9.8% |
+| 4 | 4 | 5 | 854 → 696 | 867 → 700 | 19.3% |
+| 6 | 4 | 1 | 1,181 → 886 | 1,186 → 888 | 25.1% |
+| 8 | 4 | 2 | 1,596 → 1,053 | 1,715 → 1,099 | 35.9% |
+
+The best scalar variant was within 1% of the control on the second screen. The scalar path stays unchanged. The other choices improved in both runs, although the fastest arm varied at widths two and four. The trial columns in each CSV are width, arm, pass, logit count and microseconds per launch.
+
+### What the counters show
+
+[Nsight Compute](../benchmarks/v40-counters.txt) replayed the width-eight kernels on the same input fixture. The new kernel used more registers, which lowered occupancy. It also issued instructions more frequently and placed less demand on the L1/TEX pipeline. Neither kernel spilled registers. These are single profiled launches.
+
+| Width-eight counter | v39 | Four rows per warp |
+|---|---:|---:|
+| Duration | 1.40 ms | 0.926 ms |
+| Registers per thread | 102 | 166 |
+| Achieved occupancy | 30.45% | 23.92% |
+| Warp cycles per issued instruction | 6.20 | 3.75 |
+| L1/TEX throughput | 77.70% | 34.70% |
+| SM throughput | 58.77% | 76.12% |
+| DRAM throughput | 32.88% | 49.50% |
+
+Applying the repeat medians to [previously recorded widths](../benchmarks/v39-session-widths.csv) suggests a saving of 256 µs per round on the fixed task and 74 µs in the four-turn investigation. This is a projection from isolated timings. The two workloads have different width distributions.
+
+## Integrated checks
+
+At the restored 150K checkpoint, the target matched 5,959,680 logits at each of six widths (35,758,080 total). The rollback test passed 29 rejection cases, checked 66,181,120 bytes of state and compared 7,201,280 logits on divergent continuations. Expert eviction and reload tests checked 89,898 weight planes over 29,966 forced loads.
+
+## Reproduction
+
+From the repository root, run `python tools/check40.py` to check all 1,872 timing samples and reproduce the estimates with the Python standard library. To time the kernels locally with the [model files](../benchmarks/README.md#model-files), build these targets in a configured CUDA build directory.
+
+```powershell
+cmake --build build --parallel 2 --target tile_head fast_head blockcost spec150
+.\build\tile_head.exe
+.\build\fast_head.exe
+.\build\blockcost.exe --tile-head-profile
+.\build\blockcost.exe --tile-head-rollback
+```
+
+The block tests and Systems trace use local saved-prefix archives. The Compute captures require only the output weight fixture and profiler access. Supply unused labels for new runs.
+
+```powershell
+.\tools\profile19.ps1 -Arm v39-shift -Label v40-wide32 -WidthEight
+$sections = '--section','SpeedOfLight','--section','LaunchStats','--section','Occupancy','--section','WarpStateStats','--section','MemoryWorkloadAnalysis'
+ncu.bat --profile-from-start off --kernel-name-base function --kernel-name signedHead --launch-count 1 @sections --export profiles/v40-head build/tile_head.exe --profile
+ncu.bat --profile-from-start off --kernel-name-base function --kernel-name tileHead --launch-count 4 @sections --export profiles/v40-tile build/fast_head.exe --profile
+```
+
+For real generation use the [fixed 150K protocol](../benchmarks/README.md#fixed-150k-experiment). Add `--tile-head` to the [v39 arguments](../benchmarks/v39-args.json) for the new path. Remove that switch to restore the control. The ordinary text CLI and the v4-slim fallback are unchanged.

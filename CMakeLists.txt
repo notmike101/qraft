@@ -196,3 +196,11 @@ target_compile_options(wide_gate PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 
 add_executable(triples EXCLUDE_FROM_ALL tests/triples.cu)
 target_compile_options(triples PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+
+add_executable(tile_head EXCLUDE_FROM_ALL tests/signed_head.cu)
+target_compile_definitions(tile_head PRIVATE Q4_TILE_HEAD)
+target_compile_options(tile_head PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+
+add_executable(fast_head EXCLUDE_FROM_ALL tests/signed_head.cu)
+target_compile_definitions(fast_head PRIVATE Q4_TILE_HEAD Q4_MORE_HEAD)
+target_compile_options(fast_head PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)

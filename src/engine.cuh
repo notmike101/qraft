@@ -11,6 +11,7 @@
 #include "mixer.cuh"
 #include "verify_hc.cuh"
 #include "inject_tile.cuh"
+#include "tile_head.cuh"
 #include "vector_q8.cuh"
 #include "host_workers.h"
 #include "host_pack.h"
@@ -510,7 +511,7 @@ struct Engine {
     bool overlapDown = false, byteGate = false;
     bool laneUp = false, laneDown = false;
     bool interleaveGate = false, multiRow = false;
-    bool tileNorm = false, groupThree = false, shiftGate = false;
+    bool tileNorm = false, groupThree = false, shiftGate = false, tileOutput = false;
     bool laneMixer = false, biasGate = false, signedOutput = false, finishDown = false;
     void packSignedOutput() {
         require(decoding && !signedOutput && headLayout && vectorHead && verifyOutput, "signed head transition");
@@ -1882,6 +1883,15 @@ struct Engine {
                 auto buf=prefill.verifyScratch;
                 require(buf && blockWidth(b),"signed head width");
                 packInputs<<<dim3(4,b),128,0,s>>>(a.input,buf,2048,2048);
+                if (tileOutput) {
+                    switch (b) {
+                        case 2: return launchTileHead<2>(s,w,(C)buf,verifyOutput);
+                        case 3: return launchTileHead<3>(s,w,(C)buf,verifyOutput);
+                        case 4: return launchTileHead<4>(s,w,(C)buf,verifyOutput);
+                        case 6: return launchTileHead<6>(s,w,(C)buf,verifyOutput);
+                        case 8: return launchTileHead<8>(s,w,(C)buf,verifyOutput);
+                    }
+                }
                 if(b==2) signedHead<1,2,3,6><<<62080,128,0,s>>>(w,(C)buf,verifyOutput);
                 if(b==3) signedHead<4,3,2,8><<<62080,128,0,s>>>(w,(C)buf,verifyOutput);
                 if(b==4) wideSix<1,4,2,1,4><<<62080,128,0,s>>>(w,(C)buf,verifyOutput);

@@ -14,7 +14,7 @@ CATEGORIES = {
     'HC': 'teamDown parallelMix blockMix blockInjectNorm wideDown injectPack downVector laneHC injectTile norm mix inject activate',
     'QSA': 'pageHistogram pageOffsets pageGather attendTile combine scoreGroups registerSelect prepareIndex rope pool score scoreTiles parallelSelect',
     'DeltaNet and convolution': 'prepareOne delta gated prepare convolution pleGate',
-    'Output and sample': 'packedHead signedHead wideSix candidates',
+    'Output and sample': 'packedHead signedHead wideSix tileHead candidates',
     'Bank and KV cache': 'loadPackedBank copyPlanes resolveBlock fill',
     'Draft': 'draftTile Kernel2 dotScores groupDots gatherValues windowDots normalizeWindow windowValues combineValues rms cast splitKreduce_kernel rotate conv shortlist mergeRuns gate publishAccepted stageAccepted embed'
 }

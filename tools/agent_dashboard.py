@@ -187,6 +187,8 @@ def card(run, index=None, turns=None):
         modes.append("Three-position expert groups")
     if report.get("shift_gate"):
         modes.append("Shifted gate products")
+    if report.get("tile_head"):
+        modes.append("Tiled vocabulary projection")
     if report.get("row_aging"):
         modes.append("Age experts per processed row")
     if report.get("route_trace"):

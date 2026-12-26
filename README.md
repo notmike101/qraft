@@ -24,6 +24,8 @@ The [v37 residual mixer](docs/TILED_NORM.md) shares a synchronization step betwe
 
 The [v38 expert grouping experiment](docs/THREE_POSITIONS.md) reads a selected expert's weights once when all three positions in a batch need them. This reduced expert-product time by 3.3% to 8.5% in isolated width-three tests. Only 58 of 545 rounds used that width. The full 150K runs reached **273.07 tok/s** compared with **271.91** for v37. The switch remains optional.
 
+The [v40 vocabulary projection](docs/TILED_HEAD.md) reuses activations across four or eight output rows. At width eight it cut the time for this kernel by 34% to 36% in two screens. The verifier still scores all 248,320 target tokens.
+
 The [v39 wide gate](docs/SHIFT_GATE.md) unpacks Q4_K and Q5_K expert weights with fewer shifts at verification widths four, six and eight. It reduced isolated gate time by 3.66% on Q4_K and 2.17% on Q5_K. The full benchmark reached 273.69 tok/s with the opt-in path. The study also measured how often a CPU search for repeated code could supply useful proposals.
 
 ## Benchmarks

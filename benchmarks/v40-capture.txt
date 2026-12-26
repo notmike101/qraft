@@ -1,0 +1,18 @@
+v40-wide32 build/v4-v40-wide32.exe 5123 kernels
+span ms 84.322 kernel active 72.809 no kernel 11.513 overlap 2.564
+Expert products 480 24.07 ms 31.93 % of summed kernel time
+Matrix products 740 13.707 ms 18.19 % of summed kernel time
+HC 980 8.315 ms 11.03 % of summed kernel time
+QSA 440 6.675 ms 8.86 % of summed kernel time
+Output and sample 8 5.705 ms 7.57 % of summed kernel time
+Draft 885 5.533 ms 7.34 % of summed kernel time
+DeltaNet and convolution 852 4.298 ms 5.7 % of summed kernel time
+Bank and KV cache 384 4.284 ms 5.68 % of summed kernel time
+Routing 320 2.695 ms 3.58 % of summed kernel time
+Other 34 0.092 ms 0.12 % of summed kernel time
+windowDots 20 calls 0.273 ms
+windowValues 20 calls 0.243 ms
+normalizeWindow 20 calls 0.055 ms
+copyKind 1 12 copies 78496 bytes 0.0325 ms
+copyKind 2 12 copies 528896 bytes 0.1005 ms
+copyKind 8 300 copies 1107542016 bytes 1.6302 ms

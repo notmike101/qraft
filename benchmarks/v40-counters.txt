@@ -1,0 +1,79 @@
+void signedHead<1, 8, 0, 1>(const unsigned char *, const float *, float *) (62080, 1, 1)x(128, 1, 1), Context 1, Stream 7, Device 0, CC 8.6
+Memory Throughput % 77.56
+DRAM Throughput % 32.88
+Duration ms 1.40
+L1/TEX Cache Throughput % 77.70
+L2 Cache Throughput % 14.92
+Compute (SM) Throughput % 58.77
+Local Memory Spilling Requests 0
+Shared Memory Spilling Requests 0
+Memory Throughput Gbyte/s 305.94
+L1/TEX Hit Rate % 97.24
+L2 Hit Rate % 18.22
+Warp Cycles Per Issued Instruction cycle 6.20
+Registers Per Thread register/thread 102
+Achieved Occupancy % 30.45
+
+void tileHead<8, 2, 1, 0, 1, 0>(const unsigned char *, const float *, float *) (31040, 1, 1)x(128, 1, 1), Context 1, Stream 7, Device 0, CC 8.6
+Memory Throughput % 54.96
+DRAM Throughput % 46.54
+Duration ms 1.02
+L1/TEX Cache Throughput % 55.14
+L2 Cache Throughput % 20.34
+Compute (SM) Throughput % 73.21
+Local Memory Spilling Requests 0
+Shared Memory Spilling Requests 0
+Memory Throughput Gbyte/s 433.03
+L1/TEX Hit Rate % 94.57
+L2 Hit Rate % 15.04
+Warp Cycles Per Issued Instruction cycle 5.13
+Registers Per Thread register/thread 118
+Achieved Occupancy % 31.42
+
+void tileHead<8, 2, 1, 2, 1, 0>(const unsigned char *, const float *, float *) (31040, 1, 1)x(128, 1, 1), Context 1, Stream 7, Device 0, CC 8.6
+Memory Throughput % 55.45
+DRAM Throughput % 45.28
+Duration ms 1.01
+L1/TEX Cache Throughput % 55.61
+L2 Cache Throughput % 19.84
+Compute (SM) Throughput % 74.23
+Local Memory Spilling Requests 0
+Shared Memory Spilling Requests 0
+Memory Throughput Gbyte/s 421.26
+L1/TEX Hit Rate % 94.58
+L2 Hit Rate % 15.32
+Warp Cycles Per Issued Instruction cycle 5.05
+Registers Per Thread register/thread 119
+Achieved Occupancy % 31.36
+
+void tileHead<8, 4, 1, 0, 1, 0>(const unsigned char *, const float *, float *) (15520, 1, 1)x(128, 1, 1), Context 1, Stream 7, Device 0, CC 8.6
+Memory Throughput % 49.14
+DRAM Throughput % 49.14
+Duration us 932.67
+L1/TEX Cache Throughput % 34.50
+L2 Cache Throughput % 21.84
+Compute (SM) Throughput % 76.02
+Local Memory Spilling Requests 0
+Shared Memory Spilling Requests 0
+Memory Throughput Gbyte/s 457.23
+L1/TEX Hit Rate % 89.38
+L2 Hit Rate % 16.52
+Warp Cycles Per Issued Instruction cycle 3.76
+Registers Per Thread register/thread 166
+Achieved Occupancy % 23.92
+
+void tileHead<8, 4, 1, 2, 1, 0>(const unsigned char *, const float *, float *) (15520, 1, 1)x(128, 1, 1), Context 1, Stream 7, Device 0, CC 8.6
+Memory Throughput % 49.50
+DRAM Throughput % 49.50
+Duration us 925.98
+L1/TEX Cache Throughput % 34.70
+L2 Cache Throughput % 22.04
+Compute (SM) Throughput % 76.12
+Local Memory Spilling Requests 0
+Shared Memory Spilling Requests 0
+Memory Throughput Gbyte/s 460.61
+L1/TEX Hit Rate % 89.37
+L2 Hit Rate % 16.64
+Warp Cycles Per Issued Instruction cycle 3.75
+Registers Per Thread register/thread 166
+Achieved Occupancy % 23.92

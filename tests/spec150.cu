@@ -89,7 +89,7 @@ int main(int argc, char **argv) try {
     int Prefix = 150000, Reserve = 512, suffix = 512;
     bool windowKV = false, skipUncertain = false;
     bool six = false, splitFill = false, workLoan = false, byteGate = false, joint = false;
-    bool signedDown = false, signedHeadFlag = false;
+    bool signedDown = false, signedHeadFlag = false, tileOutput = false;
     bool finishDown = false, tensorWindow = false;
     bool finishGate = false, finishPanel = false, rowAging = false;
     bool draftTiles = false, multiRow = false, shareHead = false, laneMixer = false, biasGate = false;
@@ -111,6 +111,10 @@ int main(int argc, char **argv) try {
     for (int i = 1; i < argc; i++) {
         string s = argv[i];
         // Keep the main option chain below MSVC's nested block limit.
+        if (s == "--tile-head") {
+            tileOutput = true;
+            continue;
+        }
         if (s == "--shift-gate") {
             shiftGate = true;
             continue;
@@ -430,6 +434,10 @@ int main(int argc, char **argv) try {
     require(!groupThree || (masks && finishGate && finishDown && phase),
             "three-position groups require masked routing, gate and down reductions, and relocation");
     require(!shiftGate || finishGate, "shifted gate needs the packed gate reduction");
+    require(!tileOutput || signedHeadFlag, "tiled output needs the signed vocabulary layout");
+    e.tileOutput = tileOutput;
+    if (tileOutput)
+        fprintf(stderr, "tile_head=1\n");
     e.shiftGate = shiftGate;
     if (shiftGate)
         fprintf(stderr, "shift_gate=1\n");

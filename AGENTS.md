@@ -56,6 +56,8 @@ With the [model files](benchmarks/README.md#model-files) in place, smoke-test a 
 
 When benchmarking a new packed-weight conversion, compare live gate outputs before timing. Check the instruction mix in the executable used for generation as well as the isolated test build. CUDA 13.3 generated extra register moves for one spelling of a byte permutation. The [wide-gate study](docs/SHIFT_GATE.md) includes both outcomes. Run `python tools/check39.py` to reproduce the arithmetic checks and timing summaries from the published tables.
 
+For vocabulary projections, compare every row at all six verifier widths. The [tiled output study](docs/TILED_HEAD.md) uses deterministic activations for screening and the actual 150K checkpoint for integrated tests. Use `python tools/check40.py` for the offline timing check. Use `python tools/check40.py blocks` only with the local profile and rollback logs.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

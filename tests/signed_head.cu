@@ -1,12 +1,40 @@
 #include "../src/engine.cuh"
 #include "../src/signed_six.cuh"
+#ifdef Q4_TILE_HEAD
+#include "../src/tile_head.cuh"
+#endif
 #include <random>
 #include <cuda_profiler_api.h>
 constexpr int rows=248320;
 template<int T,int U=(T==1?8:T==2?4:T<=4?2:1)> void trial(B original,B packed,C x,F y,bool profile) {
     auto launch=[&](int id) {
 #define RUN(I,A,M,L) case I: signedHead<A,T,M,L><<<62080,128>>>(packed,x,y); break
+#ifdef Q4_MORE_HEAD
+        constexpr int R=T<=4?8:4;
+#endif
         switch(id) {
+#ifdef Q4_TILE_HEAD
+            case 0:
+                if constexpr(T==1) signedHead<8,1,0,4><<<62080,128>>>(packed,x,y);
+                if constexpr(T==2) signedHead<1,2,3,6><<<62080,128>>>(packed,x,y);
+                if constexpr(T==3) signedHead<4,3,2,8><<<62080,128>>>(packed,x,y);
+                if constexpr(T==4) wideSix<1,4,2,1,4><<<62080,128>>>(packed,x,y);
+                if constexpr(T==6 || T==8) signedHead<1,T,0,1><<<62080,128>>>(packed,x,y);
+                break;
+#define TILE(I,R,A,M,L,O) case I: tileHead<T,R,A,M,L,O><<<62080/R,128>>>(packed,x,y); break
+#ifdef Q4_MORE_HEAD
+            TILE(1,4,1,0,1,0); TILE(2,4,1,2,1,0); TILE(3,4,1,2,1,1);
+            TILE(4,4,1,3,1,0); TILE(5,4,1,0,1,1); TILE(6,4,2,0,1,0);
+            TILE(7,2,1,0,1,0); TILE(8,2,1,2,1,0); TILE(9,2,1,0,1,1);
+            TILE(10,R,1,2,2,0); TILE(11,R,1,0,2,0); TILE(12,R,1,0,2,1);
+#else
+            TILE(1,1,1,0,1,0); TILE(2,1,1,2,1,0); TILE(3,1,1,2,4,1);
+            TILE(4,1,U,2,6,0); TILE(5,1,U,3,6,0); TILE(6,1,U,0,6,1);
+            TILE(7,2,1,0,1,0); TILE(8,2,1,2,1,0); TILE(9,2,1,2,4,1);
+            TILE(10,2,U,2,4,0); TILE(11,2,U,3,4,0); TILE(12,2,U,0,4,1);
+#endif
+#undef TILE
+#else
             case 0: packedHead<U,T,(T!=1)><<<62080,128>>>(original,x,y); break;
 #ifdef Q4_WIDE_SIX
 #define WIDE(I,A,M,O,K) case I: wideSix<A,T,M,O,K><<<62080,128>>>(packed,x,y); break
@@ -28,6 +56,7 @@ template<int T,int U=(T==1?8:T==2?4:T<=4?2:1)> void trial(B original,B packed,C 
             RUN(8,1,2,8); RUN(9,2,2,8); RUN(10,4,2,8);
             RUN(11,2,3,8); RUN(12,4,3,8);
 #endif
+#endif
         }
 #undef RUN
     };
@@ -44,7 +73,15 @@ template<int T,int U=(T==1?8:T==2?4:T<=4?2:1)> void trial(B original,B packed,C 
     }
     if(profile) {
         CHECK(cudaProfilerStart());
-        launch(0);launch(4);
+        launch(0);
+#ifdef Q4_TILE_HEAD
+        launch(7);launch(8);
+#ifdef Q4_MORE_HEAD
+        launch(1);launch(2);
+#endif
+#else
+        launch(4);
+#endif
         CHECK(cudaDeviceSynchronize());
         CHECK(cudaProfilerStop());
         return;
