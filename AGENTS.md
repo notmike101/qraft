@@ -96,6 +96,8 @@ Before changing default layer capacities, check the per-turn KV bytes on a separ
 
 When sharing weights between positions, track the number of independent warps per matrix as well as work per warp. Measure global load sectors and DRAM bytes separately. The [Q8 residual projection test](docs/BRANCH_PAIRS.md) shows how halving the warp count can outweigh instruction savings.
 
+For a full warm capture, use [the reply profiler](docs/WARM_REPLY.md) and count every target graph through EOS. Match the actual width sequence and verify the prelude, captured text and binary identity. Node tracing changes graph submission time and can reduce expert slots. Reconstruct the measured capacity before estimating transfers. Keep new verifier switches above the long option chain to stay within MSVC's nesting limit.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

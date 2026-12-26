@@ -111,13 +111,20 @@ int main(int argc, char **argv) try {
     bool graphCommit = false, remap = false, quad = false, calibrated = false;
     bool fuseHc = false, overlapQsa = false, overlapReplay = false;
     bool vectorExperts = false, padBanks = false;
-    int runs = 6, workers = 0;
+    int runs = 6, workers = 0, profileReply = -1;
     bool panels = false, fastAttention = false, hostPack = false, hcVec = false, floatMatrices = false;
     bool router = false, routeCodes = false, scalarFast = false;
     bool hostLoad = false, hostCheck = false, wideSweep = false, loan = false;
     for (int i = 1; i < argc; i++) {
         string s = argv[i];
         // Keep the main option chain below MSVC's nested block limit.
+        if (s == "--profile-reply" && i + 1 < argc) {
+            require(profileReply < 0, "duplicate profile reply");
+            string index = argv[++i];
+            require(index.size() == 1 && index[0] >= '0' && index[0] <= '5', "profile reply must be 0..5");
+            profileReply = index[0] - '0';
+            continue;
+        }
         if (s == "--lane-selector" || s == "--check-selector") {
             laneSelector = true;
             checkSelector |= s == "--check-selector";
@@ -380,6 +387,8 @@ int main(int argc, char **argv) try {
             throw std::runtime_error("unknown integration option " + s);
     }
     require(runs >= 1 && runs <= 6, "runs");
+    require(profileReply < 0 || (profile && session.empty() && profileReply < runs),
+            "--profile-reply requires --profile and a fixed reply within --runs");
     size_t free, total;
     CHECK(cudaMemGetInfo(&free, &total));
     require(free >= 22000 * MiB, "busy GPU");
@@ -897,11 +906,15 @@ int main(int argc, char **argv) try {
         }
         vector<submission::Round> launches(launchClock ? Reserve : 0);
         bool eos = false;
+        // Bound a node capture to all verification rounds of one chosen reply.
+        // Retain the original four-round diagnostic when no reply is selected.
+        if (r == profileReply)
+            CHECK(cudaProfilerStart());
         while (!eos && int(times.size()) < Reserve) {
             if (launchClock)
                 submission::current = &launches.at(rounds);
             int anchor = int(ids.size()) - 1, at = anchor - Prefix;
-            if (profile && !r && rounds == (skipUncertain ? 16 : 12))
+            if (profile && profileReply < 0 && !r && rounds == (skipUncertain ? 16 : 12))
                 CHECK(cudaProfilerStart());
             auto t = now();
             vector<int> preds;
@@ -912,7 +925,8 @@ int main(int argc, char **argv) try {
                           sampler.drawMass.back() < .75;
             if (bypass) {
                 ++skips;
-                tracedSkips += profile && !r && rounds >= 16 && rounds < 32;
+                tracedSkips += r == profileReply ||
+                               (profile && profileReply < 0 && !r && rounds >= 16 && rounds < 32);
                 --budget;
             } else if (deferred) {
                 draft.materialize(2048 + at - deferred, deferred);
@@ -995,7 +1009,7 @@ int main(int argc, char **argv) try {
             acceptedAt[b] += d.accepted;
             verifyAt[b] += 1000 * (t2 - t1);
             elapsedAt[b] += 1000 * (t5 - t);
-            if (profile && !r && rounds == (skipUncertain ? 31 : 15))
+            if (profile && profileReply < 0 && !r && rounds == (skipUncertain ? 31 : 15))
                 CHECK(cudaProfilerStop());
             if (launchClock) {
                 submission::current = nullptr;
@@ -1006,6 +1020,11 @@ int main(int argc, char **argv) try {
                 CHECK(cudaMemGetInfo(&free, &total));
                 require(free >= 640 * MiB, "verification graph headroom");
             }
+        }
+        if (r == profileReply) {
+            CHECK(cudaDeviceSynchronize());
+            fprintf(stderr, "profile_reply=%d rounds=%d\n", r, rounds);
+            CHECK(cudaProfilerStop());
         }
         CHECK(cudaMemGetInfo(&free, &total));
         require(free >= 640 * MiB, "end headroom");

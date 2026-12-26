@@ -107,6 +107,8 @@ The [v43 trace](EXPERT_PANELS.md#nsight-systems-and-pcie-overlap) showed 71% of 
 
 A [replay of recent expert use](INDEX_PANEL.md#which-expert-transfers-can-eviction-avoid) reduced requested expert bytes by 7.43% on the four-turn history. The same setting did not reduce the fixed workload. The first fixed answer has 706.76 MB of unavoidable fills with the current opening placement.
 
+The [full seed 17 trace](WARM_REPLY.md) records all 133 verification rounds twice. Late width-eight rounds selected more distinct experts and moved more pages. The [v55 residual projection replay](BRANCH_PAIRS.md) reduced instructions but lost speed at every width. The [DFlash2 table comparison](DRAFT_COVERAGE.md) changed only proposal row selection.
+
 The [v54 cache layout](PAGE_BUDGET.md#two-fresh-150k-starts) cut requested KV bytes by 35.02% and combined expert and KV bytes by 10.94%. Pooled generation rose 0.58% over v53. Nine streams reached 300 tok/s, up from seven. The slowest reply fell from 292.50 to 291.47 tok/s. The equal-size allocation remains available by omitting `--split-pages`.
 
 The [v54 down projection experiments](DOWN_INPUTS.md) left the v53 configuration unchanged. Both replays passed byte comparisons, but neither change lowered the weighted time with input preparation included.
