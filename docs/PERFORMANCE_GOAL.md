@@ -1,0 +1,51 @@
+# Faster fresh prefill and long coding sessions
+
+**Goal set from v57, commit `ba2c2ac`.** Use Warpwren's standalone CUDA verifier on one RTX 3090 with Qwen4-35B-A3B `UD-Q4_K_XL`. One configuration must meet the prefill, generation and follow-up targets together. These are proposed targets. The [v57 study](PACKED_ACTIVATIONS.md) contains the measured results.
+
+## What counts as a win
+
+| Single-user metric | v57 measured | Qualification | Stretch |
+| --- | ---: | ---: | ---: |
+| 150,000-token fresh prefill | 155.85 s | ≤100 s | 78 s |
+| 192,574-token fresh prefill | 209.55 s | ≤135 s | 105 s |
+| Four-turn cache review, visible generation | 186.73 tok/s | ≥300 tok/s | 316.32 tok/s |
+| Three follow-ups, including first-token waits | 143.76 tok/s | ≥200 tok/s | Reduce median and worst TTFT further |
+| Fixed 150K generation, pooled | 316.32 tok/s | ≥316 tok/s | Improve on v57 |
+| Slowest fixed reply | 300.95 tok/s | ≥300 tok/s on all 12 | Increase the minimum margin |
+
+Recalculate the [published](../benchmarks/coding150k.csv) [time budgets](../benchmarks/sessions.csv) with `python tools/goal_budget.py`. This offline calculation measures the gap. It cannot qualify a new build.
+
+- Fresh input starts with empty model state. Average the measured prefill seconds per independent start for each workload. Process all input tokens. Time process launch, model load, tokenization, transfer, prefill, transition to decode, first token and final output. Require lower fresh TTFT and lower full session time than matched controls. Include preparatory work in the wall clock.
+- Visible generation counts the intervals between the first and last visible tokens of each reply. Pool by dividing the sum of interval counts by total streaming seconds. For the 74-file review, 4,511 intervals must fit in **15.037 s** at 300 tok/s, down from 24.157 s. Use unrounded values for decisions. This closes 87.4% of the gap to v57's fixed-prompt rate.
+- Follow-up speed counts all 2,979 visible tokens on turns two through four. Divide by summed request-start to last-token time, including processing tool results and waiting for the first token. The budget is **14.895 s**, down from 20.722 s. Follow-up time overlaps generation time.
+- Keep the 150K exercise and the realistic conversations separate. Show the minimum, median, spread and individual rates, fresh and warm TTFT, p50/p95 token gaps, slowest 64-interval window and full-process rate. Exclude hidden work and rejected drafts from visible output counts.
+
+## Frozen workloads
+
+1. **Fixed 150K.** Replay [v57 arguments](../benchmarks/v57-args.json) through `spec150.exe`. Two independent unprofiled processes each evaluate exactly 150,000 tokens with 512 output positions reserved. Each produces one fresh reply and five prefix hits. Retain seeds 16–21, all 4,262 visible IDs, output bytes and twelve EOS stops.
+2. **Agent review.** Replay the local `agent57-cache-packed` history with the original 74 files, messages, tool feedback, seeds 16–19, 1,536-token cap per turn and 8,192-position continuation reserve. Capacity is 200,960. Start at 192,574 and finish at 199,194 occupied tokens. Retain all four turns, including the capped first answer, the other three EOS stops and all 4,515 visible IDs. Use two independent fresh processes per build. The published v57 session was measured once, so rerun its control.
+3. **Independent transfer tests.** Keep the following [frozen agent tasks](../benchmarks/README.md#new-multi-turn-investigation) out of tuning. Establish new v57 controls on their original histories. Earlier v30 rates only describe the earlier build. Compare final candidates against v57 in both execution orders. Require a repeatable visible speed improvement with lower whole-session time on at least two tasks. Report all three, including regressions, timeouts and task failures.
+
+| Frozen case | Work | Opening tokens | Turns |
+| --- | --- | ---: | ---: |
+| `ledger` | Repair duplicate invoice totals and process test feedback | 251,669 | 6 |
+| `rollout` | Evaluate release readiness against CI results | 248,830 | 6 |
+| `hot` | Investigate rare expert traffic | 251,633 | 4 |
+
+Use the local `--history` labels `agent57-cache-packed`, `agent30-ledger-live`, `agent30-rollout-live` and `agent30-hot-live` with the corresponding cases in [the agent harness](../tools/agent15.py). Reuse the source histories and replay the tools. Generate every answer afresh. Verify the resulting input bytes against the control before comparing timings.
+
+Keep prompts, order, target sampling, parser behavior, tool replies, output caps and stopping policies fixed. Use the original native text stream with one active request. Freeze the full 248,320-logit target, temperature 1, top-k 20, top-p 0.95 and RNG order. Start with v57's 26,624-row DFlash2 draft table and up to seven proposals. Changes to draft work or batching must preserve target outputs. Never use future replies, route traces or benchmark identities as runtime hints. Check the model and draft hashes, transcript hashes, effective options, executable, driver and loaded libraries before timing.
+
+## Engineering sequence
+
+1. **Reproduce and measure.** Verify v57 with `python tools/check57.py` and fresh controls. Use NVIDIA Nsight Systems on actual early, middle and tail prefill chunks, the prefill-to-decode transition and representative whole agent turns. Separate CPU gaps, GPU work, copy overlap and waits. Check the binary and CUDA event counts. Use Nsight Compute on the largest costs by total time, checking bandwidth, occupancy, instructions, register pressure and memory sectors. Keep all profiler timings separate from qualification.
+2. **Reduce prefill time.** Compare batched Q8 and routed expert matrix products, grouping by expert, chunk sizes, scratch reuse and scheduling across layer sweeps. Measure exact prefill work per segment. Test CPU row gathering, pinned double buffers, asynchronous PCIe transfers and GPU reuse against measured host and device bandwidth. Include the cost of preparing weights. Verify accumulation order and sampled outputs before scaling up.
+3. **Make agent rounds cheaper.** [Widths one and two](../benchmarks/v57-session-widths.csv) account for 1,843 of 2,404 rounds and 66.58% of agent verification time. At the same round count, 300 tok/s allows 6.255 ms per round. Test narrow projections, router and gate kernels, graph submission, sampling and rollback overlap. Trace the 22.36 GB of expert requests and 3.64 GB of KV requests. Test protected hot experts, retention and prefetch against misses and wasted transfers. Execute every routed and shared expert.
+4. **Increase useful tokens per round.** The review averages 1.88 visible intervals per round versus 4.17 on the fixed prompt. Measure draft acceptance by position, proposal cost, rejected work and correction latency. Test confidence-based scheduling and draft coverage. Check the selector, target shortlist, every rollback length and an immediate divergent continuation. Reprofile after each material change. Use Strix, Magnitude and other runtimes for ideas and verify results locally.
+5. **Combine and qualify.** Compare control and candidate in opposite orders on the same machine, without overlapping jobs. Freeze the candidate before final trials. Keep all attempts, labels and independent process IDs. Investigate discrepancies rather than selecting the fastest runs. Treat 225, 250 and 275 agent tok/s as checkpoints. Continue toward 316.32 after reaching 300 while measured opportunities remain. Report any residual gap and the evidence for the remaining costs.
+
+## Correctness, safety and publication
+
+- Require identical prompt and output IDs, rendered bytes, stops and task results against matched controls. Exercise prefix restore, tool continuation, sparse selection and rollback. Carry forward the [known quality limitations](PACKED_ACTIVATIONS.md#correctness-and-scope). A matching output can still contain a coding error.
+- Preserve context, checkpoint precision and KV fidelity. Before each run check for competing processes and at least 23,000 MiB free VRAM. Require at least 640 MiB free at reply boundaries. Check peak CUDA allocation, WDDM dedicated and shared use, host RAM, sustained clocks, temperature, power, PCIe negotiation, sampled RX/TX and requested bytes separately. Reject OOMs, silent truncation, paging regressions and incorrect output.
+- Keep v57 and v4-slim available for rollback. Do not start a server. Stop benchmark and profiler processes after testing. Publish methods, negative results, anonymized measurements and replay commands. Keep raw private histories, model files, binaries and profiler archives local. Update the project guides and commit each turn through the configured GitHub bot.

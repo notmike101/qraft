@@ -12,6 +12,10 @@ The two model files total about **33.75 GiB**. Warpwren maps the large n-gram em
 
 On the measured system, v57 streamed **316.32 visible tokens/s** on a fixed 150,000-token coding prompt, up **107.19%** from v4-slim. All twelve replies exceeded 300 tok/s across two independent starts. The slowest reached **300.95 tok/s**. An empty cache still took about 157 seconds to reach the first token. A separate 74-file investigation grew to 199,194 occupied tokens and streamed at **186.73 tok/s**.
 
+### Next performance goal
+
+The [next campaign](docs/PERFORMANCE_GOAL.md) targets 100 seconds for fresh 150K prefill and 135 seconds for the 192,574-token coding session opening. The aim is to raise four-turn agent generation from 186.73 to at least 300 tok/s and push toward 316.32, while preserving the fixed-prompt result. Run `python tools/goal_budget.py` to see how much time each workload needs to save.
+
 ### Current experiments
 
 The [v57 CUDA study](docs/PACKED_ACTIVATIONS.md) moved activation packing into the kernels that already compute the values. A warp now finds the peak across sparse attention chunks while preserving the order of the weighted sums. Nsight Systems counted **11,280 fewer packing launches** on seed 17. With the same executable and restored prompt, enabling the changes raised pooled speed from 317.96 to 321.32 tok/s.
@@ -139,9 +143,9 @@ These sessions start with source files, investigation history or earlier tool ou
 | Same investigation | v52 | 192,574 → 199,194 | 209.69 s | 1.83 s | 184.56 tok/s |
 | Same investigation | v53 | 192,574 → 199,194 | 209.52 s | 1.80 s | 185.38 tok/s |
 | Same investigation | v54 | 192,574 → 199,194 | 209.78 s | 1.80 s | 184.84 tok/s |
-| Same investigation | v55 | 192,574 → 199,194 | 209.74 s | 1.82 s | **185.42 tok/s** |
+| Same investigation | v55 | 192,574 → 199,194 | 209.74 s | 1.82 s | 185.42 tok/s |
 | Same investigation | v56 | 192,574 → 199,194 | 208.99 s | 1.81 s | 185.17 tok/s |
-| Same investigation | v57 | 192,574 → 199,194 | 209.55 s | 1.80 s | 186.73 tok/s |
+| Same investigation | v57 | 192,574 → 199,194 | 209.55 s | 1.80 s | **186.73 tok/s** |
 | Fix duplicate invoice totals | v30 | 251,669 → 253,404 | 286.30 s | 312 ms | 183.84 tok/s |
 | Decide whether a release passes CI | v30 | 248,830 → 251,539 | 284.52 s | 343 ms | 182.66 tok/s |
 | Trace rare experts, 96 protected per layer | v30 | 251,633 → 256,318 | 288.50 s | 2.57 s | 159.35 tok/s |

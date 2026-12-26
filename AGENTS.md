@@ -48,6 +48,8 @@ With the [model files](benchmarks/README.md#model-files) in place, smoke-test a 
 - Track fresh prefill and TTFT separately from visible generation. Pool generation by dividing total first-to-last token intervals by total streaming seconds. Record PCIe link state under load and GPU memory headroom. Use Nsight Systems for timelines and Nsight Compute for kernel counters. Report profiler captures, saved-prefix experiments, and qualification runs separately.
 - Preserve checked-in calibration fixtures. Keep model weights, executable archives, binary traces, and raw session data local. Update the README, experiment notes, and curated benchmark records when reporting new performance results.
 
+For the [fresh prefill and agent campaign](docs/PERFORMANCE_GOAL.md), run `python tools/goal_budget.py` to reproduce the v57 budgets. Use frozen history inputs for matched measurements. Establish v57 controls for the three near-capacity cases and reserve those histories for independent validation. Keep first-token waits in the follow-up metric and report the full process wall time.
+
 ## Comparing CUDA changes
 
 - For a change that affects certain verification widths, keep the other widths in the timing report. Compare the same prompts and seeds in both execution orders and check round counts, accepted proposals, rollback counts, expert fills and KV requests. If the schedule changes by design, explain it and still check the final outputs.
