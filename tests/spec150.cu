@@ -87,7 +87,7 @@ int main(int argc, char **argv) try {
     bool profile = false, adaptive = false, split = false, vectorHead = false, phase = false, rank = false;
     string promptText, auditPath, drawPath, pagePath, session;
     int Prefix = 150000, Reserve = 512, suffix = 512;
-    bool packMix = false, packOutput = false, warpCombine = false;
+    bool shapeQ8 = false, packMix = false, packOutput = false, warpCombine = false;
     bool windowKV = false, splitPages = false, skipUncertain = false;
     bool six = false, splitFill = false, workLoan = false, byteGate = false, joint = false;
     bool signedDown = false, signedHeadFlag = false, tileOutput = false, rowQ8 = false, scorePanel = false;
@@ -153,6 +153,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--ple-rows") {
             pleBatch = true;
+            continue;
+        }
+        if (s == "--shape-q8") {
+            shapeQ8 = true;
             continue;
         }
         if (s == "--pack-mix") {
@@ -408,6 +412,7 @@ int main(int argc, char **argv) try {
     double start = now();
     Weights w("C:/models/Qwen4-35B-A3B");
     Tokenizer tok(w.a);
+    double mapped = now();
     vector<proposal::bf> prefix;
     bool agent = !session.empty(), fresh = agent || !promptText.empty();
     require(agent || (!countOnly && Reserve == 512), "agent options require --agent-session");
@@ -445,7 +450,9 @@ int main(int argc, char **argv) try {
             return 0;
         require(Prefix >= 2048 && cap <= 262144, "session capacity");
     } else if (fresh) {
+        double tokenize = now();
         prompt = benchmarkPrompt(tok, Prefix, cap, promptText);
+        fprintf(stderr, "fixed_tokens=%d cap=%d tokenize_ms=%.3f\n", Prefix, cap, 1000 * (now() - tokenize));
         std::cerr << "prompt_ids";
         for (int x : prompt)
             std::cerr << " " << x;
@@ -635,7 +642,11 @@ int main(int argc, char **argv) try {
     prefill.panels = panels;
     prefill.floatMatrices = floatMatrices;
     require(!staticQ8 || batchQ8, "static projections need batch Q8");
+    require(!shapeQ8 || staticQ8, "shape projections need static Q8");
     prefill.staticQ8 = staticQ8;
+    prefill.shapeQ8 = shapeQ8;
+    if (shapeQ8)
+        fprintf(stderr, "shape_q8=1\n");
     require(!promptExperts || (fresh && hostPack), "prompt experts need fresh packed input");
     prefill.promptExperts = promptExperts;
     prefill.batchQ8 = batchQ8;
@@ -708,6 +719,7 @@ int main(int argc, char **argv) try {
     } else
         fixture(cp, prompt, "results/prefix-150000.bin", true);
     CHECK(cudaMemGetInfo(&free, &total));
+    fprintf(stderr, "map_tokenizer_ms=%.3f\n", 1000 * (mapped - start));
     fprintf(stderr, "diagnostic=%s load_ms=%.3f free=%zu draft_bytes=%zu vocab=%d target_vocab=%d\n",
             fresh ? "fresh" : "prefix-hit", 1000 * (now() - start), free, draft.a.used, vocab, Vocab);
     require(free >= 640 * MiB, "insufficient spare VRAM");

@@ -148,6 +148,61 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v58 prefill investigation
+
+Read the [sweep and agent measurements](../docs/PREFILL_SWEEPS.md). From the repository root, check the saved data with Python and assertions enabled.
+
+```powershell
+python tools/opening58.py
+python tools/projections58.py
+```
+
+The opening audit checks the archived controls against the historical CSV files, recomputes the per-reply rates, checks the 751 full chunks, and matches the graph node counts to all 851 target rounds. The projection audit checks the two independent CUDA event series and the Nsight Compute counters. The 64-token arm is an exploratory measurement.
+
+For new local runs, use the [fixed setup](#fixed-150k-experiment) and the same machine and model prerequisites as v57. Build the two targets together. Run only one GPU workload at a time with at least 23,000 MiB free, no other inference or profiler processes, and a unique label for each run.
+
+```powershell
+cmake -S . -B build/shape58 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/shape58 --parallel 2 --target spec150 prompt_shapes
+.\build\shape58\prompt_shapes.exe > results/tiles-new.csv
+```
+
+Use [v57 options](v57-args.json) unchanged for the control. Add `--shape-q8` for the experiment. In the workstation's `tools/spec150.py` harness the prompt is inserted after `--fresh`, so remove the prompt string from the argument array before passing it to Python. The historical verifier and prompt archives are required for this harness.
+
+```powershell
+$opts = Get-Content benchmarks/v57-args.json -Raw | ConvertFrom-Json
+$i = [array]::IndexOf($opts, '--fresh') + 1
+if ($i -lt 1) { throw 'missing fixed prompt' }
+$opts = $opts[0..($i-1)] + $opts[($i+1)..($opts.Count-1)]
+$env:QWEN_EXE = (Resolve-Path build/shape58/spec150.exe).Path
+python tools/spec150.py new-fixed-control @opts
+python tools/spec150.py new-fixed-test @opts --shape-q8
+```
+
+For the full agent session, keep the original frozen cache history on disk. The replay uses local tool results and generates each answer again. Without the history, a new checkout can inspect the public data or run a new investigation on its own inputs. It cannot reproduce these specific tokens from the published fingerprints.
+
+```powershell
+$common = @{
+    Case='cache'; Candidate='build/shape58/spec150.exe'; SourceRanks='benchmarks/python314.ids'
+    DraftRows=26624; WidthMs='8,9.25,11.25,13,15.5,17.75'; MarginalRate=250
+    RotateState=$true; FutureKV=$true; PleRows=$true; MixRows=$true
+    QueueReplay=$true; LaneSelector=$true; DirectJournal=$true; PrimeGraphs=$true
+    ShortGate=$true; VectorGate=$true; SplitPages=$true; PackMix=$true
+    PackOutput=$true; WarpCombine=$true; Frozen=$true
+}
+.\tools\bench-agent.ps1 @common -Tag newcontrol
+.\tools\bench-agent.ps1 @common -Tag newtest -ShapeQ8
+```
+
+For diagnostics, pass an existing four-turn cache label to `tools/profile-opening.ps1`. The script validates the executable hash, replays just the first turn and exports an Nsight Systems database. The Nsight Compute probe checks correctness before the profiler range and captures the previous kernel and a selected arm.
+
+```powershell
+.\tools\profile-opening.ps1 -Label new-opening -Arm agent57-cache-newcontrol
+ncu.bat --profile-from-start off --launch-count 2 --set detailed --export profiles/new-hc build/shape58/prompt_shapes.exe blk.0.hc_attn_down_inject.weight 1
+```
+
+The local-only `export` modes expect the original labels, executable hashes, archive paths and profiler reports. They regenerate published CSVs, so leave them out when checking a public checkout. Keep the raw transcripts and Nsight captures private.
+
 ## Model files
 
 Follow the [directory layout](../README.md#place-the-weights). The development machine recorded the following files. The speculative loader uses byte offsets from [the tensor manifest](../results/v2-taps/manifest.txt), so a differently serialized draft can be incompatible even when the tensor shapes match.

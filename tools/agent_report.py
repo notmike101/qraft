@@ -134,6 +134,7 @@ def summary(name, *, persist=True):
                   short_gate="--short-gate" in meta["args"],
                   vector_gate="--vector-gate" in meta["args"],
                   split_pages="--split-pages" in meta["args"],
+                  shape_q8="--shape-q8" in meta["args"],
                   pack_mix="--pack-mix" in meta["args"],
                   pack_output="--pack-output" in meta["args"],
                   warp_combine="--warp-combine" in meta["args"],

@@ -110,6 +110,8 @@ When a producer writes packed activations, check both layouts with the `packed_p
 
 Use `python tools/check57.py` from the repository root to audit the first build that passed both streaming targets. Preserve the [v4-slim reference](benchmarks/v4-args.json) and [v57 measurements](docs/PACKED_ACTIVATIONS.md#two-fresh-starts). Report the narrowest per-reply margin in milliseconds, even when the pooled rate passes. Keep 64-interval windows and multi-turn session results separate from the whole-reply threshold.
 
+For [fresh prefill experiments](docs/PREFILL_SWEEPS.md), run `python tools/opening58.py` and `python tools/projections58.py` to check the published measurements. Time the same executable with the switch off and on. Check both 256 and 240 positions, the 260-row tail and the 260-value input stride. Keep Nsight graph traces separate from qualification runs and report overlap when attributing copy time.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

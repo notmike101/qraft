@@ -158,7 +158,7 @@ template <int T> __global__ void headTile(B w, C x, F out, int n, int m, int bat
 struct Prefill {
     // Optional 8 x 4096 floats. The verifier owns it on the compute stream.
     float4 *verifyScratch = nullptr;
-    bool panels = false, floatMatrices = false, batchQ8 = false, staticQ8 = false;
+    bool panels = false, floatMatrices = false, batchQ8 = false, staticQ8 = false, shapeQ8 = false;
     // Optional 8 MiB in the prefill diagnostic only.
     float4 *stripeScratch = nullptr;
     bool splitTiles = false, promptExperts = false;
@@ -204,8 +204,40 @@ inline void linear(cudaStream_t s, const Tensor &a, C x, F y, int batch, const i
         // different optimal stripe. No changes to any verifier width.
         if (prefill.batchQ8 && (batch == 256 || batch == 240)) {
             int pitch = stride ? stride : n;
-            // Both tile shapes divide 256 and 240 exactly. Padded strides
-            // and other widths keep the general packed projection.
+            if (prefill.shapeQ8 && a.planes == 1) {
+                // Each tile divides both full batches. HC up reads only the
+                // first 256 of the 260 values produced by down/inject.
+                if (n == 8192 && pitch == n && m == 260) {
+                    staticPrompt<4, 8, 2, 1, 5, false, 8192>
+                        <<<dim3((m + 15) / 16, batch / 8), 128, 0, s>>>(a.gpu, x, y, m, batch);
+                    return;
+                }
+                if (n == 256 && pitch == 260 && m == 8192) {
+                    staticPrompt<4, 16, 2, 4, 4, false, 256, 260>
+                        <<<dim3(m / 16, batch / 16), 128, 0, s>>>(a.gpu, x, y, m, batch);
+                    return;
+                }
+                if (n == 4096 && pitch == n && m == 2048) {
+                    staticPrompt<4, 16, 2, 4, 4, false, 4096>
+                        <<<dim3(m / 16, batch / 16), 128, 0, s>>>(a.gpu, x, y, m, batch);
+                    return;
+                }
+                if (n == 2048 && pitch == n && m == 512) {
+                    if (batch == 256)
+                        staticPrompt<4, 8, 2, 4, 5, false>
+                            <<<dim3(m / 16, batch / 8), 128, 0, s>>>(a.gpu, x, y, m, batch);
+                    else
+                        staticPrompt<8, 8, 4, 4, 3, false>
+                            <<<dim3(m / 32, batch / 8), 128, 0, s>>>(a.gpu, x, y, m, batch);
+                    return;
+                }
+                if (n == 512 && pitch == n && m == 2048) {
+                    staticPrompt<8, 8, 2, 8, 4, false, 512>
+                        <<<dim3(m / 32, batch / 8), 128, 0, s>>>(a.gpu, x, y, m, batch);
+                    return;
+                }
+            }
+            // Both tile shapes divide 256 and 240 exactly.
             if (prefill.staticQ8 && n == 2048 && pitch == n && (m == 12288 || m == 8192)) {
                 if (m == 12288)
                     staticPrompt<4, 16, 2, 4, 4, false>

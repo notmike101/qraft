@@ -10,28 +10,33 @@ __device__ __forceinline__ float expandQ8(unsigned packed) {
     return float((signed char)(packed >> (8*Field)));
 }
 
-template<int R,int T,int U,int Stripe,int Blocks,bool Bias>
+template<int R,int T,int U,int Stripe,int Blocks,bool Bias,int N=2048,int Pitch=N>
 __global__ void __launch_bounds__(128,Blocks)
 staticPrompt(B weights, C input, F output, int m, int batch) {
-    constexpr int N=2048;
+    static_assert(N%128==0 && Pitch>=N && Stripe>0);
     static_assert(R*T%32==0 && 32%R==0);
     const int lane=threadIdx.x & 31;
     int block=blockIdx.y*gridDim.x+blockIdx.x;
     int row=((block/(Stripe*gridDim.y))*Stripe + block%Stripe)*4*R+(threadIdx.x/32)*R;
+    // The 260-row HC projection ends with one active warp in its final CTA.
+    if constexpr (N==8192) {
+        static_assert(R==4);
+        if (row>=m) return;
+    }
     int first=(block/Stripe)%gridDim.y*T;
     const unsigned *codes=reinterpret_cast<const unsigned *>(weights)+row*(N/4)+lane;
     const uint2 *groups=reinterpret_cast<const uint2 *>(weights+m*N)+row*(N/128);
     float sums[T][R]={};
 #pragma unroll U
-    for(int k=0;k<16;k++) {
+    for(int k=0;k<N/128;k++) {
         // Load the whole row group before summation. All positions in a
         // given activation group see the same weight bytes.
         unsigned q[R];
         uint2 d[R];
 #pragma unroll
         for(int i=0;i<R;i++) {
-            q[i]=codes[i*512+k*32];
-            d[i]=groups[i*16+k];
+            q[i]=codes[i*(N/4)+k*32];
+            d[i]=groups[i*(N/128)+k];
         }
 #pragma unroll
         for(int f=0;f<4;f++) {
@@ -40,7 +45,7 @@ staticPrompt(B weights, C input, F output, int m, int batch) {
             for(int j=0;j<T;j++) {
                 int pos=first+j;
                 if constexpr(T!=8 && T!=16 && T!=4) pos=min(pos,batch-1);
-                v[j]=input[pos*N+k*128+f*32+lane];
+                v[j]=input[pos*Pitch+k*128+f*32+lane];
             }
 #pragma unroll
             for(int i=0;i<R;i++) {
