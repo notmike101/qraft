@@ -1,0 +1,7 @@
+blockcost sha256 510a0e176d24a995dbd498f90df3dfd6bbd37c49b12fcb9305d541856d32e341
+blockcost.exe --mix-rows-rollback
+exact cases=58 state_bytes=66181120 divergent_logits=14402560 partial_median_ms=0.39130 journal_bytes=78342148 free=700448768
+verified forced loads=59932 plane comparisons=179796
+blockcost.exe --queue-replay-rollback
+queued cases=58 post_branch_bytes=66181120 divergent_logits=14402560 free=698351616
+verified forced loads=59932 plane comparisons=179796

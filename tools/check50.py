@@ -2,7 +2,6 @@
 import csv
 import hashlib
 import json
-from pathlib import Path
 import sys
 
 from check46 import B, FIELDS
@@ -128,6 +127,11 @@ if __name__ == "__main__":
         validate(BASE + LIVE)
     elif task == ["agent"]:
         validate(AGENT, True)
+    elif task == ["pacing"]:
+        from pacing47 import export as intervals
+        validate(BASE + LIVE)
+        validate(AGENT, True)
+        intervals(LIVE + AGENT[1:], B / "v50-pacing.csv")
     elif task == ["prefill"]:
         from check45 import prefill
         prefill(BASE + LIVE)

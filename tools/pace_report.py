@@ -59,8 +59,12 @@ def panel(label, gaps):
     </section>"""
 
 
-def generate(v48=False, v49=False):
-    if v49:
+def generate(v48=False, v49=False, v50=False):
+    if v50:
+        from check50 import AGENT, BASE, LIVE, B
+        previous, current = "v49", "v50"
+        data = read(B / "v49-pacing.csv") + read(B / "v50-pacing.csv")
+    elif v49:
         from pacing49 import AGENT, BASE, LIVE, combined
         previous, current = "v48", "v49"
         data = combined()
@@ -89,6 +93,8 @@ def generate(v48=False, v49=False):
     experiment = "changing residual gate tiles" if v48 else "batching the PLE projections"
     if v49:
         experiment = "repricing verification batches"
+    if v50:
+        experiment = "queuing target replay and scoring candidates with SIMD"
     page = """<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Warpwren · Token pacing</title>
 <style>
@@ -125,4 +131,5 @@ if __name__ == "__main__":
     versions = parser.add_mutually_exclusive_group()
     versions.add_argument("--v48", action="store_true", help="Compare v47 and v48")
     versions.add_argument("--v49", action="store_true", help="Compare v48 and v49")
+    versions.add_argument("--v50", action="store_true", help="Compare v49 and v50")
     generate(**vars(parser.parse_args()))

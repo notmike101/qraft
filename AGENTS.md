@@ -78,7 +78,7 @@ For residual gates, compare both attention and FFN matrices with poisoned output
 
 For speculative width changes, compare the full target outputs, input, stops and arguments independently of the number of proposals. Collect width histograms per reply. Keep offline estimates separate from live decisions and check both against the recorded schedule. Never feed match counts or future token IDs to the serving policy. See [verification costs](docs/VERIFY_COSTS.md).
 
-For changes to draft scoring, compare the individual candidate scores as well as final IDs. `--check-selector --check-list` checks both CPU and target results. Time the same binary without those checks. When moving a stream wait, include both phases on either side in the timing comparison. Confirm which buffers and streams the next round can touch before rollback ends.
+For changes to draft scoring, compare the individual candidate scores as well as final IDs. `--check-selector --check-list` checks both CPU and target results. Time the same binary without those checks. When moving a stream wait, include both phases on either side in the timing comparison. Confirm which buffers and streams the next round can touch before rollback ends. Use both `blockcost.exe --mix-rows-rollback` and `blockcost.exe --queue-replay-rollback` to check state before and after an immediate divergent continuation. See the [ordering test](docs/QUEUED_REPLAY.md#stress-test-for-the-stream-dependency).
 
 ## Repository operations
 

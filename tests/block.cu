@@ -3,12 +3,16 @@
 // Optimistic cost of block verification. Teacher-forced continuations are
 // test inputs only. No candidates are generated, sampled or counted as output.
 #include <cuda_profiler_api.h>
-static void rollbackTest(Engine &e, Checkpoint &cp, const vector<int> &seq) {
+static void rollbackTest(Engine &e, Checkpoint &cp, const vector<int> &seq, bool queued) {
     // Compare divergent suffixes, all rollback lengths and partial QSA
     // blocks with a clean sequence of single-position evaluations.
     Arena storage;
     storage.alloc(sizeof(VerifyJournal) + 256);
     e.journal = storage.get<VerifyJournal>(1);
+    if (queued) {
+        require(e.replayGraph && e.rotateState, "expected graph replay with rotating state");
+        e.enableVerifyList();
+    }
     const int vocab = 248320;
     auto state = std::make_unique<Recurrent>(), check = std::make_unique<Recurrent>();
     vector<float> target(vocab), after(vocab);
@@ -27,8 +31,11 @@ static void rollbackTest(Engine &e, Checkpoint &cp, const vector<int> &seq) {
             require(cp.restore(branch) == 150000, "reference restore");
             for (int p = 150000; p < begin + keep; p++)
                 e.run(branch, p, 1, true);
-            CHECK(cudaMemcpy(state.get(), e.state, sizeof(Recurrent), cudaMemcpyDeviceToHost));
+            if (!queued)
+                CHECK(cudaMemcpy(state.get(), e.state, sizeof(Recurrent), cudaMemcpyDeviceToHost));
             e.run(branch, begin + keep, 1, true);
+            if (queued)
+                CHECK(cudaMemcpy(state.get(), e.state, sizeof(Recurrent), cudaMemcpyDeviceToHost));
             CHECK(cudaMemcpy(target.data(), e.verifyOutput, vocab * 4, cudaMemcpyDeviceToHost));
             require(cp.restore(seq) == 150000, "candidate restore");
             for (int p = 150000; p < begin; p++)
@@ -81,8 +88,13 @@ static void rollbackTest(Engine &e, Checkpoint &cp, const vector<int> &seq) {
             }
             double start = now();
             if (width > 1) e.commitPrefix(keep);
-            e.sync();
-            if (keep > 0 && keep < width)
+            // Immediately reuse host staging, even before a draft could finish.
+            // The next target graph is the first host wait in queued mode.
+            if (queued)
+                e.run(branch, begin + keep, 1, true);
+            else
+                e.sync();
+            if (!queued && keep > 0 && keep < width)
                 replay.push_back(1000 * (now() - start));
             if (e.rotateState)
                 require(e.alternateState == (alternate != (width > 1 && keep > 0)), "state parity");
@@ -91,7 +103,8 @@ static void rollbackTest(Engine &e, Checkpoint &cp, const vector<int> &seq) {
                 CHECK(cudaMemcpy(check->state, e.journal->before.state, sizeof(Recurrent::state),
                                  cudaMemcpyDeviceToHost));
             require(!memcmp(state.get(), check.get(), sizeof(Recurrent)), "replayed recurrent state mismatch");
-            e.run(branch, begin + keep, 1, true);
+            if (!queued)
+                e.run(branch, begin + keep, 1, true);
             CHECK(cudaMemcpy(after.data(), e.verifyOutput, vocab * 4, cudaMemcpyDeviceToHost));
             require(!memcmp(target.data(), after.data(), vocab * 4), "divergent suffix logits");
             size_t free;
@@ -105,9 +118,13 @@ static void rollbackTest(Engine &e, Checkpoint &cp, const vector<int> &seq) {
                 checkPrefix(keep, trial != 0);
     }
     std::sort(replay.begin(), replay.end());
-    printf("exact cases=%d state_bytes=%zu divergent_logits=%d partial_median_ms=%.5f journal_bytes=%zu "
-           "free=%zu\n",
-           cases, sizeof(Recurrent), cases * vocab, replay[replay.size() / 2], sizeof(VerifyJournal), low);
+    if (queued)
+        printf("queued cases=%d post_branch_bytes=%zu divergent_logits=%d free=%zu\n",
+               cases, sizeof(Recurrent), cases * vocab, low);
+    else
+        printf("exact cases=%d state_bytes=%zu divergent_logits=%d partial_median_ms=%.5f journal_bytes=%zu "
+               "free=%zu\n",
+               cases, sizeof(Recurrent), cases * vocab, replay[replay.size() / 2], sizeof(VerifyJournal), low);
     if (e.overlapDown)
         printf("verified forced loads=%lld plane comparisons=%lld\n", forced, 3 * forced);
     e.publishState();
@@ -133,7 +150,8 @@ int main(int argc, char **argv) try {
     bool laneUp = option == "--lane-up" || option == "--lane-both";
     bool laneDown = option == "--lane-down" || option == "--lane-both";
     bool singleOverlap = option == "--single-overlap";
-    const bool mixBatch = option == "--mix-rows";
+    const bool queueReplay = option == "--queue-replay" && rollback;
+    const bool mixBatch = queueReplay || option == "--mix-rows";
     const bool pleBatch = mixBatch || option == "--ple-rows";
     const bool rotateState = pleBatch || option == "--rotate-state";
     int coldGates = option == "--cold-gate" ? 1 : (option == "--cold-separate" || rotateState) ? 2 : 0;
@@ -427,7 +445,7 @@ int main(int argc, char **argv) try {
     }
     if (rollback) {
         select(true);
-        rollbackTest(e, cp, seq);
+        rollbackTest(e, cp, seq, queueReplay);
         return 0;
     }
     for (int b : {1, 2, 4, 8}) {

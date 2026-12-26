@@ -14,6 +14,14 @@ A rejected proposal leaves a valid prefix of the target batch. For example, if t
 4. With `--queue-replay`, the host can submit that draft without first synchronizing the target stream. The next target run writes its bank selector and transfers staged token data on the same stream as the replay. CUDA orders those writes after the replay. The next host read still waits for the complete target run.
 5. The last round, EOS and short tails still drain pending rollback explicitly. The switch requires staged graph verification, overlapping replay and queued draft publication. It excludes the draft bypass mode.
 
+### Stress test for the stream dependency
+
+The [block test](../tests/block.cu) starts with each of the two DeltaNet buffers active and exercises every commitment length at widths 2, 3, 4, 6 and 8, plus one-position decoding. It forces all routes to miss before processing the speculative batch. One variant checks state after a synchronized rollback. The queued variant immediately stages a divergent token and submits another target graph on the same stream, with no CPU wait between the two operations. It checks the resulting state *after* that extra token. A clean sequence of single-position evaluations supplies the reference in both cases.
+
+[Both modes](../benchmarks/v50-rollback.txt) passed 58 cases each. Each compared 66,181,120 state bytes per case, 14,402,560 divergent logits in total and 179,796 expert planes across 59,932 forced loads. Minimum free VRAM in the queued test was 666 MiB.
+
+Build `blockcost` and run `blockcost.exe --mix-rows-rollback` and `blockcost.exe --queue-replay-rollback` against the local prefix. This test stresses target ordering without a draft to hide a race. The full 150K runs additionally exercise live proposal graphs on the other stream.
+
 ## CPU candidate scores
 
 The [SSE2 selector](../src/selector.h) widens BF16 codebook entries by placing their bits in the upper half of an FP32 word. It forms 256 products of the predecessor row and hidden vector once for each draft position. Four matching successor values enter one SIMD register. A lane owns one candidate from start to finish. It adds its 256 products to its original logit in the scalar order. No horizontal reduction or change to tie handling is needed. The next position still depends on the winning token.
@@ -97,3 +105,44 @@ python tools/trace50.py
 ```
 
 With the original local logs, `python tools/check50.py fixed` checks both starts against v49. Run `python tools/trace50.py export` to verify the capture and binary identities, check the 101 replay kernels and regenerate the overlap table.
+
+## Four-turn coding investigation
+
+The [frozen session](../benchmarks/sessions.csv) examined expert caching in 74 files. The opening prompt contained 192,574 tokens and the fourth turn ended at 199,194. The same 4,515 output IDs, bytes, stop conditions and tool feedback matched v49. The first turn still reached the 1,536-token cap and included a calculation error.
+
+| Measurement | v49 | v50 |
+| --- | ---: | ---: |
+| Fresh prefill | 210.29 s | 209.37 s |
+| Generation across four turns | 181.63 tok/s | 182.77 tok/s |
+| Three follow-ups including first-token waits | 140.41 tok/s | 141.13 tok/s |
+| Full process with startup and prefill | 17.74 tok/s | 17.88 tok/s |
+| Slowest window over 64 intervals | 106.99 tok/s | 106.52 tok/s |
+| Longest inter-token gap | 55.39 ms | 57.70 ms |
+
+The v50 process took 252.47 seconds. Minimum free memory at turn boundaries was 812 MiB. All four generation rates rose slightly, but the slowest window and longest pause got worse. The [width table](../benchmarks/v50-session-widths.csv) accounts for 2,420 rounds. Of those, 1,694 verified one or two positions. Generation averaged 1.86 visible intervals per round, versus 4.10 at 150K. The session requested 22.33 GB of expert weights and 3.45 GB of KV pages on both versions. This pair measures the same agent inputs and replies. It cannot separate the effects of different context lengths, text and acceptance rates on the gap relative to the fixed prompt.
+
+Run `python tools/pace_report.py --v50` for the [interval comparison](../benchmarks/v50-pacing.csv). For a new session, add `-QueueReplay -LaneSelector` to the v49 PowerShell agent command and choose a new tag. Use `python tools/check50.py agent` for the original local run.
+
+## How much delay tracks expert transfers?
+
+The [round table](../benchmarks/v50-demand.csv) pairs an independent diagnostic route capture with the visible timestamps of the two unprofiled starts. The diagnostic used a saved prompt, so it had different expert capacity. The [replay](../tools/demand50.py) first checks those cache misses by layer, then recalculates placement using the actual fresh budget of 8,939 slots. On both starts, the replay matches all six measured expert counts and byte totals. It also verifies that the observed pauses over 1 ms line up with every proposal round. That timing threshold is specific to these recordings. No diagnostic routes, token matches or timings enter the running engine.
+
+| Seed | Expert requests | Absent at startup and never previously requested | Other fills | Time to save per stream |
+| --- | ---: | ---: | ---: | ---: |
+| 16 | 796.35 MB | 634.26 MB | 162.10 MB | 72.44–75.88 ms |
+| 17 | 369.12 MB | 211.25 MB | 157.88 MB | 69.17–82.17 ms |
+| 20 | 225.62 MB | 86.43 MB | 139.18 MB | 12.50–15.00 ms |
+
+The first appearance of an absent expert requires a fetch under any demand-only policy with the same starting slots. Across all six replies those first accesses total 1,079.34 MB per process. Reducing the number of protected experts from 96 to 16 or zero left all 819 misses unchanged. An offline [eviction comparison](../benchmarks/v50-eviction.csv) with advance knowledge of every future access still fetched 1,083.94 MB with 96 protected slots. That hypothetical policy helps estimate the remaining opportunity. The live engine cannot know future routes.
+
+To estimate the relation to visible pauses, the analysis fits each start separately. It omits the first use of each width and each rollback length to reduce graph creation effects, retaining 507 of 518 rounds. The response is the gap before the next burst of visible tokens. Predictors are a separate intercept per seed and width, the previous replay length as a category, the number of distinct layer and expert pairs and MB requested from the expert cache's backing store.
+
+| Fit | Start A | Start B |
+| --- | ---: | ---: |
+| Additional gap per MB of requested experts | 134.23 µs | 133.71 µs |
+| Root mean squared error with bytes | 0.176 ms | 0.179 ms |
+| Root mean squared error without bytes | 0.542 ms | 0.541 ms |
+
+These coefficients describe associations on the recorded schedule. They include any correlated work, such as cold gate execution, and cannot establish bus bandwidth or guarantee a speedup. For seed 17, the fit associates about **49 ms** with all expert transfers, below the 69–82 ms that reply needs. The 158 MB beyond first accesses corresponds to about 21 ms. For seed 16, most of the transfer volume comes from initial placement. This makes initial coverage and concurrent transfers worth testing alongside faster matrix products. Changing the eviction rule alone has limited room.
+
+Use `python tools/demand50.py` with NumPy to reproduce the fit. The original diagnostic added `--audit-experts results/v50-routes.bin --audit-draws results/v50-draw.csv` to the saved-prefix candidate. The raw capture stays local. The public tables contain no token text or expert IDs.
