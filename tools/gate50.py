@@ -15,10 +15,13 @@ def report():
     assert [int(r["reply"]) for r in rows] == list(range(6))
     weights = {b: sum(int(r[f"w{b}"]) for r in rows) for b in (4, 6, 8)}
     assert weights == {4: 61, 6: 80, 8: 158}
-    data = read_samples(FILE)
+    summarize(read_samples(FILE), weights)
+
+
+def summarize(data, weights):
     for q in LAYERS:
         print("format", q, "microseconds per layer, weighted and individual changes in %")
-        print("arm     us A     us B     % A     % B     % w4    % w6    % w8   wins/12")
+        print("arm     us A     us B     % A     % B ", *(f"  % w{b} " for b in weights), "  wins/12")
 
         def cost(arm, runs="ab", widths=weights):
             return sum(weights[b] * median(data[tag, offset, b, q, arm].values())

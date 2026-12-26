@@ -145,8 +145,13 @@ template<int Type> void launchGate(int l,int b,int arm,cudaStream_t s) {
     constexpr int unroll = Type == Q4K ? 4 : 2;
     if (arm >= 7)
         packInputs<<<dim3(4,b),128,0,s>>>(p->input,reinterpret_cast<float4 *>(p->packed),2048,2048);
+#ifdef Q4_FORCE_INPUT
+    constexpr bool vectorLoad = true;
+#else
+    constexpr bool vectorLoad = false;
+#endif
     #define INPUT_CASE(ID, K, U, TRIPLE) case ID: \
-        tiledGate<Type,128,K,U,17,2,2,8,(Type==Q4K?2:0),TRIPLE,(ID!=0)> \
+        tiledGate<Type,128,K,U,17,2,2,8,(Type==Q4K?2:0),TRIPLE,(ID!=0),false,(ID!=0 && vectorLoad)> \
             <<<dim3(128,8*b+(b+1)/2),128,0,s>>>(h.bank,h.gate,h.up,ID?p->packed:p->input, \
                                                  p->result,p->slots,p->peers,8*b); break
     switch (arm) {

@@ -251,6 +251,7 @@ def main():
     p.add_argument("--direct-journal", action="store_true")
     p.add_argument("--prime-graphs", action="store_true")
     p.add_argument("--short-gate", action="store_true")
+    p.add_argument("--vector-gate", action="store_true")
     p.add_argument("--signed-down",action="store_true")
     p.add_argument("--finish-down",action="store_true")
     p.add_argument("--finish-gate",action="store_true")
@@ -319,7 +320,7 @@ def main():
     interactive = a.case in ("cursor","retry","ledger","rollout")
     opts = ["--agent-session",str(root),"--runs", "6" if interactive else "4",
             "--max-new", "768" if interactive else "1536"]
-    for flag in ("group_draft","known_input","warp_scales","window_kv","host_six","split_fill","draft_workspace","byte_gate","joint_panels","static_q8","single_gate","single_overlap","page_filter","interleave_gate","prompt_experts","multi_row","lane_mixer","bias_gate","draft_tiles","signed_down","signed_head","finish_down","tensor_window","finish_gate","finish_panel","tile_norm","group_three","shift_gate","tile_head","row_q8","score_panel","route_panel","panel_down","cold_gate","cold_separate","rotate_state","future_kv","ple_rows","mix_rows","queue_replay","lane_selector","direct_journal","prime_graphs","short_gate","row_aging","share_head","skip_uncertain"):
+    for flag in ("group_draft","known_input","warp_scales","window_kv","host_six","split_fill","draft_workspace","byte_gate","joint_panels","static_q8","single_gate","single_overlap","page_filter","interleave_gate","prompt_experts","multi_row","lane_mixer","bias_gate","draft_tiles","signed_down","signed_head","finish_down","tensor_window","finish_gate","finish_panel","tile_norm","group_three","shift_gate","tile_head","row_q8","score_panel","route_panel","panel_down","cold_gate","cold_separate","rotate_state","future_kv","ple_rows","mix_rows","queue_replay","lane_selector","direct_journal","prime_graphs","short_gate","vector_gate","row_aging","share_head","skip_uncertain"):
         if getattr(a,flag):
             opts.append("--"+flag.replace("_","-"))
     if a.draw_trace:

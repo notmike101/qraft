@@ -150,7 +150,8 @@ int main(int argc, char **argv) try {
     bool laneUp = option == "--lane-up" || option == "--lane-both";
     bool laneDown = option == "--lane-down" || option == "--lane-both";
     bool singleOverlap = option == "--single-overlap";
-    const bool shortGate = option == "--short-gate";
+    const bool vectorGate = option == "--vector-gate";
+    const bool shortGate = vectorGate || option == "--short-gate";
     const bool directJournal = shortGate || option == "--direct-journal" || option == "--queued-journal";
     const bool queueReplay = (shortGate || option == "--queue-replay" || option == "--queued-journal") && rollback;
     const bool mixBatch = directJournal || queueReplay || option == "--mix-rows";
@@ -356,6 +357,7 @@ int main(int argc, char **argv) try {
             e.groupThree=groupThree;
             e.shiftGate=shiftGate;
             e.shortGate=shortGate;
+            e.vectorGate=vectorGate;
             e.tileOutput=tileOutput;
             e.rowQ8=rowQ8;
             e.scorePanel=scorePanel;

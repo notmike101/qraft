@@ -595,7 +595,8 @@ struct Engine {
     bool rowQ8 = false, scorePanel = false;
     bool panelDownEnabled = false, routePanelEnabled = false;
     int coldGates = 0;
-    bool tileNorm = false, groupThree = false, shiftGate = false, shortGate = false, tileOutput = false;
+    bool tileNorm = false, groupThree = false, shiftGate = false, tileOutput = false;
+    bool shortGate = false, vectorGate = false;
     bool laneMixer = false, biasGate = false, signedOutput = false, finishDown = false;
     void packSignedOutput() {
         require(decoding && !signedOutput && headLayout && vectorHead && verifyOutput, "signed head transition");
@@ -1603,7 +1604,19 @@ struct Engine {
                                         <<<grid,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen,peers,8*b);
                             } else if (shiftGate && b >= 4) {
                                 dim3 interleaved(128,8*b+(b+1)/2);
-                                if (bank.gate == 589824)
+                                if (vectorGate) {
+                                    // The cold stream still uses the original input. The resident and
+                                    // shared experts reuse the projection scratch on the main stream.
+                                    auto buf = prefill.verifyScratch;
+                                    require(buf, "vector gate requires activation scratch");
+                                    packInputs<<<dim3(4,b),128,0,s>>>(a.input,buf,2048,2048);
+                                    if (bank.gate == 589824)
+                                        tiledGate<Q4K,128,8,8,17,2,2,8,2,0,true,false,true>
+                                            <<<interleaved,128,0,s>>>(bank,g,u,(C)buf,a.x,a.chosen,peers,8*b);
+                                    else
+                                        tiledGate<Q5K,128,8,8,17,2,2,8,0,0,true,false,true>
+                                            <<<interleaved,128,0,s>>>(bank,g,u,(C)buf,a.x,a.chosen,peers,8*b);
+                                } else if (bank.gate == 589824)
                                     tiledGate<Q4K,128,8,4,17,2,2,8,2>
                                         <<<interleaved,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen,peers,8*b);
                                 else

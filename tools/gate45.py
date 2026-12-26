@@ -29,17 +29,17 @@ def export(path_template="results/v45-pair-{}.log", dest=FILE):
         w.writerows(rows)
 
 
-def read_samples(source=FILE):
+def read_samples(source=FILE, widths=WIDTHS):
     data = defaultdict(dict)
     with source.open() as f:
         for r in csv.DictReader(f):
             key = (r["run"], int(r["offset"]), int(r["width"]), int(r["type"]), int(r["arm"]))
             i = int(r["pass"])
-            assert key[0] in ("a", "b") and key[1] in (24, 96) and key[2] in WIDTHS
+            assert key[0] in ("a", "b") and key[1] in (24, 96) and key[2] in widths
             assert int(r["layers"]) == LAYERS[key[3]] and 0 <= key[4] <= 13
             assert i not in data[key] and 0 <= i < 8 and 0 < float(r["us_per_layer"]) < 10000
             data[key][i] = float(r["us_per_layer"])
-    assert len(data) == 2 * 2 * 3 * 2 * 14 and all(len(v) == 8 for v in data.values())
+    assert len(data) == 2 * 2 * len(widths) * 2 * 14 and all(len(v) == 8 for v in data.values())
     return data
 
 

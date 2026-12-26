@@ -34,6 +34,8 @@ for build in ("v4-slim", "v30", "v32", "v33", "v37", "v38", "v39", "v40", "v41",
 
 The stored fingerprints allow comparisons of the records. Independent byte verification requires the original or newly generated outputs. For ID fingerprints, join decimal token IDs with single ASCII spaces and hash the result without a trailing newline. [Process metadata](recordings.json) gives the complete stdout, prompt and binary hashes. Each pair lists the first start before the second.
 
+Run `python tools/gate53.py` for the [one to three position](v53-short.csv), [packed input](v53-input.csv) and [explicit vector load](v53-vector.csv) expert replays. Run `python tools/trace53.py` for the [Nsight Systems](v53-nodes.csv) and [Compute](v53-counters.csv) checks. The [gate study](../docs/SHORT_GATES.md) separates kernel timings from complete requests.
+
 The [v52 setup study](../docs/GRAPH_SETUP.md) includes [restored timings](v52-saved.csv), [time to each token milestone](v52-latency.csv) and the [fresh trial](v52-fresh.csv). Recalculate with `python tools/check52.py` and `python tools/width48.py --v52`. Inspect [host samples](v52-host.txt), [phase costs](v52-cost.txt), [widths](v52-fixed-widths.csv) and [prompt processing](v52-prefill.csv) separately.
 
 The [v51 direct journal study](../docs/DIRECT_JOURNAL.md) compares [restored prefixes](v51-saved.csv), [Nsight Systems intervals](v51-trace.csv), [Nsight Compute counters](v51-ncu.txt) and [rollback tests](v51-rollback.txt). Run `python tools/check51.py`, `python tools/trace51.py` and `python tools/width48.py --v51` for offline summaries. The [prefill log](v51-prefill.csv), [host samples](v51-host.txt), [width counts](v51-fixed-widths.csv) and [round costs](v51-cost.txt) describe the separate two-start trial.

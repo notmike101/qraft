@@ -1,0 +1,4 @@
+arm,duration_ns,registers,occupancy_pct,dram_read_bytes,instructions,global_load_sectors,local_load_sectors,l1_hit_pct,l1_throughput_pct,long_scoreboard_pct,mio_throttle_pct,lg_throttle_cycles
+0,89504,64,60.58,52701056,34873856,12657996,0,87.14,63.67,34.05,0.76,0.26
+1,96640,64,60.61,52710144,34520064,38989971,0,95.87,89.23,31.10,3.13,1.26
+6,83680,64,60.20,52762240,32444928,12644850,0,87.25,43.87,30.74,0.16,0.01

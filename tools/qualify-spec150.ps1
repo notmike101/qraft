@@ -14,6 +14,7 @@ param(
     [switch]$DirectJournal,
     [switch]$PrimeGraphs,
     [switch]$ShortGate,
+    [switch]$VectorGate,
     [string]$SourceRanks,
     [switch]$Quad,
     [switch]$Calibrated,
@@ -155,6 +156,7 @@ try {
     if ($DirectJournal) { $options += '--direct-journal' }
     if ($PrimeGraphs) { $options += '--prime-graphs' }
     if ($ShortGate) { $options += '--short-gate' }
+    if ($VectorGate) { $options += '--vector-gate' }
     if ($FusedVerification) {
         $options += @('--fuse-hc','--overlap-qsa','--overlap-replay','--graph-commit')
     }
