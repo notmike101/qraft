@@ -98,6 +98,8 @@ When sharing weights between positions, track the number of independent warps pe
 
 For a full warm capture, use [the reply profiler](docs/WARM_REPLY.md) and count every target graph through EOS. Match the actual width sequence and verify the prelude, captured text and binary identity. Node tracing changes graph submission time and can reduce expert slots. Reconstruct the measured capacity before estimating transfers. Keep new verifier switches above the long option chain to stay within MSVC's nesting limit.
 
+When changing the proposal table, keep the ranking independent of generated answers. Compare target IDs and bytes even if the draft schedules differ. Measure actual expert slots separately for restored and fresh starts. A [larger table](docs/DRAFT_COVERAGE.md) reduced restored capacity while leaving fresh capacity unchanged.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

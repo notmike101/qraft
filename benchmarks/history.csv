@@ -44,3 +44,4 @@ v51,307.97116,155.440273,Write projections to the DeltaNet journal and prepare c
 v52,309.472267,156.392193,Prepare verification graphs during expert placement and overlap draft warmup with KV compaction.
 v53,312.586973,155.357944,Specialize short expert gates and use explicit vector loads at widths four through eight.
 v54,314.401265,155.748213,"Redistribute the same 96,000 prompt page slots across eight attention layers."
+v55,315.496015,155.426223,"Expand the source-ranked draft table from 24,576 to 26,624 rows."
