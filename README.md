@@ -14,7 +14,7 @@ On the measured system, v55 streamed **315.50 visible tokens/s** on a fixed 150,
 
 ### Current experiments
 
-The [v56 batch size study](docs/BATCH_COSTS.md) tested three alternatives to the linear price curve. On a restored prefix, the slowest of twelve replies reached 304.40 tok/s with the selected schedule. Those runs skip prompt processing.
+The [v56 batch size study](docs/BATCH_COSTS.md#two-fresh-starts) raised the slowest reply from 293.27 to **298.86 tok/s** with two independent fresh starts. Ten of twelve replies cleared 300. Pooled generation fell to 312.55 tok/s, so v55 remains the fastest overall configuration. The two seed 17 replies still need 6.14 and 4.43 ms less streaming time.
 
 The [v55 proposal table](docs/DRAFT_COVERAGE.md) gives DFlash2 26,624 candidate rows. The target still samples all 248,320. Seed 20 needed two fewer verification rounds per start, saving most of the 46.91 ms gained over v54. The [full-reply Nsight study](docs/WARM_REPLY.md) shows why a batch of eight can cost more late in the slowest reply. The router picked more distinct experts and attention requested more pages.
 
@@ -101,6 +101,7 @@ Each configuration started twice in separate processes. Each process evaluated a
 | v53 | 312.59 | 299.60 | 315.56 | 292.50 | 155.36 s | 156.68 s | 17.28 ms |
 | v54 | 314.40 | 300.13 | 317.68 | 291.47 | 155.75 s | 157.07 s | 17.21 ms |
 | v55 | **315.50** | 299.85 | 319.11 | 293.27 | 155.43 s | 156.75 s | 17.19 ms |
+| v56 | 312.55 | 300.96 | 315.18 | **298.86** | 156.64 s | 157.96 s | 17.41 ms |
 
 Fresh and reused rates cover two and ten replies respectively. Prefill and time to first token are means across fresh starts, excluding model load. The gap column gives the median of the twelve per-reply 95th percentile token gaps.
 
@@ -108,7 +109,7 @@ Fresh and reused rates cover two and ten replies respectively. Prefill and time 
 
 The two independent v55 starts reached 316.44 and 314.56 tok/s, above the 305.351 tok/s pooled target. [Individual replies](docs/DRAFT_COVERAGE.md#two-fresh-starts) ranged from 293.27 to 381.59 tok/s. Seed 16 missed 300 tok/s once and seed 17 missed in both processes. The full goal remains open. The ordinary CLI uses a different decode path.
 
-[All 276 measured streams](benchmarks/coding150k.csv) · [Executable and output fingerprints](benchmarks/recordings.json) · [46 development stages](benchmarks/history.csv)
+[All 288 measured streams](benchmarks/coding150k.csv) · [Executable and output fingerprints](benchmarks/recordings.json) · [47 development stages](benchmarks/history.csv)
 
 ### Coding sessions with tool feedback
 
@@ -136,14 +137,15 @@ These sessions start with source files, investigation history or earlier tool ou
 | Same investigation | v53 | 192,574 → 199,194 | 209.52 s | 1.80 s | 185.38 tok/s |
 | Same investigation | v54 | 192,574 → 199,194 | 209.78 s | 1.80 s | 184.84 tok/s |
 | Same investigation | v55 | 192,574 → 199,194 | 209.74 s | 1.82 s | **185.42 tok/s** |
+| Same investigation | v56 | 192,574 → 199,194 | 208.99 s | 1.81 s | 185.17 tok/s |
 | Fix duplicate invoice totals | v30 | 251,669 → 253,404 | 286.30 s | 312 ms | 183.84 tok/s |
 | Decide whether a release passes CI | v30 | 248,830 → 251,539 | 284.52 s | 343 ms | 182.66 tok/s |
 | Trace rare experts, 96 protected per layer | v30 | 251,633 → 256,318 | 288.50 s | 2.57 s | 159.35 tok/s |
 | Same discussion, 16 protected | v30 | 251,633 → 256,318 | 290.07 s | 2.36 s | 160.96 tok/s |
 
-The [v55 workload comparison](docs/DRAFT_COVERAGE.md#four-turn-agent-session) shows that batches of four or more positions consumed 70.75% of verification time on the fixed prompt and 24.40% in the cache review. The investigation averaged 1.87 visible intervals per verification round, versus 4.12 on the fixed prompt. It also requested 22.30 GB of expert weights. The longer context and different text both matter. These measurements cannot isolate a context-length penalty.
+The [v56 workload comparison](docs/BATCH_COSTS.md#four-turn-agent-session) shows that batches of four or more positions consumed 69.17% of verification time on the fixed prompt and 22.49% in the cache review. The investigation averaged 1.88 visible intervals per verification round, versus 4.17 on the fixed prompt. It also requested 22.36 GB of expert weights. The longer context and different text both matter. These measurements cannot isolate a context-length penalty.
 
-The [interactive pacing report](benchmarks/README.md#compare-delivery-within-a-reply) compares v54 and v55 within each reply. The slowest 64-interval window fell from 223.12 to 222.05 tok/s on the fixed prompt and from 116.34 to 114.75 tok/s during the agent investigation. Run `python tools/pace_report.py --v55` and open `results/v55-pacing.html`.
+The [interactive pacing report](benchmarks/README.md#compare-delivery-within-a-reply) compares v55 and v56 within each reply. The slowest 64-interval window fell from 222.05 to 211.95 tok/s on the fixed prompt and rose from 114.75 to 116.22 tok/s during the agent investigation. Run `python tools/pace_report.py --v56` and open `results/v56-pacing.html`.
 
 **Task quality matters.** The invoice repair failed. The release checker passed 19 revised cases twice, but the model misstated the aggregate speed. The first cache-review answer reached its 1,536-token cap and contained a calculation error. [Per-turn data](benchmarks/sessions.csv) includes EOS, accepted proposals, traffic, latency and individual checks. A passing check can cover just one part of a task.
 
@@ -151,7 +153,7 @@ The [interactive pacing report](benchmarks/README.md#compare-delivery-within-a-r
 
 - **Hybrid backbone.** Forty blocks alternate three Gated DeltaNet layers with one sparse attention layer. Four residual streams connect the blocks. The engine handles recurrent state, convolution history, sparse attention pages and n-gram boundaries during restores.
 - **Batched verification.** A five-layer BF16 DFlash2 model proposes up to seven tokens. The target processes the pending token and proposals together, reusing weights across positions. The policy chooses widths of 1, 2, 3, 4, 6 or 8 using confidence and measured costs.
-- **Full target sampling.** The v55 draft uses 26,624 source-ranked rows. Versions v45 through v54 use 24,576. The v44 draft uses a prompt-aware subset of 65,536 rows. The target samples over its full 248,320-token vocabulary. On a mismatch it emits the target’s correction and discards speculative state beyond the committed prefix.
+- **Full target sampling.** The v55 and v56 drafts use 26,624 source-ranked rows. Versions v45 through v54 use 24,576. The v44 draft uses a prompt-aware subset of 65,536 rows. The target samples over its full 248,320-token vocabulary. On a mismatch it emits the target’s correction and discards speculative state beyond the committed prefix.
 - **CUDA execution.** Custom packed matrix kernels, warp reductions and CUDA Graphs reduce repeated work. The v32 proposal attention path uses TF32 inputs and FP32 accumulation. The target retains its original mixed quantization.
 - **Memory placement.** Prefill and decode use different layouts. The engine moves weights into a resident expert cache after prefill, protects hot entries and overlaps demand transfers with arithmetic where possible.
 
@@ -206,7 +208,7 @@ For long-context experiments, follow the [benchmark instructions](benchmarks/REA
 
 ## Validation and limitations
 
-The saved v55, v54, v53, v52, v51, v50, v49, v48, v47, v46, v45, v44, v43, v42, v41, v40, v39, v38, v37, v33, v32, v30 and v4-slim runs used the same fixed input and seeds 16–21. They matched on all 4,262 visible token IDs, rendered output bytes and twelve EOS stops. The matched v30, v32, v33, v39, v40, v41, v42, v43, v44, v45, v46, v47, v48, v49, v50, v51, v52, v53, v54 and v55 cache investigations produced the same 4,515 output tokens. These checks establish parity for the recorded inputs. They do not establish general model accuracy. The fixed answers still fail one included assertion and three fractional-input probes across the six seeds.
+The saved v56, v55, v54, v53, v52, v51, v50, v49, v48, v47, v46, v45, v44, v43, v42, v41, v40, v39, v38, v37, v33, v32, v30 and v4-slim runs used the same fixed input and seeds 16–21. They matched on all 4,262 visible token IDs, rendered output bytes and twelve EOS stops. The matched v30, v32, v33, v39, v40, v41, v42, v43, v44, v45, v46, v47, v48, v49, v50, v51, v52, v53, v54, v55 and v56 cache investigations produced the same 4,515 output tokens. These checks establish parity for the recorded inputs. They do not establish general model accuracy. The fixed answers still fail one included assertion and three fractional-input probes across the six seeds.
 
 Warpwren is a research snapshot for this model and hardware. The repository includes the native code, experiments, tests, selected calibration inputs and benchmark tables. Some historical analysis scripts depend on earlier binaries, local fixtures and profiler captures that are absent from the checkout. The documented reproduction paths identify those boundaries.
 

@@ -53,6 +53,7 @@ COLLECTION = [
     ("v53-live-both", "Specialized short and vectorized wide gates", "v53-live-both.html"),
     ("v54-live-split", "Layer-specific KV page budgets", "v54-live-split.html"),
     ("v55-live-source", "26,624 source-ranked draft rows", "v55-live-source.html"),
+    ("v56-live-edge", "Verification prices for the slowest replies", "v56-live-edge.html"),
 ]
 
 
@@ -75,13 +76,13 @@ def collect(limit):
             # same exact ID and byte checks across policies below.
             # Changing draft rows changes the width and expert request sequence.
             # The two starts must still agree, including their request counts.
-            if tag == "v55-live-source":
-                # Only the proposer changed. The target draws and text must still match.
+            if tag in ("v55-live-source", "v56-live-edge"):
+                # Changing the proposer or batch schedule must preserve the prompt, draws and text.
                 def tokens(snapshot):
                     return [s for s in snapshot[0] if s.startswith(("generated_ids ", "prompt_ids "))]
-                assert tokens(fingerprint) == tokens(matched["split-pages"])
-                assert fingerprint[1] == matched["split-pages"][1]
-                group = "source26"
+                prior, group = ("source26", "edge") if tag == "v56-live-edge" else ("split-pages", "source26")
+                assert tokens(fingerprint) == tokens(matched[prior])
+                assert fingerprint[1] == matched[prior][1]
             elif tag == "v54-live-split":
                 # Only the KV payload may differ across these schedules.
                 # pair() compared both raw streams, including all fills.

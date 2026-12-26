@@ -39,8 +39,9 @@ All stages below used the same 150,000-token coding fixture. A row represents a 
 | v53 | 312.59 | 155.36 s | [Specialize short gates and vectorize wide gate inputs](SHORT_GATES.md) |
 | v54 | 314.40 | 155.75 s | [Redistribute the prompt KV pages across attention layers](PAGE_BUDGET.md) |
 | v55 | **315.50** | 155.43 s | [Expand the source-ranked draft table to 26,624 rows](DRAFT_COVERAGE.md) |
+| v56 | 312.55 | 156.64 s | [Reprice draft verification for the slowest replies](BATCH_COSTS.md) |
 
-The twelve replies took 27.84 seconds of streaming on v4-slim, 24.34 on v6, 16.35 on v30, 16.00 on v32, 15.73 on v33, 15.63 on v37, 15.56 on v38, 15.53 on v39, 15.30 on v40, 15.27 on v41, 15.08 on v42, 14.86 on v43, 14.83 on v44, 14.50 on v45, 14.35 on v46, 14.25 on v47, 14.21 on v48, 14.11 on v49, 13.96 on v50, 13.80 on v51, 13.73 on v52, 13.60 on v53, 13.52 on v54 and 13.47 on v55. Faster verification accounts for much of the improvement after v6. The number of target rounds actually grew from 1,064 in v6 to 1,090 in v32. Time per verification fell from 19.55 ms to 12.78 ms.
+The twelve replies took 27.84 seconds of streaming on v4-slim, 24.34 on v6, 16.35 on v30, 16.00 on v32, 15.73 on v33, 15.63 on v37, 15.56 on v38, 15.53 on v39, 15.30 on v40, 15.27 on v41, 15.08 on v42, 14.86 on v43, 14.83 on v44, 14.50 on v45, 14.35 on v46, 14.25 on v47, 14.21 on v48, 14.11 on v49, 13.96 on v50, 13.80 on v51, 13.73 on v52, 13.60 on v53, 13.52 on v54, 13.47 on v55 and 13.60 on v56. Faster verification accounts for much of the improvement after v6. The number of target rounds actually grew from 1,064 in v6 to 1,090 in v32. Time per verification fell from 19.55 ms to 12.78 ms.
 
 The step from v30 to v32 saved about 0.35 seconds across those twelve replies. Most of that change came from drafting, which fell from 1.894 to 1.638 ms per round. The prefill difference of 0.45 seconds falls within the 1.44-second spread of the two v32 trials.
 
@@ -108,6 +109,8 @@ The [v43 trace](EXPERT_PANELS.md#nsight-systems-and-pcie-overlap) showed 71% of 
 
 A [replay of recent expert use](INDEX_PANEL.md#which-expert-transfers-can-eviction-avoid) reduced requested expert bytes by 7.43% on the four-turn history. The same setting did not reduce the fixed workload. The first fixed answer has 706.76 MB of unavoidable fills with the current opening placement.
 
+The [v56 comparison](BATCH_COSTS.md#nsight-systems-comparison) cut the number of target rounds for seed 17 from 133 to 127. Across two orders Nsight recorded 31–32 ms less GPU time within target graphs. The gain came with slower generation on the other warm replies.
+
 The [full seed 17 trace](WARM_REPLY.md) records all 133 verification rounds twice. Late width-eight rounds selected more distinct experts and moved more pages. The [v55 residual projection replay](BRANCH_PAIRS.md) reduced instructions but lost speed at every width. The [DFlash2 table comparison](DRAFT_COVERAGE.md) changed only proposal row selection.
 
 The [v54 cache layout](PAGE_BUDGET.md#two-fresh-150k-starts) cut requested KV bytes by 35.02% and combined expert and KV bytes by 10.94%. Pooled generation rose 0.58% over v53. Nine streams reached 300 tok/s, up from seven. The slowest reply fell from 292.50 to 291.47 tok/s. The equal-size allocation remains available by omitting `--split-pages`.
@@ -144,6 +147,8 @@ The [v44 expert schedules](COLD_GATES.md) separated resident and missing gate pr
 
 ## Generation in a growing session
 
+The [v56 investigation](BATCH_COSTS.md#four-turn-agent-session) streamed at 185.17 tok/s. The target needed 12 fewer rounds but spent 46.90 ms more time verifying proposals. With loading and prefill included, the session delivered 17.88 tok/s.
+
 The [v55 investigation](DRAFT_COVERAGE.md#four-turn-agent-session) took four fewer rounds and saved 76 ms of streaming time over v54. The same 4,515 tokens streamed at 185.42 tok/s. Including prefill and loading, the full process delivered 17.80 tok/s. The speed-bound answer needed two more rounds even as the other three replies needed fewer.
 
 The [v54 investigation](PAGE_BUDGET.md#four-turn-agent-session) requested 176 MB more KV data across its four turns. It streamed the same 4,515 tokens at 184.84 tok/s, 0.29% slower than v53. All four replies requested more pages with the split. The [Nsight Systems comparison](PAGE_BUDGET.md#gpu-timeline) shows where that same layout saved time on the fixed prompt.
@@ -170,4 +175,4 @@ The [four-turn v44 investigation](COLD_GATES.md#four-turn-coding-investigation) 
 
 ## Remaining bottleneck
 
-At 4.118 visible intervals per verification round, reaching 305.351 tok/s requires 13.487 ms per round. The [v55 total](../benchmarks/v55-cost.txt) was 13.053 ms, including 11.491 ms of verification. Three replies still missed 300 tok/s. The warm [seed 17](DRAFT_COVERAGE.md#two-fresh-starts) runs account for 68.66 of the remaining 72.77 ms. They need a 12.08 ms round, with a mean of 12.34 ms observed.
+At 4.167 visible intervals per verification round, reaching 305.351 tok/s requires 13.645 ms per round. The [v56 total](../benchmarks/v56-cost.txt) was 13.331 ms, including 11.755 ms of verification. Only the [seed 17 replies](BATCH_COSTS.md#two-fresh-starts) missed 300 tok/s. The total deficit fell from 72.77 ms to 10.57 ms. The slower start needs 6.14 ms less streaming time over 127 rounds.

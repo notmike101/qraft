@@ -49,10 +49,9 @@ def union(rows):
     return total
 
 
-def extract(tag):
+def capture(path, arm, vocab, count):
     from compare16 import process
-    base, control = process("v55-code24")
-    path = Path("profiles", f"v55-full17-{tag}")
+    base, control = process(arm)
     identity = json.loads(path.with_suffix(".hash").read_text(encoding="utf-8-sig"))
     binary = Path(identity["Path"])
     sha = hashlib.sha256(binary.read_bytes()).hexdigest()
@@ -65,9 +64,9 @@ def extract(tag):
         assert binary.name in cmd
         streams = [r[0] for r in db.execute("""SELECT s.value FROM ProcessStreams p
                     JOIN StringIds s ON s.id=p.contentId WHERE length(s.value)>0""")]
-        log, = [text for text in streams if "profile_reply=1 rounds=133" in text]
+        log, = [text for text in streams if f"profile_reply=1 rounds={count}" in text]
         output, = [text for text in streams if text != log]
-        assert log.count("cached=150000 evaluated=0") == 2 and "vocab=24576 target_vocab=248320" in log
+        assert log.count("cached=150000 evaluated=0") == 2 and f"vocab={vocab} target_vocab=248320" in log
         assert "split_pages=1 slots=96000 bytes=786432000" in log
         assert "diagnostic_fixture=read tokens=150000 checksum=12548704799124801328" in log
         # Spec150 prints a newline between replies. Nsight ends collection
@@ -83,12 +82,15 @@ def extract(tag):
             FROM CUPTI_ACTIVITY_KIND_KERNEL k JOIN StringIds s ON k.shortName=s.id ORDER BY k.start"""))
     finally:
         db.close()
-    visits = demand(log)
+    return log, sha, ranges, calls, kernels
+
+
+def target_rounds(ranges, calls, kernels):
     graphs = {g for _, _, name, g, _ in kernels if name == "candidates"}
-    assert len(graphs) == 6 and len(ranges) == len(visits) == 133
+    assert len(graphs) == 6 and ranges
     target = [k for k in kernels if k[3] in graphs]
     cursor = 0
-    for j, ((a, b), (width, distinct, misses, payload), step) in enumerate(zip(ranges, visits, plan(), strict=True)):
+    for j, (a, b) in enumerate(ranges):
         launch, = [(x, y) for x, y in calls if a <= x < y <= b]
         first = cursor
         while cursor < len(target) and target[cursor][0] < b:
@@ -97,7 +99,7 @@ def extract(tag):
         start, stop = nodes[0][0], max(r[1] for r in nodes)
         assert a <= start < stop <= b and len({v[3] for v in nodes}) == 1
         end, = [r for r in nodes if r[2] == "candidates"]
-        assert end[4] == int(step["width"]) == width and end[1] == stop
+        assert end[1] == stop
         symbols = Counter(r[2] for r in nodes)
         assert symbols["fill"] == 8 and symbols["copyPlanes"] == 40
         assert symbols["singleGate"] + symbols["tiledGate"] == 40
@@ -109,14 +111,26 @@ def extract(tag):
         resident = [r for r in nodes if r[2] in ("tiledGate", "singleGate")]
         both = sorted(copies + resident)
         overlap = union(copies) + union(resident) - union(both)
-        yield dict(capture=tag, step=j, width=width, distinct=distinct, predicted_misses=misses, predicted_expert_bytes=payload,
-                   predicted_pages=step["split_pages"], nodes=len(nodes), target_ns=b-a,
+        yield dict(step=j, width=end[4], nodes=len(nodes), target_ns=b-a,
                    launch_ns=launch[1]-launch[0], first_ns=start-a, span_ns=stop-start, busy_ns=union(nodes),
                    copy_ns=elapsed["copyPlanes"], gate_overlap_ns=overlap, fill_ns=elapsed["fill"],
                    gate_ns=union(resident), down_ns=elapsed["jointDown"]+elapsed["panelDown"],
                    input_ns=elapsed["jointPanel"]+elapsed["gdnInput"]+elapsed["qkvProjection"],
-                   branch_ns=elapsed["laneHC"]+elapsed["teamDown"], sha256=sha)
+                   branch_ns=elapsed["laneHC"]+elapsed["teamDown"])
     assert cursor == len(target)
+
+
+def extract(tag):
+    path = Path("profiles", f"v55-full17-{tag}")
+    log, sha, ranges, calls, kernels = capture(path, "v55-code24", 24576, 133)
+    visits = demand(log)
+    assert len(ranges) == len(visits) == 133
+    for row, visit, step in zip(target_rounds(ranges, calls, kernels), visits, plan(), strict=True):
+        width, distinct, misses, payload = visit
+        observed = row.pop("width")
+        assert observed == int(step["width"]) == width
+        yield dict(capture=tag, step=row.pop("step"), width=width, distinct=distinct, predicted_misses=misses,
+                   predicted_expert_bytes=payload, predicted_pages=step["split_pages"], **row, sha256=sha)
 
 
 def export():

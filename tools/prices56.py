@@ -32,11 +32,12 @@ def write(path, rows):
         writer.writerows(rows)
 
 
-def policies():
+def policies(subdivisions=4):
     # Each position's extra price is bounded, including the two-position jumps.
     base = np.array(list(map(float, PRICES["control"].split(","))))
-    offsets = [(0, *row) for row in itertools.product(range(-3, 4), repeat=5)]
-    prices = base + np.array(offsets) / 4
+    radius = 3 * subdivisions // 4
+    offsets = [(0, *row) for row in itertools.product(range(-radius, radius + 1), repeat=5)]
+    prices = base + np.array(offsets) / subdivisions
     slopes = np.diff(prices, axis=1) / np.diff(WIDTH)
     return prices[((slopes >= .75) & (slopes <= 2.25)).all(axis=1)]
 
@@ -86,8 +87,8 @@ def inputs(agent):
     return samples, costs
 
 
-def screen(prices, agent):
-    samples, costs = inputs(agent)
+def screen(prices, agent, observations=None):
+    samples, costs = inputs(agent) if observations is None else observations
     hist = np.zeros((len(prices), len(samples), 6), dtype=int)
     reserve = 1536 if agent else 512
     for j, reply in enumerate(samples):
