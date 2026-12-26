@@ -62,6 +62,8 @@ The [v47 width breakdown](v47-session-widths.csv) covers the new starts and the 
 
 Run `python tools/pace_report.py --v52` to build `results/v52-pacing.html` from [v51](v51-pacing.csv) and [v52](v52-pacing.csv). The [width counts](v52-session-widths.csv) compare the fixed study with a four-turn investigation. See the [graph setup study](../docs/GRAPH_SETUP.md) for the time to first token, completion times and Nsight traces.
 
+Run `python tools/warm52.py` with NumPy to compare [94 opening-reply graph timings](v52-rounds.csv) with a separate analysis of warm delivery gaps. The [method and limits](../docs/GRAPH_SETUP.md#expert-transfers-on-the-slowest-reply) explain how the check matches v50 routing to v52 output.
+
 Use `python tools/pace_report.py --v51` to build `results/v51-pacing.html` from [v50](v50-pacing.csv) and [v51](v51-pacing.csv). Select any fixed reply or turn of the coding investigation. The [width counts](v51-session-widths.csv) show how often each path ran. Run `python tools/first51.py` to compare [first uses](v51-first.csv) with later gaps and inspect the separate [graph construction measurements](v51-construction.csv).
 
 Use `python tools/pace_report.py --v50` to build `results/v50-pacing.html`. It compares [v49](v49-pacing.csv) with [v50](v50-pacing.csv) on the twelve fixed replies and four turns of the same 74-file investigation. The [session width counts](v50-session-widths.csv) cover both fixed starts and the two agent configurations.

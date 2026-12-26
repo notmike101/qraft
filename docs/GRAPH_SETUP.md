@@ -139,3 +139,33 @@ From the repository root with the local restored sessions and their binaries ava
 .\tools\profile51.ps1 -Arm v52-prime-early -Label v52-prime-early-lite -NoDeviceEvents
 python tools/trace52.py export
 ```
+
+## Expert transfers on the slowest reply
+
+The first warm reply, seed 17, needs 77.04 ms less streaming time in start A and 53.63 ms less in B. How much of that delay could a better expert cache address?
+
+### Opening reply on the GPU
+
+Nsight Systems recorded [94 rounds](../benchmarks/v52-rounds.csv) for the first restored reply with early warmup. The draft graphs occupied 112.32 ms and the target graphs occupied 1,129.53 ms. Their enclosing NVTX ranges lasted 133.38 and 1,144.14 ms. The [analysis](../tools/warm52.py) matches runtime submissions to graph activity by CUDA correlation ID and checks the graph identity at every width.
+
+Profiling left 8,896 expert slots versus 8,909 in the unprofiled restore and 8,939 in the fresh starts. The analysis replays the earlier routing record with the profiled capacity. The totals agree with the engine's 404 misses and 847,511,552 requested bytes. A linear fit of target graph duration against verification width and distinct expert count had a root mean square error of 1.152 ms per round. Adding requested expert bytes reduced that error to 0.260 ms. The fitted slope was 132.63 µs per decimal MB.
+
+### Warm replies in the two fresh starts
+
+The Windows importer repeatedly stalled on captures covering the next reply, including a delayed capture. The raw recordings are retained locally. There is no verified GPU timeline for seed 17. This analysis instead uses the two **unprofiled** starts. Each contains 424 warm rounds across five replies. Every gap includes the preceding commit, draft, verification and any replay on the critical path.
+
+The script verifies the [v50 routing record](../benchmarks/v50-demand.csv) against the v52 token fingerprints, all burst boundaries, width counts, misses and total requested bytes before reusing its per-round demand. The [v52 timestamps](../benchmarks/v52-pacing.csv) supply all elapsed times. Each fit controls for the combination of seed and width, previous replay length and distinct expert count.
+
+| Warm measurements | Start A | Start B |
+| --- | ---: | ---: |
+| Fit error without requested bytes, ms | 0.442 | 0.421 |
+| Fit error with requested bytes, ms | 0.225 | 0.172 |
+| Slope, µs per requested MB | 136.03 | 137.65 |
+| Seed 17 time associated with all requested bytes, ms | 50.21 | 50.81 |
+| Seed 17 time associated with repeat loads alone, ms | 21.48 | 21.73 |
+
+Seed 17 had misses in 79 of 133 rounds. Of the 369.12 MB it requested, 211.25 MB belonged to experts absent at startup and never touched in the preceding rounds. Changing eviction alone cannot avoid those first loads with the same initial placement. The remaining 157.88 MB includes every repeat load, even when capacity makes a reload unavoidable.
+
+The slopes describe associations within these recordings. They do not measure physical PCIe bandwidth or predict how much time an implementation will save. They suggest that reducing repeat loads alone is unlikely to close the gap. The next experiment should also reduce the cost of batched target verification on rounds with resident experts. Width eight alone consumed 554.22 and 541.95 ms across 33 rounds of this reply.
+
+Run `python tools/warm52.py` with NumPy to reproduce both fits using the published tables. The optional `export` argument rebuilds the opening-reply table from the local early-warmup SQLite report and the recorded routing audit.

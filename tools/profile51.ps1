@@ -1,6 +1,7 @@
-# Profile graph construction for a single six-width reply, including the first launch.
+# Profile first-use graph setup for one six-width reply.
 param([ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Arm='v51-journal',
-      [ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Label='v51-first')
+      [ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Label='v51-first',
+      [switch]$NoDeviceEvents)
 $ErrorActionPreference='Stop'
 Set-Location "$PSScriptRoot\.."
 if (Get-Process -Name qwen,v4-*,spec150,blockcost,nsys,ncu,llama*,ollama*,strata*,ninfer* -ErrorAction SilentlyContinue) { throw 'GPU experiment active' }
@@ -19,8 +20,12 @@ Copy-Item $id.args[0] $binary
 Get-FileHash $binary | ConvertTo-Json | Set-Content "$base.hash" -Encoding utf8
 $opts += @('--launch-clock', '--runs', '1')
 $opts | ConvertTo-Json | Set-Content "$base.args" -Encoding utf8
-& $ns profile -t cuda,nvtx --sample=none --cpuctxsw=none --cuda-graph-trace=graph -o $base $binary @opts > "$base.out" 2> "$base.log"
-if ($LASTEXITCODE) { throw 'trace failed' }
+# Optional event collection for setup diagnostics. CUDA runtime
+# records, graph activity, NVTX ranges and page moves are still mandatory.
+$traceOptions = @()
+if ($NoDeviceEvents) { $traceOptions += '--cuda-event-trace=false' }
+& $ns profile -t cuda,nvtx @traceOptions --sample=none --cpuctxsw=none --cuda-graph-trace=graph -o $base $binary @opts > "$base.out" 2> "$base.log"
+if ($LASTEXITCODE -or !(Test-Path "$base.nsys-rep") -or !(Get-Item "$base.nsys-rep").Length) { throw 'trace failed' }
 & $ns export --type sqlite -o "$base.sqlite" "$base.nsys-rep" *> "$base-export.log"
 if ($LASTEXITCODE) { throw 'export failed' }
 Write-Output "Graph capture saved in $base.sqlite"
