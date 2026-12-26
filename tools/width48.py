@@ -3,19 +3,18 @@ import csv
 from math import isclose
 import sys
 
-from check48 import B, LIVE
+import check48
+from check48 import B
 
-FILE = B / "v48-seed-widths.csv"
 WIDTHS = (1, 2, 3, 4, 6, 8)
 POOLED, FLOOR = 305.351, 300.
 
 
-def export():
-    from check48 import BASE, validate
+def export(version, audit):
     from compare16 import process, signatures
-    validate(BASE + LIVE)
+    audit.validate(audit.BASE + audit.LIVE)
     records = []
-    for start, label in zip("AB", LIVE, strict=True):
+    for start, label in zip("AB", audit.LIVE, strict=True):
         folder, _ = process(label)
         with (folder / "timings.csv").open() as f:
             runs = list(csv.DictReader(f))
@@ -24,25 +23,25 @@ def export():
             run = int(r.pop("run"))
             assert 0 <= run < len(runs) and run == int(runs[run]["run"])
             records.append(dict(start=start, seed=runs[run]["seed"], **r))
-    with FILE.open("w", newline="") as f:
+    with (B / f"{version}-seed-widths.csv").open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(records[0]), lineterminator="\n")
         w.writeheader()
         w.writerows(records)
 
 
-def read():
-    with FILE.open() as f:
+def read(version="v48", live=check48.LIVE):
+    with (B / f"{version}-seed-widths.csv").open() as f:
         data = list(csv.DictReader(f))
     with (B / "coding150k.csv").open() as f:
-        runs = [r for r in csv.DictReader(f) if r["build"] == "v48"]
-    with (B / "v48-fixed-widths.csv").open() as f:
-        totals = [r for r in csv.DictReader(f) if r["label"] in LIVE]
+        runs = [r for r in csv.DictReader(f) if r["build"] == version]
+    with (B / f"{version}-fixed-widths.csv").open() as f:
+        totals = [r for r in csv.DictReader(f) if r["label"] in live]
     assert len(runs) == len(totals) == 12
     keys = [(s, str(i)) for s in "AB" for i in range(16, 22)]
     assert [(r["start"], r["seed"]) for r in runs] == keys
     assert len({(r["start"], r["seed"], r["width"]) for r in data}) == len(data)
     assert {(r["start"], r["seed"]) for r in data} == set(keys)
-    assert {(r["label"], int(r["width"])) for r in totals} == {(s, w) for s in LIVE for w in WIDTHS}
+    assert {(r["label"], int(r["width"])) for r in totals} == {(s, w) for s in live for w in WIDTHS}
     for r in totals:
         part = [t for t in data if t["start"].lower() == r["label"][-1] and t["width"] == r["width"]]
         for k in ("rounds", "accepted", "verify_ms", "total_ms"):
@@ -66,8 +65,8 @@ def read():
     return result
 
 
-def report():
-    rows = read()
+def report(version="v48", live=check48.LIVE):
+    rows = read(version, live)
     n = sum(x[1] for x in rows)
     elapsed = sum(x[2] for x in rows)
     gap = max(0., elapsed - 1000*n/POOLED)
@@ -91,8 +90,16 @@ def report():
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("enable assertions")
-    if sys.argv[1:] == ["export"]:
-        export()
-    elif sys.argv[1:]:
-        raise SystemExit("use no arguments or export")
-    report()
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--v49", action="store_true", help="Use linear scheduling trials")
+    parser.add_argument("action", nargs="?", choices=["export"])
+    args = parser.parse_args()
+    if args.v49:
+        import check49
+        version, audit = "v49", check49
+    else:
+        version, audit = "v48", check48
+    if args.action:
+        export(version, audit)
+    report(version, audit.LIVE)

@@ -50,3 +50,37 @@ Four processes ran in opposite orders with the same executable and prefix. Every
 Pooled generation rose from 304.32 to 308.24 tok/s (+1.29%). Each round cost more but the engine needed 26 fewer rounds. Expert misses rose from 841 to 855 and requested expert bytes rose from 1,775.08 to 1,805.04 MB. Requested KV bytes rose from 769.52 to 785.32 MB. These diagnostic runs skip fresh prefill.
 
 The [actual width counts](../benchmarks/v49-observed.csv) matched the estimated 518 rounds. For seed 19, one more round used four positions and one fewer used six than in replay. That accounts for two fewer proposals than estimated. The cause of the difference is unconfirmed. The audit keeps the observed and estimated counts separate and checks both repetitions against the observed counts.
+
+## Two fresh starts
+
+The qualification used [v49 arguments](../benchmarks/v49-args.json) with the same executable hash as v48. Both processes evaluated all 150,000 input tokens, then reused that prefix five times. Each reserved 512 more positions. All 4,262 visible IDs, rendered bytes and twelve EOS stops matched v4-slim. Both starts reproduced the six measured width histograms from the saved runs.
+
+| Measurement | Start A | Start B |
+| --- | ---: | ---: |
+| Fresh prefill | 154.86 s | 157.39 s |
+| Fresh first token excluding load | 156.15 s | 158.68 s |
+| Median first token on five hits | 0.380 ms | 0.335 ms |
+| Six replies pooled | 300.70 tok/s | 301.87 tok/s |
+| Five prefix hits pooled | 306.45 tok/s | 306.95 tok/s |
+| Minimum free GPU memory at reply boundaries | 692 MiB | 692 MiB |
+
+Across 4,250 visible intervals, generation took **14.106 s** or **301.285 tok/s**, up 97.34% from v4-slim and 0.75% from v48. All ten prefix hits together reached 306.70 tok/s. The two initial streams pooled at 278.64 tok/s. Including the first-token waits, throughput was 2.39 tok/s on the two initial requests and 12.96 tok/s across all twelve. The pricing change applies only to speculation. The [prefill schedule](../benchmarks/v49-prefill.csv) stayed fixed and mean prefill rose by 0.68 seconds.
+
+### Remaining time by seed
+
+| Seed | v48 pooled tok/s | v49 A | v49 B | v49 pooled tok/s | Mean ms/round | Budget at 300 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | 279.55 | 276.79 | 280.51 | 278.64 | 14.470 | 13.440 |
+| 17 | 283.00 | 282.38 | 284.36 | 283.37 | 12.789 | 12.080 |
+| 18 | 314.09 | 316.12 | 313.75 | 314.93 | 13.476 | 14.146 |
+| 19 | 296.82 | 308.24 | 307.03 | 307.64 | 13.332 | 13.671 |
+| 20 | 291.91 | 292.80 | 295.51 | 294.15 | 13.750 | 13.481 |
+| 21 | 364.19 | 369.26 | 368.16 | 368.71 | 14.592 | 17.933 |
+
+Six of twelve streams reached 300 tok/s. Seed 19 gained the most. Seed 16 regressed on average and the slowest individual reply dropped from 279.47 to 276.79 tok/s. Reaching 305.351 tok/s pooled requires 187.84 ms less total generation time. Reaching 300 in every reply requires saving at least **430.58 ms** in the replies below the floor. Seeds 16 and 17 account for 382.33 ms of that deficit.
+
+The [per-seed width breakdown](../benchmarks/v49-seed-widths.csv) explains why accelerating one small width has limited effect. Start A, seed 16 needs 105.93 ms less streaming time. It spent only 92.58 ms in pair verification but 470.56 ms at width eight. At the same proposal counts and fixed overhead, a uniform reduction in target verification across all widths would need to reach about 8.96% to meet both goals. The counters include terminal EOS work, so use this as a planning estimate.
+
+[Hardware samples](../benchmarks/v49-host.txt) recorded PCIe Gen3 ×8 under load, 100% median GPU utilization during prefill and 98% during generation. The CPU averaged about one logical core during generation. The maximum sampled temperature was 78.72 °C. Peak WDDM process memory reached 22.37 GiB dedicated and 23.03 GiB shared. At least 69.82 GiB of physical RAM remained available in the samples. Requested expert and KV bytes rose from 3.399 and 1.539 GB to 3.458 and 1.571 GB across both starts. Those counts exclude unrelated traffic.
+
+Independent integer probes passed. The generated assertion on seed 17 and the fractional probes on seeds 17, 19 and 20 still failed. Identical outputs preserve those errors. The original [v4-slim fallback](../benchmarks/v4-args.json) and [v48 prices](../benchmarks/v48-args.json) remain available.

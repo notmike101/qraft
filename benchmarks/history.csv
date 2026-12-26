@@ -38,3 +38,4 @@ v45,293.118822,156.67284,"Select 24,576 draft rows using prompt tokens and a Pyt
 v46,296.255191,155.132177,Rotate DeltaNet state and use future KV rows to stage larger prefill sweeps.
 v47,298.234128,156.165277,Reuse BF16 PLE weights across speculative positions.
 v48,299.048828,155.444992,"Use smaller warp tiles for residual gates at widths one, two, three and six."
+v49,301.284832,156.128375,Price each extra verification position at 1.5 ms with a 250 tok/s marginal rate.

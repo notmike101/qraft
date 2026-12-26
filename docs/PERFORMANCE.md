@@ -31,9 +31,10 @@ All stages below used the same 150,000-token coding fixture. A row represents a 
 | v45 | 293.12 | 156.67 s | [Select draft vocabulary rows by source frequency](SOURCE_RANKS.md) |
 | v46 | 296.26 | 155.13 s | [Rotate DeltaNet state and borrow future KV rows](STATE_BANKS.md) |
 | v47 | 298.23 | 156.17 s | [Reuse BF16 embedding weights across positions](PLE_ROWS.md) |
-| v48 | **299.05** | 155.44 s | [Use smaller warp tiles for four residual gates](MIX_ROWS.md) |
+| v48 | 299.05 | 155.44 s | [Use smaller warp tiles for four residual gates](MIX_ROWS.md) |
+| v49 | **301.28** | 156.13 s | [Adjust the price of verifying additional positions](VERIFY_COSTS.md) |
 
-The twelve replies took 27.84 seconds of streaming on v4-slim, 24.34 on v6, 16.35 on v30, 16.00 on v32, 15.73 on v33, 15.63 on v37, 15.56 on v38, 15.53 on v39, 15.30 on v40, 15.27 on v41, 15.08 on v42, 14.86 on v43, 14.83 on v44, 14.50 on v45, 14.35 on v46, 14.25 on v47 and 14.21 on v48. Faster verification accounts for much of the improvement after v6. The number of target rounds actually grew from 1,064 in v6 to 1,090 in v32. Time per verification fell from 19.55 ms to 12.78 ms.
+The twelve replies took 27.84 seconds of streaming on v4-slim, 24.34 on v6, 16.35 on v30, 16.00 on v32, 15.73 on v33, 15.63 on v37, 15.56 on v38, 15.53 on v39, 15.30 on v40, 15.27 on v41, 15.08 on v42, 14.86 on v43, 14.83 on v44, 14.50 on v45, 14.35 on v46, 14.25 on v47, 14.21 on v48 and 14.11 on v49. Faster verification accounts for much of the improvement after v6. The number of target rounds actually grew from 1,064 in v6 to 1,090 in v32. Time per verification fell from 19.55 ms to 12.78 ms.
 
 The step from v30 to v32 saved about 0.35 seconds across those twelve replies. Most of that change came from drafting, which fell from 1.894 to 1.638 ms per round. The prefill difference of 0.45 seconds falls within the 1.44-second spread of the two v32 trials.
 
@@ -97,6 +98,8 @@ The [v43 trace](EXPERT_PANELS.md#nsight-systems-and-pcie-overlap) showed 71% of 
 
 A [replay of recent expert use](INDEX_PANEL.md#which-expert-transfers-can-eviction-avoid) reduced requested expert bytes by 7.43% on the four-turn history. The same setting did not reduce the fixed workload. The first fixed answer has 706.76 MB of unavoidable fills with the current opening placement.
 
+The [v49 price table](VERIFY_COSTS.md) changes two runtime settings on the v48 binary. Fewer verification rounds cut 105.47 ms across the twelve replies. Generation on the ten prefix hits reached 306.70 tok/s, while the two initial streams pooled at 278.64 tok/s.
+
 The [v48 residual gate](MIX_ROWS.md) reduced time for the isolated width-two up projection by 15%. The complete twelve streams reached 299.05 tok/s, a change of +0.27% from v47. The minimum stream reached 279.47 tok/s. Six of 160 layers in an adaptive v47 trace accounted for most of the time spent filling experts outside the resident gate kernel.
 
 The [v47 PLE projection](PLE_ROWS.md) reads the two BF16 weight matrices once per batch. The two projections took 73.72% less time in a forced width-eight trace. With the normal width policy, v47 saved 95.19 ms of streaming across the twelve responses while the unused KV storage, prefill schedule and cache requests stayed the same.
@@ -129,4 +132,4 @@ The [four-turn v44 investigation](COLD_GATES.md#four-turn-coding-investigation) 
 
 ## Remaining bottleneck
 
-At 3.906 visible intervals per verification round, reaching 305.351 tok/s requires about 12.79 ms per complete round. The [v48 total](../benchmarks/v48-cost.txt) was 13.06 ms, including 11.42 ms of target verification. The [per-seed budgets](MIX_ROWS.md#remaining-time-by-seed) show a 0.93 ms mean shortfall per round on the first reply. Seed 17 needs the tightest budget, 11.64 ms per round. The long coding investigation has a different distribution of expert loads and verification widths.
+At 4.102 visible intervals per verification round, reaching 305.351 tok/s requires about 13.43 ms per complete round. The [v49 total](../benchmarks/v49-cost.txt) was 13.62 ms, including 11.93 ms of target verification. The [per-seed budgets](VERIFY_COSTS.md#remaining-time-by-seed) show a 1.03 ms mean shortfall per round on the first reply. Seed 17 needs the tightest budget, 12.08 ms per round.
