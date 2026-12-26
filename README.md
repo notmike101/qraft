@@ -14,6 +14,8 @@ On the measured system, v51 streamed **307.97 visible tokens/s** on a fixed 150,
 
 ### Current experiments
 
+The [graph setup experiment](docs/GRAPH_SETUP.md) prepares six verification widths before generation. In two restored-prefix comparisons, early draft warmup delayed the first token by 20.62 ms on average but delivered the 380-token opening reply 24.68 ms sooner. The control finished the full six-request process faster.
+
 The [v51 DeltaNet experiment](docs/DIRECT_JOURNAL.md) writes input projections directly into the rollback buffer. With the same 150K prefix restored, turning it on raised the pooled rate from 306.95 to 311.86 tok/s. Nsight Systems showed 60 fewer device copies per multi-token round.
 
 The [v50 experiment](docs/QUEUED_REPLAY.md) allows earlier draft submission during target rollback and scores four draft candidates together on the CPU. Across eight restored-prefix runs, enabling both changes raised the pooled rate from 308.80 to 310.16 tok/s. The [separate gate test](docs/LANE_SCALES.md) found that sharing coefficient calculations across GPU lanes slowed every measured shape.

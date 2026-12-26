@@ -13,10 +13,10 @@ OUT = B / "v51-first.csv"
 WIDTHS = (1, 6, 3, 2, 8, 4)
 
 
-def inspect(tag):
+def inspect(tag, arm="v51-journal"):
     from compare16 import process, signatures
     path = Path("profiles") / tag
-    folder, meta = process("v51-journal")
+    folder, meta = process(arm)
     stamp = json.loads(path.with_suffix(".hash").read_text(encoding="utf-8-sig"))
     binary = Path(stamp["Path"])
     assert hashlib.sha256(binary.read_bytes()).hexdigest() == stamp["Hash"].lower() == meta["sha256"]
@@ -42,11 +42,11 @@ def inspect(tag):
     return schedule, api
 
 
-def measured(label, plan):
+def measured(label, plan, arm="v51-journal"):
     from compare16 import process, signatures
     from decimal import Decimal
     folder, meta = process(label)
-    assert meta["sha256"] == process("v51-journal")[1]["sha256"]
+    assert meta["sha256"] == process(arm)[1]["sha256"]
     raw = signatures(folder, "visible_ms ")[0].split()[1:]
     stamp = [int(Decimal(s)*10000) for s in raw]
     assert len(stamp) == sum(int(d["keep"]) for d in plan) == 380
@@ -57,7 +57,7 @@ def measured(label, plan):
         offsets.append(pos)
         pos += int(d["keep"])
     assert [i for i, d in enumerate(gaps) if d > 50000] == [i for i in offsets if i < len(gaps)]
-    assert signatures(folder, "generated_ids ")[0] == signatures(process("v51-journal")[0], "generated_ids ")[0]
+    assert signatures(folder, "generated_ids ")[0] == signatures(process(arm)[0], "generated_ids ")[0]
     for width in WIDTHS:
         indices = [i for i, d in enumerate(plan) if int(d["width"]) == width and offsets[i] < len(gaps)]
         first = indices[0]

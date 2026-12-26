@@ -36,3 +36,21 @@ build/early52/relocate.exe
 An earlier first draft can shorten the first-to-last visible interval while delaying the first token. Compare the time to finish the first reply, from the start of the request, as well as time to first token, streaming time and process duration. For fresh runs, also report the full prefill duration separately.
 
 The engine's `prime_graphs` diagnostic includes waits. The draft field spans entry into the callback through the draft upload request. The target field includes the final wait on the draft stream. The placement timer includes layout packing only when priming is enabled. These fields overlap other work. Use Nsight Systems to distinguish actual setup on the CPU from the time waiting on the GPU.
+
+## Restored prefix comparison
+
+One binary ran the [six measured sessions](../benchmarks/v52-saved.csv) in the order control, late, early, early, late, control. Each started a new process, restored the 150K prefix, then generated all six replies with seeds 16 through 21. All runs matched the reference on input, emitted IDs and text, stops, verification schedules, replay counts, 855 expert loads and 95,864 KV misses. Each made 518 target calls with 1,613 accepted proposals out of 1,918.
+
+| Mode | Pooled tok/s | First token, ms | First reply streaming, ms | First reply finished, ms | Process, s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Control | 313.22 | 1,203.86 | 1,313.15 | 2,517.00 | 26.86 |
+| Late warmup | 315.40 | 1,250.11 | 1,265.77 | 2,515.88 | 27.50 |
+| Early warmup | 315.11 | 1,224.47 | 1,267.85 | 2,492.33 | 27.15 |
+
+Rates pool the twelve replies per mode. Times are means of two processes per mode. Each process includes load, prefix restore, six requests and cleanup. [First-reply times](../benchmarks/v52-latency.csv) start at the request boundary and exclude load. The engine sampled the first output token after setup.
+
+Late warmup produced the highest streaming rate but delayed the first token by 46.26 ms. It saved only 1.12 ms to the end of the first reply. Early warmup delayed the first token by 20.62 ms and saved 24.68 ms to completion. It finished earlier in both orders, by 22.89 and 26.46 ms. Neither experiment reduced the full process time in these samples. The mean of the late-run median SM clocks was 1,706 MHz versus 1,680 MHz for the other modes. The 0.30 tok/s difference between the schedules is too small to select one based on throughput here.
+
+The [visible token timestamps](../benchmarks/v52-latency.csv) show how the two delays interact. With early warmup, token two arrived at 1,233.06 ms on average versus 1,233.77 ms in the control. Token 64 arrived at 1,504.43 versus 1,528.83 ms. The first-token delay was visible, but the shorter pause to token two had already made up for it in this sample.
+
+Run `python tools/check52.py` for the checked-in comparison. With all local runs, `python tools/check52.py saved` also checks the raw scores diagnostic, prompt, schedule and responses, then rebuilds the tables.
