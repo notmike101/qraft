@@ -120,6 +120,9 @@ target_compile_options(lane_hc PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 add_executable(lane_panel EXCLUDE_FROM_ALL tests/lane_panel.cu)
 target_compile_options(lane_panel PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 
+add_executable(inject_tile EXCLUDE_FROM_ALL tests/lane_group.cu)
+target_compile_definitions(inject_tile PRIVATE Q4_INJECT_TILE)
+target_compile_options(inject_tile PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 add_executable(lane_group EXCLUDE_FROM_ALL tests/lane_group.cu)
 target_compile_options(lane_group PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 

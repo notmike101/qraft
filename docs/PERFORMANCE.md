@@ -53,6 +53,8 @@ For the [tracing comparison](../benchmarks/v36-launches.txt), both processes use
 
 For a new diagnostic, append `--launch-clock` to the [v33 arguments](../benchmarks/v33-args.json) when running `spec150`. Each `launch_us` line contains the zero-based run, round, width and four pairs of call count and elapsed microseconds in target, draft, publication and rollback order. Keep the switch off for timing qualification. [The profiler launcher](../tools/profile36.ps1) and [comparison script](../tools/launch36.py) require the original local snapshot and process records.
 
+The [tiled normalization experiment](TILED_NORM.md) targets the residual mixer. Two sweeps measured 5.48% to 8.10% less time for normalization, packing and the following projection.
+
 ## Hardware use and expert traffic
 
 [Unprofiled hardware samples](../benchmarks/v32-host.txt) showed median GPU utilization of 100% during prefill and 98% during generation. Host activity peaked around eight logical cores during loading and averaged roughly one core during generation. The link operated at PCIe Gen3 ×8. Sampled median GPU receive rates during generation were 389 and 290 MiB/s for the two runs.

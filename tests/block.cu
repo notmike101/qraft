@@ -115,7 +115,8 @@ int main(int argc, char **argv) try {
     bool laneUp = option == "--lane-up" || option == "--lane-both";
     bool laneDown = option == "--lane-down" || option == "--lane-both";
     bool singleOverlap = option == "--single-overlap";
-    bool reductions = option == "--reductions";
+    bool tileNorm = option == "--tile-norm";
+    bool reductions = tileNorm || option == "--reductions";
     bool finishDown = reductions || option == "--finish-down";
     bool signedSix = finishDown || option == "--signed-six" || option == "--signed-down";
     bool biasGate = signedSix || option == "--bias-gate";
@@ -295,6 +296,7 @@ int main(int argc, char **argv) try {
             require(planes==24,"Q6 planes");
             model.signedSix=true;
             e.finishGate=e.finishPanel=reductions;
+            e.tileNorm=tileNorm;
             e.finishDown=finishDown;
             if(finishDown || option=="--signed-six") e.packSignedOutput();
             printf("signed_six planes=%d head=%d\n",planes,int(e.signedOutput));

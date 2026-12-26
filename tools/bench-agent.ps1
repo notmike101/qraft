@@ -29,6 +29,8 @@ param(
     [switch]$TensorWindow,
     [switch]$FinishGate,
     [switch]$FinishPanel,
+    [switch]$TileNorm,
+    [switch]$RowAging,
     [switch]$AcceptFence,
     [switch]$ShareHead,
     [int]$DraftRows=65536,
@@ -44,6 +46,12 @@ $ErrorActionPreference = 'Stop'
 Set-Location "$PSScriptRoot\.."
 if ($Case -eq 'workday' -and !($DraftTiles -or $BiasGate -or $MultiRow -or $LaneMixer -or $ShareHead -or $Pages -or $SignedDown -or $SignedHead -or $Smoke)) {
     $SignedDown = $SignedHead = $true
+}
+if ($TileNorm -or $RowAging) {
+    $FinishGate = $FinishPanel = $true
+    if (!$Build -and !$Candidate) {
+        $Candidate = if ($TileNorm) { 'build/live37/spec150.exe' } else { 'build/live34/spec150.exe' }
+    }
 }
 if ($FinishGate -or $FinishPanel) {
     $FinishDown = $TensorWindow = $true
@@ -95,7 +103,7 @@ if ($Pages) {
 if ($Smoke -and $Frozen) { throw 'Use one history source' }
 if ($Smoke -and $WindowKV) {throw 'Paging requires at least 150000 input tokens'}
 if ($SplitFill -and !$HostSix) {throw 'Use -HostSix with -SplitFill'}
-$variant = if ($FinishGate -or $FinishPanel) { 'agent33' } elseif ($FinishDown -or $TensorWindow) { 'agent32' } elseif ($SignedDown -or $SignedHead) { 'agent30' } elseif ($DraftTiles) { 'agent29' } elseif ($BiasGate) { 'agent28' } elseif ($LaneMixer) { 'agent27' } elseif ($ShareHead) { 'agent26' } elseif ($MultiRow) { 'agent25' } elseif ($SkipUncertain) { 'agent24' } elseif ($InterleaveGate -or $PromptExperts) { 'agent23' } elseif ($PageFilter) { 'agent22' } elseif ($SingleGate -or $SingleOverlap) { 'agent21' } elseif ($StaticQ8) { 'agent20tiles' } elseif ($JointPanels) { 'agent20' } elseif ($ByteGate) { 'agent19' } elseif ($DraftWorkspace -or $WidthMs -or $MarginalRate) { 'agent18' } elseif ($HostSix) { 'agent17' } elseif ($GroupDraft -or $KnownInput -or $WindowKV) { 'agent16' } else { 'agent15' }
+$variant = if ($TileNorm) { 'agent37' } elseif ($RowAging) { 'agent34' } elseif ($FinishGate -or $FinishPanel) { 'agent33' } elseif ($FinishDown -or $TensorWindow) { 'agent32' } elseif ($SignedDown -or $SignedHead) { 'agent30' } elseif ($DraftTiles) { 'agent29' } elseif ($BiasGate) { 'agent28' } elseif ($LaneMixer) { 'agent27' } elseif ($ShareHead) { 'agent26' } elseif ($MultiRow) { 'agent25' } elseif ($SkipUncertain) { 'agent24' } elseif ($InterleaveGate -or $PromptExperts) { 'agent23' } elseif ($PageFilter) { 'agent22' } elseif ($SingleGate -or $SingleOverlap) { 'agent21' } elseif ($StaticQ8) { 'agent20tiles' } elseif ($JointPanels) { 'agent20' } elseif ($ByteGate) { 'agent19' } elseif ($DraftWorkspace -or $WidthMs -or $MarginalRate) { 'agent18' } elseif ($HostSix) { 'agent17' } elseif ($GroupDraft -or $KnownInput -or $WindowKV) { 'agent16' } else { 'agent15' }
 if ($Build -and $Candidate) {throw 'Choose -Build or provide an existing -Candidate executable'}
 if (!$Candidate) { $Candidate = "build/$variant/spec150.exe" }
 if ($Build) {
@@ -145,6 +153,8 @@ foreach ($job in $cases) {
     if ($TensorWindow) { $opts += '--tensor-window' }
     if ($FinishGate) { $opts += '--finish-gate' }
     if ($FinishPanel) { $opts += '--finish-panel' }
+    if ($TileNorm) { $opts += '--tile-norm' }
+    if ($RowAging) { $opts += '--row-aging' }
     if ($MultiRow) { $opts += '--multi-row' }
     if ($SkipUncertain) { $opts += '--skip-uncertain' }
     if ($PromptExperts) { $opts += '--prompt-experts' }

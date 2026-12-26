@@ -10,6 +10,7 @@
 #include "relocate.cuh"
 #include "mixer.cuh"
 #include "verify_hc.cuh"
+#include "inject_tile.cuh"
 #include "vector_q8.cuh"
 #include "host_workers.h"
 #include "host_pack.h"
@@ -509,6 +510,7 @@ struct Engine {
     bool overlapDown = false, byteGate = false;
     bool laneUp = false, laneDown = false;
     bool interleaveGate = false, multiRow = false;
+    bool tileNorm = false;
     bool laneMixer = false, biasGate = false, signedOutput = false, finishDown = false;
     void packSignedOutput() {
         require(decoding && !signedOutput && headLayout && vectorHead && verifyOutput, "signed head transition");
@@ -957,7 +959,11 @@ struct Engine {
             auto down = get(name + "down_inject.weight").gpu;
             if (post && laneMixer) {
                 auto vec = reinterpret_cast<float4 *>(a.gate);
-                injectPack<<<dim3(4, b), 256, 0, s>>>(a.res, a.output, a.lo, weight, a.normalized, vec);
+                if (tileNorm)
+                    injectTile<true,true,true><<<dim3(4, b), 256, 0, s>>>(
+                        a.res, a.output, a.lo, weight, a.normalized, vec);
+                else
+                    injectPack<<<dim3(4, b), 256, 0, s>>>(a.res, a.output, a.lo, weight, a.normalized, vec);
                 if (b >= 4)
                     laneHC<5,8,13,2><<<dim3(65,b/2),256,0,s>>>(down,down,vec,a.lo);
                 else

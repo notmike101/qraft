@@ -20,6 +20,8 @@ The [v34 cache experiment](docs/EXPERT_AGING.md) reduced requested expert weight
 
 The [graph launch measurements](docs/PERFORMANCE.md#how-much-of-a-graph-launch-is-tracing-overhead) found 0.116 ms of host launch calls per verification round with profiling off. Tracing individual graph nodes increased the apparent cost substantially.
 
+The [v37 residual mixer](docs/TILED_NORM.md) shares a synchronization step between normalization and packing. Its opt-in kernel passed the target-logit and rollback checks across the 150K fixture.
+
 ## Benchmarks
 
 One RTX 3090, Intel Core i9-10900KF, 128 GiB DDR4, Windows 11 with WDDM, CUDA 13.3 and driver 621.47. The link ran at **PCIe Gen3 ×8** under load. Timing runs had no profiler attached. All rates below describe a single user.

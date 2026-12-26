@@ -31,6 +31,7 @@ param(
     [switch]$TensorWindow,
     [switch]$FinishGate,
     [switch]$FinishPanel,
+    [switch]$TileNorm,
     [switch]$ShareHead,
     [switch]$InterleaveGate,
     [switch]$PromptExperts,
@@ -92,6 +93,7 @@ try {
     if ($TensorWindow) { $options += '--tensor-window' }
     if ($FinishGate) { $options += '--finish-gate' }
     if ($FinishPanel) { $options += '--finish-panel' }
+    if ($TileNorm) { $options += '--tile-norm' }
     if ($MultiRow) { $options += '--multi-row' }
     if ($PromptExperts) { $options += '--prompt-experts' }
     if ($SingleGate) { $options += '--single-gate' }

@@ -181,6 +181,8 @@ def card(run, index=None, turns=None):
         modes.append("Joint Q4 gate sums")
     if report.get("finish_panel"):
         modes.append("Warp reductions for joint Q8 projections")
+    if report.get("tile_norm"):
+        modes.append("Tiled residual normalization")
     if report.get("row_aging"):
         modes.append("Age experts per processed row")
     if report.get("route_trace"):

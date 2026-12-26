@@ -1,0 +1,17 @@
+sweep a width 2 control us 12.9467 mode 8 us 11.8987 time change % -8.095
+sweep a width 3 control us 12.1268 mode 8 us 11.2377 time change % -7.332
+sweep a width 4 control us 12.7478 mode 8 us 11.7769 time change % -7.616
+sweep a width 6 control us 15.0383 mode 8 us 13.9667 time change % -7.126
+sweep a width 8 control us 18.0629 mode 8 us 17.0722 time change % -5.485
+sweep b width 2 control us 11.4293 mode 8 us 10.5307 time change % -7.862
+sweep b width 3 control us 12.2124 mode 8 us 11.3123 time change % -7.37
+sweep b width 4 control us 12.8226 mode 8 us 11.8401 time change % -7.662
+sweep b width 6 control us 15.1558 mode 8 us 14.0636 time change % -7.206
+sweep b width 8 control us 18.0685 mode 8 us 17.0653 time change % -5.552
+Six widths, rollback and forced loads passed
+v37-ref pooled 272.9201 low 254.14 rounds/proposed/accepted/misses/kv 545 1867 1586 890 94321 draft/verify ms 882.3 6758.6 free MiB 682.0 widths {1: 106, 2: 69, 3: 58, 4: 86, 6: 79, 8: 147}
+v37-tile pooled 277.6958 low 256.43 rounds/proposed/accepted/misses/kv 545 1867 1586 890 94321 draft/verify ms 877.4 6637.0 free MiB 682.0 widths {1: 106, 2: 69, 3: 58, 4: 86, 6: 79, 8: 147}
+v37-tile2 pooled 278.49 low 256.8 rounds/proposed/accepted/misses/kv 545 1867 1586 890 94321 draft/verify ms 877.2 6611.1 free MiB 682.0 widths {1: 106, 2: 69, 3: 58, 4: 86, 6: 79, 8: 147}
+v37-ref2 pooled 276.6831 low 254.88 rounds/proposed/accepted/misses/kv 545 1867 1586 890 94321 draft/verify ms 875.3 6666.1 free MiB 682.0 widths {1: 106, 2: 69, 3: 58, 4: 86, 6: 79, 8: 147}
+Equal input, generated IDs, rendered bytes, seeds and stopping points
+Matched widths, inputs, acceptance, rollback, expert fills and KV requests

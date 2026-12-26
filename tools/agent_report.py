@@ -117,6 +117,7 @@ def summary(name, *, persist=True):
                   finish_down="--finish-down" in meta["args"],
                   finish_gate="--finish-gate" in meta["args"],
                   finish_panel="--finish-panel" in meta["args"],
+                  tile_norm="--tile-norm" in meta["args"],
                   row_aging="--row-aging" in meta["args"],
                   route_trace="--audit-experts" in meta["args"],
                   tensor_window="--tensor-window" in meta["args"],

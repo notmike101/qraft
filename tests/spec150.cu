@@ -83,7 +83,7 @@ struct TargetSampler {
 int main(int argc, char **argv) try {
     VerifyPolicy policy;
     int vocab = 65536;
-    bool launchClock = false;
+    bool launchClock = false, tileNorm = false;
     bool profile = false, adaptive = false, split = false, vectorHead = false, phase = false, rank = false;
     string promptText, auditPath, drawPath, session;
     int Prefix = 150000, Reserve = 512, suffix = 512;
@@ -257,6 +257,8 @@ int main(int argc, char **argv) try {
             adaptive = true;
         else if (s == "--split-attn")
             split = true;
+        else if (s == "--tile-norm")
+            tileNorm = true;
         else if (s == "--launch-clock")
             launchClock = true;
         else if (s == "--profile")
@@ -412,6 +414,10 @@ int main(int argc, char **argv) try {
     require(!finishPanel || joint,"panel reduction needs joint panels");
     e.finishGate = finishGate;
     e.finishPanel = finishPanel;
+    require(!tileNorm || laneMixer, "tiled normalization requires lane mixer");
+    e.tileNorm = tileNorm;
+    if (tileNorm)
+        fprintf(stderr, "tile_norm=1\n");
     if(finishGate || finishPanel)
         fprintf(stderr,"finish_gate=%d finish_panel=%d\n",int(finishGate),int(finishPanel));
     e.finishDown = finishDown;

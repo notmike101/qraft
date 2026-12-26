@@ -2,6 +2,9 @@
 // The output for blockMix remains available in its original order.
 #include "../src/engine.cuh"
 #include "../src/vector_q8.cuh"
+#ifdef Q4_INJECT_TILE
+#include "../src/inject_tile.cuh"
+#endif
 #include <random>
 #include <array>
 #include <cuda_profiler_api.h>
@@ -35,6 +38,20 @@ void bench(Weights &model, int b, bool profile) {
     cudaStream_t s;
     CHECK(cudaStreamCreateWithFlags(&s, cudaStreamNonBlocking));
     auto run = [&](int mode, int i) {
+#ifdef Q4_INJECT_TILE
+#define ARM(M,S,E,V) case M: injectTile<S,E,V><<<dim3(4,b),256,0,s>>>(res,value,prev,gamma,normed,vec); break
+        switch (mode) {
+            case 0: injectPack<<<dim3(4,b),256,0,s>>>(res,value,prev,gamma,normed,vec); break;
+            ARM(1,0,0,0); ARM(2,1,0,0); ARM(3,0,1,0); ARM(4,1,1,0);
+            ARM(5,0,0,1); ARM(6,1,0,1); ARM(7,0,1,1); ARM(8,1,1,1);
+        }
+#undef ARM
+        auto p = vectors + i * bytes;
+        if (b >= 4)
+            laneHC<5,8,13,2><<<dim3(65,b/2),256,0,s>>>(p,p,vec,low);
+        else
+            laneHC<5,8,13><<<dim3(65,b),128,0,s>>>(p,p,vec,low);
+#else
         auto p = w + i * bytes;
         if (!mode) {
             blockInjectNorm<<<dim3(4, b), 256, 0, s>>>(res, value, prev, gamma, normed);
@@ -57,8 +74,13 @@ void bench(Weights &model, int b, bool profile) {
             ARM(18,3,4,8,0,2); ARM(19,3,8,8,0,2); ARM(20,3,8,4,0,2); ARM(21,3,4,4,0,2);
         }
 #undef ARM
+#endif
     };
+#ifdef Q4_INJECT_TILE
+    constexpr int modes = 9;
+#else
     constexpr int modes = 22;
+#endif
     std::array<cudaGraphExec_t, modes> graphs;
     vector<float> gold, check(b * (8192 * 2 + 260));
     for (int m = 0; m < modes; m++) {
@@ -72,11 +94,23 @@ void bench(Weights &model, int b, bool profile) {
         CHECK(cudaMemcpy(res, init.data(), b * 8192 * 4, cudaMemcpyHostToDevice));
         CHECK(cudaMemsetAsync(low, 0xff, b * 260 * 4, s));
         CHECK(cudaMemsetAsync(normed, 0xff, b * 8192 * 4, s));
+#ifdef Q4_INJECT_TILE
+        CHECK(cudaMemsetAsync(vec, 0xff, b * 8192 * 4, s));
+#endif
         CHECK(cudaGraphLaunch(graphs[m], s));
         CHECK(cudaStreamSynchronize(s));
         CHECK(cudaMemcpy(check.data(), res, b * 8192 * 4, cudaMemcpyDeviceToHost));
         CHECK(cudaMemcpy(check.data() + b * 8192, normed, b * 8192 * 4, cudaMemcpyDeviceToHost));
         CHECK(cudaMemcpy(check.data() + b * 16384, low, b * 260 * 4, cudaMemcpyDeviceToHost));
+#ifdef Q4_INJECT_TILE
+        vector<float> lanes(b * 8192);
+        CHECK(cudaMemcpy(lanes.data(), vec, lanes.size() * 4, cudaMemcpyDeviceToHost));
+        for (int j = 0; j < b * 8192; ++j) {
+            int index = (j & ~127) + (j & 31) * 4 + ((j & 127) >> 5);
+            require(!memcmp(&lanes[index], &check[b * 8192 + j], 4), "packed HC mismatch");
+        }
+        for (float v : check) require(std::isfinite(v), "nonfinite HC");
+#endif
         if (!m)
             gold = check;
         require(!memcmp(gold.data(), check.data(), check.size() * 4), "mismatch");
@@ -84,9 +118,13 @@ void bench(Weights &model, int b, bool profile) {
     if (profile) {
         CHECK(cudaProfilerStart());
         run(0, 0);
+#ifdef Q4_INJECT_TILE
+        run(8, 0);
+#else
         run(1, 1);
         run(2, 2);
         run(7, 3);
+#endif
         CHECK(cudaStreamSynchronize(s));
         CHECK(cudaProfilerStop());
     }
@@ -122,7 +160,11 @@ int main(int argc, char **argv) try {
     if (argc == 2 && string(argv[1]) == "--profile")
         bench(w, 4, true);
     else
+#ifdef Q4_INJECT_TILE
+        for (int b : {2,3,4,6,8})
+#else
         for (int b : {2,4,6,8})
+#endif
             bench(w, b, false);
 } catch (std::exception &e) {
     fprintf(stderr, "%s\n", e.what());
