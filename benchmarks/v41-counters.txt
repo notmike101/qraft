@@ -1,0 +1,31 @@
+void panelQ8<4096, 8, 2, 2>(const unsigned char *, const float4 *, float *, int) (256, 1, 1)x(128, 1, 1), Context 1, Stream 13, Device 0, CC 8.6
+Memory Throughput % 30.06
+DRAM Throughput % 29.84
+Duration us 34.05
+L1/TEX Cache Throughput % 31.63
+L2 Cache Throughput % 24.58
+Compute (SM) Throughput % 30.96
+Local Memory Spilling Requests 0
+Shared Memory Spilling Requests 0
+Memory Throughput Gbyte/s 277.38
+L1/TEX Hit Rate % 86.39
+L2 Hit Rate % 55.15
+Warp Cycles Per Issued Instruction cycle 9.38
+Registers Per Thread register/thread 79
+Achieved Occupancy % 25.56
+
+void splitOutput<8, 2, 8, 4, 0>(const unsigned char *, const float *, float *) (512, 1, 1)x(64, 1, 1), Context 1, Stream 13, Device 0, CC 8.6
+Memory Throughput % 42.86
+DRAM Throughput % 42.86
+Duration us 23.81
+L1/TEX Cache Throughput % 45.95
+L2 Cache Throughput % 34.64
+Compute (SM) Throughput % 42.33
+Local Memory Spilling Requests 0
+Shared Memory Spilling Requests 0
+Memory Throughput Gbyte/s 397.89
+L1/TEX Hit Rate % 86.37
+L2 Hit Rate % 54.83
+Warp Cycles Per Issued Instruction cycle 6.36
+Registers Per Thread register/thread 72
+Achieved Occupancy % 25.52

@@ -1,6 +1,7 @@
 #pragma once
 #include "packed.cuh"
 #include "warp_finish.cuh"
+#include "split_output.cuh"
 
 // Complete a contiguous group of token columns. P may include zero
 // padding, which no active output reads. Ownership follows finishTile.
@@ -96,7 +97,10 @@ __global__ void jointPanel(JointInputs p, const float4 *__restrict__ x) {
     B w = main ? p.main : value ? p.value : p.side;
     F y = main ? p.out : value ? p.v : p.aux;
     int start = main ? (QSA ? 2 : 1) * S : value ? S : 0;
-    panelRows<2048, T, R, U, Finish>(w, x, y, main ? M : S, row - start);
+    if constexpr (Finish==3)
+        outputRows<2048,T,R,T,U>(w,(C)x,y,main?M:S,row-start,0);
+    else
+        panelRows<2048, T, R, U, Finish>(w, x, y, main ? M : S, row - start);
 }
 
 template <bool QSA, int T, int R, int U, int Threads, int Finish=0>
@@ -141,8 +145,16 @@ inline bool panelProjection(cudaStream_t s, B w, C x, F y, int n, int m, int pit
 // These are the exact shapes of Gated DeltaNet and sparse attention
 // projections. All inputs are packed with the original 2048-element stride.
 template <bool QSA>
-inline void projectTogether(cudaStream_t s, JointInputs p, C x, int batch, float4 *buf, bool finish=false) {
+inline void projectTogether(cudaStream_t s, JointInputs p, C x, int batch, float4 *buf, bool finish=false,
+                            bool rowQ8=false) {
     require(buf && p.main && p.side && (!QSA || p.value), "joint projection storage");
+    // Row-major arithmetic won both screens on these three launch shapes.
+    if (rowQ8) {
+        if constexpr (QSA) {
+            if (batch==4) return launchJoint<true,4,4,2,64,3>(s,p,x,buf);
+            if (batch==8) return launchJoint<true,8,4,2,128,3>(s,p,x,buf);
+        } else if (batch==8) return launchJoint<false,8,2,2,64,3>(s,p,x,buf);
+    }
     // Leave full 32-output scatters and the nearly tied two-token QSA path alone.
     if (finish) {
         if constexpr (QSA) {

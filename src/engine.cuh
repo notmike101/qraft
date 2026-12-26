@@ -511,6 +511,7 @@ struct Engine {
     bool overlapDown = false, byteGate = false;
     bool laneUp = false, laneDown = false;
     bool interleaveGate = false, multiRow = false;
+    bool rowQ8 = false;
     bool tileNorm = false, groupThree = false, shiftGate = false, tileOutput = false;
     bool laneMixer = false, biasGate = false, signedOutput = false, finishDown = false;
     void packSignedOutput() {
@@ -1074,6 +1075,22 @@ struct Engine {
         convolution<3>
             <<<32, 256, 0, s>>>(a.normalized, a.res, state->ple, get("blk.1.ple_conv1d.weight").gpu, b);
     }
+    void projectOutput(const Tensor &w, C input, F output, int b) {
+        if (special && decoding && b == 1 && w.type == Q8) {
+            outputProjection<<<512, 128, 0, s>>>(w.gpu, input, output);
+            return;
+        }
+        auto buf = prefill.verifyScratch;
+        if (rowQ8 && decoding && verifyOutput && buf && prefill.packed && blockWidth(b) &&
+            w.type == Q8 && w.cols == 4096 && w.rows == 2048 && w.planes == 1) {
+            switch (b) {
+                case 2: return launchOutput<2,1,2,4,128>(s,w.gpu,input,output,buf);
+                case 6: return launchOutput<6,2,6,2,64>(s,w.gpu,input,output,buf);
+                case 8: return launchOutput<8,2,8,4,64>(s,w.gpu,input,output,buf);
+            }
+        }
+        linear(s, w, input, output, b);
+    }
     void gdn(const string &n, int l, int b) {
         Range range("DeltaNet");
         auto &a = *work;
@@ -1083,7 +1100,7 @@ struct Engine {
         else if (jointPanels && decoding && prefill.packed && blockWidth(b) &&
                  canJoin(get(n + "attn_qkv_gate.weight"), 12288) && canJoin(get(n + "ssm_beta_alpha.weight"), 64)) {
             projectTogether<false>(s, {get(n + "attn_qkv_gate.weight").gpu, get(n + "ssm_beta_alpha.weight").gpu,
-                                       nullptr, a.x, a.ba, nullptr}, a.input, b, prefill.verifyScratch, finishPanel);
+                                       nullptr, a.x, a.ba, nullptr}, a.input, b, prefill.verifyScratch, finishPanel, rowQ8);
         } else {
             linear(s, get(n + "attn_qkv_gate.weight"), a.input, a.x, b);
             linear(s, get(n + "ssm_beta_alpha.weight"), a.input, a.ba, b);
@@ -1101,10 +1118,7 @@ struct Engine {
         }
         delta<<<1024, 128, 0, s>>>(a.x, a.ba, state->state[l], a.z, b);
         gated<<<32 * b, 128, 0, s>>>(a.z, a.x, get(n + "ssm_norm.weight").fp());
-        if (special && decoding && b == 1 && get(n + "ssm_out.weight").type == Q8)
-            outputProjection<<<512, 128, 0, s>>>(get(n + "ssm_out.weight").gpu, a.z, a.output);
-        else
-            linear(s, get(n + "ssm_out.weight"), a.z, a.output, b);
+        projectOutput(get(n + "ssm_out.weight"), a.z, a.output, b);
     }
     void qsa(const string &n, int l, int b) {
         auto &a = *work;
@@ -1216,7 +1230,7 @@ struct Engine {
                    canJoin(get(n + "attn_q.weight"), 8192) && canJoin(get(n + "attn_k.weight"), 512) &&
                    canJoin(get(n + "attn_v.weight"), 512)) {
             projectTogether<true>(s, {get(n + "attn_q.weight").gpu, get(n + "attn_k.weight").gpu,
-                                      get(n + "attn_v.weight").gpu, a.x, a.k, a.v}, a.input, b, prefill.verifyScratch, finishPanel);
+                                      get(n + "attn_v.weight").gpu, a.x, a.k, a.v}, a.input, b, prefill.verifyScratch, finishPanel, rowQ8);
         } else {
             linear(s, get(n + "attn_q.weight"), a.input, a.x, b);
             linear(s, get(n + "attn_k.weight"), a.input, a.k, b);
@@ -1236,10 +1250,7 @@ struct Engine {
         else
             attend<<<dim3(chunks, 16, b), 256, 0, s>>>(tokens, a.x, c, a.sel, partial, chunks);
         combine<<<dim3(16, b), 256, 0, s>>>(tokens, a.x, partial, chunks, a.z);
-        if (special && decoding && b == 1 && get(n + "attn_output.weight").type == Q8)
-            outputProjection<<<512, 128, 0, s>>>(get(n + "attn_output.weight").gpu, a.z, a.output);
-        else
-            linear(s, get(n + "attn_output.weight"), a.z, a.output, b);
+        projectOutput(get(n + "attn_output.weight"), a.z, a.output, b);
     }
     void expert(const string &name, int b, C x, F y, bool down = false) {
         Tensor a = get(name);

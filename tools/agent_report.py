@@ -121,6 +121,7 @@ def summary(name, *, persist=True):
                   group_three="--group-three" in meta["args"],
                   shift_gate="--shift-gate" in meta["args"],
                   tile_head="--tile-head" in meta["args"],
+                  row_q8="--row-q8" in meta["args"],
                   row_aging="--row-aging" in meta["args"],
                   route_trace="--audit-experts" in meta["args"],
                   tensor_window="--tensor-window" in meta["args"],

@@ -204,3 +204,10 @@ target_compile_options(tile_head PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 add_executable(fast_head EXCLUDE_FROM_ALL tests/signed_head.cu)
 target_compile_definitions(fast_head PRIVATE Q4_TILE_HEAD Q4_MORE_HEAD)
 target_compile_options(fast_head PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+
+add_executable(split_output EXCLUDE_FROM_ALL tests/split_output.cu)
+target_compile_options(split_output PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+
+add_executable(row_panel EXCLUDE_FROM_ALL tests/joint_panel.cu)
+target_compile_definitions(row_panel PRIVATE Q4_ROW_PANEL)
+target_compile_options(row_panel PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)

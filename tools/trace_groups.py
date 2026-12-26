@@ -10,7 +10,7 @@ import sys
 CATEGORIES = {
     'Expert products': 'upActivation singleGate jointDown rowDown pairedDown pairedRoutes dualRoutes tiledGate weighted swiglu matrixExpert',
     'Routing': 'warpRouter routerDot route lookupBank compactDot distribute scheduleTails census',
-    'Matrix products': 'gdnInput outputProjection qkvProjection indexProjection verifyMatrix panelQ8 jointPanel packedMatrix packInputs gemv floatPanel',
+    'Matrix products': 'gdnInput outputProjection qkvProjection indexProjection verifyMatrix panelQ8 jointPanel splitOutput packedMatrix packInputs gemv floatPanel',
     'HC': 'teamDown parallelMix blockMix blockInjectNorm wideDown injectPack downVector laneHC injectTile norm mix inject activate',
     'QSA': 'pageHistogram pageOffsets pageGather attendTile combine scoreGroups registerSelect prepareIndex rope pool score scoreTiles parallelSelect',
     'DeltaNet and convolution': 'prepareOne delta gated prepare convolution pleGate',

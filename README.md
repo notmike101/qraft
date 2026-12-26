@@ -28,6 +28,8 @@ The [v39 wide gate](docs/SHIFT_GATE.md) unpacks Q4_K and Q5_K expert weights wit
 
 The [v40 vocabulary projection](docs/TILED_HEAD.md) reuses activations across four or eight output rows. At width eight it cut the time for this kernel by 34% to 36% in two screens. The verifier still scores all 248,320 target tokens. Across two fresh starts and ten prefix hits, generation improved by 1.53% over v39. The change applies only during verification.
 
+The [v41 Q8 experiment](docs/Q8_ROWS.md) shares activation vectors across output rows and distributes the reductions between lanes. The width-two output projection took about 16% less time on both DeltaNet and attention matrices. The scalar path stays unchanged.
+
 ## Benchmarks
 
 One RTX 3090, Intel Core i9-10900KF, 128 GiB DDR4, Windows 11 with WDDM, CUDA 13.3 and driver 621.47. The link ran at **PCIe Gen3 ×8** under load. Timing runs had no profiler attached. All rates below describe a single user.

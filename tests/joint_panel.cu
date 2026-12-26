@@ -38,7 +38,17 @@ void test(Weights &model, bool profile) {
     auto run = [&](int id,int i) {
         auto a=weight[i%4];
         JointInputs p{a[0].gpu,a[1].gpu,a[2].gpu,y,y+M*T,QSA ? y+(M+S)*T : nullptr};
-#ifdef Q4_PANEL_FINISH
+#ifdef Q4_ROW_PANEL
+        switch(id) {
+            case 0: projectTogether<QSA>(nullptr,p,x,T,buf,true);break;
+#define ROW(A,R,U,B) case A: launchJoint<QSA,T,R,U,B,3>(nullptr,p,x,buf); break
+            ROW(1,1,4,128); ROW(2,2,2,64); ROW(3,2,4,64);
+            ROW(4,2,2,128); ROW(5,2,4,128);
+            ROW(6,4,1,64); ROW(7,4,2,64); ROW(8,4,2,128);
+            ROW(9,4,4,128); ROW(10,4,1,128);
+#undef ROW
+        }
+#elif defined(Q4_PANEL_FINISH)
         // Arm zero is the dispatch used by the live v32 verifier.
         switch(id) {
             case 0: projectTogether<QSA>(nullptr,p,x,T,buf);break;

@@ -1,0 +1,17 @@
+v41-scalar32 build/v4-v41-scalar32.exe 3724 kernels
+span ms 37.118 kernel active 31.811 no kernel 5.307 overlap 1.105
+Matrix products 368 7.633 ms 23.19 % of summed kernel time
+Draft 824 5.019 ms 15.25 % of summed kernel time
+Expert products 320 4.997 ms 15.18 % of summed kernel time
+HC 652 4.272 ms 12.98 % of summed kernel time
+Bank and KV cache 192 4.158 ms 12.63 % of summed kernel time
+Output and sample 8 1.91 ms 5.8 % of summed kernel time
+QSA 280 1.688 ms 5.13 % of summed kernel time
+Routing 480 1.577 ms 4.79 % of summed kernel time
+DeltaNet and convolution 368 0.958 ms 2.91 % of summed kernel time
+Other 232 0.704 ms 2.14 % of summed kernel time
+windowDots 20 calls 0.256 ms
+windowValues 20 calls 0.229 ms
+normalizeWindow 20 calls 0.051 ms
+copyKind 1 12 copies 13872 bytes 0.0249 ms
+copyKind 2 12 copies 94336 bytes 0.0368 ms

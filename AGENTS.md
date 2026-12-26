@@ -58,6 +58,8 @@ When benchmarking a new packed-weight conversion, compare live gate outputs befo
 
 For vocabulary projections, compare every row at all six verifier widths. The [tiled output study](docs/TILED_HEAD.md) uses deterministic activations for screening and the actual 150K checkpoint for integrated tests. Use `python tools/check40.py` for the offline timing check. Use `python tools/check40.py blocks` only with the local profile and rollback logs.
 
+For Q8 projection work, check the input and output matrices separately. Keep activation packing in the timing and run both DeltaNet and attention shapes. The [v41 study](docs/Q8_ROWS.md) covers the width-specific dispatch. Run `python tools/check41.py` for the published measurements.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

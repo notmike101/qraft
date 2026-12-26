@@ -189,6 +189,8 @@ def card(run, index=None, turns=None):
         modes.append("Shifted gate products")
     if report.get("tile_head"):
         modes.append("Tiled vocabulary projection")
+    if report.get("row_q8"):
+        modes.append("Row-wise Q8 projections")
     if report.get("row_aging"):
         modes.append("Age experts per processed row")
     if report.get("route_trace"):

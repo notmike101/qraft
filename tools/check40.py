@@ -61,7 +61,7 @@ def validate(labels):
             assert args == json.loads((BENCH / "v39-args.json").read_bytes())
 
 
-def prefill():
+def prefill(labels=None):
     """Extract measured prefill segments and scheduled weight payload separately."""
     import re
     from compare16 import process, signatures
@@ -70,7 +70,9 @@ def prefill():
     writer.writerow(("label", "load_ms", "first_37632_s", "next_37632_s", "third_37632_s",
                      "next_36864_s", "last_240_s", "sweep_copies", "sweep_bytes", "prefill_ms",
                      "first_token_ms"))
-    for label in CONTROL + LIVE:
+    if labels is None:
+        labels = CONTROL + LIVE
+    for label in labels:
         folder, _ = process(label)
         pairs = [line.split() for line in signatures(folder, "prefill pos=")]
         pos = [int(row[1].split("=")[1]) for row in pairs]
