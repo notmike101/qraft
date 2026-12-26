@@ -7,6 +7,7 @@
 #include <cfloat>
 #include <cmath>
 #include "grouped.cuh"
+#include "route_pair.cuh"
 #include "decode.cuh"
 #include "route_panel.cuh"
 #include "panel_down.cuh"
@@ -247,6 +248,17 @@ struct Recurrent {
     float state[30][32 * 128 * 128];
     float conv[30][8192 * 3], ple[8192 * 9], tail[11][128 * 4];
 };
+// Optional diagnostic. Positions come from the live input so the same CUDA
+// graph can record different chunks. This buffer is never read by inference.
+__global__ void logPromptRoutes(const Input *tokens, const int *ids, Byte *out, int layer, int length, int b) {
+    int j = blockIdx.x * 256 + threadIdx.x;
+    if (j < b * 8) {
+        int pos = tokens[j / 8].pos;
+        if (unsigned(pos) < unsigned(length))
+            out[(layer * length + pos) * 8 + j % 8] = Byte(ids[j]);
+    }
+}
+
 struct Scratch {
     static constexpr size_t bytes = 306004;
     F ngram;
@@ -591,6 +603,8 @@ struct Engine {
         verifyList = verifyHost.get<MaxPair>(8 * 485 * 4);
     }
     int *locality = nullptr;
+    Byte *promptRoutes = nullptr;
+    int promptLength = 0;
     Byte *expertAudit = nullptr;
     unsigned short *pageAudit = nullptr;
     vector<int> pageOrder;
@@ -1495,7 +1509,26 @@ struct Engine {
         projectOutput(out, dst, a.output, b);
     }
     bool zipDown = false;
-    void expert(const string &name, int b, F x, F y, C up = nullptr) {
+    bool pairRoutes = false;
+    C stageExpertInputs(const string &n, int b) {
+        // Attention and combine are finished on s. Borrow only the first 30 MiB
+        // of their partial output workspace. Decode has its own smaller strip.
+        if (!pairRoutes || decoding || !groupedMode || !prefill.splitTiles || !prefill.promptExperts ||
+            !model.hostPacked || (b != 256 && b != 240) || size_t(chunk)*16*chunks*258 < GateStageFloats)
+            return nullptr;
+        const auto &gate = get(n + "ffn_gate_exps.weight");
+        const auto &up = get(n + "ffn_up_exps.weight");
+        if (gate.type != up.type || (gate.type != Q4K && gate.type != Q5K) ||
+            gate.cols != 2048 || up.cols != 2048 || gate.rows != 512 || up.rows != 512 ||
+            gate.planes != 256 || up.planes != 256)
+            return nullptr;
+        if (gate.type == Q4K)
+            stageGateRows<true,false>(s,groups,work->input,partial);
+        else
+            stageGateRows<true,true>(s,groups,work->input,partial);
+        return partial;
+    }
+    void expert(const string &name, int b, F x, F y, C up = nullptr, C panel = nullptr) {
         const bool down = up != nullptr;
         Tensor a = get(name);
         int layer = std::stoi(name.substr(4));
@@ -1510,6 +1543,11 @@ struct Engine {
         if (down && !zipped)
             swiglu<<<16 * b, 256, 0, s>>>(x, up);
         auto groupedProduct = [&] {
+            if (panel) {
+                if (a.type == Q4K)
+                    return projectGateRows<Q4K>(s,groups,a.gpu,x,panel,y,b);
+                return projectGateRows<Q5K>(s,groups,a.gpu,x,panel,y,b);
+            }
             if (!zipped)
                 return launchGrouped(s, groups, a, x, y, b, down, model.hostPacked, model.hostSix, model.signedSix);
             if (a.type == Q5K)
@@ -1589,6 +1627,9 @@ struct Engine {
                 linear(s, get(n + "ffn_gate_inp.weight"), a.input, a.router, b);
                 route<<<b, 256, 0, s>>>(a.router, a.chosen, a.coeff);
             }
+            if (promptRoutes && !decoding)
+                logPromptRoutes<<<(b * 8 + 255) / 256, 256, 0, s>>>(tokens, a.chosen, promptRoutes,
+                                                                   std::stoi(n.substr(4)), promptLength, b);
             if (locality && b == 1) {
                 int l = std::stoi(n.substr(4));
                 recordRouting<<<1, 512, 0, s>>>(locality, a.chosen, a.sel, tokens, l);
@@ -2028,8 +2069,9 @@ struct Engine {
             weighted<<<dim3(8, b), 256, 0, s>>>(a.routed, a.coeff, a.shared, a.sg, a.output);
             return;
         }
-        expert(n + "ffn_gate_exps.weight", b, a.input, a.act);
-        expert(n + "ffn_up_exps.weight", b, a.input, a.up);
+        C panel = stageExpertInputs(n,b);
+        expert(n + "ffn_gate_exps.weight", b, a.input, a.act, nullptr, panel);
+        expert(n + "ffn_up_exps.weight", b, a.input, a.up, nullptr, panel);
         expert(n + "ffn_down_exps.weight", b, a.act, a.routed, a.up);
         linear(s, get(n + "ffn_gate_inp_shexp.weight"), a.input, a.sg, b);
         const auto &sharedGate = get(n + "ffn_gate_shexp.weight");

@@ -141,13 +141,14 @@ template <bool ByTile> __global__ void activateDown(const Groups *g, C gate, C u
     dst[group * 512 + col] = make_float4(v[0], v[1], v[2], v[3]);
 }
 
-// Warp computes an R-by-eight expert tile. Input rows are gathered once
+// Warp computes an R-by-Width expert tile. Input rows are gathered once
 // per tile and reused for R adjacent output channels. Tail slots use a
 // valid input address and never scatter, avoiding divergence in the dot.
 template <int T, int R, bool Header = false, int Width = Group, bool Scatter = false, int Minimum = 1,
           bool Short = false, bool Vector = false, int Packed = 0, int Shape=0, int Decode=0,
-          bool Zipped = false>
-__global__ void matrixExpert(const Groups *g, B weights, C x, F y, int n, int m, int bytes, bool down) {
+          bool Zipped = false, bool Pair = false, int Threads = 128>
+__device__ __forceinline__ void expertProduct(const Groups *g, B weights, C x, F y, int n, int m,
+                                               int bytes, bool down) {
     static_assert(Packed == 0 || (Packed == 3 && T == Q6K) || (Header && T != Q6K && (Packed == 1 || Packed == 2)));
     if constexpr (Shape) {
         static_assert(Shape==512 || Shape==2048);
@@ -163,7 +164,14 @@ __global__ void matrixExpert(const Groups *g, B weights, C x, F y, int n, int m,
         if (tile.size < Minimum || tile.size > Width)
             return;
     }
-    int row = R * (blockIdx.x * 4 + threadIdx.x / 32), lane = threadIdx.x % 32;
+    if constexpr (Pair) {
+        static_assert(Zipped && !Short && (Width == 8 || Width == 16) && Scatter && Shape == 512);
+        int remaining = g->count[tile.expert] - tile.offset;
+        if (tile.offset % 16 || ((remaining >= 13) != (Width == 16)))
+            return;
+        tile.size = min(remaining, Width);
+    }
+    int row = R * (blockIdx.x * (Threads / 32) + threadIdx.x / 32), lane = threadIdx.x % 32;
     int slots[Width];
     [[maybe_unused]] int offsets[Width];
     float sums[R][Width] = {};
@@ -258,7 +266,7 @@ __global__ void matrixExpert(const Groups *g, B weights, C x, F y, int n, int m,
             }
             [[maybe_unused]] float inputs[Width];
             if constexpr (Zipped) {
-                static_assert(!Vector && Shape == 512 && Width == (Short ? 4 : 8));
+                static_assert(!Vector && Shape == 512 && (Width == (Short ? 4 : 8) || Pair));
 #pragma unroll
                 for (int p = 0; p < Width / 4; ++p) {
                     int group = Short ? LongDownRows + blockIdx.y : 2 * blockIdx.y + p;
@@ -316,6 +324,13 @@ __global__ void matrixExpert(const Groups *g, B weights, C x, F y, int n, int m,
             }
         }
     }
+}
+template <int T, int R, bool Header = false, int Width = Group, bool Scatter = false, int Minimum = 1,
+          bool Short = false, bool Vector = false, int Packed = 0, int Shape=0, int Decode=0,
+          bool Zipped = false>
+__global__ void matrixExpert(const Groups *g, B weights, C x, F y, int n, int m, int bytes, bool down) {
+    expertProduct<T,R,Header,Width,Scatter,Minimum,Short,Vector,Packed,Shape,Decode,Zipped>(
+        g,weights,x,y,n,m,bytes,down);
 }
 // The final tile for an expert frequently contains only 1-4 routes.
 // Predicate whole CTAs by tile size so the narrow kernel can use a

@@ -124,8 +124,9 @@ int main(int argc, char **argv) try {
     int vocab = 65536;
     bool launchClock = false, tileNorm = false, groupThree = false, shiftGate = false;
     bool profile = false, adaptive = false, split = false, vectorHead = false, phase = false, rank = false;
-    string promptText, auditPath, drawPath, choicePath, pagePath, session;
+    string promptText, promptTrace, auditPath, drawPath, choicePath, pagePath, session;
     int Prefix = 150000, Reserve = 512, suffix = 512;
+    bool pairRoutes = false;
     bool residualQ8 = false, narrowQ8 = false;
     bool tailSkip = false, wideQ4 = false, zipQ8 = false, zipDown = false;
     bool shapeQ8 = false, packMix = false, packOutput = false, warpCombine = false;
@@ -172,6 +173,10 @@ int main(int argc, char **argv) try {
             checkSelector |= s == "--check-selector";
             continue;
         }
+        if (s == "--pair-routes") {
+            pairRoutes = true;
+            continue;
+        }
         if (s == "--residual-q8" || s == "--narrow-q8") {
             residualQ8 |= s == "--residual-q8";
             narrowQ8 |= s == "--narrow-q8";
@@ -179,6 +184,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--tail-skip") {
             tailSkip = true;
+            continue;
+        }
+        if (s == "--audit-prefill" && i + 1 < argc) {
+            promptTrace = argv[++i];
             continue;
         }
         if (s == "--audit-choices" && i + 1 < argc) {
@@ -599,7 +608,15 @@ int main(int argc, char **argv) try {
         draft.bulkWorkspace = temp.data;
     if (!fresh)
         draft.materialize(0, 2048);
+    Arena routeLog;
     Engine e(model, cap, chunk, true, false, phase ? 8 : 2);
+    if (!promptTrace.empty()) {
+        require(fresh && !std::filesystem::exists(promptTrace), "prefill audit needs fresh input and a new path");
+        routeLog.alloc(size_t(Prefix) * 40 * 8, true);
+        memset(routeLog.data, 0, routeLog.size);
+        e.promptRoutes = routeLog.data;
+        e.promptLength = Prefix;
+    }
     require(!wideSweep || (fresh && padBanks), "wide sweep needs fresh padded banks");
     e.wideSweep = wideSweep;
     require(!futureKV || (fresh && loan && phase && hostPack && chunk == 256), "future KV requires fresh sweeps");
@@ -733,6 +750,10 @@ int main(int argc, char **argv) try {
     require(!promptExperts || (fresh && hostPack), "prompt experts need fresh packed input");
     require(!wideQ4 || promptExperts, "wide Q4 needs packed prompt experts");
     require(!zipDown || (promptExperts && signedDown), "zipped down needs packed prompt experts and signed Q6");
+    require(!pairRoutes || (wideQ4 && zipDown), "paired routes need --wide-q4 and --zip-down");
+    e.pairRoutes = pairRoutes;
+    if (pairRoutes)
+        fprintf(stderr, "pair_routes=1\n");
     e.zipDown = zipDown;
     if (zipDown)
         fprintf(stderr, "zip_down=1\n");
@@ -961,6 +982,14 @@ int main(int argc, char **argv) try {
                 cp.save(ids, Prefix);
             e.sync();
             fprintf(stderr, "prefill_ms=%.6f\n", 1000 * (now() - request));
+            if (e.promptRoutes) {
+                e.promptRoutes = nullptr;
+                std::ofstream stream(promptTrace, std::ios::binary);
+                stream.write(reinterpret_cast<const char *>(routeLog.data), routeLog.size);
+                stream.close();
+                require(stream.good(), "prefill route audit write");
+                fprintf(stderr, "audit_prefill tokens=%d bytes=%zu\n", Prefix, routeLog.size);
+            }
             draft.materialize(0, 2048);
         } else
             require(cp.restore(ids) == Prefix, "missing prefix");

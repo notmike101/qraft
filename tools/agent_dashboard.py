@@ -209,6 +209,8 @@ def card(run, index=None, turns=None):
         modes.append(f'Draw-aware verification weight {report["draw_weight"]:g}')
     if report.get("residual_q8"):
         modes.append("Grouped Q8 residual and shared expert projections")
+    if report.get("pair_routes"):
+        modes.append("Paired prefill expert routes")
     if report.get("narrow_q8"):
         modes.append("Single-position Q8 input projections")
     if report.get("tail_skip"):

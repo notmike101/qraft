@@ -1,25 +1,38 @@
 #pragma once
-// Probe the 5-8 route tiles from scheduleTails. Small tiles keep the v57 kernel.
-// Each warp writes either 32 or 64 results, with the same XOR tree for each.
-template<int Type, int Rows, int Blocks, bool Bias>
-__global__ void __launch_bounds__(128, Blocks)
+// Use the same XOR tree for four-route tails, regular tiles or two adjacent
+// regular tiles from one expert. The default path reads eight raw inputs.
+template<int Type, int Rows, int Blocks, bool Bias, int Width = 8, bool Zipped = false,
+         bool Pair = false, int Threads = 128, int Unroll = 1>
+__global__ void __launch_bounds__(Threads, Blocks)
 routedTile(const Groups *groups, B weights, C x, F y) {
     static_assert(Type == Q4K || Type == Q5K);
-    static_assert(Rows == 4 || Rows == 8);
+    static_assert(Rows == 2 || Rows == 4 || Rows == 8);
+    static_assert((Width == 4 || Width == 8 || Width == 16) && Rows * Width % 32 == 0);
+    static_assert(!Pair || Width != 4);
+    static_assert(Width != 16 || Pair);
+    constexpr bool tail = Width == 4;
     constexpr int blockBytes = Type == Q4K ? 144 : 176, bytes = 8 * blockBytes;
     int lane = threadIdx.x % 32;
-    if (blockIdx.y >= groups->used)
+    if (blockIdx.y >= (tail ? groups->shortCount : groups->used))
         return;
-    Tile tile = groups->list[blockIdx.y];
-    int row = Rows * (4 * blockIdx.x + threadIdx.x / 32);
-    int src[8];
+    Tile tile = groups->list[tail ? 767 - blockIdx.y : blockIdx.y];
+    if constexpr (Pair) {
+        // scheduleTails places an expert's regular tiles in a contiguous range.
+        // Only the last tile of an odd-length range uses the width-eight path.
+        int remaining = groups->count[tile.expert] - tile.offset;
+        if (tile.offset % 16 || ((remaining >= 13) != (Width == 16)))
+            return;
+        tile.size = min(remaining, Width);
+    }
+    int row = Rows * (Threads / 32 * blockIdx.x + threadIdx.x / 32);
+    [[maybe_unused]] int src[Width];
 #pragma unroll
-    for (int i = 0; i < 8; ++i) {
+    for (int i = 0; i < Width; ++i) {
         int slot = i < tile.size ? groups->rows[tile.expert][tile.offset + i] : 0;
         src[i] = (slot / 8) * 2048 + lane;
     }
-    float sums[8][Rows] = {};
-#pragma unroll 1
+    float sums[Width][Rows] = {};
+#pragma unroll Unroll
     for (int k = 0; k < 8; ++k) {
         float d[Rows], dm[Rows];
         unsigned scales[Rows][2], mins[Rows][2], q[Rows], high[Rows];
@@ -56,9 +69,21 @@ routedTile(const Groups *groups, B weights, C x, F y) {
                     minCode = float(__byte_perm(mins[r][j/4], 0u, 0x4440u + j%4));
                 w[r] = d[r] * v - dm[r] * minCode;
             }
+            [[maybe_unused]] float batch[Width];
+            if constexpr (Zipped) {
 #pragma unroll
-            for (int i = 0; i < 8; ++i) {
-                float a = x[src[i] + k*256 + j*32];
+                for (int i = 0; i < Width / 4; ++i) {
+                    int group = tail ? LongDownRows + blockIdx.y : 2 * blockIdx.y + i;
+                    float4 v = reinterpret_cast<const float4 *>(x)[group*2048 + k*256 + j*32 + lane];
+                    batch[4*i] = v.x;
+                    batch[4*i+1] = v.y;
+                    batch[4*i+2] = v.z;
+                    batch[4*i+3] = v.w;
+                }
+            }
+#pragma unroll
+            for (int i = 0; i < Width; ++i) {
+                float a = Zipped ? batch[i] : x[src[i] + k*256 + j*32];
 #pragma unroll
                 for (int r = 0; r < Rows; ++r)
                     sums[i][r] += a * w[r];
@@ -66,7 +91,7 @@ routedTile(const Groups *groups, B weights, C x, F y) {
         }
     }
 #pragma unroll
-    for (int base = 0; base < 8; base += 32 / Rows) {
+    for (int base = 0; base < Width; base += 32 / Rows) {
         float partial[32];
 #pragma unroll
         for (int j = 0; j < 32; ++j)

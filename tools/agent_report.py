@@ -145,6 +145,7 @@ def summary(name, *, persist=True):
                   tail_skip="--tail-skip" in meta["args"],
                   residual_q8="--residual-q8" in meta["args"],
                   narrow_q8="--narrow-q8" in meta["args"],
+                  pair_routes="--pair-routes" in meta["args"],
                   zip_down="--zip-down" in meta["args"],
                   zip_q8="--zip-q8" in meta["args"],
                   shape_q8="--shape-q8" in meta["args"],
