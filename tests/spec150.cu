@@ -83,6 +83,7 @@ struct TargetSampler {
 int main(int argc, char **argv) try {
     VerifyPolicy policy;
     int vocab = 65536;
+    bool launchClock = false;
     bool profile = false, adaptive = false, split = false, vectorHead = false, phase = false, rank = false;
     string promptText, auditPath, drawPath, session;
     int Prefix = 150000, Reserve = 512, suffix = 512;
@@ -256,6 +257,8 @@ int main(int argc, char **argv) try {
             adaptive = true;
         else if (s == "--split-attn")
             split = true;
+        else if (s == "--launch-clock")
+            launchClock = true;
         else if (s == "--profile")
             profile = true;
         else if (s == "--host-workers" && i + 1 < argc)
@@ -650,8 +653,11 @@ int main(int argc, char **argv) try {
             liveWidth.resize(Reserve);
             liveKeep.resize(Reserve);
         }
+        vector<submission::Round> launches(launchClock ? Reserve : 0);
         bool eos = false;
         while (!eos && int(times.size()) < Reserve) {
+            if (launchClock)
+                submission::current = &launches.at(rounds);
             int anchor = int(ids.size()) - 1, at = anchor - Prefix;
             if (profile && !r && rounds == (skipUncertain ? 16 : 12))
                 CHECK(cudaProfilerStart());
@@ -744,6 +750,10 @@ int main(int argc, char **argv) try {
             elapsedAt[b] += 1000 * (t5 - t);
             if (profile && !r && rounds == (skipUncertain ? 31 : 15))
                 CHECK(cudaProfilerStop());
+            if (launchClock) {
+                submission::current = nullptr;
+                launches[rounds].width = b;
+            }
             ++rounds;
             if (rounds == 1) {
                 CHECK(cudaMemGetInfo(&free, &total));
@@ -755,6 +765,14 @@ int main(int argc, char **argv) try {
         require(times.size() > 1, "empty continuation");
         if (skipUncertain)
             fprintf(stderr, "skip_draft=%d observed=%d delivered=%d traced_skips=%d\n", skips, observed, delivered, tracedSkips);
+        if (launchClock)
+            for (int j = 0; j < rounds; ++j) {
+                auto &row = launches[j];
+                fprintf(stderr, "launch_us %d %d %d", r, j, row.width);
+                for (int k = 0; k < submission::Count; ++k)
+                    fprintf(stderr, " %d %.3f", row.calls[k], row.us[k]);
+                fprintf(stderr, "\n");
+            }
         if (compareList)
             fprintf(stderr, "verified_candidates=%zu\n", sampler.checked);
         double ms = times.back() - times.front();

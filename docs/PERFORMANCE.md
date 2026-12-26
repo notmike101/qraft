@@ -43,6 +43,16 @@ NVIDIA Nsight Systems captured four verification rounds for each configuration u
 
 Nsight Compute replayed two Q6 down projections. Each thread still used 96 registers. Theoretical occupancy was 41.67% and achieved occupancy was 37.19–37.94%. The draft score and value kernels reached 52.04% and 55.19%. The [warp reduction](../src/warp_finish.cuh) sped up these expert products without reducing the measured register count.
 
+### How much of a graph launch is tracing overhead?
+
+The v33 Systems capture showed long gaps around CUDA Graph launches. The [host timer](../src/launch_clock.h) measures the wall time inside each launch call. It buffers one record per round until the reply ends. These calls may overlap GPU work, so the durations cannot all be recovered by optimizing submission.
+
+A saved 150K prefix with the regular 65,536 draft rows produced six replies with the same 2,131 visible IDs, rendered bytes, 545 rounds, width counts, acceptance and expert and KV requests as the v33 saved-prefix control. Without Nsight, launch calls totaled **0.116 ms per round** on average. The remaining budget gap in fresh qualification was 1.67 ms per round.
+
+For the [tracing comparison](../benchmarks/v36-launches.txt), both processes used 32,768 proposal rows and the same binary. Rounds 12 through 15 verified widths 4, 6, 3 and 4. The 14 launch calls totaled 0.632 ms using the host timer with tracing off and 10.069 ms in the runtime events with per-node tracing enabled. The separate whole-graph capture stalled during report import. Its raw trace was preserved locally and contributed no numbers. Per-node tracing substantially increased the observed submission cost. It would be misleading to treat all of the [gaps in that trace](REDUCTIONS.md#scheduling-and-gaps-between-kernels) as recoverable latency.
+
+For a new diagnostic, append `--launch-clock` to the [v33 arguments](../benchmarks/v33-args.json) when running `spec150`. Each `launch_us` line contains the zero-based run, round, width and four pairs of call count and elapsed microseconds in target, draft, publication and rollback order. Keep the switch off for timing qualification. [The profiler launcher](../tools/profile36.ps1) and [comparison script](../tools/launch36.py) require the original local snapshot and process records.
+
 ## Hardware use and expert traffic
 
 [Unprofiled hardware samples](../benchmarks/v32-host.txt) showed median GPU utilization of 100% during prefill and 98% during generation. Host activity peaked around eight logical cores during loading and averaged roughly one core during generation. The link operated at PCIe Gen3 ×8. Sampled median GPU receive rates during generation were 389 and 290 MiB/s for the two runs.

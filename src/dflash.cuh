@@ -492,7 +492,7 @@ struct Probe {
             CHECK(cudaGraphInstantiate(&exec, g, 0));
             CHECK(cudaGraphDestroy(g));
         }
-        CHECK(cudaGraphLaunch(exec, stream));
+        CHECK(submission::launch(exec, stream, submission::Publish));
         // The next draft is on this same stream. The preceding request
         // already uploaded params and finished before the CPU sampled it.
         if (wait)
@@ -594,7 +594,7 @@ struct Probe {
                 CHECK(cudaGraphInstantiate(&graph, captured, 0));
                 CHECK(cudaGraphDestroy(captured));
             }
-            CHECK(cudaGraphLaunch(graph, stream));
+            CHECK(submission::launch(graph, stream, submission::Draft));
         } else
             launch(mode == 1);
         CHECK(cudaStreamSynchronize(stream));

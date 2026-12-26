@@ -1,5 +1,6 @@
 #pragma once
 #include "qsa.cuh"
+#include "launch_clock.h"
 #include "page_filter.cuh"
 #include "kvfifo.cuh"
 #include <cfloat>
@@ -351,7 +352,7 @@ struct Engine {
             CHECK(cudaGraphInstantiate(&exec, g, 0));
             CHECK(cudaGraphDestroy(g));
         }
-        CHECK(cudaGraphLaunch(exec, s));
+        CHECK(submission::launch(exec, s, submission::Replay));
     }
     void replayPrefix(int keep) {
         CHECK(cudaMemcpyAsync(state, &journal->before, sizeof(Recurrent), cudaMemcpyDeviceToDevice, s));
@@ -1983,7 +1984,7 @@ struct Engine {
             forward(b, head);
         else {
             auto exec = captured(b, head, io);
-            CHECK(cudaGraphLaunch(exec, s));
+            CHECK(submission::launch(exec, s, submission::Target));
         }
         CHECK(cudaGetLastError());
         if (wait)

@@ -18,6 +18,8 @@ The [v33 reduction tests](docs/REDUCTIONS.md) cover two opt-in changes to routed
 
 The [v34 cache experiment](docs/EXPERT_AGING.md) reduced requested expert weights by **3.82%** on the four-turn investigation while preserving every output token. The change in generation speed was too small to establish a win. The policy is opt-in.
 
+The [graph launch measurements](docs/PERFORMANCE.md#how-much-of-a-graph-launch-is-tracing-overhead) found 0.116 ms of host launch calls per verification round with profiling off. Tracing individual graph nodes increased the apparent cost substantially.
+
 ## Benchmarks
 
 One RTX 3090, Intel Core i9-10900KF, 128 GiB DDR4, Windows 11 with WDDM, CUDA 13.3 and driver 621.47. The link ran at **PCIe Gen3 ×8** under load. Timing runs had no profiler attached. All rates below describe a single user.

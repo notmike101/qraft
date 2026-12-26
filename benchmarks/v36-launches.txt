@@ -1,0 +1,15 @@
+v33-both pooled 278.0621 low 255.43 rounds/proposed/accepted/misses/kv 545 1867 1586 890 94321 draft/verify ms 871.3 6628.6 free MiB 682.0 widths {1: 106, 2: 69, 3: 58, 4: 86, 6: 79, 8: 147}
+v36-clock pooled 273.0739 low 254.57 rounds/proposed/accepted/misses/kv 545 1867 1586 890 94321 draft/verify ms 884.5 6749.5 free MiB 682.0 widths {1: 106, 2: 69, 3: 58, 4: 86, 6: 79, 8: 147}
+Equal input, generated IDs, rendered bytes, seeds and stopping points
+Host API microseconds, 65536 proposal rows, profiler off
+kind calls mean median p95 max
+target 545 37.393 29.8 60.08 388.9
+draft 545 46.945 44.4 74.98 214.2
+publish 539 26.819 22.5 55.1 230.2
+rollback 134 22.108 16.2 44.87 83.4
+mean total API us/round 116.298
+rounds 12-15 ([3, 8, 4, 1], 13, 332.6)
+32768 rows, rounds 12-15, widths [4, 6, 3, 4] calls 14
+off host API us 632.2
+graph report unavailable, raw capture only
+node host API us 10068.715
