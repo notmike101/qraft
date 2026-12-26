@@ -65,7 +65,7 @@ def inputs():
     return order, steps, np.array(expected), seq, prior, sizes, budget
 
 
-def replay(rank, streams, capacity):
+def replay(rank, streams, capacity, *, rounds=False):
     assert 4096 <= capacity < PREFIX
     owner = rank[-capacity:].copy()
     slots = np.full(PREFIX, -1, dtype=np.int32)
@@ -75,12 +75,13 @@ def replay(rank, streams, capacity):
     window = np.arange(4096)
     step = 0
     for stream in streams:
-        count = 0
+        fills = []
         for keys in stream:
             step += 1
             current = slots[keys]
             missing = keys[current < 0]
             n = len(missing)
+            fills.append(n)
             if not n:
                 continue
             used[current[current >= 0]] = step
@@ -94,8 +95,7 @@ def replay(rank, streams, capacity):
             slots[missing] = drop
             assert np.all(slots[keys] >= 0)
             cursor = int(drop[-1]+1) % capacity
-            count += n
-        yield count
+        yield fills if rounds else sum(fills)
 
 
 def export():

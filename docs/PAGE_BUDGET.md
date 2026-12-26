@@ -106,6 +106,27 @@ The [verification schedule](../benchmarks/v54-fixed-widths.csv) matched v53 on a
 All 4,262 visible IDs, rendered bytes and twelve EOS stops matched the baseline. The [quality checks](../tests/quality.py) again found one failed assertion in seed 17 and fractional-input failures on seeds 17, 19 and 20. Each implementation passed the 100 integer probes after isolating seed 17 from its failing self-test. Identical outputs preserve these errors.
 
 
+## Where the warm replies saved time
+
+The [per-round replay](../benchmarks/v54-requests.csv) records counts only. The [comparison](../tools/warm54.py) checks the simulated counts against each reply’s measured KV requests and matches the start of each output burst across v53 and v54. The 424 warm rounds in each start have identical widths, committed lengths, expert requests and previous rollback work. Each start has 407 rounds with fewer page requests, 16 with more and one with no change.
+
+| Seed | KV saved per start, MB | Rounds requesting fewer pages | Stream time saved A, ms | Stream time saved B, ms |
+| ---: | ---: | ---: | ---: | ---: |
+| 17 | 68.65 | 130 / 133 | 2.97 | −5.85 |
+| 18 | 67.08 | 82 / 82 | 10.10 | 20.81 |
+| 19 | 45.29 | 68 / 69 | 2.14 | 5.45 |
+| 20 | 37.50 | 84 / 90 | 30.07 | 9.28 |
+| 21 | 30.85 | 43 / 50 | −6.85 | 5.88 |
+| All warm | 249.36 | 407 / 424 | 38.43 | 35.56 |
+
+The table uses the complete visible stream. The individual gaps before a burst exclude delivery within that burst. On the slower seed 17 run, 86 of the 133 gaps shortened. The first 100 together saved 9.02 ms. The last 33 cost 14.85 ms more than in v53. The same tail cost 0.67 ms more in start A. The two runs requested the same pages under the deterministic replay, so these timings alone cannot identify a cause for the different delays.
+
+### Would eliminating the remaining KV transfers suffice?
+
+For each start, fit the change in the gap before a burst to the change in requested MB. Allow a separate intercept for each seed and width pair. Across the warm replies this gives 152 and 200 µs per MB, with residual RMS errors of 197 and 198 µs per gap. Applying those slopes to all 112.33 MB remaining on seed 17 gives 17.09 and 22.51 ms. Both are below the observed deficits of 34.70 and 47.05 ms.
+
+The estimates are sensitive to the grouping. Conditioning on width alone gives 6.30 and 25.24 ms. These extrapolations assume fixed expert placement and linear savings down to zero misses. They serve only to prioritize experiments. A larger page cache would take space from expert weights. The next comparison should measure time inside the verifier on the wide rounds, including rounds with all experts resident.
+
 ## Four-turn agent session
 
 The [cache investigation](../benchmarks/sessions.csv) starts from 74 source files and 192,574 occupied input tokens. The user asks for a cache trace, provides new traffic measurements, asks for a speed limit and then requests a handoff. By the end the model has used 199,194 tokens. The split was chosen on the fixed prompt before testing this different conversation.
@@ -149,6 +170,7 @@ python tools/placement54.py
 python tools/budget54.py
 python tools/check54.py
 python tools/critical54.py
+python tools/warm54.py
 python tools/width48.py --v54
 python tools/pace_report.py --v54
 ```
@@ -165,7 +187,7 @@ ctest --test-dir build/split54 -R '^(kvfifo|verify|selector_test|host_workers)$'
 
 The independent calibration used the archived scalar `v4-answers.exe` with SHA-256 `8f7655cf7bf21a2f899783486e779675e03ff525cc17ecf418d4e39a809febbb`. `python tools/calibrate54.py outline build/v4-answers.exe` and the corresponding `report` command create the two count files locally. The exporter checks their hashes against the original runs. To record a new calibration with the same prompts, supply the path to a compatible `qwen.exe`. Different binaries may produce different counts.
 
-The page diagnostic used the restored v53 candidate arguments with `--audit-experts results/v54-routes.bin --audit-pages results/v54-pages.bin`. Both output files must be new. The four timing trials used the restored v53 options, adding `--split-pages` only to the middle two processes. All four used the same new executable. The diagnostic is a separate build. Use `python tools/placement54.py export`, `python tools/budget54.py export` and `python tools/check54.py export` only to rebuild the tables from the original local archives.
+The page diagnostic used the restored v53 candidate arguments with `--audit-experts results/v54-routes.bin --audit-pages results/v54-pages.bin`. Both output files must be new. The four timing trials used the restored v53 options, adding `--split-pages` only to the middle two processes. All four used the same new executable. The diagnostic is a separate build. Use `python tools/placement54.py export`, `python tools/budget54.py export`, `python tools/check54.py export` and `python tools/warm54.py export` only to rebuild the tables from the original local archives.
 
 
 To capture the integrated timeline on the original workstation, use the archived restored prefixes and run the following commands separately from qualification. The exporter expects these local labels.

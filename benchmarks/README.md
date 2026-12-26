@@ -36,6 +36,8 @@ The stored fingerprints allow comparisons of the records. Independent byte verif
 
 The [page allocation study](../docs/PAGE_BUDGET.md) compares [expert placement](v54-placement.csv), [uniform page counts](v54-budget.csv) and [four restored runs](v54-saved.csv). Run `python tools/placement54.py`, `python tools/budget54.py` and `python tools/check54.py` with NumPy. The [GPU checks](v54-fifo-test.txt) cover each FIFO size and long suffix relocation.
 
+Use `python tools/warm54.py` with NumPy to pair the [518 round counts](v54-requests.csv) with the visible gaps in both fresh starts. The [warm comparison](../docs/PAGE_BUDGET.md#where-the-warm-replies-saved-time) separates changes in requested bytes from changes in elapsed time.
+
 Use `python tools/critical54.py` for the [Nsight Systems measurements](v54-fill.csv) of the interval from KV lookup to attention across [four rounds](../docs/PAGE_BUDGET.md#gpu-timeline).
 
 For the [fresh 150K split page trial](../docs/PAGE_BUDGET.md#two-fresh-150k-starts), run `python tools/width48.py --v54` and inspect [time per seed](v54-seed-widths.csv), [widths](v54-fixed-widths.csv), [phase costs](v54-cost.txt), [prefill](v54-prefill.csv) and [memory and PCIe samples](v54-host.txt).

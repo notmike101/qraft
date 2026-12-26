@@ -114,7 +114,7 @@ def table(name):
         return list(csv.DictReader(f))
 
 
-def gaps_by_start(version, variant):
+def gaps_by_start(version, variant, *, expected_pages=None):
     """Check every burst against the reference before attributing host-side gaps."""
     rows = table("coding150k.csv")
     ref = {(r["start"], r["seed"]): r for r in rows if r["build"] == "v50"}
@@ -129,6 +129,8 @@ def gaps_by_start(version, variant):
         for seed in range(16, 22):
             run, = [r for r in rows if r["build"] == version and r["start"] == start and int(r["seed"]) == seed]
             base = ref[start, str(seed)]
+            if expected_pages is not None:
+                base = dict(base, kv_link_bytes=str(8192 * expected_pages[seed - 16]))
             assert all(run[k] == base[k] for k in ("visible", "eos", "rounds", "accepted", "proposals",
                                                    "misses", "link_bytes", "kv_link_bytes", "output_ids_sha256"))
             part = [d for d in plan if d["start"] == start.lower() and d["seed"] == seed]
