@@ -81,14 +81,14 @@ The [v34 expert retention study](EXPERT_AGING.md) kept the protected count and m
 
 ## Correctness checks
 
-- All five [fixed builds](../benchmarks/coding150k.csv) matched the prompt fingerprint, per-seed output fingerprints and complete rendered stdout across two starts. The [recordings](../benchmarks/recordings.json) identify the historical binaries.
+- All eight [fixed builds](../benchmarks/coding150k.csv) matched the prompt fingerprint, per-seed output fingerprints and complete rendered stdout across two starts. The [recordings](../benchmarks/recordings.json) identify the historical binaries.
 - The v32, v33, v37, v38, v39 and v40 target tests each matched 5,959,680 logits at each width of 1, 2, 3, 4, 6 and 8. Rollback passed 29 cases, including checks across 7,201,280 divergent logits. Forced loads triggered 89,898 plane comparisons.
 - The [draft probe](../benchmarks/v32-probe.txt) measured 0.00349 relative L2 error across 11,010,048 proposal logits, with exact repeatability. The change is confined to the proposal path.
 - Preserving target output also preserves existing mistakes. Seed 17 failed an included assertion. Seeds 17, 19 and 20 failed fractional-input probes. Independent integer probes passed.
 
 ## Generation in a growing session
 
-The [four-turn v39 investigation](SHIFT_GATE.md#four-turn-coding-investigation) reached 170.13 tok/s over 4,515 visible tokens and 130.74 tok/s on follow-ups including response waits. All four replies matched the earlier v33 run. Widths one and two handled 1,886 of 2,497 rounds. By comparison, the same widths handled just 175 of 545 rounds in each fixed session. [Per-width measurements](../benchmarks/v39-session-widths.csv) show why faster wide batches alone are unlikely to close the gap.
+The [four-turn v40 investigation](TILED_HEAD.md#four-turn-coding-investigation) reached 170.82 tok/s over 4,515 visible tokens and 131.21 tok/s on follow-ups including response waits. All four replies matched v39. Streaming took 106 ms less across the four turns, a small difference in a single comparison. Widths one and two handled 1,886 of 2,497 rounds. By comparison, the same widths handled just 175 of 545 rounds in each fixed session. [Per-width measurements](../benchmarks/v40-session-widths.csv) show why faster wide batches alone are unlikely to close the gap.
 
 ## Remaining bottleneck
 

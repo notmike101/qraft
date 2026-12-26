@@ -78,6 +78,25 @@ Both starts requested 1.957 GB of expert data and 0.773 GB of KV data each durin
 
 Both processes peaked at 22.32 GiB dedicated and 23.07 GiB shared in sampled WDDM counters. Shared allocations include mapped host backing. These peaks alone cannot diagnose paging. CUDA reported 748 MiB free at eleven response boundaries and 693.69 MiB at the last one. All twelve exceeded the 640 MiB check. End-of-response measurements can miss intermediate lows.
 
+## Four-turn coding investigation
+
+Using the same executable as both fixed runs, the agent read a 192,574-token history spanning 74 source files. It reviewed expert eviction behavior, interpreted traffic measurements, calculated a speed bound and prepared a handoff. Tool output and its own answers brought the session to 199,194 tokens. [All four replies](../benchmarks/sessions.csv) matched v39 in token IDs, rendered text, checks and stop conditions. The first answer reached the 1,536-token cap and retained a calculation error.
+
+| Measure | v39 | v40 |
+|---|---:|---:|
+| Fresh prefill | 212.19 s | 212.09 s |
+| Median follow-up first token | 1.97 s | 1.98 s |
+| Four-turn visible generation | 170.13 tok/s | 170.82 tok/s |
+| Follow-ups including time to first token | 130.74 tok/s | 131.21 tok/s |
+| Time streaming 4,511 token intervals | 26.514 s | 26.408 s |
+| Target verification | 22.148 s | 22.028 s |
+
+The recorded gain was 0.40%, or 106 ms across four replies. One session per build leaves timing variability unresolved. The whole v40 process took 257.88 seconds including model startup and prefill. It emitted 4,515 visible tokens, or 17.51 tok/s over that full duration.
+
+[Widths one and two](../benchmarks/v40-session-widths.csv) accounted for 1,886 of 2,497 rounds. Only 39 used width eight. The agent occupied the unchanged scalar path for 1,159 rounds and requested 24.68 GB of expert weights plus 3.40 GB of KV pages. Both versions recorded the same 11,816 expert misses, 415,384 KV misses and 2,017 accepted proposals. The minimum reported free VRAM was 860 MiB.
+
+With the local history archives and the same build, the agent launcher accepts `-Case cache -Tag tile -TileHead -Candidate build/live40/spec150.exe`. Choose a new tag for a repeat. The [benchmark guide](../benchmarks/README.md) explains how the input history is assembled and what is available outside the original workstation.
+
 ## Reproduction
 
 From the repository root, run `python tools/check40.py` to check all 1,872 timing samples and reproduce the estimates with the Python standard library. Run `python tools/check40.py timing` for the integrated verification costs. To time the kernels locally with the [model files](../benchmarks/README.md#model-files), build these targets in a configured CUDA build directory.

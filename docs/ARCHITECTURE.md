@@ -60,6 +60,8 @@ Only the target sampler consumes the live random draws. A proposal can be emitte
 
 [Draft matrix tiles](../src/draft_mma.cuh) use BF16 Tensor Core operations. [Draft attention](../src/draft_window.cuh) uses TF32-rounded operands with FP32 accumulation and normalization in v32. That can change the proposals. The target still uses its own full vocabulary and original weight formats. The [recorded parity checks](PERFORMANCE.md#correctness-checks) cover specific prompts and seeds.
 
+With `--tile-head`, [the verifier](../src/engine.cuh) sends batches of two or more positions through the [tiled output projection](../src/tile_head.cuh). A warp shares each activation load across four or eight vocabulary rows and preserves the FP32 multiply and reduction order. Scalar generation retains the original signed head. The [v40 measurements](TILED_HEAD.md) cover both the fixed prefix and a four-turn session.
+
 ## Reference work
 
 [Nowayz/strix-qwen4](https://github.com/Nowayz/strix-qwen4/tree/f5ecb14eaa5c9ca3b74118a5a9402acdb7a08ecd) informed the investigation of draft feature selection, recurrent prefix restore and expert reuse. Its HIP kernels and AMD performance figures are separate from these measurements. See the [Strix reference notice](../refs/LICENSE).
