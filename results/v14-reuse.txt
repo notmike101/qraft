@@ -1,0 +1,18 @@
+v4-v14-dual-a matching audited width counts and round counts
+v4-v14-dual-b matching audited width counts and round counts
+stream GB/s 841.104
+width 1 58 rounds, counts for multiplicities 1..8 18560 0 0 0 0 0 0 0
+logical weight MB per round 668.467 668.467 668.467 unbatched, groups of four, ideal distinct
+padded route % 0.0 extra weight % over ideal 0.0 equivalent streaming ms/round 0.0
+width 2 76 rounds, counts for multiplicities 1..8 28082 10279 0 0 0 0 0 0
+logical weight MB per round 1336.934 1053.427 1053.427 unbatched, groups of four, ideal distinct
+padded route % 0.0 extra weight % over ideal 0.0 equivalent streaming ms/round 0.0
+width 4 226 rounds, counts for multiplicities 1..8 113329 37642 17385 12128 0 0 0 0
+logical weight MB per round 2673.869 1667.001 1667.001 unbatched, groups of four, ideal distinct
+padded route % 6.01 extra weight % over ideal 0.0 equivalent streaming ms/round 0.0
+width 8 176 rounds, counts for multiplicities 1..8 137688 47548 21875 11593 6924 4502 3293 2637
+logical weight MB per round 5347.738 3011.705 2805.983 unbatched, groups of four, ideal distinct
+padded route % 5.586 extra weight % over ideal 7.332 equivalent streaming ms/round 0.24459
+width all 536 rounds, counts for multiplicities 1..8 297659 95469 39260 23721 6924 4502 3293 2637
+logical weight MB per round 3145.288 1913.496 1845.946 unbatched, groups of four, ideal distinct
+padded route % 5.273 extra weight % over ideal 3.659 equivalent streaming ms/round 0.08031

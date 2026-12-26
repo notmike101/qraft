@@ -1,0 +1,52 @@
+v13-hotset build/v4-v13-hotset.exe 4837 kernels
+span ms 70.373 kernel active 60.339 no kernel 10.033 overlap 2.732
+Expert products 480 18.082 ms 28.67 % of summed kernel time
+Matrix products 940 12.826 ms 20.34 % of summed kernel time
+Draft 909 7.587 ms 12.03 % of summed kernel time
+HC 980 7.061 ms 11.2 % of summed kernel time
+QSA 260 5.331 ms 8.45 % of summed kernel time
+Output and sample 20 3.94 ms 6.25 % of summed kernel time
+Bank and KV cache 224 3.871 ms 6.14 % of summed kernel time
+DeltaNet and convolution 670 2.371 ms 3.76 % of summed kernel time
+Routing 320 1.909 ms 3.03 % of summed kernel time
+Other 34 0.092 ms 0.15 % of summed kernel time
+copyKind 1 12 copies 41568 bytes 0.0236 ms
+copyKind 2 12 copies 280576 bytes 0.0644 ms
+copyKind 8 296 copies 817313792 bytes 1.2614 ms
+v14-serving build/v4-v14-dual.exe 4825 kernels
+span ms 69.995 kernel active 60.373 no kernel 9.622 overlap 2.718
+Expert products 480 18.129 ms 28.73 % of summed kernel time
+Matrix products 940 12.816 ms 20.31 % of summed kernel time
+Draft 909 7.644 ms 12.12 % of summed kernel time
+HC 980 7.053 ms 11.18 % of summed kernel time
+QSA 260 5.291 ms 8.39 % of summed kernel time
+Bank and KV cache 224 3.874 ms 6.14 % of summed kernel time
+Output and sample 8 3.5 ms 5.55 % of summed kernel time
+DeltaNet and convolution 670 2.786 ms 4.42 % of summed kernel time
+Routing 320 1.909 ms 3.03 % of summed kernel time
+Other 34 0.09 ms 0.14 % of summed kernel time
+copyKind 1 12 copies 41568 bytes 0.0269 ms
+copyKind 2 12 copies 280576 bytes 0.0668 ms
+copyKind 8 296 copies 816920576 bytes 1.2594 ms
+v12-tuned build/v12-tuned.exe 3072 kernels
+span ms 1144.049 kernel active 503.429 no kernel 640.62 overlap 0.142
+Matrix products 1024 216.795 ms 43.05 % of summed kernel time
+Expert products 720 176.685 ms 35.09 % of summed kernel time
+QSA 120 63.716 ms 12.65 % of summed kernel time
+DeltaNet and convolution 244 32.76 ms 6.51 % of summed kernel time
+HC 640 12.142 ms 2.41 % of summed kernel time
+Routing 320 1.416 ms 0.28 % of summed kernel time
+Other 4 0.058 ms 0.01 % of summed kernel time
+copyKind 1 12 copies 5353113600 bytes 828.2832 ms
+copyKind 8 62 copies 348542976 bytes 0.8723 ms
+v14-prefill build/v14-sweep.exe 3072 kernels
+span ms 1144.724 kernel active 504.843 no kernel 639.881 overlap 0.14
+Matrix products 1024 216.565 ms 42.89 % of summed kernel time
+Expert products 720 177.972 ms 35.24 % of summed kernel time
+QSA 120 63.884 ms 12.65 % of summed kernel time
+DeltaNet and convolution 244 32.904 ms 6.52 % of summed kernel time
+HC 640 12.179 ms 2.41 % of summed kernel time
+Routing 320 1.421 ms 0.28 % of summed kernel time
+Other 4 0.058 ms 0.01 % of summed kernel time
+copyKind 1 12 copies 5353113600 bytes 829.4605 ms
+copyKind 8 62 copies 348542976 bytes 0.8678 ms

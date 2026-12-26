@@ -1,0 +1,8 @@
+v4-v13-hotset-a slots 8824 initially loaded 8824 misses [461 193  84  63 114  37] total 952 coalesced hit % 99.79893
+relocate 4614520832 first 964460544 warm 1033969664 all demand 1998430208 combined 6612951040
+v4-v13-hotset-b slots 8824 initially loaded 8824 misses [461 193  84  63 114  37] total 952 coalesced hit % 99.79893
+relocate 4614520832 first 964460544 warm 1033969664 all demand 1998430208 combined 6612951040
+v4-v14-dual-a slots 8824 initially loaded 8824 misses [461 193  84  63 114  37] total 952 coalesced hit % 99.79893
+relocate 4614520832 first 964460544 warm 1033969664 all demand 1998430208 combined 6612951040
+v4-v14-dual-b slots 8824 initially loaded 8824 misses [461 193  84  63 114  37] total 952 coalesced hit % 99.79893
+relocate 4614520832 first 964460544 warm 1033969664 all demand 1998430208 combined 6612951040

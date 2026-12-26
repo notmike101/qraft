@@ -1,0 +1,3 @@
+prompt_vocab=65536 extra_rows=8
+draft_tiles=36 bytes=750780416 ms=4.04490
+draft_snapshots=24 logits=11010048 max_abs=0.089288712 rel_l2=0.003488148 repeat=exact

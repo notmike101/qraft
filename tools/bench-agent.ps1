@@ -1,0 +1,162 @@
+# Run locally from any directory with one model process at a time.
+param(
+    [ValidateSet('report','async','cache','release','invoices','reopen','archive','cursor','retry','transfers','rollout','ledger','hot','workday','all')][string]$Case='all',
+    [ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Tag=(Get-Date -Format yyyyMMdd-HHmmss),
+    [switch]$Build,
+    [switch]$Pages,
+    [switch]$Count,
+    [switch]$Smoke,
+    [string]$Candidate,
+    [switch]$GroupDraft,
+    [switch]$KnownInput,
+    [switch]$WindowKV,
+    [switch]$HostSix,
+    [switch]$SplitFill,
+    [switch]$DraftWorkspace,
+    [switch]$ByteGate,
+    [switch]$JointPanels,
+    [switch]$StaticQ8,
+    [switch]$SingleGate,
+    [switch]$PageFilter,
+    [switch]$SkipUncertain,
+    [switch]$MultiRow,
+    [switch]$LaneMixer,
+    [switch]$BiasGate,
+    [switch]$DraftTiles,
+    [switch]$SignedDown,
+    [switch]$SignedHead,
+    [switch]$FinishDown,
+    [switch]$TensorWindow,
+    [switch]$AcceptFence,
+    [switch]$ShareHead,
+    [int]$DraftRows=65536,
+    [switch]$InterleaveGate,
+    [switch]$PromptExperts,
+    [switch]$SingleOverlap,
+    [ValidateRange(0,96)][int]$ProtectedExperts=96,
+    [string]$WidthMs,
+    [int]$MarginalRate,
+    [switch]$Frozen
+)
+$ErrorActionPreference = 'Stop'
+Set-Location "$PSScriptRoot\.."
+if ($Case -eq 'workday' -and !($DraftTiles -or $BiasGate -or $MultiRow -or $LaneMixer -or $ShareHead -or $Pages -or $SignedDown -or $SignedHead -or $Smoke)) {
+    $SignedDown = $SignedHead = $true
+}
+if ($FinishDown -or $TensorWindow) {
+    $SignedDown = $SignedHead = $true
+    if (!$Build -and !$Candidate) { $Candidate = 'build/live32/spec150.exe' }
+}
+if ($SignedDown -or $SignedHead) {
+    $DraftTiles = $true
+    if (!$Build -and !$Candidate) { $Candidate = 'build/live30/spec150.exe' }
+}
+if ($DraftTiles) {
+    if ($ShareHead) { throw 'Draft tiles require the dedicated draft head' }
+    $BiasGate = $true
+    if (!$Build -and !$Candidate) { $Candidate = 'build/live29/spec150.exe' }
+}
+if ($BiasGate) {
+    $LaneMixer = $true
+    if (!$Build -and !$Candidate) { $Candidate = 'build/live28/spec150.exe' }
+}
+if ($LaneMixer) {
+    $MultiRow = $true
+    if (!$Build -and !$Candidate) { $Candidate = 'build/live27/spec150.exe' }
+}
+if ($ShareHead) {
+    $MultiRow = $true
+    if (!$Build -and !$Candidate) { $Candidate = 'build/head26/spec150.exe' }
+}
+if ($MultiRow) {
+    $Pages = $InterleaveGate = $PromptExperts = $true
+    if (!$Build -and !$Candidate) { $Candidate = 'build/verified25/spec150.exe' }
+}
+if ($Pages) {
+    # Reproduce the eight-session comparison with a single candidate and frozen histories.
+    $Frozen = $GroupDraft = $KnownInput = $WindowKV = $HostSix = $SplitFill = $true
+    $DraftWorkspace = $ByteGate = $JointPanels = $StaticQ8 = $SingleGate = $PageFilter = $true
+    if (!$WidthMs) { $WidthMs = '9.9,12.0,14.1,15.8,19.8,23.6' }
+    if (!$MarginalRate) { $MarginalRate = 225 }
+    if ($SkipUncertain -and !$Build -and !$Candidate) {
+        $Candidate = 'build/skip24/spec150.exe'
+    } elseif (($InterleaveGate -or $PromptExperts) -and !$Build -and !$Candidate -and (Test-Path -LiteralPath 'build/combined23/spec150.exe')) {
+        $Candidate = 'build/combined23/spec150.exe'
+    } elseif (!$InterleaveGate -and !$PromptExperts -and !$Build -and !$Candidate -and (Test-Path -LiteralPath 'build/filter22/spec150.exe')) {
+        $Candidate = 'build/filter22/spec150.exe'
+    }
+}
+if ($Smoke -and $Frozen) { throw 'Use one history source' }
+if ($Smoke -and $WindowKV) {throw 'Paging requires at least 150000 input tokens'}
+if ($SplitFill -and !$HostSix) {throw 'Use -HostSix with -SplitFill'}
+$variant = if ($FinishDown -or $TensorWindow) { 'agent32' } elseif ($SignedDown -or $SignedHead) { 'agent30' } elseif ($DraftTiles) { 'agent29' } elseif ($BiasGate) { 'agent28' } elseif ($LaneMixer) { 'agent27' } elseif ($ShareHead) { 'agent26' } elseif ($MultiRow) { 'agent25' } elseif ($SkipUncertain) { 'agent24' } elseif ($InterleaveGate -or $PromptExperts) { 'agent23' } elseif ($PageFilter) { 'agent22' } elseif ($SingleGate -or $SingleOverlap) { 'agent21' } elseif ($StaticQ8) { 'agent20tiles' } elseif ($JointPanels) { 'agent20' } elseif ($ByteGate) { 'agent19' } elseif ($DraftWorkspace -or $WidthMs -or $MarginalRate) { 'agent18' } elseif ($HostSix) { 'agent17' } elseif ($GroupDraft -or $KnownInput -or $WindowKV) { 'agent16' } else { 'agent15' }
+if ($Build -and $Candidate) {throw 'Choose -Build or provide an existing -Candidate executable'}
+if (!$Candidate) { $Candidate = "build/$variant/spec150.exe" }
+if ($Build) {
+    cmd.exe /d /c "call C:\llama-cpp-src\toolchains\vs-buildtools\Common7\Tools\VsDevCmd.bat -arch=x64 && cmake -S . -B build/$variant -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build/$variant --target spec150 host_workers sparse verify --parallel 2"
+    if ($LASTEXITCODE) { throw 'Build failed' }
+}
+if (!(Test-Path -LiteralPath $Candidate -PathType Leaf)) {throw 'Re-run with -Build'}
+if ($Case -in 'all','workday','ledger','rollout','hot') {
+    python tests/tickets30.py
+    if ($LASTEXITCODE) {throw 'Ticket regression'}
+}
+python tests/transfers_case.py
+if ($LASTEXITCODE) {throw 'Transfer report regression'}
+python tests/retry_case.py
+if ($LASTEXITCODE) {throw 'Retry policy regression'}
+python tests/cursor_case.py
+if ($LASTEXITCODE) {throw 'Cursor tool regression'}
+python tests/agent_sessions.py
+if ($LASTEXITCODE) {throw 'Scoring regression'}
+$cases = if ($Case -eq 'workday') { 'ledger','rollout','hot' } elseif ($Case -eq 'all') { 'report','async','cache','release','invoices','reopen','archive','cursor','retry','transfers','rollout','ledger','hot' } else { $Case }
+$history = @{hot='agent30-hot-count';rollout='agent30-rollout-full';ledger='agent30-ledger-count';transfers='agent28-transfers-count';retry='agent28-retry-count';cursor='agent26-cursor-count';report='agent15-report-b'; async='agent15-async-a'; cache='agent15-cache-b'; release='agent18-release-count'; invoices='agent20-invoices-count'; reopen='agent22-reopen-count'; archive='agent24-archive-count'}
+$runs = @()
+foreach ($job in $cases) {
+    $run = "$variant-$job-$Tag"
+    $opts = @($job,$run,'--candidate',$Candidate,'--protected-experts',"$ProtectedExperts")
+    if ($AcceptFence -and $job -eq 'retry') { $opts += '--accept-fence' }
+    if ($GroupDraft) { $opts += '--group-draft' }
+    if ($KnownInput) { $opts += '--known-input' }
+    # The long file investigation exceeds the original 15-layer plan.
+    $longImport = $job -in 'invoices','reopen','archive','cursor','retry','transfers','rollout','ledger','hot' -and !$Smoke
+    if ($longImport -and (!$WindowKV -or !$DraftWorkspace)) {
+        Write-Output 'Using paged KV and the shared draft workspace for the long file investigation.'
+    }
+    if ($WindowKV -or $longImport) { $opts += '--window-kv' }
+    if ($HostSix) { $opts += '--host-six' }
+    if ($SplitFill) { $opts += '--split-fill' }
+    if ($PageFilter) { $opts += '--page-filter' }
+    if ($InterleaveGate) { $opts += '--interleave-gate' }
+    if ($ShareHead) { $opts += '--share-head' }
+    $opts += @('--draft-rows',"$DraftRows")
+    if ($LaneMixer) { $opts += '--lane-mixer' }
+    if ($BiasGate) { $opts += '--bias-gate' }
+    if ($DraftTiles) { $opts += '--draft-tiles' }
+    if ($SignedDown) { $opts += '--signed-down' }
+    if ($SignedHead) { $opts += '--signed-head' }
+    if ($FinishDown) { $opts += '--finish-down' }
+    if ($TensorWindow) { $opts += '--tensor-window' }
+    if ($MultiRow) { $opts += '--multi-row' }
+    if ($SkipUncertain) { $opts += '--skip-uncertain' }
+    if ($PromptExperts) { $opts += '--prompt-experts' }
+    if ($SingleGate) { $opts += '--single-gate' }
+    if ($SingleOverlap) { $opts += '--single-overlap' }
+    if ($StaticQ8) { $opts += '--static-q8' }
+    if ($JointPanels) { $opts += '--joint-panels' }
+    if ($ByteGate) { $opts += '--byte-gate' }
+    if ($DraftWorkspace -or $longImport) { $opts += '--draft-workspace' }
+    if ($WidthMs) { $opts += @('--width-ms',$WidthMs) }
+    if ($MarginalRate) { $opts += @('--marginal-rate',"$MarginalRate") }
+    if ($Count) { $opts += '--count' }
+    if ($Smoke) { $opts += '--smoke' }
+    if ($Frozen -and ($job -notin "cursor","retry","transfers","rollout","ledger","hot" -or (Test-Path "results/$($history[$job])-inputs/manifest.json"))) { $opts += @('--history',$history[$job]) }
+    python tools/agent15.py @opts
+    if ($LASTEXITCODE) {throw "Failed run $run"}
+    $runs += $run
+}
+if (!$Count) {
+    python tools/agent_dashboard.py --output "$variant-$Tag.html" @runs
+    if ($LASTEXITCODE) {throw 'Report validation failed'}
+    Write-Output (Join-Path $PWD "results/$variant-$Tag.html")
+}

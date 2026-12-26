@@ -1,0 +1,27 @@
+build,pooled_tps,prefill_s,change
+v4,152.67543,198.964732,"Scalar target generation, packed matrices, resident expert cache and paged prefix."
+v5,153.286331,194.975498,Split attention work and adjust KV layout. Test rollback and grouped expert products.
+v6,174.586856,202.334372,"Add the BF16 DFlash2 proposer, five target feature taps, variable verification widths, ranked expert placement and CUDA graph replay."
+v7,187.191506,200.963987,"Fuse residual mixing, overlap attention work and replay accepted draft state through CUDA graphs."
+v8,199.508769,200.227446,Include high-ID prompt tokens in the draft vocabulary and batch expert products across proposals.
+v9,208.181918,200.822779,"Fuse routing decisions, use specialized projection shapes and remove redundant GPU launches."
+v10,214.736337,185.652872,Group sparse attention and borrow temporary memory for wider layer sweeps during prefill.
+v11,216.415807,183.389817,Pack Q4 and Q5 on eight CPU workers using SSE2. Vectorize residual projections.
+v12,215.357874,171.054715,Batch dense BF16 and FP32 prompt products. Faster prefill with slightly slower measured generation.
+v13,216.827127,171.57929,"Protect frequently used experts, use prompt statistics in placement and mask duplicate routing work."
+v14,218.7219,169.493481,Combine gate and up projections per warp. Batch target candidate selection and return a shortlist with a fallback.
+v16,221.117291,169.073288,Group draft attention queries that reuse the same keys and values. Batch known follow-up inputs in agent mode.
+v17,224.590346,169.480819,Pack Q6 on the CPU and overlap loading expert down weights with gate and up computation.
+v18,230.314362,169.232412,"Select among 1, 2, 3, 4, 6 and 8 verified positions using confidence and measured cost."
+v19,233.191568,169.209021,Extract packed Q4 and Q5 group scales directly and tune the register budget.
+v20,238.912064,169.066844,Combine related attention and DeltaNet projections into shared launch grids.
+v21,239.318562,166.12763,Pair single-position gate and up products. Specialize prompt projections.
+v22,240.31542,166.234103,"Filter and select sparse attention pages in parallel, preserving selection order."
+v23,241.144169,162.842769,Interleave shared and routed expert work. Specialize Q4 and Q5 prompt products.
+v25,247.601806,163.13386,Reuse activations over four down-projection output rows per warp.
+v26,246.815026,164.323248,Side experiment only. Share the target output matrix with the draft to free more expert slots. Reverted.
+v27,249.056291,162.791002,"Vectorize Q8 residual loads, keeping the separate draft head from v25."
+v28,249.719088,164.9172,Use byte permutation and fused arithmetic for exact minimum decoding in Q4 and Q5 expert projections.
+v29,255.087856,163.620236,"Use custom BF16 Tensor Core kernels for the narrow draft matrices, including its output projection."
+v30,259.919173,162.832123,Repack signed six-bit fields for down projections and the full target head. Tune Q5 down projections.
+v32,265.565284,162.377625,Distribute expert reductions across lanes and use TF32 inputs for draft attention.

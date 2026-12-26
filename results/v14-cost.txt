@@ -1,0 +1,8 @@
+intervals 4250.0 rounds 1072.0 observed ms/round 18.125995802238826 budget at 305.351 tok/s 12.98359015954089
+draft_ms 2.321847244402985 share of first-last time 0.1281
+verify_ms 15.48139311847015 share of first-last time 0.8541
+sample_ms 0.05656848507462686 share of first-last time 0.0031
+rollback_ms 0.012430037313432837 share of first-last time 0.0007
+commit_ms 0.25719928358208954 share of first-last time 0.0142
+max ms/round at 300 tok/s on least productive stream 11.642512077294686
+Phase times include terminal EOS work. Visible intervals stop at the last visible token.

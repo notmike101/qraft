@@ -1,0 +1,841 @@
+// Single-user speculative integration. --fresh computes all prompt features.
+// A saved prefix hit is diagnostic only. Neither path reads a continuation.
+#include "../src/fixture.h"
+#include "../src/dflash.cuh"
+#include "../src/verify_policy.h"
+#include "../src/sampling.h"
+#include "../src/benchmark_prompt.h"
+#include <iomanip>
+#include "host_stage.h"
+#include "../src/prefill_chunks.h"
+
+constexpr int Vocab = 248320, Part = 485 * 4;
+struct TargetSampler {
+    Engine &e;
+    std::mt19937 rng;
+    vector<float> logits = vector<float>(Vocab);
+    vector<MaxPair> shortList = vector<MaxPair>(Part * 8);
+    MaxPair *current = nullptr;
+    bool compareList = false;
+    size_t checked = 0;
+    F rows = nullptr;
+    int fallbacks = 0;
+    bool greedy = false;
+    bool measureDraws = false;
+    vector<double> drawMass;
+    TargetSampler(Engine &engine, int seed) : e(engine), rng(seed) {}
+    void prepare(F input, int b) {
+        rows = input;
+        if (greedy)
+            return;
+        bool captured = e.verifyList && input == e.verifyOutput;
+        current = captured ? e.verifyList : shortList.data();
+        if (captured && !compareList)
+            return;
+        static_assert(sizeof(Groups) >= 8 * Part * sizeof(MaxPair));
+        auto dst = reinterpret_cast<MaxPair *>(e.groups);
+        for (int i = 0; i < b; ++i)
+            candidates<512><<<485, 512, 0, e.s>>>(input + i * Vocab, dst + i * Part);
+        CHECK(cudaMemcpyAsync(shortList.data(), dst, b * Part * sizeof(MaxPair), cudaMemcpyDeviceToHost, e.s));
+        e.sync();
+        if (captured) {
+            require(!memcmp(shortList.data(), current, b * Part * sizeof(MaxPair)),
+                    "batched candidate mismatch");
+            checked += b * Part;
+        }
+    }
+    int sample(int i) {
+        if (greedy)
+            return e.greedy(rows + i * Vocab);
+        auto start = current + i * Part;
+        float bound = -INFINITY;
+        for (int k = 3; k < Part; k += 4)
+            bound = std::max(bound, start[k].value);
+        std::partial_sort(start, start + 21, start + Part,
+                          [](MaxPair a, MaxPair b) { return a.value > b.value; });
+        bool valid = start[19].value > bound;
+        for (int k = 0; k < 20; k++)
+            valid = valid && std::isfinite(start[k].value) && start[k].value > start[k + 1].value;
+        vector<int> top;
+        if (valid) {
+            for (int k = 0; k < 20; k++) {
+                auto p = start[k];
+                top.push_back(p.id);
+                logits[p.id] = p.value;
+            }
+        } else {
+            ++fallbacks;
+            CHECK(cudaMemcpy(logits.data(), rows + i * Vocab, Vocab * sizeof(float), cudaMemcpyDeviceToHost));
+        }
+        int token = choose(logits, true, rng, std::move(top));
+        require(std::isfinite(logits[token]), "nonfinite target");
+        if (measureDraws && !stopToken(token)) {
+            // The top-20 relative mass excludes the top-p truncation.
+            double mass=0;
+            if (valid)
+                for (int j=0;j<20;++j)
+                    mass+=std::exp(double(start[j].value-start[0].value));
+            drawMass.push_back(valid ? std::exp(double(logits[token]-start[0].value))/mass : -1.);
+        }
+        return token;
+    }
+};
+int main(int argc, char **argv) try {
+    VerifyPolicy policy;
+    int vocab = 65536;
+    bool profile = false, adaptive = false, split = false, vectorHead = false, phase = false, rank = false;
+    string promptText, auditPath, drawPath, session;
+    int Prefix = 150000, Reserve = 512, suffix = 512;
+    bool windowKV = false, skipUncertain = false;
+    bool six = false, splitFill = false, workLoan = false, byteGate = false, joint = false;
+    bool signedDown = false, signedHeadFlag = false;
+    bool finishDown = false, tensorWindow = false;
+    bool draftTiles = false, multiRow = false, shareHead = false, laneMixer = false, biasGate = false;
+    bool promptExperts = false, interleave = false, single = false, singleOverlap = false, pageFilter = false;
+    bool laneUp = false, laneDown = false;
+    bool countOnly = false, groupDraft = false, knownInput = false, warpScales = false;
+    int keep = 0, defer = 0;
+    bool masks = false, sharedGroup = false, dual = false;
+    bool graphList = false, compareList = false, queueCommit = false, batchQ8 = false, staticQ8 = false;
+    double prefixWeight = 0;
+    bool greedy = false;
+    bool graphCommit = false, remap = false, quad = false, calibrated = false;
+    bool fuseHc = false, overlapQsa = false, overlapReplay = false;
+    bool vectorExperts = false, padBanks = false;
+    int runs = 6, workers = 0;
+    bool panels = false, fastAttention = false, hostPack = false, hcVec = false, floatMatrices = false;
+    bool router = false, routeCodes = false, scalarFast = false;
+    bool hostLoad = false, hostCheck = false, wideSweep = false, loan = false;
+    for (int i = 1; i < argc; i++) {
+        string s = argv[i];
+        if (s == "--vocab" && i + 1 < argc)
+            vocab = std::stoi(argv[++i]);
+        else if (s == "--width-ms" && i + 1 < argc)
+            policy.costs(argv[++i]);
+        else if (s == "--marginal-rate" && i + 1 < argc) {
+            policy.marginal = std::stod(argv[++i]) / 1000.;
+            require(std::isfinite(policy.marginal) && policy.marginal > 0., "invalid marginal rate");
+        } else if (s == "--window-kv")
+            windowKV = true;
+        else if (s == "--agent-session" && i + 1 < argc)
+            session = argv[++i];
+        else if (s == "--max-new" && i + 1 < argc)
+            Reserve = std::stoi(argv[++i]);
+        else if (s == "--count-session")
+            countOnly = true;
+        else if (s == "--fresh" && i + 1 < argc)
+            promptText = argv[++i];
+        else if (s == "--host-six")
+            six = true;
+        else if (s == "--prompt-experts")
+            promptExperts = true;
+        else if (s == "--share-head")
+            shareHead = true;
+        else if (s == "--signed-down")
+            signedDown = true;
+        else if (s == "--finish-down")
+            finishDown = true;
+        else if (s == "--tensor-window")
+            tensorWindow = true;
+        else if (s == "--signed-head")
+            signedHeadFlag = true;
+        else if (s == "--draft-tiles")
+            draftTiles = true;
+        else if (s == "--bias-gate")
+            biasGate = true;
+        else if (s == "--lane-mixer")
+            laneMixer = true;
+        else if (s == "--multi-row")
+            multiRow = true;
+        else if (s == "--interleave-gate")
+            interleave = true;
+        else if (s == "--page-filter")
+            pageFilter = true;
+        else if (s == "--single-gate")
+            single = true;
+        else if (s == "--single-overlap")
+            singleOverlap = true;
+        else if (s == "--joint-panels")
+            joint = true;
+        else if (s == "--byte-gate")
+            byteGate = true;
+        else if (s == "--draft-workspace")
+            workLoan = true;
+        else if (s == "--split-fill")
+            splitFill = true;
+        else if (s == "--lane-up")
+            laneUp = true;
+        else if (s == "--lane-down")
+            laneDown = true;
+        else if (s == "--warp-scales")
+            warpScales = true;
+        else if (s == "--group-draft")
+            groupDraft = true;
+        else if (s == "--known-input")
+            knownInput = true;
+        else if (s == "--graph-list")
+            graphList = true;
+        else if (s == "--check-list")
+            compareList = graphList = true;
+        else if (s == "--queue-commit")
+            queueCommit = true;
+        else if (s == "--dual-gate")
+            dual = true;
+        else if (s == "--mask-routes")
+            masks = true;
+        else if (s == "--shared-group")
+            sharedGroup = true;
+        else if (s == "--expert-keep" && i + 1 < argc)
+            keep = std::stoi(argv[++i]);
+        else if (s == "--expert-defer" && i + 1 < argc)
+            defer = std::stoi(argv[++i]);
+        else if (s == "--expert-prefix" && i + 1 < argc)
+            prefixWeight = std::stod(argv[++i]);
+        else if (s == "--skip-uncertain")
+            skipUncertain = true;
+        else if (s == "--audit-draws" && i + 1 < argc)
+            drawPath = argv[++i];
+        else if (s == "--audit-experts" && i + 1 < argc)
+            auditPath = argv[++i];
+        else if (s == "--static-q8")
+            staticQ8 = true;
+        else if (s == "--batch-q8")
+            batchQ8 = true;
+        else if (s == "--float-matrices")
+            floatMatrices = true;
+        else if (s == "--host-pack")
+            hostPack = true;
+        else if (s == "--hc-vec")
+            hcVec = true;
+        else if (s == "--loan")
+            loan = true;
+        else if (s == "--fast-attn")
+            fastAttention = true;
+        else if (s == "--panels")
+            panels = true;
+        else if (s == "--route-codes")
+            routeCodes = true;
+        else if (s == "--scalar-fast")
+            scalarFast = true;
+        else if (s == "--router")
+            router = true;
+        else if (s == "--quad")
+            quad = true;
+        else if (s == "--calibrated")
+            calibrated = true;
+        else if (s == "--prompt-vocab")
+            remap = true;
+        else if (s == "--graph-commit")
+            graphCommit = true;
+        else if (s == "--fuse-hc")
+            fuseHc = true;
+        else if (s == "--overlap-qsa")
+            overlapQsa = true;
+        else if (s == "--overlap-replay")
+            overlapReplay = true;
+        else if (s == "--pad-banks")
+            padBanks = true;
+        else if (s == "--vector-experts")
+            vectorExperts = true;
+        else if (s == "--phase")
+            phase = true;
+        else if (s == "--rank")
+            rank = true;
+        else if (s == "--vector-head")
+            vectorHead = true;
+        else if (s == "--greedy")
+            greedy = true;
+        else if (s == "--adaptive")
+            adaptive = true;
+        else if (s == "--split-attn")
+            split = true;
+        else if (s == "--profile")
+            profile = true;
+        else if (s == "--host-workers" && i + 1 < argc)
+            workers = std::stoi(argv[++i]);
+        else if (s == "--wide-sweep")
+            wideSweep = true;
+        else if (s == "--host-check")
+            hostCheck = true;
+        else if (s == "--host-load")
+            hostLoad = true;
+        else if (s == "--runs" && i + 1 < argc)
+            runs = std::stoi(argv[++i]);
+        else
+            throw std::runtime_error("unknown integration option " + s);
+    }
+    require(runs >= 1 && runs <= 6, "runs");
+    size_t free, total;
+    CHECK(cudaMemGetInfo(&free, &total));
+    require(free >= 22000 * MiB, "busy GPU");
+    double start = now();
+    Weights w("C:/models/Qwen4-35B-A3B");
+    Tokenizer tok(w.a);
+    vector<proposal::bf> prefix;
+    bool agent = !session.empty(), fresh = agent || !promptText.empty();
+    require(agent || (!countOnly && Reserve == 512), "agent options require --agent-session");
+    require(!(policy.custom || policy.marginal) || adaptive, "width policy requires adaptive drafting");
+    require(!policy.intermediate() || (dual && router && quad && fuseHc && vectorHead &&
+                                      !laneUp && !laneDown && !sharedGroup),
+            "intermediate widths need the dual verifier and standard layouts");
+    int cap = Prefix + Reserve;
+    auto message = [&](string name) {
+        std::ifstream file(session + "/" + name + ".txt", std::ios::binary);
+        require(file.good(), "missing session input " + name);
+        return string(std::istreambuf_iterator<char>(file), {});
+    };
+    int chunk = fresh ? 256 : 128;
+    vector<int> prompt(Prefix);
+    if (agent) {
+        require(promptText.empty() && Reserve >= 8 && Reserve <= 2048, "agent settings");
+        suffix = 8192;
+        double tokenize = now();
+        prompt = tok.chat(message("turn-0"));
+        for (int k = 0;; k++) {
+            string index = std::to_string(k);
+            if (!std::filesystem::exists(session + "/action-" + index + ".txt"))
+                break;
+            tok.encode(message("action-" + index), prompt);
+            auto response = tok.chat(message("result-" + index), true);
+            prompt.insert(prompt.end(), response.begin(), response.end());
+            fprintf(stderr, "history_group=%d end_pos=%zu\n", k, prompt.size());
+        }
+        Prefix = int(prompt.size());
+        cap = (Prefix + suffix + 255) / 256 * 256;
+        fprintf(stderr, "agent_tokens=%d cap=%d reserve=%d tokenize_ms=%.3f\n", Prefix, cap, suffix,
+                1000 * (now() - tokenize));
+        if (countOnly)
+            return 0;
+        require(Prefix >= 2048 && cap <= 262144, "session capacity");
+    } else if (fresh) {
+        prompt = benchmarkPrompt(tok, Prefix, cap, promptText);
+        std::cerr << "prompt_ids";
+        for (int x : prompt)
+            std::cerr << " " << x;
+        std::cerr << "\n";
+    } else {
+        std::ifstream in("results/v6-input.bin", std::ios::binary);
+        in.read((char *)prompt.data(), Prefix * 4);
+        prefix.resize(2048 * 5 * 2048);
+        in.read((char *)prefix.data(), prefix.size() * 2);
+        require(in.good() && in.peek() == EOF, "prompt-only input");
+    }
+    require(!shareHead || (padBanks && phase && vectorHead), "shared draft head requires phased padded banks");
+    proposal::Probe draft(w, "", vocab, remap ? &prompt : nullptr, Prefix, suffix, workLoan, shareHead);
+    require(!groupDraft || split, "grouped draft needs split attention");
+    require(!knownInput || (agent && phase), "known input needs phased session");
+    if (draftTiles) draft.packTiles();
+    require(!tensorWindow || (draftTiles && groupDraft && split), "tensor window needs grouped draft tiles");
+    require(!finishDown || signedDown, "warp reductions require signed down projections");
+    draft.tensorWindow = tensorWindow;
+    draft.groupedScores = groupDraft;
+    draft.splitAttention = split;
+    if (!fresh) {
+        draft.upload(draft.feature, prefix.data(), prefix.size() * 2);
+        vector<proposal::bf>().swap(prefix);
+    }
+    require(workers >= 0 && workers <= 20 && (!hostLoad || workers > 0), "invalid host workers");
+    std::unique_ptr<HostWorkers> team;
+    if (workers)
+        team = std::make_unique<HostWorkers>(workers);
+    require(!hostPack || (routeCodes && hostLoad && phase && quad),
+            "packed loader requires quad codes and relocation");
+    require(!windowKV || (agent && Prefix >= kvfifo::firstSuffix && phase && overlapQsa),
+            "long KV window requires 150K+ agent with phase and overlap");
+    require(!signedDown || (six && biasGate && splitFill && hostPack && !laneDown && !sharedGroup), "signed down requires standard packed experts");
+    require(!signedHeadFlag || (biasGate && vectorHead && !shareHead), "signed head requires a dedicated draft head");
+    auto loadBegin = now();
+    DeviceModel model(w,
+                      (phase ? Engine::stripBytes(cap, 8) : 0) + Engine::bytes(cap, chunk) +
+                          draft.released + Checkpoint::budget + 210 * MiB + sizeof(VerifyJournal) + (agent ? 160 : 32) * MiB,
+                      -1, false, true, 210 * MiB + (phase ? Engine::stripBytes(cap, chunk) : 0),
+                      !agent || windowKV, padBanks, hostLoad ? team.get() : nullptr, hostPack,
+                      agent ? (windowKV ? 16 : 15) : 12,
+                      cap, six, shareHead ? 256 * MiB : 0, signedDown);
+    if (workers)
+        fprintf(stderr, "host_workers=%d host_load=%d model_ms=%.3f\n", workers, int(hostLoad),
+                1000 * (now() - loadBegin));
+    prefill.staging = model.poolBase + model.poolSize;
+    model.pack(prefill.staging);
+    model.packOutput(prefill.staging);
+    if (shareHead) {
+        draft.packedProjection = w.a.tensors.at("output.weight").gpu;
+        require(draft.packedProjection && !draft.projection, "shared head binding");
+        fprintf(stderr, "shared_proposal_rows=%d avoided_bf16_bytes=%zu\n", vocab, size_t(vocab)*4096);
+    }
+    prefill.packed = prefill.expertMatrix = true;
+    Arena temp;
+    temp.alloc(12 * MiB + sizeof(VerifyJournal));
+    static_assert(size_t(proposal::L) * proposal::Probe::rowBytes <= sizeof(VerifyJournal));
+    if (workLoan)
+        draft.bulkWorkspace = temp.data;
+    if (!fresh)
+        draft.materialize(0, 2048);
+    Engine e(model, cap, chunk, true, false, phase ? 8 : 2);
+    require(!wideSweep || (fresh && padBanks), "wide sweep needs fresh padded banks");
+    e.wideSweep = wideSweep;
+    require(!loan || (wideSweep && workers > 0), "loan needs wide sweep and host workers");
+    if (hostCheck) {
+        require(fresh, "host-check needs --fresh");
+        checkHostStage(e, prompt);
+        return 0;
+    }
+    e.rankBanks = rank;
+    e.keepExperts = keep;
+    e.maskRoutes = masks;
+    require(!splitFill || (six && dual && router && overlapQsa), "split fill needs host six and overlap");
+    require(!byteGate || (dual && routeCodes && router && quad && !warpScales && !laneUp && !laneDown && !sharedGroup),
+            "byte gate requires packed dual route verification");
+    require(!joint || (panels && phase && adaptive), "joint projections need phased panel verification");
+    e.jointPanels = joint;
+    require(!interleave || byteGate, "interleaved shared expert requires packed gates");
+    require(!multiRow || (interleave && routeCodes && quad && !laneDown && !sharedGroup), "multi-row down requires standard grouped routes and packed gates");
+    e.multiRow = multiRow;
+    require(!laneMixer || (multiRow && scalarFast && hcVec && fuseHc), "lane mixer requires multi-row scalar and vector paths");
+    require(!biasGate || (laneMixer && byteGate && single && interleave), "bias gate requires lane mixer and packed scalar and interleaved gates");
+    e.biasGate = biasGate;
+    e.finishDown = finishDown;
+    if (finishDown || tensorWindow)
+        fprintf(stderr,"finish_down=%d tensor_window=%d\n",int(finishDown),int(tensorWindow));
+    e.interleaveGate = interleave;
+    e.byteGate = byteGate;
+    require(!single || (byteGate && scalarFast), "single gate requires packed scalar verifier");
+    require(!singleOverlap || (scalarFast && splitFill), "single overlap requires split fill");
+    require(!pageFilter || (overlapQsa && phase), "page filter needs overlapped verification");
+    e.pageFilter = pageFilter;
+    e.singleGateEnabled = single;
+    e.singleOverlap = singleOverlap;
+    e.overlapDown = splitFill;
+    e.dualGate = dual;
+    require(!(laneUp || laneDown) || (dual && quad && routeCodes && !warpScales && fuseHc),
+            "lane layout requires fused HC and dual quad codes");
+    e.laneUp = laneUp;
+    e.laneDown = laneDown;
+    require(!warpScales || (dual && routeCodes), "warp scales require dual gate and codes");
+    e.warpScales = warpScales;
+    e.sharedGroup = sharedGroup;
+    e.deferExperts = defer;
+    e.prefixWeight = prefixWeight;
+    require(!quad || !vectorExperts, "incompatible expert layouts");
+    require(!routeCodes || (phase && quad), "route codes require --phase and --quad");
+    require(!scalarFast || (overlapQsa && fuseHc), "scalar fast requires overlap and fused HC");
+    e.codes = routeCodes;
+    prefill.panels = panels;
+    prefill.floatMatrices = floatMatrices;
+    require(!staticQ8 || batchQ8, "static projections need batch Q8");
+    prefill.staticQ8 = staticQ8;
+    require(!promptExperts || (fresh && hostPack), "prompt experts need fresh packed input");
+    prefill.promptExperts = promptExperts;
+    prefill.batchQ8 = batchQ8;
+    e.midWidths = policy.intermediate();
+    e.blockRouter = router;
+    e.quadRoutes = quad;
+    e.vectorExperts = vectorExperts;
+    e.relocate = phase;
+    e.fastAttention = fastAttention;
+    e.hcVectors = hcVec;
+    e.blockSelect = e.bankMode = e.fusedHc = e.fusedExperts = e.wide = e.directKernels = e.tileKV = true;
+    e.headLayout = e.bankLayout = e.combined = e.jointExpert = e.oneStep = e.narrow = true;
+    e.verifyPairs = e.verifyDown = e.groupScores = e.mixedTaps = true;
+    e.features = draft.feature;
+    e.featureOrigin = Prefix - 2048;
+    e.featureRows = draft.historyRows;
+    if (agent)
+        e.minimumSlots = 160;
+    e.decay = .999f;
+    e.loadPrior("results/v4-answers/routing.bin");
+    if (windowKV)
+        e.kvOccupied = Prefix;
+    if (!agent || windowKV)
+        e.loadKV("results/v4-qprobe/prior.bin");
+    e.vectorHead = vectorHead;
+    e.blockHc = fuseHc ? 2 : 0;
+    e.blockOverlap = overlapQsa;
+    require(!skipUncertain || (adaptive && !greedy), "skip requires adaptive sampling");
+    require(!queueCommit || graphCommit, "queued commits require graph commit");
+    require(!compareList || !greedy, "check list requires sampling");
+    e.replayGraph = graphCommit;
+    if (overlapQsa && !fresh) {
+        e.enableOverlap();
+        e.regSelect = e.prepIndex = true;
+    }
+    Checkpoint cp(e, nullptr, false);
+    if (fresh) {
+        e.hostWorkers = team.get();
+        e.warpSelect = e.sweepMode = e.groupedMode = e.pipeline = true;
+        e.enableOverlap();
+        e.regSelect = e.prepIndex = true;
+        prefill.reuse = prefill.gather = prefill.tiles = prefill.scatter = prefill.splitTiles = true;
+        prefill.square = prefill.denseScatter = prefill.stripes = true;
+    } else
+        fixture(cp, prompt, "results/prefix-150000.bin", true);
+    CHECK(cudaMemGetInfo(&free, &total));
+    fprintf(stderr, "diagnostic=%s load_ms=%.3f free=%zu draft_bytes=%zu vocab=%d target_vocab=%d\n",
+            fresh ? "fresh" : "prefix-hit", 1000 * (now() - start), free, draft.a.used, vocab, Vocab);
+    require(free >= 640 * MiB, "insufficient spare VRAM");
+    std::ofstream draws;
+    if (!drawPath.empty()) {
+        require(!profile && !greedy && adaptive && !std::filesystem::exists(drawPath),
+                "draw diagnostic needs new path and adaptive sampling");
+        draws.open(drawPath);
+        require(draws.good(),"draw diagnostic open");
+        draws << std::setprecision(17);
+    }
+    std::ofstream auditFile;
+    if (!auditPath.empty()) {
+        require(!std::filesystem::exists(auditPath) && quad && router && rank && routeCodes,
+                "expert audit needs new path and ranked quad router");
+        auditFile.open(auditPath, std::ios::binary);
+        require(auditFile.good(), "expert audit open");
+    }
+    vector<int> history;
+    int frontier = Prefix, pendingDraft = Prefix;
+    for (int r = 0; r < runs; r++) {
+        vector<Byte> batchLog;
+        auto ids = agent && r ? std::move(history) : prompt;
+        vector<double> times;
+        TargetSampler sampler(e, 16 + r);
+        sampler.greedy = greedy;
+        sampler.measureDraws = draws.is_open() || skipUncertain;
+        sampler.compareList = compareList;
+        double request = now();
+        bool cold = fresh && !r;
+        int cached = cold ? 0 : (agent ? frontier : Prefix), lastBatch = 1;
+        // Known inputs use the same bank directories as live proposals.
+        // Count their exact launch widths in the optional routing diagnostic.
+        if (agent && r) {
+            string signal;
+            require(bool(std::getline(std::cin, signal)) && signal == "next", "missing next turn");
+            request = now();
+            auto next = tok.chat(message("turn-" + std::to_string(r)), true);
+            ids.insert(ids.end(), next.begin(), next.end());
+            require(ids.size() + Reserve <= size_t(Prefix + suffix), "session reserve exhausted");
+            // Keep every previous token, including any last unverified bonus token.
+            if (knownInput) {
+                // Leave the final verification block unchanged for its logits.
+                int bulk = (int(ids.size()) - frontier - 1) / 8 * 8;
+                if (bulk > 0) {
+                    if (e.expertAudit) batchLog.insert(batchLog.end(), bulk / 8, Byte(8));
+                    e.consumeKnown(ids, frontier, bulk);
+                    frontier += bulk;
+                    fprintf(stderr, "known_rows=%d known_ms=%.6f\n", bulk, 1000 * (now() - request));
+                }
+            }
+            while (frontier < int(ids.size())) {
+                int n = int(ids.size()) - frontier;
+                lastBatch = n >= 8 ? 8 : n >= 4 ? 4 : n >= 2 ? 2 : 1;
+                if (e.expertAudit) batchLog.push_back(Byte(lastBatch));
+                e.run(ids, frontier, lastBatch, true);
+                if (lastBatch > 1)
+                    e.commitPrefix(lastBatch);
+                frontier += lastBatch;
+            }
+            if (workLoan) {
+                require(!e.journalWidth, "active journal during prompt projection");
+                e.sync();
+            }
+            while (pendingDraft < frontier) {
+                int n = std::min(proposal::L, frontier - pendingDraft);
+                draft.materialize(2048 + pendingDraft - Prefix, n);
+                pendingDraft += n;
+            }
+        } else if (cold) {
+            Arena shadow;
+            if (loan) {
+                Range range("draft park");
+                // Protect live mixed taps even during the last sweep. The
+                // remaining scratch is the unused verification journal arena.
+                size_t limit = size_t(reinterpret_cast<Byte *>(draft.feature) - draft.a.data);
+                shadow.alloc(std::min(size_t(720 * MiB), limit), true);
+                CHECK(cudaMemcpy(shadow.data, draft.a.data, shadow.size, cudaMemcpyDeviceToHost));
+                e.sweepInputs = &temp;
+                e.sweepExtra = draft.a.data;
+                e.sweepExtraBytes = shadow.size;
+                fprintf(stderr, "draft_shadow=%zu journal_scratch=%zu sweep_chunks=%d feature_offset=%zu\n",
+                        shadow.size, temp.size, e.sweepCapacity(), limit);
+            }
+            for (int pos = 0; pos < Prefix;) {
+                auto plan = prefillPlan(Prefix - pos, chunk, hostPack);
+                int n = e.sweep(ids, pos, plan.sweepInput);
+                if (!n) {
+                    n = plan.next;
+                    e.run(ids, pos, n, pos + n == Prefix);
+                }
+                pos += n;
+                fprintf(stderr, "prefill pos=%d time=%.3f\n", pos, now() - request);
+            }
+            fprintf(stderr, "sweep_space=%zu sweep_copies=%d sweep_bytes=%zu\n", e.sweepSpace(), e.sweepCopies,
+                    e.sweepPayload);
+            if (loan) {
+                Range range("draft restore");
+                e.sync();
+                CHECK(cudaMemcpy(draft.a.data, shadow.data, shadow.size, cudaMemcpyHostToDevice));
+                e.sweepInputs = nullptr;
+                e.sweepExtra = nullptr;
+                e.sweepExtraBytes = 0;
+            }
+            if (!agent)
+                cp.save(ids, Prefix);
+            e.sync();
+            fprintf(stderr, "prefill_ms=%.6f\n", 1000 * (now() - request));
+            draft.materialize(0, 2048);
+        } else
+            require(cp.restore(ids) == Prefix, "missing prefix");
+        if (!r) {
+            e.journal = temp.get<VerifyJournal>(1);
+            e.verifyOutput = temp.get<float>(8 * Vocab);
+            if (graphList && !greedy)
+                e.enableVerifyList();
+            prefill.verifyScratch = temp.get<float4>(8 * 4096 / 4);
+            if (auditFile.is_open())
+                e.expertAudit = temp.get<Byte>(40 * 8 * 4096);
+            e.enterDecode();
+            if (signedHeadFlag) e.packSignedOutput();
+            if (signedHeadFlag || signedDown)
+                fprintf(stderr,"signed_six down=%d head=%d\n",int(model.signedSix),int(e.signedOutput));
+            if (agent && e.expertAudit) {
+                // Versioned diagnostic stream. Prefix frequency is the only
+                // session statistic available before the first live reply.
+                e.sync();
+                vector<Directory> table(40);
+                CHECK(cudaMemcpy(table.data(),model.directory,40*sizeof(Directory),cudaMemcpyDeviceToHost));
+                int header[] = {0x41515434,1,Prefix,runs,keep};
+                auditFile.write((const char *)header,sizeof(header));
+                for (const auto &layer : table)
+                    auditFile.write((const char *)layer.histogram,sizeof(layer.histogram));
+            }
+            if (scalarFast) {
+                e.special = e.shareSM = e.filter = e.bins = e.slim = true;
+                e.vecMixer = e.pairedMix = true;
+                if (laneMixer) e.packLaneMixer();
+                e.enableMixer();
+            }
+        }
+        int turnStart = int(ids.size()), limit = turnStart - Prefix + Reserve;
+        fprintf(stderr, "cached=%d evaluated=%d\n", cached, turnStart - cached);
+        sampler.prepare(agent && r ? e.verifyOutput : e.logits, lastBatch);
+        auto emit = [&](int id) {
+            ids.push_back(id);
+            std::cout << tok.piece.at(id) << std::flush;
+            times.push_back(1000 * (now() - request));
+        };
+        int first = sampler.sample(lastBatch - 1);
+        require(!stopToken(first), "unexpected immediate EOS");
+        emit(first);
+        int rounds = 0, proposed = 0, accepted = 0, rollbacks = 0;
+        double phase[5] = {};
+        int widths[9] = {}, acceptedAt[9] = {};
+        double verifyAt[9] = {}, elapsedAt[9] = {};
+        int skips = 0, budget = 0, deferred = 0, observed = 0, delivered = 0;
+        int tracedSkips = 0;
+        vector<int> liveWidth, liveKeep;
+        if (draws.is_open()) {
+            liveWidth.resize(Reserve);
+            liveKeep.resize(Reserve);
+        }
+        bool eos = false;
+        while (!eos && int(times.size()) < Reserve) {
+            int anchor = int(ids.size()) - 1, at = anchor - Prefix;
+            if (profile && !r && rounds == (skipUncertain ? 16 : 12))
+                CHECK(cudaProfilerStart());
+            auto t = now();
+            vector<int> preds;
+            // A skip consumes no RNG. Use only completed proposal rounds for
+            // the rate guard, so scalar skips cannot reinforce themselves.
+            bool bypass = skipUncertain && observed >= 16 && delivered * 5 < observed * 12 &&
+                          at + 8 <= limit && budget && sampler.drawMass.back() >= 0 &&
+                          sampler.drawMass.back() < .75;
+            if (bypass) {
+                ++skips;
+                tracedSkips += profile && !r && rounds >= 16 && rounds < 32;
+                --budget;
+            } else if (deferred) {
+                draft.materialize(2048 + at - deferred, deferred);
+                deferred = 0;
+            }
+            if (!bypass && at + 8 <= limit) {
+                Range range("draft");
+                preds = draft.next(ids.back(), at, nullptr, 1, 2);
+                if (adaptive)
+                    preds.resize(policy.choose(draft.confidence, calibrated) - 1);
+            }
+            int b = 1 + int(preds.size());
+            if (e.expertAudit)
+                batchLog.push_back(Byte(b));
+            widths[b]++;
+            proposed += b - 1;
+            ids.insert(ids.end(), preds.begin(), preds.end());
+            auto t1 = now();
+            {
+                Range range("target verify");
+                e.run(ids, anchor, b, true);
+            }
+            auto t2 = now();
+            sampler.prepare(e.verifyOutput, b);
+            auto d = verify(preds, Reserve - int(times.size()), [&](int i) { return sampler.sample(i); });
+            eos = d.eos;
+            ids.resize(anchor + 1);
+            for (int id : d.emitted)
+                emit(id);
+            accepted += d.accepted;
+            int keep = 1 + d.accepted;
+            if (draws.is_open()) {
+                liveWidth[anchor-turnStart] = bypass ? -1 : b;
+                liveKeep[anchor-turnStart] = keep;
+            }
+            frontier = anchor + keep;
+            if (bypass)
+                ++deferred;
+            else if (skipUncertain && at + 8 <= limit) {
+                ++observed;
+                delivered += keep;
+                budget = keep < 7 && draft.confidence[keep] < .75 ? 4 : 0;
+            }
+            // Persist the earliest unpublished feature across EOS and capped turns.
+            pendingDraft = bypass ? frontier - deferred : anchor;
+            auto t3 = now();
+            if (b > 1) {
+                if (keep < b)
+                    rollbacks++;
+                // Replay uses only target state, journal, scratch and device
+                // input on e.s. The draft reads accepted features on its own
+                // stream. Replay finishes before the next target step.
+                // The next draft waits for publication via stream order.
+                e.commitPrefix(keep);
+                if (!overlapReplay)
+                    e.sync();
+            }
+            auto t4 = now();
+            if (!bypass && !eos && int(times.size()) < Reserve) {
+                require(ids.size() == size_t(anchor + keep + 1), "committed frontier");
+                Range materialize("accepted features");
+                if (graphCommit && at + 8 <= limit)
+                    draft.accepted(2048 + at, keep, !queueCommit || at + keep + 8 > limit);
+                else
+                    draft.materialize(2048 + at, keep);
+            }
+            if (overlapReplay && b > 1 && keep < b)
+                e.sync();
+            auto t5 = now();
+            phase[0] += t1 - t;
+            phase[1] += t2 - t1;
+            phase[2] += t3 - t2;
+            phase[3] += t4 - t3;
+            phase[4] += t5 - t4;
+            acceptedAt[b] += d.accepted;
+            verifyAt[b] += 1000 * (t2 - t1);
+            elapsedAt[b] += 1000 * (t5 - t);
+            if (profile && !r && rounds == (skipUncertain ? 31 : 15))
+                CHECK(cudaProfilerStop());
+            ++rounds;
+            if (rounds == 1) {
+                CHECK(cudaMemGetInfo(&free, &total));
+                require(free >= 640 * MiB, "verification graph headroom");
+            }
+        }
+        CHECK(cudaMemGetInfo(&free, &total));
+        require(free >= 640 * MiB, "end headroom");
+        require(times.size() > 1, "empty continuation");
+        if (skipUncertain)
+            fprintf(stderr, "skip_draft=%d observed=%d delivered=%d traced_skips=%d\n", skips, observed, delivered, tracedSkips);
+        if (compareList)
+            fprintf(stderr, "verified_candidates=%zu\n", sampler.checked);
+        double ms = times.back() - times.front();
+        fprintf(stderr,
+                "run=%d seed=%d visible=%zu eos=%d gen_tps=%.6f ttft_ms=%.5f rounds=%d proposals=%d "
+                "accepted=%d rollbacks=%d fallbacks=%d free=%zu\n",
+                r, 16 + r, times.size(), eos, 1000 * (times.size() - 1) / ms, times.front(), rounds, proposed,
+                accepted, rollbacks, sampler.fallbacks, free);
+        if (policy.intermediate())
+            fprintf(stderr, "widths_123468 %d %d %d %d %d %d\n", widths[1], widths[2], widths[3],
+                    widths[4], widths[6], widths[8]);
+        else
+            fprintf(stderr, "widths %d %d %d %d\n", widths[1], widths[2], widths[4], widths[8]);
+        for (int w : {1, 2, 3, 4, 6, 8})
+            if (widths[w])
+                fprintf(stderr, "width_cost run=%d width=%d rounds=%d accepted=%d verify_ms=%.6f total_ms=%.6f\n",
+                        r, w, widths[w], acceptedAt[w], verifyAt[w], elapsedAt[w]);
+        fprintf(stderr, "per_round_ms");
+        for (double v : phase)
+            fprintf(stderr, " %.6f", 1000 * v / rounds);
+        fprintf(stderr, "\ngenerated_ids");
+        for (size_t i = turnStart; i < ids.size(); i++)
+            fprintf(stderr, " %d", ids[i]);
+        fprintf(stderr, "\nvisible_ms");
+        for (double x : times)
+            fprintf(stderr, " %.7f", x);
+        fprintf(stderr, "\n");
+        if (e.expertAudit) {
+            int count = int(batchLog.size());
+            int positions = std::accumulate(batchLog.begin(), batchLog.end(), 0);
+            require(positions <= 4096 && (agent ? count >= rounds : count == rounds), "audit overflow");
+            if (agent) {
+                int header[] = {r,count-rounds,rounds};
+                auditFile.write((const char *)header,sizeof(header));
+            }
+            auditFile.write((const char *)&count, 4);
+            auditFile.write((const char *)batchLog.data(), count);
+            vector<Byte> codes(positions * 8);
+            vector<Directory> table(40);
+            CHECK(cudaMemcpy(table.data(), model.directory, 40 * sizeof(Directory), cudaMemcpyDeviceToHost));
+            for (int l = 0; l < 40; l++) {
+                require(table[l].calls == positions, "audit calls");
+                int record[] = {e.live[l].slots, e.live[l].bytes(), table[l].faults};
+                auditFile.write((const char *)record, sizeof(record));
+                CHECK(cudaMemcpy(codes.data(), e.expertAudit + l * 4096 * 8, codes.size(),
+                                 cudaMemcpyDeviceToHost));
+                auditFile.write((const char *)codes.data(), codes.size());
+            }
+            auditFile.flush();
+            require(auditFile.good(), "expert audit write");
+        }
+        if (draws.is_open()) {
+            // Replay the proposer after completion. Its mask reads only the
+            // committed history strictly before each anchor. Never pass these
+            // diagnostic records or future target IDs back into generation.
+            e.sync();
+            require(sampler.drawMass.size()==times.size(),"sample count");
+            if (frontier>pendingDraft)
+                draft.materialize(2048+pendingDraft-Prefix,frontier-pendingDraft);
+            vector<proposal::bf> features(size_t(frontier-turnStart)*5*proposal::D);
+            CHECK(cudaMemcpy(features.data(),draft.feature+size_t(2048+turnStart-Prefix)*5*proposal::D,
+                             features.size()*2,cudaMemcpyDeviceToHost));
+            for(int i=turnStart; i<int(ids.size()); ++i) {
+                bool allowed=i+8<=turnStart+Reserve;
+                auto p=draft.next(ids[i],i-Prefix,nullptr,1,2);
+                int match=0;
+                while(match<7 && i+1+match<int(ids.size()) && p[match]==ids[i+1+match]) ++match;
+                draws << r << ',' << i-turnStart << ',' << sampler.drawMass[i-turnStart] << ',' << match
+                      << ',' << (allowed ? policy.choose(draft.confidence,calibrated) : 1);
+                for(double c:draft.confidence) draws << ',' << c;
+                int j=i-turnStart, w=liveWidth[j];
+                if(w>0) {
+                    require(w==(allowed ? policy.choose(draft.confidence,calibrated) : 1),"replayed live width");
+                    require(liveKeep[j]==std::min(w,match+1),"replayed live acceptance");
+                }
+                uint64_t hash=14695981039346656037ull;
+                if(i<frontier) {
+                    auto bytes=reinterpret_cast<const unsigned char*>(features.data()+size_t(j)*5*proposal::D);
+                    for(int k=0;k<10*proposal::D;++k) hash=(hash^bytes[k])*1099511628211ull;
+                }
+                draws << ',' << w << ',' << liveKeep[j] << ',' << hash;
+                draws << '\n';
+            }
+            draws.flush();
+            require(draws.good(),"draw diagnostic write");
+        }
+        e.bankReport();
+        std::cout << "\n";
+        if (agent) {
+            require(frontier == int(ids.size()) || frontier + 1 == int(ids.size()), "session frontier");
+            std::cout.flush();
+            fprintf(stderr, "agent_done=%d occupied=%zu frontier=%d\n", r, ids.size(), frontier);
+            fflush(stderr);
+            history = std::move(ids);
+        }
+    }
+    return 0;
+} catch (const std::exception &e) {
+    fprintf(stderr, "error %s\n", e.what());
+    return 1;
+}

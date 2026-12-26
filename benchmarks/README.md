@@ -1,0 +1,95 @@
+# Benchmark guide
+
+[Overview](../README.md) · [Profiling and experiments](../docs/PERFORMANCE.md) · [Engine internals](../docs/ARCHITECTURE.md)
+
+## Inspect the saved measurements without a GPU
+
+[Fixed prompt](coding150k.csv) has 36 rows across three builds. [Sessions](sessions.csv) has 28 turns across six runs. Each fixed row records the seed, occupied and cached input, prefill and first-token times, visible count, stop state, duration and SHA-256 of the token IDs. Times with an `_ms` suffix use milliseconds. `free` is reported device memory in bytes. Empty fields were unavailable or inapplicable.
+
+Run this Python snippet at the repository root with the standard library. It recalculates throughput from durations and checks the reported output fingerprints against the baseline. It needs no CUDA installation.
+
+```python
+import csv
+from pathlib import Path
+
+with Path("benchmarks/coding150k.csv").open() as f:
+    rows = list(csv.DictReader(f))
+baseline = {}
+for build in ("v4-slim", "v30", "v32"):
+    group = [r for r in rows if r["build"] == build]
+    assert len(group) == 12
+    assert {(r["start"], int(r["seed"])) for r in group} == {
+        (start, seed) for start in "AB" for seed in range(16, 22)
+    }
+    assert sum(int(r["cached"]) == 0 for r in group) == 2
+    for r in group:
+        assert r["prompt_tokens"] == "150000" and r["eos"] == "1"
+        sig = (r["visible"], r["output_ids_sha256"])
+        assert baseline.setdefault(r["seed"], sig) == sig
+    intervals = sum(int(r["visible"]) - 1 for r in group)
+    seconds = sum(float(r["stream_ms"]) for r in group) / 1000
+    assert intervals == 4250
+    print(build, round(intervals / seconds, 3), "tok/s")
+```
+
+The stored fingerprints allow comparisons of the records. Independent byte verification requires the original or newly generated outputs. For ID fingerprints, join decimal token IDs with single ASCII spaces and hash the result without a trailing newline. [Process metadata](recordings.json) gives the complete stdout, prompt and binary hashes. Each pair lists the first start before the second.
+
+For the agent sessions use `sum(visible - 1) / sum((last_ms - ttft_ms) / 1000)` within a session. The `process_s` and `prefill_s` fields appear only on turn zero. `input` is occupied context before generation, `occupied` is measured after the reply. The `passed` flag records the particular turn check. Some checks only look for key details in the answer. See [task outcomes](../README.md#coding-sessions-with-tool-feedback).
+
+## Model files
+
+Follow the [directory layout](../README.md#place-the-weights). The development machine recorded the following files. The speculative loader uses byte offsets from [the tensor manifest](../results/v2-taps/manifest.txt), so a differently serialized draft can be incompatible even when the tensor shapes match.
+
+| File | SHA-256 |
+|---|---|
+| GGUF shard 1 | `c70ce391c1a6bb464837e52c5c5648292cb48b7ab38fb01b2238ed0676b97cb8` |
+| GGUF shard 2 | `419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4` |
+| BF16 DFlash2 model.safetensors | `50dd263ecee4e8e8ec26c1a7c3d3b9630450305483c35cad2f4b60cb7ad3dc9d` |
+
+```powershell
+Get-FileHash C:\models\Qwen4-35B-A3B\UD-Q4_K_XL\*.gguf -Algorithm SHA256
+Get-FileHash C:\models\Qwen4-35B-A3B\DFlash2\model.safetensors -Algorithm SHA256
+```
+
+Two calibration inputs are included where the engine reads them. They initialize cache placement. Neither contains the fixed benchmark’s answers.
+
+- [routing.bin](../results/v4-answers/routing.bin) contains per-layer expert counts from generation on a [different synthetic project](../tools/answerprior150.py). SHA-256 `74a7ec982878223ec8f2cdd3fbde1a9103be0069e651a738390fdadc4aa5cebe`.
+- [prior.bin](../results/v4-qprobe/prior.bin) contains sampled indexer queries from the independent calibration project. [The exporter](../tools/probekv150.py) adjusts positions for page placement. SHA-256 `0923779d3dea1ba3dbe88d80b5c6879cdb8e48b121b514977619b556f084d7a4`.
+
+## Fixed 150K experiment
+
+Start in the repository root after [configuring CMake](../README.md#compile). Use an idle GPU. The measurements started with at least 23,000 MiB free. The following commands run inference and take several minutes per process. Use PowerShell 7.4 or newer for byte-preserving native stdout redirection. Choose a fresh output directory for each experiment.
+
+```powershell
+cmake --build build --parallel 2 --target qwen spec150
+nvidia-smi
+$dest = New-Item -ItemType Directory -Path ("results/replay-" + (Get-Date -Format yyyyMMdd-HHmmss))
+foreach ($version in 'v4','v32') {
+    $binary = if ($version -eq 'v4') { '.\build\qwen.exe' } else { '.\build\spec150.exe' }
+    $options = @(Get-Content "benchmarks/$version-args.json" -Raw | ConvertFrom-Json)
+    foreach ($start in 'A','B') {
+        $out = Join-Path $dest.FullName "$version-$start"
+        & $binary @options 1> "$out.txt" 2> "$out.log"
+        if ($LASTEXITCODE) { throw "Failed $version $start" }
+        Get-FileHash "$out.txt" -Algorithm SHA256
+        Select-String -Path "$out.log" -Pattern '^run=','^cached=','^prefill_ms='
+    }
+}
+```
+
+[v4 flags](v4-args.json) select the scalar path. [v30](v30-args.json) and [v32](v32-args.json) run on `spec150.exe`. The latter two include `--fresh` and the complete task in one argument. The [fixture generator](../src/benchmark_prompt.h) supplies the Python modules to reach exactly 150,000 tokens. Do not pass the JSON as a single string. These settings can be replayed on a new build, but recompilation does not recreate historical binaries.
+
+Look for one full evaluation and five complete prefix hits per process. The recorded answer lengths were 380, 483, 349, 284, 365 and 270 tokens, each followed by EOS. Recompute rates from first and last visible timestamps. A different stop, output hash, input or sampling configuration changes the comparison.
+
+## New multi-turn investigation
+
+Use the same Release build and run the [agent harness](../tools/agent15.py) from the repository root on Windows. It reads the current source tree, stages a cache review, appends tool feedback, and generates four replies. The supplied v14 text summaries are the tool inputs for this scenario. Pick a new label on every run.
+
+```powershell
+$trial = 'cache-' + (Get-Date -Format yyyyMMdd-HHmmss)
+python tools/agent15.py cache $trial --candidate build/spec150.exe --group-draft --known-input --window-kv --host-six --split-fill --draft-workspace --byte-gate --joint-panels --static-q8 --single-gate --page-filter --interleave-gate --prompt-experts --multi-row --lane-mixer --bias-gate --draft-tiles --signed-down --signed-head --finish-down --tensor-window --width-ms '9.9,12.0,14.1,15.8,19.8,23.6' --marginal-rate 225
+```
+
+The harness writes `results/<label>/turns.csv` and `agent.json`. Adding `--count` selects the input count path. The source files have evolved since the frozen 192,574-token opening history. A newly assembled conversation will have a different length and may exceed the configured capacity. Use `--history <previous-label>` to reuse a locally prepared opening history with a new label.
+
+The published data omit raw session transcripts, external model files, executable archives and binary profiler captures. Some historical scripts, including the original frozen `workday` and `qualify-spec150.ps1` workflows, expect those local archives. The direct commands above avoid the saved-prefix sidecar and historical control executables.

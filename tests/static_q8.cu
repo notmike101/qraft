@@ -1,0 +1,97 @@
+// Exact Q8 projections for full prompt chunks. Retain activation * scale
+// before multiplying by the integer, including the reference reduction tree.
+#include "../src/engine.cuh"
+#include <cuda_profiler_api.h>
+#include <array>
+#include <random>
+
+void check(Tensor t,int batch,bool profile) {
+    int m=t.rows,n=t.cols;
+    require(n==2048 && (m==12288 || m==8192) && t.type==Q8 && (batch==256 || batch==240),"shape");
+    Arena arena;
+    arena.alloc(160*MiB);
+    Byte *raw=arena.get<Byte>(t.bytes);
+    Byte *packed[4];
+    CHECK(cudaMemcpy(raw,t.host,t.bytes,cudaMemcpyHostToDevice));
+    for (auto &p:packed) {
+        p=arena.get<Byte>(t.bytes);
+        packQ8<<<n*m/1024,256>>>(raw,p,n*m/128);
+    }
+    F x=arena.get<float>(batch*n),y=arena.get<float>(batch*m);
+    vector<float> input(batch*n),gold(batch*m),test(batch*m);
+    std::mt19937 gen(7330);
+    for(float &v:input) v=(int(gen()%41673)-20379)/13777.f;
+    CHECK(cudaMemcpy(x,input.data(),input.size()*4,cudaMemcpyHostToDevice));
+    prefill.packed=prefill.stripes=prefill.square=prefill.denseScatter=prefill.batchQ8=true;
+    constexpr int count=16;
+    auto run=[&](int arm,int copy){
+        t.gpu=packed[copy%4];
+        switch(arm){
+            case 0: linear(nullptr,t,x,y,batch);break;
+#define TRY(I,R,T,U,S,L,B) case I: staticPrompt<R,T,U,S,L,B><<<dim3(m/(4*R),(batch+T-1)/T),128>>>(t.gpu,x,y,m,batch);break
+            TRY(1,8,8,1,4,1,false);
+            TRY(2,8,8,2,4,1,false);
+            TRY(3,8,8,4,4,1,false);
+            TRY(4,8,8,2,4,4,false);
+            TRY(5,8,8,2,4,3,true);
+            TRY(6,8,8,4,8,1,false);
+            TRY(7,8,8,2,8,1,true);
+            TRY(8,8,12,1,4,3,false);
+            TRY(9,8,12,2,4,3,true);
+            TRY(10,4,16,2,4,4,false);
+            TRY(11,16,4,2,4,4,false);
+            TRY(12,16,6,1,4,3,false);
+            TRY(13,8,8,1,4,5,true);
+            TRY(14,8,8,1,8,4,false);
+            TRY(15,8,8,2,16,1,false);
+#undef TRY
+        }
+    };
+    run(0,0);
+    CHECK(cudaMemcpy(gold.data(),y,gold.size()*4,cudaMemcpyDeviceToHost));
+    for(float x:gold) require(std::isfinite(x),"nonfinite output");
+    cudaEvent_t a,b;
+    CHECK(cudaEventCreate(&a));
+    CHECK(cudaEventCreate(&b));
+    for(int pass=0;pass<8;pass++) for(int j=0;j<count;j++){
+        int arm=pass%2?count-1-j:j;
+        if(!pass){
+            CHECK(cudaMemset(y,255,test.size()*4));
+            run(arm,arm);
+            CHECK(cudaMemcpy(test.data(),y,test.size()*4,cudaMemcpyDeviceToHost));
+            require(!memcmp(gold.data(),test.data(),gold.size()*4),"inexact prefill");
+        }
+        CHECK(cudaEventRecord(a));
+        for(int k=0;k<8;k++) run(arm,k);
+        CHECK(cudaEventRecord(b));
+        CHECK(cudaEventSynchronize(b));
+        float ms;
+        CHECK(cudaEventElapsedTime(&ms,a,b));
+        printf("%d,%d,%zu,%d,%d,%.3f\n",m,batch,test.size(),pass,arm,ms*125);
+    }
+    fflush(stdout);
+    if(profile) {
+        CHECK(cudaProfilerStart());
+        run(0,0);
+        run(2,1);
+        CHECK(cudaDeviceSynchronize());
+        CHECK(cudaProfilerStop());
+    }
+    CHECK(cudaEventDestroy(a));
+    CHECK(cudaEventDestroy(b));
+}
+int main(int argc,char**) try {
+    size_t free,total;
+    CHECK(cudaMemGetInfo(&free,&total));
+    require(free>20000ull*MiB,"busy GPU");
+    Weights model("C:/models/Qwen4-35B-A3B");
+    puts("rows,batch,exact,pass,arm,us");
+    for(auto key:{"blk.0.attn_qkv_gate.weight","blk.3.attn_q.weight"})
+        for(int b:{256,240}) {
+            check(model.a.tensors.at(key),b,argc>1);
+            if(argc>1) return 0;
+        }
+} catch(const std::exception &e) {
+    fprintf(stderr,"%s\n",e.what());
+    return 1;
+}

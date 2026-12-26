@@ -1,0 +1,373 @@
+#pragma once
+#include "linear.cuh"
+#include "signed_six.cuh"
+// Group routed rows once per layer. Ordering of slots in a tile is irrelevant
+// because the scatter destination is the original (token, rank) pair.
+constexpr int Group = 8;
+struct Tile {
+    int expert, offset, size;
+};
+struct Groups {
+    int count[256], rows[256][512];
+    Tile list[768];
+    int used, shortCount;
+};
+__global__ void distribute(Groups *g, const int *ids, int pairs) {
+    int i = threadIdx.x + blockIdx.x * 256;
+    if (i < pairs) {
+        int e = ids[i];
+        g->rows[e][atomicAdd(&g->count[e], 1)] = i;
+    }
+}
+__global__ void schedule(Groups *g) {
+    int e = threadIdx.x, n = g->count[e];
+    __shared__ int cursor;
+    if (!e)
+        cursor = 0;
+    __syncthreads();
+    int dest = atomicAdd(&cursor, (n + Group - 1) / Group);
+    for (int i = 0; i < n; i += Group)
+        g->list[dest++] = {e, i, min(Group, n - i)};
+    __syncthreads();
+    if (!e)
+        g->used = cursor;
+}
+// Small tails grow backwards, so both lists fit in the original 768
+// entries. At most one partial tile per expert. Long tiles waste at most
+// 3 routes each, hence at most batch + (256 * 3 / 8) entries.
+__global__ void scheduleTails(Groups *g) {
+    int e = threadIdx.x, n = g->count[e];
+    __shared__ int full, shortTiles;
+    if (!e)
+        full = shortTiles = 0;
+    __syncthreads();
+    int wide = (n + 3) / 8;
+    if (wide) {
+        int p = atomicAdd(&full, wide);
+        for (int j = 0; j < wide; ++j)
+            g->list[p + j] = {e, 8 * j, min(8, n - 8 * j)};
+    }
+    if (n > 8 * wide)
+        g->list[767 - atomicAdd(&shortTiles, 1)] = {e, 8 * wide, n - 8 * wide};
+    __syncthreads();
+    if (!e) {
+        g->used = full;
+        g->shortCount = shortTiles;
+    }
+}
+template <int T> __device__ inline float kWeight(B p, int j, int l) {
+    if constexpr (T == Q6K) {
+        int lo = (p[64 * (j / 4) + 32 * (j % 2) + l] >> (4 * ((j / 2) % 2))) & 15;
+        int hi = (p[128 + 32 * (j / 4) + l] >> (2 * (j % 4))) & 3;
+        int sc = ((const signed char *)p)[192 + j * 2 + l / 16];
+        return hf(p + 208) * (sc * (lo + hi * 16 - 32));
+    } else {
+        constexpr int extra = T == Q5K ? 32 : 0;
+        int q = (p[16 + extra + (j / 2) * 32 + l] >> ((j % 2) * 4)) & 15;
+        if constexpr (T == Q5K)
+            q += ((p[16 + l] >> j) & 1) * 16;
+        return hf(p) * (scale(p + 4, j) * q) - hf(p + 2) * minimum(p + 4, j);
+    }
+}
+template <int T>
+__global__ void grouped(const Groups *g, B weights, C x, F y, int n, int m, int bytes, bool down) {
+    if (blockIdx.y >= g->used)
+        return;
+    Tile tile = g->list[blockIdx.y];
+    int row = blockIdx.x * 4 + threadIdx.x / 32, l = threadIdx.x % 32;
+    int slots[Group];
+    float sums[Group] = {};
+#pragma unroll
+    for (int i = 0; i < Group; i++)
+        slots[i] = i < tile.size ? g->rows[tile.expert][tile.offset + i] : 0;
+    B w = weights + size_t(tile.expert * m + row) * bytes;
+    for (int k = 0; k < n; k += 256, w += T == Q4K ? 144 : T == Q5K ? 176 : 210) {
+#pragma unroll
+        for (int j = 0; j < 8; j++) {
+            float a = kWeight<T>(w, j, l);
+#pragma unroll
+            for (int i = 0; i < Group; i++) {
+                int src = down ? slots[i] : slots[i] / 8;
+                if (i < tile.size) {
+                    float v = x[src * n + k + 32 * j + l];
+                    // Q6_K baseline multiplies the activation by the superblock
+                    // scale first. Keep that rounding point for exact comparisons.
+                    if constexpr (T == Q6K) {
+                        int lo = (w[64 * (j / 4) + 32 * (j % 2) + l] >> (4 * ((j / 2) % 2))) & 15;
+                        int hi = (w[128 + 32 * (j / 4) + l] >> (2 * (j % 4))) & 3;
+                        int sc = ((const signed char *)w)[192 + j * 2 + l / 16];
+                        sums[i] += v * hf(w + 208) * (sc * (lo + hi * 16 - 32));
+                    } else
+                        sums[i] += v * a;
+                }
+            }
+        }
+    }
+    for (int i = 0; i < tile.size; i++) {
+        float a = warpSum(sums[i]);
+        if (!l)
+            y[slots[i] * m + row] = a;
+    }
+}
+#include "scatter.cuh"
+// Warp computes an R-by-eight expert tile. Input rows are gathered once
+// per tile and reused for R adjacent output channels. Tail slots use a
+// valid input address and never scatter, avoiding divergence in the dot.
+template <int T, int R, bool Header = false, int Width = Group, bool Scatter = false, int Minimum = 1,
+          bool Short = false, bool Vector = false, int Packed = 0, int Shape=0, int Decode=0>
+__global__ void matrixExpert(const Groups *g, B weights, C x, F y, int n, int m, int bytes, bool down) {
+    static_assert(Packed == 0 || (Packed == 3 && T == Q6K) || (Header && T != Q6K && (Packed == 1 || Packed == 2)));
+    if constexpr (Shape) {
+        static_assert(Shape==512 || Shape==2048);
+        n=Shape;
+        m=Shape==512 ? 2048 : 512;
+        down=Shape==512;
+        bytes=(Shape/256)*(T==Q4K ? 144 : T==Q5K ? 176 : 210);
+    }
+    if (blockIdx.y >= (Short ? g->shortCount : g->used))
+        return;
+    Tile tile = g->list[Short ? 767 - blockIdx.y : blockIdx.y];
+    if constexpr (!Short && (Minimum > 1 || Width < Group)) {
+        if (tile.size < Minimum || tile.size > Width)
+            return;
+    }
+    int row = R * (blockIdx.x * 4 + threadIdx.x / 32), lane = threadIdx.x % 32;
+    int slots[Width], offsets[Width];
+    float sums[R][Width] = {};
+#pragma unroll
+    for (int i = 0; i < Width; i++) {
+        slots[i] = i < tile.size ? g->rows[tile.expert][tile.offset + i] : 0;
+        offsets[i] = (down ? slots[i] : slots[i] / 8) * n + lane;
+    }
+    B w = weights + size_t(tile.expert * m + row) * bytes;
+    for (int k = 0; k < n; k += 256, w += T == Q4K ? 144 : T == Q5K ? 176 : 210) {
+        [[maybe_unused]] unsigned sc[R][2], mn[R][2], hi[R], codes[R];
+        [[maybe_unused]] float delta[R], minimum[R];
+        if constexpr (Header && T != Q6K) {
+#pragma unroll
+            for (int r = 0; r < R; r++) {
+                B p = w + r * bytes;
+                uint4 h = *(const uint4 *)p;
+                delta[r] = __half2float(__ushort_as_half(h.x & 65535));
+                minimum[r] = __half2float(__ushort_as_half(h.x >> 16));
+                sc[r][0] = h.y & 0x3f3f3f3fu;
+                sc[r][1] = (h.w & 0x0f0f0f0fu) | ((h.y >> 2) & 0x30303030u);
+                mn[r][0] = h.z & 0x3f3f3f3fu;
+                mn[r][1] = ((h.w >> 4) & 0x0f0f0f0fu) | ((h.z >> 2) & 0x30303030u);
+                hi[r] = T == Q5K ? p[16 + lane] : 0;
+                if constexpr (Packed) {
+                    static_assert(T == Q4K || T == Q5K);
+                    codes[r] = reinterpret_cast<const unsigned *>(p + (T == Q4K ? 16 : 48))[lane];
+                }
+            }
+        }
+#pragma unroll
+        for (int j = 0; j < 8; j++) {
+            float a[R];
+            [[maybe_unused]] float d[R];
+#pragma unroll
+            for (int r = 0; r < R; r++) {
+                [[maybe_unused]] B p = w + r * bytes;
+                if constexpr (Packed == 3) {
+                    // Decode layout packs 16 output rows (two blocks each).
+                    // R divides 16. A warp never crosses this tile boundary.
+                    B tileBase = weights + (size_t(tile.expert) * 128 + row / 16) * (32 * 210);
+                    int block = ((row + r) & 15) * 2 + k / 256;
+                    unsigned q = ((const unsigned *)tileBase)[block * 32 + lane];
+                    unsigned top = ((const unsigned short *)(tileBase + 128 * 32))[block * 32 + lane];
+                    uint2 scales = ((const uint2 *)(tileBase + 192 * 32))[block * 2 + lane / 16];
+                    int shift = 16 * (j / 4) + 8 * (j % 2) + 4 * ((j / 2) % 2);
+                    int lo = (q >> shift) & 15;
+                    int hi = (top >> (j * 2)) & 3;
+                    int sc = (signed char)((j < 4 ? scales.x : scales.y) >> (8 * (j % 4)));
+                    [[maybe_unused]] int prod = sc * (lo + hi * 16 - 32);
+                    if constexpr (Decode >= 3)
+                        a[r] = sixValue<Decode-3>(q,top,scales,j);
+                    else if constexpr (Decode == 2)
+                        a[r] = __uint_as_float(0x4b400000u + unsigned(prod)) - 12582912.f;
+                    else
+                        a[r] = float(prod);
+                    d[r] = hf(tileBase + 208 * 32 + 2 * block);
+                } else if constexpr (T == Q6K) {
+                    int lo = (p[64 * (j / 4) + 32 * (j % 2) + lane] >> (4 * ((j / 2) % 2))) & 15;
+                    int hi = (p[128 + 32 * (j / 4) + lane] >> (2 * (j % 4))) & 3;
+                    int sc = ((const signed char *)p)[192 + j * 2 + lane / 16];
+                    a[r] = float(sc * (lo + hi * 16 - 32));
+                    d[r] = hf(p + 208);
+                } else if constexpr (Header) {
+                    unsigned q;
+                    if constexpr (Packed == 2 && T == Q5K) {
+                        q = j < 6    ? ((codes[r] >> (j * 5)) & 31)
+                            : j == 6 ? (codes[r] >> 30) | ((hi[r] & 7) << 2)
+                                     : hi[r] >> 3;
+                    } else {
+                        if constexpr (Packed)
+                            q = (codes[r] >> (j * 4)) & 15;
+                        else
+                            q = (p[(T == Q4K ? 16 : 48) + j / 2 * 32 + lane] >> (4 * (j % 2))) & 15;
+                        q |= ((hi[r] >> j) & 1) << 4;
+                    }
+                    int s = (sc[r][j / 4] >> (8 * (j % 4))) & 63;
+                    int b = (mn[r][j / 4] >> (8 * (j % 4))) & 63;
+                    if constexpr (Decode) {
+                        s = __byte_perm(sc[r][j / 4],0u,0x4440u + j%4);
+                        b = __byte_perm(mn[r][j / 4],0u,0x4440u + j%4);
+                    }
+                    // q*s <= 31*63. Adding it to the mantissa at 2^23
+                    // and subtracting 2^23 converts this integer exactly.
+                    if constexpr (Decode == 2) {
+                        float prod = __uint_as_float(0x4b000000u + unsigned(s)*q) - 8388608.f;
+                        a[r] = delta[r] * prod - minimum[r] * b;
+                    } else
+                        a[r] = delta[r] * (s * int(q)) - minimum[r] * b;
+                } else
+                    a[r] = kWeight<T>(p, j, lane);
+            }
+#pragma unroll
+            for (int i = 0; i < Width; i++) {
+                float v;
+                if constexpr (Vector) {
+                    int group = (offsets[i] - lane + k) / 4 + (j / 4) * 32 + lane;
+                    float4 part = ((const float4 *)x)[group];
+                    v = j % 4 == 0 ? part.x : j % 4 == 1 ? part.y : j % 4 == 2 ? part.z : part.w;
+                } else
+                    v = x[offsets[i] + k + 32 * j];
+#pragma unroll
+                for (int r = 0; r < R; r++) {
+                    if constexpr (T == Q6K)
+                        sums[r][i] += v * d[r] * a[r];
+                    else
+                        sums[r][i] += v * a[r];
+                }
+            }
+        }
+    }
+    if constexpr (Scatter) {
+        static_assert(R * Width == 32);
+        float partial[32];
+#pragma unroll
+        for (int i = 0; i < Width; i++) {
+#pragma unroll
+            for (int r = 0; r < R; r++)
+                partial[i * R + r] = sums[r][i];
+        }
+        float z = reduceScatter<16>(partial, lane);
+        if (lane / R < tile.size) {
+            int id = g->rows[tile.expert][tile.offset + lane / R];
+            y[id * m + row + (lane % R)] = z;
+        }
+    } else {
+#pragma unroll
+        for (int r = 0; r < R; r++) {
+#pragma unroll
+            for (int i = 0; i < Width; i++) {
+                float z = warpSum(sums[r][i]);
+                if (!lane && i < tile.size)
+                    y[slots[i] * m + row + r] = z;
+            }
+        }
+    }
+}
+// The final tile for an expert frequently contains only 1-4 routes.
+// Predicate whole CTAs by tile size so the narrow kernel can use a
+// separate register budget. Every route is written exactly once.
+template <int Type, bool Tiny = false>
+inline void launchTails(cudaStream_t s, const Groups *groups, B w, C x, F y, int n, int m, int bytes, bool down,
+                        int batch) {
+    constexpr bool Header = Type != Q6K;
+    dim3 grid(m / 16, batch + 256);
+    matrixExpert<Type, 4, Header, 8, true, 5><<<grid, 128, 0, s>>>(groups, w, x, y, n, m, bytes, down);
+    matrixExpert<Type, 4, Header, 4, false, Tiny ? 3 : 1>
+        <<<grid, 128, 0, s>>>(groups, w, x, y, n, m, bytes, down);
+    if constexpr (Tiny)
+        matrixExpert<Type, 4, Header, 2, false, 1><<<grid, 128, 0, s>>>(groups, w, x, y, n, m, bytes, down);
+}
+template <int Type, bool MoreRows = false, int Packed = 0, int Shape=0, int Decode=0>
+inline void launchSplit(cudaStream_t s, const Groups *groups, B w, C x, F y, int n, int m, int bytes, bool down,
+                        int batch) {
+    constexpr bool Header = Type != Q6K;
+    matrixExpert<Type, 4, Header, 8, true, 1, false, false, Packed, Shape, Decode>
+        <<<dim3(m / 16, batch + 96), 128, 0, s>>>(groups, w, x, y, n, m, bytes, down);
+    if constexpr (MoreRows)
+        matrixExpert<Type, 8, Header, 4, true, 1, true, false, Packed, Shape, Decode>
+            <<<dim3(m / 32, 256), 128, 0, s>>>(groups, w, x, y, n, m, bytes, down);
+    else
+        matrixExpert<Type, 4, Header, 4, false, 1, true, false, Packed, Shape, Decode>
+            <<<dim3(m / 16, 256), 128, 0, s>>>(groups, w, x, y, n, m, bytes, down);
+}
+inline void launchGrouped(cudaStream_t s, Groups *groups, const Tensor &a, C x, F y, int b, bool down,
+                          bool hostPacked = false, bool hostSix = false, bool signedSix = false) {
+    int n = a.cols, m = a.rows, bytes = int(rowBytes(a.type, n));
+    if (prefill.splitTiles) {
+        if (prefill.promptExperts && hostPacked && (a.type==Q4K || a.type==Q5K) &&
+            ((down && n==512 && m==2048) || (!down && n==2048 && m==512))) {
+            if (a.type == Q4K && !down)
+                launchSplit<Q4K,true,1,2048,2>(s,groups,a.gpu,x,y,n,m,bytes,down,b);
+            else if (a.type == Q5K && !down)
+                launchSplit<Q5K,true,2,2048,2>(s,groups,a.gpu,x,y,n,m,bytes,down,b);
+            else if (a.type == Q5K)
+                launchSplit<Q5K,true,2,512,2>(s,groups,a.gpu,x,y,n,m,bytes,down,b);
+            else
+                launchSplit<Q4K,true,1>(s,groups,a.gpu,x,y,n,m,bytes,down,b);
+        } else if (hostSix && a.type == Q6K) {
+            require(hostPacked && down && n == 512 && m == 2048, "packed six down tensor");
+            if (signedSix) launchSplit<Q6K,true,3,512,3>(s,groups,a.gpu,x,y,n,m,bytes,down,b);
+            else launchSplit<Q6K, true, 3>(s, groups, a.gpu, x, y, n, m, bytes, down, b);
+        } else if (hostPacked && a.type == Q4K)
+            launchSplit<Q4K, true, 1>(s, groups, a.gpu, x, y, n, m, bytes, down, b);
+        else if (hostPacked && a.type == Q5K)
+            launchSplit<Q5K, true, 2>(s, groups, a.gpu, x, y, n, m, bytes, down, b);
+        else if (a.type == Q4K)
+            launchSplit<Q4K, true>(s, groups, a.gpu, x, y, n, m, bytes, down, b);
+        else if (a.type == Q5K)
+            launchSplit<Q5K, true>(s, groups, a.gpu, x, y, n, m, bytes, down, b);
+        else if (a.type == Q6K)
+            launchSplit<Q6K, true>(s, groups, a.gpu, x, y, n, m, bytes, down, b);
+        else
+            throw std::runtime_error("split tile type");
+        return;
+    }
+    if (prefill.tiles) {
+        dim3 grid(m / 16, b + 256);
+        if (prefill.scatter && a.type == Q4K)
+            matrixExpert<Q4K, 4, true, 8, true><<<grid, 128, 0, s>>>(groups, a.gpu, x, y, n, m, bytes, down);
+        else if (prefill.scatter && a.type == Q5K)
+            matrixExpert<Q5K, 4, true, 8, true><<<grid, 128, 0, s>>>(groups, a.gpu, x, y, n, m, bytes, down);
+        else if (prefill.scatter && a.type == Q6K)
+            matrixExpert<Q6K, 4, false, 8, true><<<grid, 128, 0, s>>>(groups, a.gpu, x, y, n, m, bytes, down);
+        else if (a.type == Q4K)
+            matrixExpert<Q4K, 4, true><<<grid, 128, 0, s>>>(groups, a.gpu, x, y, n, m, bytes, down);
+        else if (a.type == Q5K)
+            matrixExpert<Q5K, 4, true><<<grid, 128, 0, s>>>(groups, a.gpu, x, y, n, m, bytes, down);
+        else if (a.type == Q6K)
+            matrixExpert<Q6K, 4><<<grid, 128, 0, s>>>(groups, a.gpu, x, y, n, m, bytes, down);
+        else
+            throw std::runtime_error("expert type");
+        return;
+    }
+    if (prefill.expertMatrix) {
+        dim3 tileGrid(m / 8, b + 256);
+        if (a.type == Q4K)
+            matrixExpert<Q4K, 2><<<tileGrid, 128, 0, s>>>(groups, a.gpu, x, y, n, m, bytes, down);
+        else if (a.type == Q5K)
+            matrixExpert<Q5K, 2><<<tileGrid, 128, 0, s>>>(groups, a.gpu, x, y, n, m, bytes, down);
+        else if (a.type == Q6K)
+            matrixExpert<Q6K, 2><<<tileGrid, 128, 0, s>>>(groups, a.gpu, x, y, n, m, bytes, down);
+        else
+            throw std::runtime_error("expert type");
+        return;
+    }
+    dim3 grid(m / 4, b + 256);
+    switch (a.type) {
+#define GCASE(T)                                                                                               \
+    case T:                                                                                                    \
+        grouped<T><<<grid, 128, 0, s>>>(groups, a.gpu, x, y, n, m, bytes, down);                               \
+        break
+        GCASE(Q4K);
+        GCASE(Q5K);
+        GCASE(Q6K);
+#undef GCASE
+    default:
+        throw std::runtime_error("group type");
+    }
+}

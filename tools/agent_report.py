@@ -1,0 +1,168 @@
+"""Validate session growth and calculate rates from visible token timestamps."""
+import csv
+import hashlib
+import json
+from pathlib import Path
+import re
+import statistics
+import sys
+
+
+def summary(name, *, persist=True):
+    if not __debug__ or not re.fullmatch("[a-zA-Z0-9_-]+",name):
+        raise ValueError("use a run label and enable assertions")
+    root = Path("results")/name
+    meta = json.loads((root/"identity.json").read_text())
+    assert meta["code"]==0 and "--profile" not in meta["args"]
+    assert hashlib.sha256(Path(meta["args"][0]).read_bytes()).hexdigest()==meta["sha256"]
+    inputs = Path(meta["args"][meta["args"].index("--agent-session")+1])
+    files = json.loads((inputs/"manifest.json").read_text(encoding="utf-8"))
+    assert len(set(f["sha256"] for f in files))==len(files)
+    checks = json.loads((root/"checks.json").read_text(encoding="utf-8"))
+    text = "".join((root/f"answer-{i}.txt").read_text(encoding="utf-8")+"\n" for i in range(len(checks)))
+    assert text==(root/"out.txt").read_text(encoding="utf-8",errors="replace")
+    lines = (root/"log.txt").read_text().splitlines()
+
+    def values(prefix):
+        return [dict(re.findall(r"(\w+)=([\w.]+)",l)) for l in lines if l.startswith(prefix)]
+
+    def series(prefix,cast):
+        return [list(map(cast,l.split()[1:])) for l in lines if l.startswith(prefix+" ")]
+
+    move, = values("relocate ")
+    pool, = values("expert_cache ")
+    sweep, = values("sweep_space=")
+    prompt, = values("agent_tokens=")
+    load, = values("diagnostic=")
+    cold, = values("prefill_ms=")
+    cap = int(prompt["cap"])
+    n = int(prompt["agent_tokens"])
+    pre = float(cold["prefill_ms"])
+    assert n + int(prompt["reserve"])<=cap<=262144
+    turns = []
+    frontier = prev = 0
+    kv = values("kv_misses=")
+    has_window = "--window-kv" in meta["args"]
+    expected_runs = 6 if (inputs/"case.txt").is_file() and (inputs/"case.txt").read_text() in ("cursor","retry","rollout","ledger") else 4
+    assert int(meta["args"][meta["args"].index("--runs")+1])==expected_runs
+    skip_rows = values("skip_draft=")
+    assert len(skip_rows)==(expected_runs if "--skip-uncertain" in meta["args"] else 0)
+    assert len(kv)==(expected_runs if has_window else 0)
+    rows = zip(values("run="),values("cached="),values("agent_done="),values("bank_steps="),
+               series("visible_ms",float),series("generated_ids",int),checks,strict=True)
+    for i,(r,state,end,bank,times,ids,check) in enumerate(rows):
+        assert i==int(r["run"])==int(end["agent_done"])
+        visible = int(r["visible"])
+        assert len(times)==len(ids)==visible>=2
+        assert all(0<=x<248320 for x in ids)
+        assert abs(times[0]-float(r["ttft_ms"]))<.001
+        assert int(r["seed"])==16+i
+        assert int(r["accepted"])<=int(r["proposals"])
+        if not int(r["eos"]):
+            assert visible==int(meta["args"][meta["args"].index("--max-new")+1])
+        gaps = [b-a for a,b in zip(times,times[1:])]
+        assert min(gaps)>=0 and not ({248044,248046}&set(ids))
+        elapsed = times[-1]-times[0]
+        rate = 1000*(visible-1)/elapsed
+        assert abs(rate-float(r["gen_tps"]))<.001
+        assert int(state["cached"])==frontier
+        occupied = int(end["occupied"])
+        start = occupied-visible
+        assert start==frontier+int(state["evaluated"])
+        assert (start>prev if i else start==n) and occupied<=n+int(prompt["reserve"])
+        added = start-prev
+        frontier,prev = int(end["frontier"]),occupied
+        assert occupied-frontier in (0,1)
+        assert int(r["free"])>=640*2**20
+        kv_bytes = int(kv[i]["kv_link_bytes"]) if kv else 0
+        assert kv_bytes==(8192*int(kv[i]["kv_misses"]) if kv else 0)
+        turns.append(dict(turn=i,task=check["task"],passed=check["passed"],input=start,added=added,
+                          cached=int(state["cached"]),occupied=occupied,visible=visible,eos=bool(int(r["eos"])),
+                          token32_ms=times[31] if visible>=32 else None,
+                          bypassed=int(skip_rows[i]["skip_draft"]) if skip_rows else 0,
+                          ttft_ms=times[0],last_ms=times[-1],visible_tps=rate,request_tps=1000*visible/times[-1],
+                          gap_p95_ms=statistics.quantiles(gaps,n=20,method="inclusive")[18] if len(gaps)>1 else gaps[0],
+                          max_gap_ms=max(gaps),accepted=int(r["accepted"]),proposed=int(r["proposals"]),
+                          kv_bytes=kv_bytes,misses=int(bank["misses"]),rounds=int(r["rounds"]),
+                          expert_bytes=int(bank["link_bytes"]),free_MiB=int(r["free"])/2**20))
+    assert len(turns)==expected_runs
+    expected = [(t["input"]-t["cached"]-1)//8*8 for t in turns[1:]]
+    known = [int(row["known_rows"]) for row in values("known_rows=")]
+    assert known==([n for n in expected if n>0] if "--known-input" in meta["args"] else [])
+    if has_window:
+        window, = values("prompt_kv ")
+        assert int(window["pinned"])==2457600000 and int(window["reclaimed"])==1671168000
+    def samples(file):
+        with (root/file).open() as f:
+            return list(csv.DictReader(f,skipinitialspace=True))
+    host,gpu,wddm = map(samples,("host.csv","gpu.csv","wddm.csv"))
+    assert host and gpu and wddm
+    rx = [float(h["gpu_rx_KiBs"])/1024 for h in host if h["gpu_rx_KiBs"]]
+    active = [g for g in gpu if float(g["utilization.gpu [%]"])>=80]
+    assert active
+    result = dict(name=name,source_files=len(files),input_tokens=n,cap=cap,
+                  load_ms=float(load["load_ms"]),prefill_s=pre/1000,prefill_tps=n*1000/pre,
+                  median_active_watts=statistics.median(float(g["power.draw [W]"]) for g in active),
+                  active_links=sorted({(g["pcie.link.gen.current"],g["pcie.link.width.current"]) for g in active}),
+                  followup_ttft_median_ms=statistics.median(t["ttft_ms"] for t in turns[1:]),
+                  end_to_end_tps=sum(t["visible"] for t in turns)/meta["wall"],
+                  followup_request_tps=1000*sum(t["visible"] for t in turns[1:])/sum(t["last_ms"] for t in turns[1:]),
+                  expert_capacity=int(pool["capacity"]),protected_per_layer=int(pool["keep"]),
+                  prefill_sweep_bytes=int(sweep["sweep_bytes"]),relocation_bytes=int(move["host"]),
+                  host_six="--host-six" in meta["args"],split_fill="--split-fill" in meta["args"],
+                  skip_uncertain=bool(skip_rows),bypassed=sum(t["bypassed"] for t in turns),
+                  page_filter="--page-filter" in meta["args"],
+                  share_head="--share-head" in meta["args"],draft_rows=int(meta["args"][meta["args"].index("--vocab")+1]),
+                  signed_down="--signed-down" in meta["args"],
+                  finish_down="--finish-down" in meta["args"],
+                  tensor_window="--tensor-window" in meta["args"],
+                  signed_head="--signed-head" in meta["args"],
+                  draft_tiles="--draft-tiles" in meta["args"],
+                  bias_gate="--bias-gate" in meta["args"],
+                  lane_mixer="--lane-mixer" in meta["args"],
+                  multi_row="--multi-row" in meta["args"],
+                  interleave_gate="--interleave-gate" in meta["args"],
+                  prompt_experts="--prompt-experts" in meta["args"],
+                  single_gate="--single-gate" in meta["args"],
+                  single_overlap="--single-overlap" in meta["args"],
+                  static_q8="--static-q8" in meta["args"],
+                  joint_panels="--joint-panels" in meta["args"],
+                  byte_gate="--byte-gate" in meta["args"],
+                  draft_workspace="--draft-workspace" in meta["args"],
+                  width_ms=meta["args"][meta["args"].index("--width-ms")+1] if "--width-ms" in meta["args"] else None,
+                  marginal_rate=float(meta["args"][meta["args"].index("--marginal-rate")+1]) if "--marginal-rate" in meta["args"] else None,
+                  group_draft="--group-draft" in meta["args"],known_input="--known-input" in meta["args"],
+                  visible_intervals_per_round=sum(t["visible"]-1 for t in turns)/sum(t["rounds"] for t in turns),
+                  draft_acceptance=sum(t["accepted"] for t in turns)/sum(t["proposed"] for t in turns)
+                      if any(t["proposed"] for t in turns) else None,
+                  followup_wait_s=sum(t["ttft_ms"] for t in turns[1:])/1000,
+                  followup_reply_s=sum(t["last_ms"]-t["ttft_ms"] for t in turns[1:])/1000,
+                  window_kv=has_window,kv_fill_bytes=sum(t["kv_bytes"] for t in turns),
+                  kv_backing_bytes=int(values("prompt_kv ")[0]["pinned"]) if kv else 0,
+                  demand_expert_bytes=sum(t["expert_bytes"] for t in turns),
+                  expert_misses=sum(t["misses"] for t in turns),
+                  min_reported_free_MiB=min(t["free_MiB"] for t in turns),
+                  wall_s=meta["wall"],all_visible=sum(t["visible"] for t in turns),
+                  pooled_visible_tps=1000*sum(t["visible"]-1 for t in turns)/sum(t["last_ms"]-t["ttft_ms"] for t in turns),
+                  min_host_free_GiB=min(int(h["system_available"]) for h in host)/2**30,
+                  peak_rx_MiBs=max(rx,default=None),peak_gpu_MiB=max(int(g["memory.used [MiB]"]) for g in gpu),
+                  wddm_samples=len(wddm),peak_dedicated_MiB=max(int(d["dedicated"]) for d in wddm)/2**20,
+                  peak_shared_MiB=max(int(d["shared"]) for d in wddm)/2**20,
+                  prompt_sha256={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(inputs.glob("*.txt"))})
+    print(json.dumps({k:v for k,v in result.items() if k!="prompt_sha256"},indent=2))
+    result["turns"]=turns
+    if not persist:
+        return result
+    (root/"agent.json").write_text(json.dumps(result,indent=2))
+    with (root/"turns.csv").open("w",newline="") as f:
+        writer=csv.DictWriter(f,fieldnames=turns[0])
+        writer.writeheader()
+        writer.writerows(turns)
+    return result
+
+
+if __name__=="__main__":
+    if not __debug__:
+        raise RuntimeError("Run with assertions enabled")
+    for run in sys.argv[1:]:
+        summary(run)

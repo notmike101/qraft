@@ -1,0 +1,1977 @@
+#pragma once
+#include "qsa.cuh"
+#include "page_filter.cuh"
+#include "kvfifo.cuh"
+#include <cfloat>
+#include "grouped.cuh"
+#include "decode.cuh"
+#include "relocate.cuh"
+#include "mixer.cuh"
+#include "verify_hc.cuh"
+#include "vector_q8.cuh"
+#include "host_workers.h"
+#include "host_pack.h"
+#include <numeric>
+#include <chrono>
+#include <memory>
+#include <map>
+inline double now() {
+    using namespace std::chrono;
+    return duration<double>(steady_clock::now().time_since_epoch()).count();
+}
+constexpr size_t MiB = 1ull << 20;
+struct Arena {
+    Byte *data = nullptr;
+    size_t size = 0, used = 0;
+    bool borrowed = false, host = false;
+    void alloc(size_t bytes, bool pinned = false) {
+        size = bytes;
+        host = pinned;
+        if (!size)
+            return;
+        if (host)
+            CHECK(cudaHostAlloc(&data, size, cudaHostAllocMapped));
+        else
+            CHECK(cudaMalloc(&data, size));
+    }
+    template <class T> T *get(size_t n) {
+        size_t old = used;
+        used += (n * sizeof(T) + 255) & ~size_t(255);
+        require(used <= size, "arena overflow");
+        return (T *)(data + old);
+    }
+    Arena() = default;
+    Arena(const Arena &) = delete;
+    ~Arena() {
+        if (data && !borrowed) {
+            if (host)
+                cudaFreeHost(data);
+            else
+                cudaFree(data);
+        }
+    }
+};
+struct DeviceModel {
+    Weights &file;
+    Arena device, mapped;
+    int hostLayers = 0;
+    Bank banks[40]{};
+    Byte *poolBase = nullptr;
+    size_t poolSize = 0, overlayBytes = 0, kvBytes = 0, extraSlotsBytes = 0;
+    Directory *directory = nullptr;
+    bool elastic, hostPacked, hostSix, signedSix;
+    DeviceModel(Weights &f, size_t reserve, int offload, bool mtp, bool elasticMode = false, size_t overlay = 0,
+                bool kv = false, bool padBanks = false, HostWorkers *loader = nullptr, bool packOnHost = false,
+                int maxHostLayers = 12, int kvTokens = kvfifo::defaultTokens, bool six = false,
+                size_t flexibleBytes = 0, bool signedDown = false)
+        : file(f), kvBytes(kv ? kvfifo::Layout(kvTokens).layer * kvfifo::count : 0), elastic(elasticMode),
+          hostPacked(packOnHost), hostSix(six), signedSix(signedDown) {
+        require(!signedSix || (six && loader && elastic), "signed packing requires host Q6 and workers");
+        require(!hostSix || hostPacked, "Q6 packing needs host packing");
+        require(maxHostLayers >= 0 && maxHostLayers <= 16, "host layer limit");
+        require(!hostPacked || (loader && elastic), "packed experts need the parallel elastic loader");
+        size_t available, total;
+        CHECK(cudaMemGetInfo(&available, &total));
+        cudaDeviceProp p;
+        CHECK(cudaGetDeviceProperties(&p, 0));
+        fprintf(stderr, "%s SM%d%d free=%zu total=%zu reserve=%zu\n", p.name, p.major, p.minor, available,
+                total, reserve);
+        require(available > 20ull * 1024 * MiB, "GPU occupied");
+        auto skip = [&](const string &n) {
+            return n == "token_embd.weight" || (!mtp && n.find("blk.40.") == 0);
+        };
+        auto host = [&](const string &n) {
+            return n.find("_exps.") != string::npos && std::stoi(n.substr(4)) < hostLayers;
+        };
+        size_t pinned = 0, dev = 0, allBanks = 0;
+        if (elastic) {
+            reserve += 40 * sizeof(Directory) + 256;
+            for (auto &[n, a] : file.a.tensors)
+                if (!skip(n) && n.find("_exps.") != string::npos)
+                    allBanks += a.bytes;
+        }
+        for (hostLayers = std::max(offload, 0);; hostLayers++) {
+            dev = pinned = 0;
+            for (auto &[n, a] : file.a.tensors)
+                if (!skip(n))
+                    (host(n) ? pinned : dev) += (a.bytes + 255) & ~size_t(255);
+            // Leave the draft savings in flexible bank slots. A whole
+            // extra resident layer would remove the prompt sweep workspace.
+            if (dev + reserve + flexibleBytes + 640 * MiB <= available)
+                break;
+            require(offload < 0 && hostLayers < maxHostLayers, "insufficient free VRAM");
+        }
+        if (elastic) {
+            require(hostLayers >= 1 && hostLayers <= maxHostLayers,
+                    "elastic mode needs at least one mapped layer");
+            MEMORYSTATUSEX ms{};
+            ms.dwLength = sizeof(ms);
+            require(GlobalMemoryStatusEx(&ms) && ms.ullAvailPhys > allBanks + kvBytes + 16ull * 1024 * MiB,
+                    "insufficient host memory for expert backing");
+            poolSize = allBanks - pinned;
+            pinned = allBanks;
+            dev += 40 * sizeof(Directory) + 256;
+        }
+        fprintf(stderr, "device_weights=%zu pinned_weights=%zu host_layers=%d\n", dev, pinned, hostLayers);
+        // The caller has already reserved the staging bytes. Place them at
+        // the end of the pool so decode can reclaim them between prefills.
+        require(!overlay || (elastic && overlay >= 210 * MiB), "expert pool overlay");
+        overlayBytes = overlay;
+        if (padBanks) {
+            // The capacity planner works in whole layers. Spend the remainder
+            // in 8 MiB increments and leave room for graphs and CUDA overhead.
+            require(elastic && overlay, "bank padding needs overlay");
+            size_t keep = dev + reserve + 800 * MiB;
+            if (available > keep)
+                extraSlotsBytes = (available - keep) / (8 * MiB) * (8 * MiB);
+            fprintf(stderr, "bank_padding=%zu\n", extraSlotsBytes);
+        }
+        device.alloc(dev + overlay + kvBytes + extraSlotsBytes);
+        mapped.alloc(pinned, true);
+        if (elastic) {
+            directory = device.get<Directory>(40);
+            CHECK(cudaMemset(directory, 0, sizeof(Directory) * 40));
+            poolBase = device.get<Byte>(poolSize + extraSlotsBytes + overlayBytes + kvBytes);
+            size_t start = 0;
+            for (int i = 0; i < 40; ++i) {
+                auto &b = banks[i];
+                string n = "blk." + std::to_string(i) + ".ffn_";
+                b.backing = mapped.data + mapped.used;
+                b.base = i < hostLayers ? poolBase : poolBase + start;
+                for (auto role : {"gate", "up", "down"}) {
+                    Tensor &a = file.a.tensors.at(n + role + "_exps.weight");
+                    require(a.bytes % 4096 == 0, "unaligned expert");
+                    Byte *dest = mapped.get<Byte>(a.bytes);
+                    if (loader) {
+                        // Previously enqueued DMA reads immutable, disjoint ranges.
+                        if (hostSix && a.type == Q6K) {
+                            require(a.bytes == size_t(256) * 860160 && string(role) == "down", "Q6 expert plane");
+                            loader->run(a.bytes / 6720, [&](size_t lo, size_t hi) {
+                                if (signedSix) packSignedSix(dest+6720*lo,a.host+6720*lo,hi-lo);
+                                else packHostSix(dest + 6720 * lo, a.host + 6720 * lo, hi - lo);
+                            });
+                        } else if (hostPacked && (a.type == Q4K || a.type == Q5K)) {
+                            size_t stride = a.type == Q4K ? 144 : 176;
+                            require(a.bytes % stride == 0, "incomplete host block");
+                            loader->run(a.bytes / stride, [&](size_t lo, size_t hi) {
+                                if (a.type == Q4K)
+                                    packHostBlocks<false>(dest + stride * lo, a.host + stride * lo, hi - lo);
+                                else
+                                    packHostBlocks<true>(dest + stride * lo, a.host + stride * lo, hi - lo);
+                            });
+                        } else
+                            loader->run(a.bytes / 4096, [&](size_t lo, size_t hi) {
+                                memcpy(dest + 4096 * lo, a.host + 4096 * lo, 4096 * (hi - lo));
+                            });
+                        if (i >= hostLayers)
+                            CHECK(cudaMemcpyAsync(poolBase + start, dest, a.bytes, cudaMemcpyHostToDevice, 0));
+                    } else
+                        memcpy(dest, a.host, a.bytes);
+                    if (string(role) == "gate")
+                        b.gate = int(a.bytes / 256);
+                    if (string(role) == "up")
+                        require(b.gate == int(a.bytes / 256), "expert stride");
+                    if (string(role) == "down")
+                        b.down = int(a.bytes / 256);
+                    a.gpu = i < hostLayers ? dest : poolBase + start;
+                    if (i >= hostLayers)
+                        start += a.bytes;
+                }
+            }
+            require(start == poolSize && mapped.used == pinned, "expert pool layout");
+            poolSize += extraSlotsBytes;
+            if (loader)
+                CHECK(cudaStreamSynchronize(0));
+            else
+                restoreBanks();
+        }
+        vector<std::pair<string, Tensor *>> sorted;
+        for (auto &[n, a] : file.a.tensors)
+            if (!skip(n) && !(elastic && n.find("_exps.") != string::npos))
+                sorted.emplace_back(n, &a);
+        std::sort(sorted.begin(), sorted.end(),
+                  [](auto &a, auto &b) { return a.second->offset < b.second->offset; });
+        for (auto &entry : sorted) {
+            auto &a = *entry.second;
+            bool pin = host(entry.first);
+            Byte *dest = (pin ? mapped : device).get<Byte>(a.bytes);
+            if (pin)
+                memcpy(dest, a.host, a.bytes);
+            else
+                CHECK(cudaMemcpy(dest, a.host, a.bytes, cudaMemcpyHostToDevice));
+            a.gpu = dest;
+        }
+        CHECK(cudaDeviceSynchronize());
+    }
+    void pack(Byte *temp) {
+        for (auto &[name, t] : file.a.tensors) {
+            if (t.type != Q8 || !t.gpu || t.planes != 1)
+                continue;
+            require(t.cols % 128 == 0 && t.bytes <= 210 * MiB, "packing bounds");
+            int blocks = t.cols * t.rows / 128;
+            packQ8<<<(blocks + 7) / 8, 256>>>(t.gpu, temp, blocks);
+            CHECK(cudaMemcpy((Byte *)t.gpu, temp, t.bytes, cudaMemcpyDeviceToDevice));
+        }
+        CHECK(cudaDeviceSynchronize());
+    }
+    void packOutput(Byte *temp) {
+        const auto &t = file.a.tensors.at("output.weight");
+        require(t.type == Q6K && t.cols == 2048 && t.rows == 248320, "Q6 output shape");
+        const int stride = 248320 / 2;
+        for (int j = 0; j < 2; j++) {
+            Byte *dest = (Byte *)t.gpu + j * stride * 1680;
+            packHead<<<stride, 256>>>(dest, temp);
+            CHECK(cudaMemcpy(dest, temp, stride * 1680, cudaMemcpyDeviceToDevice));
+        }
+        CHECK(cudaDeviceSynchronize());
+    }
+    void restoreBanks() {
+        CHECK(cudaMemcpy(poolBase, banks[hostLayers].backing, poolSize - extraSlotsBytes,
+                         cudaMemcpyHostToDevice));
+    }
+};
+struct Recurrent {
+    float state[30][32 * 128 * 128];
+    float conv[30][8192 * 3], ple[8192 * 9], tail[11][128 * 4];
+};
+struct Scratch {
+    static constexpr size_t bytes = 306004;
+    F ngram;
+    F res;
+    F normalized;
+    F gate;
+    F lo;
+    F input;
+    F output;
+    F x;
+    F ba;
+    F z;
+    F k;
+    F v;
+    F iq;
+    F ik;
+    F router;
+    F coeff;
+    F up;
+    F act;
+    F routed;
+    F sg;
+    F shared;
+    int *chosen;
+    int *sel;
+    void alloc(Arena &mem, int batch) {
+        ngram = mem.get<float>(2048 * batch);
+        res = mem.get<float>(8192 * batch);
+        normalized = mem.get<float>(8192 * batch);
+        gate = mem.get<float>(8192 * batch);
+        lo = mem.get<float>(260 * batch);
+        input = mem.get<float>(2048 * batch);
+        output = mem.get<float>(2048 * batch);
+        x = mem.get<float>(12288 * batch);
+        ba = mem.get<float>(64 * batch);
+        z = mem.get<float>(4096 * batch);
+        k = mem.get<float>(512 * batch);
+        v = mem.get<float>(512 * batch);
+        iq = mem.get<float>(512 * batch);
+        ik = mem.get<float>(128 * batch);
+        router = mem.get<float>(256 * batch);
+        coeff = mem.get<float>(8 * batch);
+        up = mem.get<float>(4096 * batch);
+        act = mem.get<float>(4096 * batch);
+        routed = mem.get<float>(16384 * batch);
+        sg = mem.get<float>(1 * batch);
+        shared = mem.get<float>(2048 * batch);
+        chosen = mem.get<int>(8 * batch);
+        sel = mem.get<int>(512 * batch);
+    }
+};
+#include <cuda_bf16.h>
+// Include deferred residuals without changing target arithmetic.
+__global__ void traceFeatures(const Input *tokens, C res, C val, C lo, bool pending, int layer,
+                              __nv_bfloat16 *data) {
+    int t = blockIdx.y, row = tokens[t].pos - 147952;
+    if (row < 0 || row >= 2560)
+        return;
+    int j = threadIdx.x + blockIdx.x * 256;
+    float sum = 0;
+    for (int c = 0; c < 4; c++) {
+        float x = res[t * 8192 + c * 2048 + j];
+        if (pending)
+            x += val[t * 2048 + j] * (2.f * sig(.25f * lo[t * 260 + 256 + c]));
+        sum += x;
+    }
+    data[(row * 5 + layer) * 2048 + j] = __float2bfloat16(.25f * sum);
+}
+// Compare the next layer's HC-mixed attention input with the earlier
+// four-channel residual mean. Both feature modes are observation only.
+__global__ void traceMixed(const Input *tokens, C mixed, int layer, __nv_bfloat16 *features, int origin,
+                           int rows) {
+    int t = blockIdx.y, index = tokens[t].pos - origin;
+    if (index < 0 || index >= rows)
+        return;
+    int j = blockIdx.x * 256 + threadIdx.x;
+    features[(index * 5 + layer) * 2048 + j] = __float2bfloat16(mixed[t * 2048 + j]);
+}
+// Optional diagnostic journal for target verification. Record projections
+// before the state-changing kernels. Later replay only the chosen prefix.
+// All fields are contiguous per layer for stream-ordered device copies.
+struct VerifyJournal {
+    Recurrent before;
+    float x[30][8 * 12288], beta[30][8 * 64], key[10][8 * 128], ple[8 * 8192];
+};
+struct Engine {
+    VerifyJournal *journal = nullptr;
+    int journalWidth = 0;
+    bool replayGraph = false;
+    void recordProjection(F dest, C src, size_t floats) {
+        CHECK(cudaMemcpyAsync(dest, src, floats * sizeof(float), cudaMemcpyDeviceToDevice, s));
+    }
+    // Call immediately after a verified block and before the next run.
+    // K/V beyond the committed position is invisible until overwritten.
+    void commitPrefix(int keep) {
+        require(journal && journalWidth >= 2 && keep >= 0 && keep <= journalWidth, "invalid verifier prefix");
+        Range range("verification rollback");
+        int width = journalWidth;
+        journalWidth = 0;
+        if (keep == width)
+            return;
+        if (!replayGraph || !graph || !keep) {
+            replayPrefix(keep);
+            return;
+        }
+        // Captures depend on the committed length only. All projections and
+        // positions remain at the same device addresses across target widths.
+        auto &exec = graphs[-10000 - keep];
+        if (!exec) {
+            cudaGraph_t g;
+            CHECK(cudaStreamBeginCapture(s, cudaStreamCaptureModeThreadLocal));
+            replayPrefix(keep);
+            CHECK(cudaStreamEndCapture(s, &g));
+            CHECK(cudaGraphInstantiate(&exec, g, 0));
+            CHECK(cudaGraphDestroy(g));
+        }
+        CHECK(cudaGraphLaunch(exec, s));
+    }
+    void replayPrefix(int keep) {
+        CHECK(cudaMemcpyAsync(state, &journal->before, sizeof(Recurrent), cudaMemcpyDeviceToDevice, s));
+        if (!keep)
+            return;
+        auto &a = *work;
+        CHECK(cudaMemsetAsync(a.res, 0, keep * 8192 * sizeof(float), s));
+        convolution<3>
+            <<<32, 256, 0, s>>>(journal->ple, a.res, state->ple, get("blk.1.ple_conv1d.weight").gpu, keep);
+        for (int i = 0; i < 40; i++) {
+            string n = "blk." + std::to_string(i) + ".";
+            if (i % 4 == 3) {
+                int l = i / 4;
+                pool<<<1, 128, 0, s>>>(tokens, journal->key[l], get(n + "indexer.k_norm.weight").fp(), cache[l],
+                                       keep);
+            } else {
+                int l = i - i / 4;
+                auto x = journal->x[l], ba = journal->beta[l];
+                convolution<1><<<32, 256, 0, s>>>(x, x, state->conv[l], get(n + "ssm_conv1d.weight").gpu, keep);
+                prepare<<<dim3(32, keep), 128, 0, s>>>(x, ba, get(n + "ssm_a").fp(),
+                                                       get(n + "ssm_dt.bias").fp());
+                delta<<<1024, 128, 0, s>>>(x, ba, state->state[l], a.z, keep);
+            }
+        }
+        CHECK(cudaGetLastError());
+    }
+    __nv_bfloat16 *features = nullptr;
+    bool mixedTaps = false;
+    int featureOrigin = 147952, featureRows = 2560, minimumSlots = 192;
+    DeviceModel &model;
+    int cap, chunk, stride, chunks;
+    Arena mem, stage, strip;
+    Scratch single;
+    int decodeRows = 2;
+    F altScores = nullptr, altPartial = nullptr;
+    static size_t stripBytes(int cap, int chunk) {
+        return (size_t(chunk) * (Scratch::bytes + 4ull * ((cap + 3) / 4 + 16 * 33 * 258)) + 8191) &
+               ~size_t(255);
+    }
+    void switchScratch() {
+        if (!strip.data)
+            return;
+        work = decoding ? &single : &scratch;
+        std::swap(partial, altPartial);
+        std::swap(scores, altScores);
+    }
+    Recurrent *state;
+    Cache cache[11];
+    Scratch scratch, *work = &scratch;
+    F logits, scores, partial;
+    Groups *groups;
+    MaxPair *top;
+    bool directIO = false, mappedInput = false;
+    Input *tokens, *pinned;
+    HostWorkers *hostWorkers = nullptr;
+    Arena sweepHost;
+    // Optional loans end at the prefill/decode barrier. The draft's feature
+    // region remains live throughout and is never part of either buffer.
+    Arena *sweepInputs = nullptr;
+    Byte *sweepExtra = nullptr;
+    size_t sweepExtraBytes = 0;
+    int sweepCapacity() const {
+        if (!sweepInputs)
+            return int(sweepSpace() / ((sizeof(Input) + 8192 * sizeof(float)) * chunk));
+        size_t plane = size_t(chunk) * 8192 * sizeof(float);
+        require(!decoding && sweepExtra && sweepInputs->used == 0 && !sweepInputs->host, "invalid sweep loan");
+        return int(std::min(sweepInputs->size / (chunk * sizeof(Input)),
+                            sweepSpace() / plane + sweepExtraBytes / plane));
+    }
+    bool wideSweep = false;
+    size_t sweepPayload = 0;
+    int sweepCopies = 0;
+    size_t sweepSpace() const { return 210 * MiB + (wideSweep ? model.extraSlotsBytes : 0); }
+    cudaStream_t s, side = nullptr;
+    cudaEvent_t forkEvent = nullptr, joinEvent = nullptr;
+    // Optional diagnostics only. External events become graph nodes, so
+    // elapsed time excludes enqueue overhead before the first transfer.
+    cudaEvent_t measureStart = nullptr, measureEnd = nullptr;
+    vector<float> graphSamples;
+    void timedGraph() {
+        CHECK(cudaEventCreate(&measureStart));
+        CHECK(cudaEventCreate(&measureEnd));
+        graphSamples.reserve(1024);
+    }
+    void reportTimes() {
+        if (graphSamples.empty())
+            return;
+        fprintf(stderr, "graph_ms");
+        for (float t : graphSamples)
+            fprintf(stderr, " %.6f", t);
+        fprintf(stderr, "\n");
+        graphSamples.clear();
+    }
+    void enableOverlap() {
+        CHECK(cudaStreamCreateWithFlags(&side, cudaStreamNonBlocking));
+        CHECK(cudaEventCreateWithFlags(&forkEvent, cudaEventDisableTiming));
+        CHECK(cudaEventCreateWithFlags(&joinEvent, cudaEventDisableTiming));
+    }
+    std::map<int, cudaGraphExec_t> graphs;
+    bool graph, warpSelect = false, groupedMode = false, variant = false;
+    string traceDir;
+    float decay = .985f;
+    bool slim = false, earlyGraph = false, bins = false, narrowList = false, shareSM = false, poolRank = false,
+         pairedMix = false, shortKeys = false, vecMixer = false, codes = false, gatherKV = false,
+         prepIndex = false, groupScores = false, relocate = false, scoreTiles = false, narrow = false,
+         warpMix = false, jointExpert = false, oneStep = false, pooled = false, filter = false,
+         fuseMixer = false, alternateMixer = false;
+    void enableMixer() {
+        require(chunk >= 2 && wide && fusedHc && bankMode, "fused mixer needs wide and resident");
+        if (laneMixer)
+            CHECK((cudaFuncSetAttribute(teamDown<4, 4, 64, false, 4, true>,
+                                         cudaFuncAttributeMaxDynamicSharedMemorySize, 67584)));
+        else if (vecMixer)
+            CHECK((cudaFuncSetAttribute(teamDown<4, 4, 64, false, 4>,
+                                        cudaFuncAttributeMaxDynamicSharedMemorySize, 67584)));
+        else
+            CHECK(
+                (cudaFuncSetAttribute(teamDown<4, 4, 64>, cudaFuncAttributeMaxDynamicSharedMemorySize, 67584)));
+        fuseMixer = true;
+    }
+    bool wide = false, regSelect = false, warmMixer = false, queryReuse = false;
+    bool directKernels = false;
+    bool tileKV = false, fastAttention = false, hcVectors = false;
+    bool fusedHc = false, fusedExperts = false;
+    bool blockSelect = false, sweepMode = false, bankMode = false, decoding = false;
+    F verifyOutput = nullptr;
+    int blockHc = 0;
+    bool blockOverlap = false;
+    bool quadRoutes = false, blockRouter = false;
+    bool vectorHead = false, rankBanks = false, vectorExperts = false;
+    bool verifyPairs = false, verifyDown = false;
+    MaxPair *capturedList = nullptr;
+    // Pinned verification output is stable for the lifetime of every width graph.
+    Arena verifyHost;
+    MaxPair *verifyList = nullptr;
+    void enableVerifyList() {
+        require(graph && !capturedList && !verifyList && verifyOutput && !directIO && !mappedInput,
+                "graph shortlist requires staged verifier");
+        verifyHost.alloc(8 * 485 * 4 * sizeof(MaxPair), true);
+        verifyList = verifyHost.get<MaxPair>(8 * 485 * 4);
+    }
+    int *locality = nullptr;
+    Byte *expertAudit = nullptr;
+    bool midWidths = false, jointPanels = false;
+    bool singleGateEnabled = false, singleOverlap = false, pageFilter = false;
+    bool canJoin(const Tensor &t, int rows) const {
+        return t.type == Q8 && t.cols == 2048 && t.rows == rows && t.planes == 1;
+    }
+    bool blockWidth(int b) const {
+        return b == 2 || b == 4 || b == 8 || (midWidths && (b == 3 || b == 6));
+    }
+    bool overlapDown = false, byteGate = false;
+    bool laneUp = false, laneDown = false;
+    bool interleaveGate = false, multiRow = false;
+    bool laneMixer = false, biasGate = false, signedOutput = false, finishDown = false;
+    void packSignedOutput() {
+        require(decoding && !signedOutput && headLayout && vectorHead && verifyOutput, "signed head transition");
+        sync();
+        auto p=const_cast<Byte *>(get("output.weight").gpu);
+        recodeSix<512><<<248320,256,0,s>>>(p);
+        sync();
+        signedOutput=true;
+    }
+    // Change the 78 post-injection matrices only after the last prefill call.
+    // No other consumer can use those planes in their original layout.
+    void packLaneMixer() {
+        require(decoding && !laneMixer && !fuseMixer && vecMixer && wide && hcVectors &&
+                blockHc == 2 && verifyOutput && prefill.packed, "lane mixer transition");
+        sync();
+        const double start = now();
+        size_t count = 0;
+        for (int l = 0; l < 40; l++) {
+            for (int ffn = (l < 2); ffn <= 1; ffn++) {
+                auto name = "blk." + std::to_string(l) + (ffn ? ".hc_ffn_" : ".hc_attn_");
+                const auto &w = get(name + "down_inject.weight");
+                require(w.type == Q8 && w.cols == 8192 && w.rows == 260 && w.planes == 1 &&
+                        w.gpu && w.bytes == 260*8192*17/16, "lane mixer tensor shape");
+                laneInPlace<<<260*8,64,0,s>>>(const_cast<Byte *>(w.gpu));
+                count++;
+            }
+        }
+        sync();
+        require(count == 78, "lane mixer count");
+        laneMixer = true;
+        fprintf(stderr,"lane_mixer=%zu bytes=%zu ms=%.4f\n",count,count*260*8192,1000*(now()-start));
+    }
+    bool maskRoutes = false, sharedGroup = false, dualGate = false, warpScales = false;
+    int keepExperts = 0, deferExperts = 0;
+    double prefixWeight = 0;
+    F indexProbes = nullptr;
+    int probePrompt = 0;
+    int sweptLayer = -1;
+    bool pipeline = false, special = false, combined = false, headLayout = false, bankLayout = false;
+    Byte *sweptBase = nullptr;
+    Bank live[40]{};
+    vector<double> prior;
+    void loadPrior(const string &path) {
+        std::ifstream in(path, std::ios::binary);
+        int header[3]{};
+        in.read((char *)header, sizeof(header));
+        require(in.good() && header[0] == 0x52545134 && header[1] == 1 && header[2] > 0 && header[2] <= 1048576,
+                "invalid routing prior");
+        for (int l = 0; l < 40; l++) {
+            int row[256]{};
+            in.read((char *)row, sizeof(row));
+            long long sum = 0;
+            for (int n : row) {
+                require(n >= 0 && n <= header[2], "invalid routing count");
+                prior.push_back(n / (8. * header[2]));
+                sum += n;
+            }
+            require(in.good() && sum == 8ll * header[2], "inconsistent routing counts");
+        }
+        require(in.peek() == EOF, "oversize routing prior");
+    }
+    Arena kvHost, kvMeta;
+    vector<float> kvPrior;
+    int kvReported = 0, kvOccupied = kvfifo::firstSuffix;
+    kvfifo::Directory *kvTable(int i) {
+        return reinterpret_cast<kvfifo::Directory *>(kvMeta.data) + (i - kvfifo::first);
+    }
+    Byte *kvBacking(int i) { return kvHost.data + (i - kvfifo::first) * kvfifo::prefix * kvfifo::page; }
+    Byte *kvLocal(int i) {
+        return model.poolBase + model.poolSize + model.overlayBytes + kvfifo::Layout(cap).after(i);
+    }
+    void loadKV(const string &path) {
+        std::ifstream in(path, std::ios::binary);
+        int h[4]{};
+        in.read((char *)h, sizeof(h));
+        require(in.good() && h[0] == 0x514b5634 && h[1] == 1 && h[2] == kvfifo::prefix &&
+                    h[3] == kvfifo::probes,
+                "invalid KV prior");
+        kvPrior.resize(kvfifo::probes * 10 * 512);
+        in.read((char *)kvPrior.data(), kvPrior.size() * sizeof(float));
+        require(in.good() && in.peek() == EOF, "wrong KV prior size");
+        for (float v : kvPrior)
+            require(std::isfinite(v) && fabsf(v) < 1.e6f, "invalid KV query");
+        kvMeta.alloc(sizeof(kvfifo::Directory) * kvfifo::count);
+        kvHost.alloc(kvfifo::count * kvfifo::prefix * kvfifo::page, true);
+    }
+    void compactKV() {
+        Range scope("compact prompt KV");
+        double begin = now();
+        kvReported = 0;
+        vector<int> order(kvfifo::prefix);
+        vector<float> avg(kvfifo::prefix);
+        auto temp = std::make_unique<kvfifo::Directory>();
+        auto buffer = model.poolBase + model.poolSize;
+        static_assert(kvfifo::keptBytes < 210 * MiB);
+        kvfifo::prepare<<<1, kvfifo::probes, 0, s>>>(tokens);
+        // Highest layers first. Each destination starts at or above the original
+        // layer. Stage the selected pages to handle overlap within a layer.
+        for (int i = 9; i >= kvfifo::first; i--) {
+            auto src = cache[i].kv;
+            CHECK(cudaMemcpyAsync(kvBacking(i), src, kvfifo::prefix * kvfifo::page, cudaMemcpyDeviceToHost, s));
+            CHECK(cudaMemcpyAsync(work->iq, kvPrior.data() + i * kvfifo::probes * 512, kvfifo::probes * 512 * 4,
+                                  cudaMemcpyHostToDevice, s));
+            scoreGroups<8, 2><<<dim3(64, kvfifo::probes / 2), 128, 0, s>>>(tokens, work->iq, cache[i], scores,
+                                                                           stride, kvfifo::probes);
+            kvfifo::average<<<(kvfifo::prefix + 255) / 256, 256, 0, s>>>(scores, partial, stride);
+            CHECK(cudaMemcpyAsync(avg.data(), partial, avg.size() * 4, cudaMemcpyDeviceToHost, s));
+            sync();
+            for (int j = 0; j < kvfifo::prefix; j++) {
+                require(std::isfinite(avg[j]), "nonfinite placement score");
+                order[j] = j;
+                if (j < 512 || j >= kvfifo::prefix - 512)
+                    avg[j] = FLT_MAX;
+                temp->slot[j] = -1;
+            }
+            std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return avg[a] < avg[b]; });
+            for (int j = 0; j < kvfifo::capacity; j++) {
+                int key = order[j + kvfifo::gap];
+                temp->slot[key] = j;
+                temp->owner[j] = key;
+            }
+            CHECK(cudaMemcpyAsync(kvTable(i), temp.get(), sizeof(*temp), cudaMemcpyHostToDevice, s));
+            kvfifo::gather<<<kvfifo::capacity, 256, 0, s>>>(kvTable(i), (const uint4 *)src, (uint4 *)buffer);
+            kvfifo::Layout(cap).preserve(s, model.poolBase + model.poolSize + model.overlayBytes, i,
+                                         kvOccupied);
+            CHECK(cudaMemcpyAsync(kvLocal(i), buffer, kvfifo::capacity * kvfifo::page, cudaMemcpyDeviceToDevice,
+                                  s));
+        }
+        sync();
+        fprintf(stderr, "prompt_kv pinned=%zu reclaimed=%zu ms=%.3f\n", kvHost.size, kvfifo::reclaimed,
+                (now() - begin) * 1000);
+    }
+    void reportKV() {
+        int total = 0;
+        for (int i = kvfifo::first; i < 10; i++) {
+            int v = 0;
+            CHECK(cudaMemcpy(&v, &kvTable(i)->total, 4, cudaMemcpyDeviceToHost));
+            total += v;
+        }
+        fprintf(stderr, "kv_misses=%d kv_link_bytes=%zu\n", total - kvReported,
+                (total - kvReported) * kvfifo::page);
+        kvReported = total;
+    }
+    void enterPrefill() {
+        if (decoding) {
+            sync();
+            model.restoreBanks();
+            CHECK(cudaMemsetAsync(model.directory, 0, 40 * sizeof(Directory), s));
+            decoding = false;
+            switchScratch();
+        }
+    }
+    void enterDecode() {
+        require(!model.hostPacked || (relocate && codes && bankLayout && oneStep && !pooled),
+                "packed decoder layout");
+        if (!bankMode || decoding)
+            return;
+        sync();
+        double t = now();
+        vector<Directory> table(40);
+        CHECK(cudaMemcpy(table.data(), model.directory, sizeof(Directory) * 40, cudaMemcpyDeviceToHost));
+        size_t bytes = 0;
+        for (auto b : model.banks)
+            bytes += b.bytes();
+        if (model.kvBytes)
+            compactKV();
+        size_t available = model.poolSize + model.overlayBytes + (model.kvBytes ? kvfifo::reclaimed : 0);
+        int slots = int(available / bytes);
+        require(slots >= 8 && slots < 256, "bank capacity");
+        vector<int> capacity(40, slots);
+        auto ranks = prior;
+        if (keepExperts || deferExperts || prefixWeight) {
+            require(rankBanks && relocate && !pooled && !poolRank && codes && prior.size() == 40 * 256,
+                    "tiered cache requires ranked relocated banks");
+            require(keepExperts >= 0 && keepExperts <= 128 && deferExperts >= 0 && deferExperts <= 192 &&
+                        prefixWeight >= 0 && prefixWeight <= 1,
+                    "invalid expert policy");
+            for (int l = 0; l < 40 && prefixWeight > 0; l++) {
+                auto &d = table[l];
+                auto sum = std::accumulate(d.histogram, d.histogram + 256, 0ll);
+                require(sum > 0, "missing prefix routing histogram");
+                for (int j = 0; j < 256; j++) {
+                    int k = l * 256 + j;
+                    ranks[k] = (prior[k] + prefixWeight * double(d.histogram[j]) / sum) / (1. + prefixWeight);
+                }
+            }
+        }
+        if (rankBanks) {
+            // Size each layer by marginal prior probability per byte. Keep
+            // separate directories so simultaneous verification misses can
+            // only evict experts outside the entire active block.
+            require(!pooled && !poolRank && prior.size() == 40 * 256 && slots >= minimumSlots &&
+                        minimumSlots >= keepExperts + 64,
+                    "ranked bank layout");
+            vector<int> order;
+            for (int i = 0; i < 40 * 256; ++i)
+                order.push_back(i);
+            auto value = [&](int i) { return ranks[i] / model.banks[i / 256].bytes(); };
+            std::stable_sort(order.begin(), order.end(), [&](int x, int y) { return value(x) > value(y); });
+            vector<int> seen(40, 0);
+            capacity.assign(40, minimumSlots);
+            size_t left = available - minimumSlots * bytes;
+            for (int id : order) {
+                int l = id / 256;
+                size_t cost = model.banks[l].bytes();
+                if (++seen[l] > minimumSlots && cost <= left) {
+                    ++capacity[l];
+                    left -= cost;
+                }
+            }
+            fprintf(stderr, "ranked_banks min=%d max=%d remaining=%zu\n",
+                    *std::min_element(capacity.begin(), capacity.end()),
+                    *std::max_element(capacity.begin(), capacity.end()), left);
+        }
+        size_t used = 0;
+        for (int i = 0; i < 40; i++) {
+            live[i] = model.banks[i];
+            live[i].slots = capacity[i];
+            live[i].base = model.poolBase + used;
+            used += size_t(capacity[i]) * live[i].bytes();
+            int bias = 0;
+            if (pooled) {
+                int first = i < 16 ? 0 : i < 24 ? 16 : 24, end = i < 16 ? 16 : i < 24 ? 24 : 40;
+                require(live[first].gate == live[i].gate && live[first].down == live[i].down, "pool format");
+                live[i].base = live[first].base;
+                live[i].slots = (end - first) * slots;
+                bias = (i - first) * slots;
+            }
+            Directory &d = table[i];
+            int ids[256];
+            long long total = 0;
+            for (int j = 0; j < 256; j++) {
+                ids[j] = j;
+                total += d.histogram[j];
+                d.slot[j] = -1;
+            }
+            // The prior seeds slot ownership and the replacement counters only.
+            // Model logits, attention, sampling and expert selection do not use it.
+            auto rank = [&](int j) {
+                double p = double(d.histogram[j]) / (total ? total : 1);
+                return ranks.empty() ? p : ranks[i * 256 + j];
+            };
+            if (!poolRank)
+                std::stable_sort(ids, ids + 256, [&](int a, int b) { return rank(a) > rank(b); });
+            d.keep = keepExperts;
+            d.limit = capacity[i];
+            // Only defer transfers for CPU-only layers. Locally resident
+            // prefill weights cost no PCIe traffic to retain.
+            d.loaded = i < model.hostLayers ? std::max(d.keep, d.limit - deferExperts) : d.limit;
+            require(!keepExperts || d.limit - d.keep >= 64, "need room for all eight routes per position");
+            for (int j = 0; j < 256; j++) {
+                if (!poolRank && j < d.loaded)
+                    d.slot[ids[j]] = bias + j;
+                d.heat[j] = float((pooled ? 16. : 256.) * rank(j));
+            }
+        }
+        if (poolRank) {
+            // Rank residents across layers without changing pool boundaries or
+            // per-expert heat. Tie order is layer first, then local expert ID.
+            require(pooled && prior.size() == 40 * 256, "ranked pool prior");
+            for (int first : {0, 16, 24}) {
+                int end = first == 0 ? 16 : first == 16 ? 24 : 40;
+                vector<int> order;
+                for (int id = first * 256; id < end * 256; id++)
+                    order.push_back(id);
+                std::stable_sort(order.begin(), order.end(), [&](int x, int y) { return prior[x] > prior[y]; });
+                for (int slot = 0; slot < live[first].slots; slot++) {
+                    int id = order[slot];
+                    table[id / 256].slot[id % 256] = slot;
+                }
+            }
+        }
+        if (rankBanks) {
+            int loaded = 0, total = 0;
+            size_t deferred = 0;
+            for (int i = 0; i < 40; i++) {
+                loaded += table[i].loaded;
+                total += table[i].limit;
+                deferred += size_t(table[i].limit - table[i].loaded) * live[i].bytes();
+            }
+            fprintf(stderr,
+                    "expert_cache keep=%d prefix_weight=%.8g loaded=%d capacity=%d deferred_bytes=%zu\n",
+                    keepExperts, prefixWeight, loaded, total, deferred);
+        }
+        require(used <= available, "bank size");
+        CHECK(
+            cudaMemcpyAsync(model.directory, table.data(), sizeof(Directory) * 40, cudaMemcpyHostToDevice, s));
+        if (relocate)
+            relocateBanks(s, model.poolBase, used, model.banks, live, model.hostLayers, table, groups,
+                          sizeof(Groups));
+        for (int i = 0; i < 40 && !model.hostSix; i++)
+            if (model.hostPacked)
+                loadPackedBank<true, true, true>
+                    <<<dim3(8, 256, 3), 128, 0, s>>>(live[i], model.directory + i, true);
+            else if (codes)
+                loadPackedBank<true, true><<<dim3(8, 256, 3), 128, 0, s>>>(live[i], model.directory + i, true);
+            else if (relocate)
+                loadPackedBank<true><<<dim3(8, 256, 3), 128, 0, s>>>(live[i], model.directory + i, true);
+            else if (bankLayout)
+                loadPackedBank<<<dim3(8, 256, 3), 128, 0, s>>>(live[i], model.directory + i, true);
+            else
+                fillBank<<<dim3(8, 256, 3), 128, 0, s>>>(live[i], model.directory + i, true);
+        decoding = true;
+        switchScratch();
+        if (earlyGraph) {
+            // Recording does not run the kernels. Build the fixed batch-one
+            // graph on the CPU while the GPU repacks the newly placed banks.
+            double start = now();
+            auto exec = captured(1, true, capturedList != nullptr);
+            CHECK(cudaGraphUpload(exec, s));
+            fprintf(stderr, "early_graph_ms=%.3f\n", (now() - start) * 1000);
+        }
+        sync();
+        fprintf(stderr, "bank_init slots=%d bytes=%zu ms=%.3f\n", slots, used, (now() - t) * 1000);
+    }
+    void bankReport() {
+        if (!decoding)
+            return;
+        vector<Directory> table(40);
+        CHECK(cudaMemcpy(table.data(), model.directory, sizeof(Directory) * 40, cudaMemcpyDeviceToHost));
+        if (model.kvBytes)
+            reportKV();
+        long long bytes = 0;
+        int misses = 0, steps = table[0].calls;
+        for (int i = 0; i < 40; i++) {
+            misses += table[i].faults;
+            bytes += 1ll * table[i].faults * live[i].bytes();
+            table[i].calls = table[i].faults = 0;
+        }
+        fprintf(stderr, "bank_steps=%d misses=%d link_bytes=%lld\n", steps, misses, bytes);
+        CHECK(cudaMemcpy(model.directory, table.data(), sizeof(Directory) * 40, cudaMemcpyHostToDevice));
+    }
+    template <class T> void trace(const string &name, const T *d, size_t n) {
+        if (traceDir.empty())
+            return;
+        sync();
+        vector<T> h(n);
+        CHECK(cudaMemcpy(h.data(), d, n * sizeof(T), cudaMemcpyDeviceToHost));
+        std::ofstream out(traceDir + "/" + name, std::ios::binary);
+        out.write((char *)h.data(), n * sizeof(T));
+        require(out.good(), "trace write " + name);
+    }
+    static size_t bytes(int cap, int chunk, bool mtp = false) {
+        return sizeof(Recurrent) +
+               size_t(chunk) * (Scratch::bytes + sizeof(Input) + 4ull * ((cap + 3) / 4 + 16 * 33 * 258)) +
+               size_t(mtp ? 11 : 10) * (2048ull * cap + 256ull * ((cap + 3) / 4)) + 3 * MiB;
+    }
+    Engine(DeviceModel &m, int capacity, int batch, bool useGraph, bool mtp = false, int phaseRows = 2)
+        : model(m), cap(capacity), chunk(batch), stride((cap + 3) / 4), chunks(std::min(33, (cap + 63) / 64)),
+          graph(useGraph) {
+        CHECK(cudaStreamCreateWithFlags(&s, cudaStreamNonBlocking));
+        size_t reclaimed = model.overlayBytes > 210 * MiB ? model.overlayBytes - 210 * MiB : 0;
+        require(phaseRows == 2 || phaseRows == 8, "invalid phase scratch");
+        decodeRows = phaseRows;
+        if (reclaimed) {
+            require(!mtp && reclaimed == stripBytes(cap, chunk), "phase workspace size");
+            strip.borrowed = true;
+            strip.data = model.poolBase + model.poolSize + 210 * MiB;
+            strip.size = reclaimed;
+        }
+        require(!model.kvBytes || (!mtp && model.kvBytes == kvfifo::Layout(cap).layer * kvfifo::count),
+                "KV pool shape");
+        mem.alloc(bytes(cap, chunk, mtp) - model.kvBytes - reclaimed +
+                  (reclaimed ? stripBytes(cap, decodeRows) : 0));
+        stage.alloc(chunk * sizeof(Input) + 256, true);
+        state = mem.get<Recurrent>(1);
+        Arena &pre = reclaimed ? strip : mem;
+        work->alloc(pre, chunk);
+        if (reclaimed) {
+            single.alloc(mem, decodeRows);
+            altPartial = mem.get<float>(decodeRows * 16 * chunks * 258);
+            altScores = mem.get<float>(decodeRows * stride);
+        }
+        groups = mem.get<Groups>(1);
+        top = mem.get<MaxPair>(256);
+        tokens = mem.get<Input>(chunk);
+        pinned = stage.get<Input>(chunk);
+        logits = mem.get<float>(248320);
+        partial = pre.get<float>(chunk * 16 * chunks * 258);
+        scores = pre.get<float>(chunk * stride);
+        for (int l = 0; l < (mtp ? 11 : 10); l++) {
+            half *storage = model.kvBytes && l >= kvfifo::first
+                                ? (half *)(model.poolBase + model.poolSize + model.overlayBytes +
+                                           kvfifo::Layout(cap).before(l))
+                                : mem.get<half>(cap * 1024ull);
+            cache[l] = {storage, mem.get<half>(stride * 128ull), state->tail[l]};
+        }
+        reset();
+    }
+    void sync() { CHECK(cudaStreamSynchronize(s)); }
+    int greedy(C x) {
+        maximum<false><<<256, 256, 0, s>>>(x, top);
+        maximum<true><<<1, 256, 0, s>>>(x, top);
+        MaxPair value;
+        CHECK(cudaMemcpyAsync(&value, top, sizeof(value), cudaMemcpyDeviceToHost, s));
+        sync();
+        require(value.id >= 0 && value.id < 248320 && std::isfinite(value.value), "invalid argmax");
+        return value.id;
+    }
+    void reset() {
+        CHECK(cudaMemsetAsync(state, 0, sizeof(*state), s));
+        sync();
+    }
+    ~Engine() {
+        for (auto kv : graphs)
+            cudaGraphExecDestroy(kv.second);
+        if (side)
+            cudaStreamDestroy(side);
+        if (measureStart)
+            cudaEventDestroy(measureStart);
+        if (measureEnd)
+            cudaEventDestroy(measureEnd);
+        if (forkEvent)
+            cudaEventDestroy(forkEvent);
+        if (joinEvent)
+            cudaEventDestroy(joinEvent);
+        cudaStreamDestroy(s);
+    }
+    const Tensor &get(const string &n) {
+        auto it = model.file.a.tensors.find(n);
+        require(it != model.file.a.tensors.end(), "missing " + n);
+        return it->second;
+    }
+    void gather(const vector<int> &ids, int begin, int count) {
+        Range r("ngram gather");
+        gatherRows(ids, begin, count, pinned);
+    }
+    void gatherRows(const vector<int> &ids, int begin, int count, Input *dest) const {
+        auto &f = model.file;
+        for (int t = 0; t < count; t++) {
+            int i = begin + t, tok = ids.at(i);
+            require(tok >= 0 && tok < 248320, "token id");
+            auto &row = dest[t];
+            row.pos = i;
+            memcpy(row.token, f.embed->host + 1152ull * tok, 1152);
+            auto rows = f.hash(tok, i ? ids[i - 1] : 248044, i > 1 ? ids[i - 2] : 248044);
+            for (int j = 0; j < 16; j++)
+                memcpy(row.ple + 72 * j, f.table->host + 72ull * rows[j], 72);
+        }
+    }
+    void hc(const string &name, int b, bool final = false, bool post = false, bool ffn = false) {
+        Range range("residual mixing");
+        auto &a = *work;
+        if (blockHc && verifyOutput && decoding && !final && blockWidth(b)) {
+            auto weight = get(name + "norm.weight").fp();
+            auto down = get(name + "down_inject.weight").gpu;
+            if (post && laneMixer) {
+                auto vec = reinterpret_cast<float4 *>(a.gate);
+                injectPack<<<dim3(4, b), 256, 0, s>>>(a.res, a.output, a.lo, weight, a.normalized, vec);
+                if (b >= 4)
+                    laneHC<5,8,13,2><<<dim3(65,b/2),256,0,s>>>(down,down,vec,a.lo);
+                else
+                    laneHC<5,8,13><<<dim3(65,b),128,0,s>>>(down,down,vec,a.lo);
+            } else if (post && hcVectors && b >= 4) {
+                auto vec = reinterpret_cast<float4 *>(a.gate);
+                injectPack<<<dim3(4, b), 256, 0, s>>>(a.res, a.output, a.lo, weight, a.normalized, vec);
+                if (multiRow && b == 8)
+                    downVector<16, 1, 2><<<dim3(65, 4), 256, 0, s>>>(down, vec, a.lo);
+                else if (multiRow && b == 6)
+                    downVector<16, 1, 1, 13><<<dim3(65, 6), 128, 0, s>>>(down, vec, a.lo);
+                else
+                    downVector<16, 1><<<dim3(65, b), 128, 0, s>>>(down, vec, a.lo);
+            } else {
+                if (post)
+                    blockInjectNorm<<<dim3(4, b), 256, 0, s>>>(a.res, a.output, a.lo, weight, a.normalized);
+                else
+                    norm<<<4 * b, 256, 0, s>>>(a.res, weight, a.normalized, 2048, 4);
+                wideDown<260><<<dim3(130, b), 64, 0, s>>>(down, a.normalized, a.lo);
+            }
+            auto &up = get(name + "up.weight");
+            if (blockHc == 1) {
+                linear(s, up, a.lo, a.gate, b, nullptr, false, 260);
+                mix<<<dim3(8, b), 256, 0, s>>>(a.normalized, a.gate, a.input);
+            } else {
+                if (b == 3)
+                    blockMix<4, false, 3><<<256, 128, 0, s>>>(up.gpu, a.lo, a.normalized, a.input);
+                else if (b == 6)
+                    blockMix<8, false, 6><<<512, 128, 0, s>>>(up.gpu, a.lo, a.normalized, a.input);
+                else if (laneUp && ffn) {
+                    // The HC down projection has consumed its packed input on s.
+                    if (b == 2)
+                        blockMix<2, true><<<128, 128, 0, s>>>(up.gpu, a.lo, a.normalized, a.input, a.gate);
+                    if (b == 4)
+                        blockMix<4, true><<<256, 128, 0, s>>>(up.gpu, a.lo, a.normalized, a.input, a.gate);
+                    if (b == 8)
+                        blockMix<8, true><<<512, 128, 0, s>>>(up.gpu, a.lo, a.normalized, a.input, a.gate);
+                } else if (b == 2)
+                    blockMix<2><<<128, 128, 0, s>>>(up.gpu, a.lo, a.normalized, a.input);
+                else if (b == 4)
+                    blockMix<4><<<256, 128, 0, s>>>(up.gpu, a.lo, a.normalized, a.input);
+                else if (b == 8)
+                    blockMix<8><<<512, 128, 0, s>>>(up.gpu, a.lo, a.normalized, a.input);
+            }
+            return;
+        }
+        if (post && fuseMixer) {
+            // An even number of deferred injections per target step restores
+            // the original pointers before the next graph or prefill phase.
+            F low = a.lo + (alternateMixer ? -260 : 260);
+            if (laneMixer)
+                teamDown<4, 4, 64, false, 4, true>
+                    <<<65, 256, 67584, s>>>(get(name + "down_inject.weight").gpu, a.res, a.output, a.lo,
+                                            get(name + "norm.weight").fp(), a.gate, a.normalized, low);
+            else if (vecMixer)
+                teamDown<4, 4, 64, false, 4>
+                    <<<65, 256, 67584, s>>>(get(name + "down_inject.weight").gpu, a.res, a.output, a.lo,
+                                            get(name + "norm.weight").fp(), a.gate, a.normalized, low);
+            else
+                teamDown<4, 4, 64><<<65, 1024, 67584, s>>>(get(name + "down_inject.weight").gpu, a.res,
+                                                           a.output, a.lo, get(name + "norm.weight").fp(),
+                                                           a.gate, a.normalized, low);
+            std::swap(a.gate, a.res);
+            a.lo = low;
+            alternateMixer = !alternateMixer;
+            if (pairedMix)
+                parallelMix<2, 2>
+                    <<<1024, 128, 0, s>>>(get(name + "up.weight").gpu, a.lo, a.normalized, a.input);
+            else if (warpMix)
+                mixWarp<<<512, 128, 0, s>>>(get(name + "up.weight").gpu, a.lo, a.normalized, a.input);
+            else
+                hcMix<<<2048, 128, 0, s>>>(get(name + "up.weight").gpu, a.lo, a.normalized, a.input);
+            return;
+        }
+        if (post && warmMixer)
+            injectNorm<<<281, 256, 0, s>>>(a.res, a.output, a.lo, get(name + "norm.weight").fp(), a.normalized,
+                                           get(name + "down_inject.weight").gpu, (unsigned *)a.gate);
+        else if (post)
+            injectNorm<<<4, 256, 0, s>>>(a.res, a.output, a.lo, get(name + "norm.weight").fp(), a.normalized);
+        else
+            norm<<<4 * b, 256, 0, s>>>(a.res, get(name + "norm.weight").fp(), a.normalized, 2048, 4);
+        if (fusedHc && b == 1) {
+            if (wide && !final)
+                wideDown<260><<<130, 64, 0, s>>>(get(name + "down_inject.weight").gpu, a.normalized, a.lo);
+            else if (final)
+                hcDown<256><<<128, 64, 0, s>>>(get(name + "down.weight").gpu, a.normalized, a.lo);
+            else
+                hcDown<260><<<130, 64, 0, s>>>(get(name + "down_inject.weight").gpu, a.normalized, a.lo);
+            hcMix<<<2048, 128, 0, s>>>(get(name + "up.weight").gpu, a.lo, a.normalized, a.input);
+            return;
+        }
+        linear(s, get(name + (final ? "down.weight" : "down_inject.weight")), a.normalized, a.lo, b);
+        activate<<<b, 256, 0, s>>>(a.lo, final ? 256 : 260);
+        linear(s, get(name + "up.weight"), a.lo, a.gate, b, nullptr, false, final ? 256 : 260);
+        mix<<<dim3(8, b), 256, 0, s>>>(a.normalized, a.gate, a.input);
+    }
+    void ple(int b) {
+        Range range("PLE");
+        auto &a = *work;
+        linear(s, get("blk.1.ple_key.weight"), a.ngram, a.x, b);
+        linear(s, get("blk.1.ple_value.weight"), a.ngram, a.output, b);
+        pleGate<<<4 * b, 256, 0, s>>>(a.res, a.x, a.output, get("blk.1.ple_norm_key.weight").fp(),
+                                      get("blk.1.ple_norm_query.weight").fp(),
+                                      get("blk.1.ple_norm_conv.weight").fp(), a.normalized);
+        if (journal && b > 1)
+            recordProjection(journal->ple, a.normalized, b * 8192);
+        convolution<3>
+            <<<32, 256, 0, s>>>(a.normalized, a.res, state->ple, get("blk.1.ple_conv1d.weight").gpu, b);
+    }
+    void gdn(const string &n, int l, int b) {
+        Range range("DeltaNet");
+        auto &a = *work;
+        if (fusedHc && b == 1)
+            gdnInput<<<3088, 128, 0, s>>>(get(n + "attn_qkv_gate.weight").gpu,
+                                          get(n + "ssm_beta_alpha.weight").gpu, a.input, a.x, a.ba);
+        else if (jointPanels && decoding && prefill.packed && blockWidth(b) &&
+                 canJoin(get(n + "attn_qkv_gate.weight"), 12288) && canJoin(get(n + "ssm_beta_alpha.weight"), 64)) {
+            projectTogether<false>(s, {get(n + "attn_qkv_gate.weight").gpu, get(n + "ssm_beta_alpha.weight").gpu,
+                                       nullptr, a.x, a.ba, nullptr}, a.input, b, prefill.verifyScratch);
+        } else {
+            linear(s, get(n + "attn_qkv_gate.weight"), a.input, a.x, b);
+            linear(s, get(n + "ssm_beta_alpha.weight"), a.input, a.ba, b);
+        }
+        if (journal && b > 1) {
+            recordProjection(journal->x[l], a.x, b * 12288);
+            recordProjection(journal->beta[l], a.ba, b * 64);
+        }
+        if (oneStep && decoding && b == 1) {
+            prepareOne<<<64, 128, 0, s>>>(a.x, a.ba, state->conv[l], get(n + "ssm_conv1d.weight").fp(),
+                                          get(n + "ssm_a").fp(), get(n + "ssm_dt.bias").fp());
+        } else {
+            convolution<1><<<32, 256, 0, s>>>(a.x, a.x, state->conv[l], get(n + "ssm_conv1d.weight").gpu, b);
+            prepare<<<dim3(32, b), 128, 0, s>>>(a.x, a.ba, get(n + "ssm_a").fp(), get(n + "ssm_dt.bias").fp());
+        }
+        delta<<<1024, 128, 0, s>>>(a.x, a.ba, state->state[l], a.z, b);
+        gated<<<32 * b, 128, 0, s>>>(a.z, a.x, get(n + "ssm_norm.weight").fp());
+        if (special && decoding && b == 1 && get(n + "ssm_out.weight").type == Q8)
+            outputProjection<<<512, 128, 0, s>>>(get(n + "ssm_out.weight").gpu, a.z, a.output);
+        else
+            linear(s, get(n + "ssm_out.weight"), a.z, a.output, b);
+    }
+    void qsa(const string &n, int l, int b) {
+        auto &a = *work;
+        Cache c = cache[l];
+        bool compactKVRows = decoding && model.kvBytes && l >= kvfifo::first;
+        if (compactKVRows)
+            c.kv = (half *)(kvLocal(l) - kvfifo::gap * kvfifo::page);
+        // The order statistic uses one CTA at decode. Compute it beside the
+        // independent Q/K/V projections. Join before any selected ID is read.
+        bool multi = blockOverlap && verifyOutput && decoding && b >= 2 && b <= 8;
+        bool overlap = side && (b == 1 || multi) && cap >= 2052 && blockSelect;
+        {
+            Range range("QSA indexing");
+            bool joint = special && decoding && b == 1 && cap >= 2052 &&
+                         get(n + "indexer.k_proj.weight").type == BF &&
+                         get(n + "indexer.q_proj.weight").type == BF;
+            if (joint)
+                indexProjection<<<320, 64, 0, s>>>(get(n + "indexer.k_proj.weight").gpu,
+                                                   get(n + "indexer.q_proj.weight").gpu, a.input, a.ik, a.iq);
+            else
+                linear(s, get(n + "indexer.k_proj.weight"), a.input, a.ik, b);
+            if (journal && b > 1)
+                recordProjection(journal->key[l], a.ik, b * 128);
+            if (!prepIndex || cap < 2052)
+                pool<<<1, 128, 0, s>>>(tokens, a.ik, get(n + "indexer.k_norm.weight").fp(), c, b);
+            if (cap >= 2052) {
+                if (!joint)
+                    linear(s, get(n + "indexer.q_proj.weight"), a.input, a.iq, b);
+                if (prepIndex)
+                    prepareIndex<<<4 * b + (b + 3) / 4, 128, 0, s>>>(
+                        tokens, a.iq, get(n + "indexer.q_norm.weight").fp(), a.ik,
+                        get(n + "indexer.k_norm.weight").fp(), c, b);
+                else
+                    indexQuery<<<4 * b, 128, 0, s>>>(tokens, a.iq, get(n + "indexer.q_norm.weight").fp());
+                if (indexProbes)
+                    copyIndexProbes<<<b, 512, 0, s>>>(tokens, a.iq, indexProbes, probePrompt, l);
+                if (groupScores && verifyOutput && decoding && b >= 2 && b <= 8)
+                    scoreGroups<16, 2>
+                        <<<dim3(1024, (b + 1) / 2), 128, 0, s>>>(tokens, a.iq, c, scores, stride, b);
+                else if (groupScores && b >= 16)
+                    scoreGroups<8, 2><<<dim3(64, (b + 1) / 2), 128, 0, s>>>(tokens, a.iq, c, scores, stride, b);
+                else if (bins && decoding && b == 1 && stride <= 74 * 512)
+                    scoreGroups<16, 1, true>
+                        <<<1024, 128, 0, s>>>(tokens, a.iq, c, scores, stride, 1, (BlockFilter *)groups);
+                else if (groupScores && decoding && b == 1)
+                    scoreGroups<16, 1><<<1024, 128, 0, s>>>(tokens, a.iq, c, scores, stride, 1);
+                else if (queryReuse && decoding && b == 1)
+                    decodeScores<<<1024, 128, 0, s>>>(tokens, a.iq, c, scores);
+                else if (scoreTiles && b >= 16)
+                    scoreTile<4><<<dim3(64, (b + 3) / 4), 128, 0, s>>>(tokens, a.iq, c, scores, stride, b);
+                else
+                    score<<<dim3(std::min(1024, (stride + 3) / 4), b), 128, 0, s>>>(tokens, a.iq, c, scores,
+                                                                                    stride);
+                if (overlap) {
+                    CHECK(cudaEventRecord(forkEvent, s));
+                    CHECK(cudaStreamWaitEvent(side, forkEvent));
+                    // Grouped prefill scratch is idle during verification. Join the
+                    // selector stream before either attention or expert execution.
+                    if (pageFilter && decoding && b <= 8 && stride <= 65536 &&
+                        (b > 1 || stride > 74 * 512)) {
+                        static_assert(8 * sizeof(PageFilter) <= sizeof(Groups));
+                        selectPages<19,256>(side,tokens,scores,stride,a.sel,b,
+                                            reinterpret_cast<PageFilter *>(groups));
+                    } else if (filter && decoding && b == 1 && stride <= 74 * 512) {
+                        static_assert(sizeof(BlockFilter) <= sizeof(Groups));
+                        if (slim)
+                            compactSelect<true, true>(side, tokens, scores, stride, a.sel,
+                                                      (BlockFilter *)groups);
+                        else if (bins)
+                            compactSelect<true>(side, tokens, scores, stride, a.sel, (BlockFilter *)groups);
+                        else
+                            compactSelect(side, tokens, scores, stride, a.sel, (BlockFilter *)groups);
+                    } else if (regSelect && stride <= 37888)
+                        registerSelect<37><<<b, 1024, 0, side>>>(tokens, scores, stride, a.sel);
+                    else
+                        parallelSelect<<<b, 512, 0, side>>>(tokens, scores, stride, a.sel);
+                    if (compactKVRows) {
+                        if (multi)
+                            kvfifo::resolveBlock<<<1, 512, 0, side>>>(kvTable(l), a.sel, b);
+                        else
+                            kvfifo::resolve<<<1, 512, 0, side>>>(kvTable(l), a.sel);
+                        kvfifo::fill<<<64, 256, 0, side>>>(kvTable(l), (const uint4 *)kvBacking(l),
+                                                           (uint4 *)kvLocal(l));
+                    }
+                    CHECK(cudaEventRecord(joinEvent, side));
+                } else if (blockSelect)
+                    parallelSelect<<<b, 512, 0, s>>>(tokens, scores, stride, a.sel);
+                else
+                    selectBlocks<<<b, 256, 0, s>>>(tokens, scores, stride, a.sel, warpSelect);
+                if (compactKVRows && !overlap) {
+                    require(b <= 8 && verifyOutput, "compact KV needs single-stream overlap or verification");
+                    kvfifo::resolveBlock<<<1, 512, 0, s>>>(kvTable(l), a.sel, b);
+                    kvfifo::fill<<<64, 256, 0, s>>>(kvTable(l), (const uint4 *)kvBacking(l),
+                                                    (uint4 *)kvLocal(l));
+                }
+            }
+        }
+        Range range("QSA attention");
+        if (special && decoding && b == 1 && get(n + "attn_q.weight").type == Q8 &&
+            get(n + "attn_k.weight").type == Q8 && get(n + "attn_v.weight").type == Q8) {
+            if (shareSM)
+                qkvProjection<4><<<576, 128, 0, s>>>(get(n + "attn_q.weight").gpu, get(n + "attn_k.weight").gpu,
+                                                     get(n + "attn_v.weight").gpu, a.input, a.x, a.k, a.v);
+            else
+                qkvProjection<1><<<2304, 128, 0, s>>>(get(n + "attn_q.weight").gpu,
+                                                      get(n + "attn_k.weight").gpu,
+                                                      get(n + "attn_v.weight").gpu, a.input, a.x, a.k, a.v);
+        } else if (jointPanels && decoding && prefill.packed && blockWidth(b) &&
+                   canJoin(get(n + "attn_q.weight"), 8192) && canJoin(get(n + "attn_k.weight"), 512) &&
+                   canJoin(get(n + "attn_v.weight"), 512)) {
+            projectTogether<true>(s, {get(n + "attn_q.weight").gpu, get(n + "attn_k.weight").gpu,
+                                      get(n + "attn_v.weight").gpu, a.x, a.k, a.v}, a.input, b, prefill.verifyScratch);
+        } else {
+            linear(s, get(n + "attn_q.weight"), a.input, a.x, b);
+            linear(s, get(n + "attn_k.weight"), a.input, a.k, b);
+            linear(s, get(n + "attn_v.weight"), a.input, a.v, b);
+        }
+        rope<<<dim3(18, b), 256, 0, s>>>(tokens, a.x, a.k, a.v, get(n + "attn_q_norm.weight").fp(),
+                                         get(n + "attn_k_norm.weight").fp(), c);
+        if (overlap)
+            CHECK(cudaStreamWaitEvent(s, joinEvent));
+        if (tileKV && fastAttention)
+            attendTile<4, false, 16, 1>
+                <<<dim3(chunks, 4, b), 256, 0, s>>>(tokens, a.x, c, a.sel, partial, chunks);
+        else if (gatherKV)
+            attendTile<4, true, 32><<<dim3(chunks, 4, b), 256, 0, s>>>(tokens, a.x, c, a.sel, partial, chunks);
+        else if (tileKV)
+            attendTile<4><<<dim3(chunks, 4, b), 256, 0, s>>>(tokens, a.x, c, a.sel, partial, chunks);
+        else
+            attend<<<dim3(chunks, 16, b), 256, 0, s>>>(tokens, a.x, c, a.sel, partial, chunks);
+        combine<<<dim3(16, b), 256, 0, s>>>(tokens, a.x, partial, chunks, a.z);
+        if (special && decoding && b == 1 && get(n + "attn_output.weight").type == Q8)
+            outputProjection<<<512, 128, 0, s>>>(get(n + "attn_output.weight").gpu, a.z, a.output);
+        else
+            linear(s, get(n + "attn_output.weight"), a.z, a.output, b);
+    }
+    void expert(const string &name, int b, C x, F y, bool down = false) {
+        Tensor a = get(name);
+        int layer = std::stoi(name.substr(4));
+        require(!model.hostPacked || (groupedMode && b >= 64 && prefill.splitTiles && !decoding),
+                "packed prefill needs split expert matrices");
+        if (decoding || sweptLayer == layer) {
+            int plane = down ? 2 : name.find("ffn_up") == string::npos ? 0 : 1;
+            Bank bank = decoding ? live[layer] : model.banks[layer];
+            a.gpu = (decoding ? bank.base : sweptBase) + bank.offset(plane, decoding ? bank.slots : 256);
+            if (groupedMode && b >= 64)
+                launchGrouped(s, groups, a, x, y, b, down, model.hostPacked, model.hostSix, model.signedSix);
+            else
+                linear(s, a, x, y, b, work->chosen, down);
+            return;
+        }
+        if (prefill.gather && b <= 8 && std::stoi(name.substr(4)) < model.hostLayers) {
+            int words = int(a.bytes / (256 * 16));
+            require(prefill.staging && a.bytes % (256 * 16) == 0, "expert gather");
+            gatherExperts<<<dim3(80, b * 8), 128, 0, s>>>((const uint4 *)a.gpu, (uint4 *)prefill.staging,
+                                                          work->chosen, words);
+            a.gpu = prefill.staging;
+            linear(s, a, x, y, b, work->chosen, down, 0, true);
+            return;
+        }
+        if (prefill.staging && b >= 64 && std::stoi(name.substr(4)) < model.hostLayers) {
+            require(a.bytes <= 210 * MiB, "expert stage");
+            CHECK(cudaMemcpyAsync(prefill.staging, a.gpu, a.bytes, cudaMemcpyHostToDevice, s));
+            a.gpu = prefill.staging;
+        }
+        if (groupedMode && b >= 64 && a.type != Q8)
+            launchGrouped(s, groups, a, x, y, b, down, model.hostPacked, model.hostSix, model.signedSix);
+        else
+            linear(s, a, x, y, b, work->chosen, down);
+    }
+    void moe(const string &n, int b) {
+        auto &a = *work;
+        const bool batchRoute = blockRouter && decoding && b > 1;
+        const bool scalarRoute = singleOverlap && decoding && b == 1;
+        require(!scalarRoute || (combined && jointExpert && overlapDown), "single fill needs fused scalar experts");
+        const bool splitFill = overlapDown && (batchRoute || scalarRoute);
+        require(!splitFill || (side && model.hostSix && bankLayout && dualGate && verifyDown && verifyPairs &&
+                              !pooled && fusedExperts && bankMode), "split bank requires dual verifier");
+        {
+            Range range("MoE routing");
+            if (batchRoute)
+                require(bankMode && verifyPairs && fusedExperts && b <= 8, "batched routing configuration");
+            if (fusedExperts && decoding && (b == 1 || batchRoute)) {
+                if (get(n + "ffn_gate_inp.weight").type == BF)
+                    compactDot<<<dim3(129, b), 64, 0, s>>>(get(n + "ffn_gate_inp.weight").gpu,
+                                                           get(n + "ffn_gate_inp_shexp.weight").gpu, a.input,
+                                                           a.router, a.sg);
+                else
+                    routerDot<<<dim3(129, b), 64, 0, s>>>(get(n + "ffn_gate_inp.weight").gpu,
+                                                          get(n + "ffn_gate_inp_shexp.weight").gpu, a.input,
+                                                          a.router, a.sg);
+                if (b == 1) {
+                    if (shortKeys)
+                        poolRoute<true><<<1, 256, 0, s>>>(a.router, a.chosen, a.coeff, model.directory,
+                                                          std::stoi(n.substr(4)), decay);
+                    else if (pooled)
+                        poolRoute<<<1, 256, 0, s>>>(a.router, a.chosen, a.coeff, model.directory,
+                                                    std::stoi(n.substr(4)), decay);
+                    else if (special)
+                        warpRouter<<<1, 32, 0, s>>>(a.router, a.chosen, a.coeff);
+                    else
+                        routerPick<<<1, 256, 0, s>>>(a.router, a.chosen, a.coeff);
+                }
+            } else {
+                linear(s, get(n + "ffn_gate_inp.weight"), a.input, a.router, b);
+                route<<<b, 256, 0, s>>>(a.router, a.chosen, a.coeff);
+            }
+            if (locality && b == 1) {
+                int l = std::stoi(n.substr(4));
+                recordRouting<<<1, 512, 0, s>>>(locality, a.chosen, a.sel, tokens, l);
+            }
+            if (bankMode) {
+                int l = std::stoi(n.substr(4));
+                Directory *d = model.directory + l;
+                if (decoding) {
+                    require(b <= 8 && b * 8 <= live[l].slots, "verification exceeds resident slots");
+                    Byte *audit = expertAudit ? expertAudit + l * 4096 * 8 : nullptr;
+                    if (verifyPairs && b > 1) {
+                        require(!pooled && verifyOutput && bankLayout &&
+                                    (!codes || (quadRoutes && !vectorExperts && verifyDown && relocate)),
+                                "verification pair layout");
+                        if (batchRoute) {
+                            require(!vectorExperts && verifyDown, "block routing needs paired down");
+                            auto peer = reinterpret_cast<int *>(a.up);
+                            if (maskRoutes && quadRoutes && b >= 4)
+                                lookupBank<true, true, true, true><<<1, 256, 0, s>>>(
+                                    d, a.chosen, decay, b * 8, peer, a.router, a.coeff, audit);
+                            else if (maskRoutes)
+                                lookupBank<true, false, true, true><<<1, 256, 0, s>>>(
+                                    d, a.chosen, decay, b * 8, peer, a.router, a.coeff, audit);
+                            else if (quadRoutes && b >= 4)
+                                lookupBank<true, true, true><<<1, 256, 0, s>>>(d, a.chosen, decay, b * 8, peer,
+                                                                               a.router, a.coeff, audit);
+                            else
+                                lookupBank<true, false, true><<<1, 256, 0, s>>>(d, a.chosen, decay, b * 8, peer,
+                                                                                a.router, a.coeff, audit);
+                        } else if (quadRoutes && b >= 4) {
+                            require(!vectorExperts && verifyDown, "four-way expert layout");
+                            lookupBank<true, true>
+                                <<<1, 256, 0, s>>>(d, a.chosen, decay, b * 8, reinterpret_cast<int *>(a.up));
+                        } else
+                            lookupBank<true>
+                                <<<1, 256, 0, s>>>(d, a.chosen, decay, b * 8, reinterpret_cast<int *>(a.up));
+                    } else if (!pooled)
+                        lookupBank<<<1, 256, 0, s>>>(d, a.chosen, decay, b * 8, nullptr, nullptr, nullptr,
+                                                     audit);
+                    if (bankLayout) {
+                        require(b == 1 || (verifyOutput && !pooled && (verifyPairs || !codes) && jointExpert &&
+                                           combined && fusedExperts && oneStep),
+                                "packed verification requires per-layer fused banks");
+                        if (splitFill) {
+                            copyPlanes<0><<<dim3(8, 1, 2), 128, 0, s>>>(live[l], d);
+                            CHECK(cudaEventRecord(forkEvent, s));
+                            CHECK(cudaStreamWaitEvent(side, forkEvent));
+                            copyPlanes<2><<<16, 128, 0, side>>>(live[l], d);
+                            CHECK(cudaEventRecord(joinEvent, side));
+                        } else if (model.hostSix)
+                            copyPlanes<0><<<dim3(8, 1, 3), 128, 0, s>>>(live[l], d);
+                        else if (model.hostPacked)
+                            loadPackedBank<false, true, true>
+                                <<<dim3(8, 1, 3), 128, 0, s>>>(live[l], d, false, false, true);
+                        else if (codes)
+                            loadPackedBank<false, true>
+                                <<<dim3(8, 1, 3), 128, 0, s>>>(live[l], d, false, false, true);
+                        else if (oneStep)
+                            loadPackedBank<<<dim3(8, 1, 3), 128, 0, s>>>(live[l], d, false, false, true);
+                        else
+                            loadPackedBank<<<dim3(32, 8, 3), 128, 0, s>>>(live[l], d, false);
+                    } else
+                        fillBank<<<dim3(24, b * 8, 3), 128, 0, s>>>(live[l], d, false);
+                } else
+                    census<<<(8 * b + 255) / 256, 256, 0, s>>>(d, a.chosen, 8 * b);
+            }
+            if (groupedMode && b >= 64) {
+                CHECK(cudaMemsetAsync(groups->count, 0, sizeof(groups->count), s));
+                distribute<<<(8 * b + 255) / 256, 256, 0, s>>>(groups, a.chosen, 8 * b);
+                if (prefill.splitTiles)
+                    scheduleTails<<<1, 256, 0, s>>>(groups);
+                else
+                    schedule<<<1, 256, 0, s>>>(groups);
+            }
+        }
+        Range range("MoE execution");
+        if (fusedExperts && decoding) {
+            auto bank = live[std::stoi(n.substr(4))];
+            B g = get(n + "ffn_gate_shexp.weight").gpu, u = get(n + "ffn_up_shexp.weight").gpu;
+            B down = get(n + "ffn_down_shexp.weight").gpu;
+            if (b > 1 && !batchRoute)
+                linear(s, get(n + "ffn_gate_inp_shexp.weight"), a.input, a.sg, b);
+            if (bankLayout && b > 1) {
+                // lookupBank protects the union of all routes through the block.
+                // Each plane is ready before its consumer, including split fills.
+                dim3 upGrid(72 * b, 32), downGrid(32 * b, 64);
+                if (verifyPairs) {
+                    auto peers = reinterpret_cast<const int *>(a.up);
+                    if (dualGate && codes) {
+                        dim3 grid(128, 9 * b);
+                        if (byteGate) {
+                            require(!laneUp && !laneDown && !warpScales && !sharedGroup && quadRoutes,
+                                    "byte gate requires conventional packed routes");
+                            if (biasGate && b >= 4) {
+                                dim3 interleaved(128,8*b+(b+1)/2);
+                                if (bank.gate == 720896)
+                                    tiledGate<Q5K,128,8,2,5,2,2,8>
+                                        <<<interleaved,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen,peers,8*b);
+                                else
+                                    tiledGate<Q4K,128,8,2,5,2,2,8>
+                                        <<<interleaved,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen,peers,8*b);
+                            } else if (biasGate) {
+                                if (bank.gate == 720896)
+                                    tiledGate<Q5K,128,8,2,5>
+                                        <<<grid,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen,peers,8*b);
+                                else
+                                    tiledGate<Q4K,128,8,2,5>
+                                        <<<grid,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen,peers,8*b);
+                            } else if (interleaveGate && b >= 4) {
+                                // One shared CTA band for each pair, then its routed slots.
+                                dim3 interleaved(128,8*b+(b+1)/2);
+                                if (bank.gate == 720896)
+                                    tiledGate<Q5K,128,8,1,3,2,2,8>
+                                        <<<interleaved,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen,peers,8*b);
+                                else
+                                    tiledGate<Q4K,128,8,1,3,2,2,8>
+                                        <<<interleaved,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen,peers,8*b);
+                            } else if (bank.gate == 720896)
+                                tiledGate<Q5K,128,8,1,3>
+                                    <<<grid, 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen, peers, 8 * b);
+                            else
+                                tiledGate<Q4K,128,8,1,3>
+                                    <<<grid, 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen, peers, 8 * b);
+                        } else if (laneUp || laneDown) {
+                            require(!warpScales && !sharedGroup && verifyDown && quadRoutes &&
+                                        (b == 2 || b == 4 || b == 8) && (!laneUp || blockHc == 2),
+                                    "lane layout needs vector verifier");
+                            auto launch = [&](auto read, auto write) {
+                                if (bank.gate == 720896)
+                                    dualRoutes<Q5K, false, decltype(read)::value, decltype(write)::value>
+                                        <<<grid, 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen, peers, 8 * b, a.gate);
+                                else
+                                    dualRoutes<Q4K, false, decltype(read)::value, decltype(write)::value>
+                                        <<<grid, 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen, peers, 8 * b, a.gate);
+                            };
+                            if (laneUp && laneDown)
+                                launch(std::true_type{}, std::true_type{});
+                            else if (laneUp)
+                                launch(std::true_type{}, std::false_type{});
+                            else
+                                launch(std::false_type{}, std::true_type{});
+                        } else if (warpScales) {
+                            if (bank.gate == 720896)
+                                dualRoutes<Q5K, true>
+                                    <<<grid, 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen, peers, 8 * b);
+                            else
+                                dualRoutes<Q4K, true>
+                                    <<<grid, 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen, peers, 8 * b);
+                        } else if (bank.gate == 720896)
+                            dualRoutes<Q5K>
+                                <<<grid, 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen, peers, 8 * b);
+                        else
+                            dualRoutes<Q4K>
+                                <<<grid, 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen, peers, 8 * b);
+#ifdef Q4_TEST_GATE_CAPTURE
+                        Q4_TEST_GATE_CAPTURE(std::stoi(n.substr(4)), s, bank, g, u, a.input, a.x, a.chosen, peers, b);
+#endif
+                    } else if (sharedGroup && codes && b >= 4) {
+                        dim3 launch(256, 8 * b + b / 4);
+                        if (bank.gate == 720896)
+                            pairedRoutes<Q5K, false, true, true, true>
+                                <<<launch, 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen, peers, 8 * b);
+                        else
+                            pairedRoutes<Q4K, false, true, false, true>
+                                <<<launch, 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen, peers, 8 * b);
+                    } else if (codes && bank.gate == 720896) {
+                        pairedRoutes<Q5K, false, true, true>
+                            <<<dim3(256, 9 * b), 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen, peers, 8 * b);
+                    } else if (quadRoutes && b >= 4) {
+                        if (bank.gate == 589824)
+                            pairedRoutes<Q4K, false, true><<<dim3(256, 9 * b), 128, 0, s>>>(
+                                bank, g, u, a.input, a.x, a.chosen, peers, 8 * b);
+                        else
+                            pairedRoutes<Q5K, false, true><<<dim3(256, 9 * b), 128, 0, s>>>(
+                                bank, g, u, a.input, a.x, a.chosen, peers, 8 * b);
+                    } else if (vectorExperts) {
+                        auto buf = prefill.verifyScratch;
+                        require(buf, "missing verify scratch");
+                        packInputs<<<dim3(4, b), 128, 0, s>>>(a.input, buf, 2048, 2048);
+                        if (bank.gate == 589824)
+                            pairedRoutes<Q4K, true><<<dim3(256, 9 * b), 128, 0, s>>>(
+                                bank, g, u, a.input, a.x, a.chosen, peers, 8 * b, (C)buf);
+                        else
+                            pairedRoutes<Q5K, true><<<dim3(256, 9 * b), 128, 0, s>>>(
+                                bank, g, u, a.input, a.x, a.chosen, peers, 8 * b, (C)buf);
+                    } else if (bank.gate == 589824)
+                        pairedRoutes<Q4K>
+                            <<<dim3(256, 9 * b), 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen, peers, 8 * b);
+                    else
+                        pairedRoutes<Q5K>
+                            <<<dim3(256, 9 * b), 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen, peers, 8 * b);
+                } else if (bank.gate == 589824)
+                    upActivation<Q4K, true, 4, false, 4, false, false, true>
+                        <<<upGrid, 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen);
+                else
+                    upActivation<Q5K, true, 4, false, 4, false, false, true>
+                        <<<upGrid, 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen);
+                if (splitFill)
+                    CHECK(cudaStreamWaitEvent(s, joinEvent));
+                if (verifyDown) {
+                    require(verifyPairs, "paired down needs paired routes");
+                    auto peers = reinterpret_cast<const int *>(a.up);
+                    if (multiRow) {
+                        require(codes && quadRoutes && !laneDown && !sharedGroup, "multi-row layout");
+                        dim3 grid(128, 9 * b);
+                        if (finishDown && bank.down == 720896)
+                            rowDown<Q5K,128,7,2,5,4,0,2><<<grid,128,0,s>>>(
+                                bank,down,a.x,a.routed,a.shared,a.chosen,peers,8*b);
+                        else if (finishDown)
+                            rowDown<Q6K,128,5,2,14,4,0,2><<<grid,128,0,s>>>(
+                                bank,down,a.x,a.routed,a.shared,a.chosen,peers,8*b);
+                        else if (model.signedSix && bank.down == 720896)
+                            rowDown<Q5K,128,6,2,5,4,0><<<grid,128,0,s>>>(
+                                bank,down,a.x,a.routed,a.shared,a.chosen,peers,8*b);
+                        else if (model.signedSix)
+                            rowDown<Q6K,128,5,2,14,4,0><<<grid,128,0,s>>>(
+                                bank,down,a.x,a.routed,a.shared,a.chosen,peers,8*b);
+                        else if (bank.down == 720896)
+                            rowDown<Q5K,128,5,2,3,4,0><<<grid,128,0,s>>>(
+                                bank,down,a.x,a.routed,a.shared,a.chosen,peers,8*b);
+                        else
+                            rowDown<Q6K,128,5,2,3,4,0><<<grid,128,0,s>>>(
+                                bank,down,a.x,a.routed,a.shared,a.chosen,peers,8*b);
+                    } else if (laneDown) {
+                        require(dualGate && codes, "lane down needs dual gate");
+                        if (bank.down == 720896)
+                            pairedDown<Q5K, true, true, true, false, true><<<dim3(512, 9 * b), 128, 0, s>>>(
+                                bank, down, a.x, a.routed, a.shared, a.chosen, peers, 8 * b);
+                        else
+                            pairedDown<Q6K, true, true, false, false, true><<<dim3(512, 9 * b), 128, 0, s>>>(
+                                bank, down, a.x, a.routed, a.shared, a.chosen, peers, 8 * b);
+                    } else if (sharedGroup && codes && b >= 4) {
+                        dim3 launch(512, 8 * b + b / 4);
+                        if (bank.down == 720896)
+                            pairedDown<Q5K, false, true, true, true><<<launch, 128, 0, s>>>(
+                                bank, down, a.x, a.routed, a.shared, a.chosen, peers, 8 * b);
+                        else
+                            pairedDown<Q6K, false, true, false, true><<<launch, 128, 0, s>>>(
+                                bank, down, a.x, a.routed, a.shared, a.chosen, peers, 8 * b);
+                    } else if (codes && bank.down == 720896) {
+                        pairedDown<Q5K, false, true, true><<<dim3(512, 9 * b), 128, 0, s>>>(
+                            bank, down, a.x, a.routed, a.shared, a.chosen, peers, 8 * b);
+                    } else if (quadRoutes && b >= 4) {
+                        if (bank.down == 720896)
+                            pairedDown<Q5K, false, true><<<dim3(512, 9 * b), 128, 0, s>>>(
+                                bank, down, a.x, a.routed, a.shared, a.chosen, peers, 8 * b);
+                        else
+                            pairedDown<Q6K, false, true><<<dim3(512, 9 * b), 128, 0, s>>>(
+                                bank, down, a.x, a.routed, a.shared, a.chosen, peers, 8 * b);
+                    } else if (vectorExperts) {
+                        auto buf = prefill.verifyScratch;
+                        packInputs<<<dim3(8, b), 128, 0, s>>>(a.x, buf, 4096, 9216);
+                        if (bank.down == 720896)
+                            pairedDown<Q5K, true><<<dim3(512, 9 * b), 128, 0, s>>>(
+                                bank, down, a.x, a.routed, a.shared, a.chosen, peers, 8 * b, (C)buf);
+                        else
+                            pairedDown<Q6K, true><<<dim3(512, 9 * b), 128, 0, s>>>(
+                                bank, down, a.x, a.routed, a.shared, a.chosen, peers, 8 * b, (C)buf);
+                    } else if (bank.down == 720896)
+                        pairedDown<Q5K><<<dim3(512, 9 * b), 128, 0, s>>>(bank, down, a.x, a.routed, a.shared,
+                                                                         a.chosen, peers, 8 * b);
+                    else
+                        pairedDown<Q6K><<<dim3(512, 9 * b), 128, 0, s>>>(bank, down, a.x, a.routed, a.shared,
+                                                                         a.chosen, peers, 8 * b);
+#ifdef Q4_TEST_DOWN_CAPTURE
+                    Q4_TEST_DOWN_CAPTURE(std::stoi(n.substr(4)), s, bank, down, a.x, a.routed, a.shared,
+                                         a.chosen, peers, b);
+#endif
+                    weighted<<<dim3(8, b), 256, 0, s>>>(a.routed, a.coeff, a.shared, a.sg, a.output);
+                } else if (bank.down == 720896)
+                    jointDown<Q5K, 1, false, false, true>
+                        <<<downGrid, 288, 0, s>>>(bank, down, a.x, a.output, a.chosen, a.coeff, a.sg);
+                else
+                    jointDown<Q6K, 1, false, false, true>
+                        <<<downGrid, 288, 0, s>>>(bank, down, a.x, a.output, a.chosen, a.coeff, a.sg);
+                return;
+            }
+            if (combined && b == 1) {
+                if (singleGateEnabled && bankLayout && codes && !pooled) {
+                    if (biasGate && bank.gate == 589824)
+                        singleGate<Q4K,128,8,4,5><<<1152,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen);
+                    else if (biasGate)
+                        singleGate<Q5K,128,8,8,5><<<1152,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen);
+                    else if (bank.gate == 589824)
+                        singleGate<Q4K,128,8,4,3><<<1152,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen);
+                    else
+                        singleGate<Q5K,128,8,8,3><<<1152,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen);
+                } else if ((pooled || codes) && bank.gate == 589824)
+                    upActivation<Q4K, true, 4><<<2304, 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen);
+                else if (codes)
+                    upActivation<Q5K, true, 4, false, 4, false, true>
+                        <<<2304, 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen);
+                else if (pooled)
+                    upActivation<Q5K, true, 4><<<2304, 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen);
+                else if (bankLayout && bank.gate == 589824)
+                    upActivation<Q4K, true><<<2304, 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen);
+                else if (bankLayout)
+                    upActivation<Q5K, true><<<2304, 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen);
+                else if (bank.gate == 589824)
+                    upActivation<Q4K><<<2304, 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen);
+                else
+                    upActivation<Q5K><<<2304, 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen);
+            } else {
+                if (directKernels && bank.gate == 589824)
+                    bankUp<Q4K, true><<<dim3(1152, 2, b), 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen);
+                else if (directKernels)
+                    bankUp<Q5K, true><<<dim3(1152, 2, b), 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen);
+                else if (bank.gate == 589824)
+                    bankUp<Q4K><<<dim3(1152, 2, b), 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen);
+                else
+                    bankUp<Q5K><<<dim3(1152, 2, b), 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen);
+                bankAct<<<dim3(18, b), 256, 0, s>>>(a.x);
+            }
+#ifdef Q4_SCALAR_CAPTURE
+            if (combined && b == 1)
+                Q4_SCALAR_CAPTURE(std::stoi(n.substr(4)), s, bank, g, u, a.input, a.x, a.chosen, nullptr, b);
+#endif
+            if (jointExpert && bankLayout && b == 1) {
+                if (scalarRoute)
+                    CHECK(cudaStreamWaitEvent(s, joinEvent));
+                if (codes && bank.down == 720896)
+                    jointDown<Q5K, 1, false, true>
+                        <<<2048, 288, 0, s>>>(bank, down, a.x, a.output, a.chosen, a.coeff, a.sg);
+                else if (bank.down == 720896)
+                    jointDown<Q5K, 1><<<2048, 288, 0, s>>>(bank, down, a.x, a.output, a.chosen, a.coeff, a.sg);
+                else if (model.signedSix)
+                    jointDown<Q6K,1,false,false,false,true><<<2048,288,0,s>>>(bank,down,a.x,a.output,a.chosen,a.coeff,a.sg);
+                else if (narrow)
+                    jointDown<Q6K, 1><<<2048, 288, 0, s>>>(bank, down, a.x, a.output, a.chosen, a.coeff, a.sg);
+                else
+                    jointDown<Q6K, 2><<<1024, 576, 0, s>>>(bank, down, a.x, a.output, a.chosen, a.coeff, a.sg);
+                return;
+            }
+            if (bankLayout && bank.down == 720896)
+                bankDown<Q5K, true, true><<<4608, 128, 0, s>>>(bank, down, a.x, a.routed, a.shared, a.chosen);
+            else if (bankLayout)
+                bankDown<Q6K, true, true><<<4608, 128, 0, s>>>(bank, down, a.x, a.routed, a.shared, a.chosen);
+            else if (directKernels && bank.down == 720896)
+                bankDown<Q5K, true>
+                    <<<dim3(4608, b), 128, 0, s>>>(bank, down, a.x, a.routed, a.shared, a.chosen);
+            else if (bank.down == 720896)
+                bankDown<Q5K><<<dim3(4608, b), 128, 0, s>>>(bank, down, a.x, a.routed, a.shared, a.chosen);
+            else
+                bankDown<Q6K><<<dim3(4608, b), 128, 0, s>>>(bank, down, a.x, a.routed, a.shared, a.chosen);
+            weighted<<<dim3(8, b), 256, 0, s>>>(a.routed, a.coeff, a.shared, a.sg, a.output);
+            return;
+        }
+        expert(n + "ffn_gate_exps.weight", b, a.input, a.act);
+        expert(n + "ffn_up_exps.weight", b, a.input, a.up);
+        swiglu<<<16 * b, 256, 0, s>>>(a.act, a.up);
+        expert(n + "ffn_down_exps.weight", b, a.act, a.routed, true);
+        linear(s, get(n + "ffn_gate_inp_shexp.weight"), a.input, a.sg, b);
+        linear(s, get(n + "ffn_gate_shexp.weight"), a.input, a.act, b);
+        linear(s, get(n + "ffn_up_shexp.weight"), a.input, a.up, b);
+        swiglu<<<2 * b, 256, 0, s>>>(a.act, a.up);
+        linear(s, get(n + "ffn_down_shexp.weight"), a.act, a.shared, b);
+        weighted<<<dim3(8, b), 256, 0, s>>>(a.routed, a.coeff, a.shared, a.sg, a.output);
+    }
+    void layer(int l, int b) {
+        if (laneMixer)
+            require(decoding && (b == 1 || blockWidth(b)), "unsupported lane mixer width");
+        auto n = "blk." + std::to_string(l) + ".";
+        auto &a = *work;
+        if (l == 1)
+            ple(b);
+        bool defer = wide && decoding && (b == 1 || (blockHc && verifyOutput && blockWidth(b)));
+        hc(n + "hc_attn_", b, false, defer && l >= 2);
+        if (features && mixedTaps && l >= 20 && l <= 36 && l % 4 == 0)
+            traceMixed<<<dim3(8, b), 256, 0, s>>>(tokens, a.input, (l - 20) / 4, features, featureOrigin,
+                                                  featureRows);
+        if (l % 4 == 3 || l == 40)
+            qsa(n, l / 4, b);
+        else
+            gdn(n, l - l / 4, b);
+        if (!defer)
+            inject<<<dim3(32, b), 256, 0, s>>>(a.res, a.output, a.lo);
+        hc(n + "hc_ffn_", b, false, defer, true);
+        moe(n, b);
+        if (!defer || l == 0 || l == 39)
+            inject<<<dim3(32, b), 256, 0, s>>>(a.res, a.output, a.lo);
+        if (features && !mixedTaps && l >= 19 && l <= 35 && l % 4 == 3)
+            traceFeatures<<<dim3(8, b), 256, 0, s>>>(tokens, a.res, a.output, a.lo, defer, (l - 19) / 4,
+                                                     features);
+    }
+    // Advance the mapped layers over a strip of prompt chunks. The temporary
+    // residuals use the existing stage allocation, and the first resident bank
+    // is borrowed until its own weights are restored for the remaining layers.
+    // Leave at least one chunk to the ordinary forward path for the final head.
+    void stageSweep(const vector<int> &ids, int pos, int count, int b, Input *all) {
+        if (hostWorkers) {
+            // sweep() joins the stream before the next call can reuse this buffer.
+            const size_t bytes = size_t(count) * b * sizeof(Input);
+            if (!sweepHost.data)
+                sweepHost.alloc(size_t(sweepCapacity()) * chunk * sizeof(Input), true);
+            require(sweepHost.size >= bytes, "host sweep staging too small");
+            auto dst = reinterpret_cast<Input *>(sweepHost.data);
+            {
+                Range r("parallel ngram gather");
+                hostWorkers->run(count * b, [&](size_t lo, size_t hi) {
+                    gatherRows(ids, pos + int(lo), int(hi - lo), dst + lo);
+                });
+            }
+            Range r("bulk ngram transfer");
+            CHECK(cudaMemcpyAsync(all, dst, bytes, cudaMemcpyHostToDevice, s));
+        } else {
+            for (int j = 0; j < count; j++) {
+                gather(ids, pos + j * b, b);
+                CHECK(cudaMemcpyAsync(all + j * b, pinned, b * sizeof(Input), cudaMemcpyHostToDevice, s));
+                sync();
+            }
+        }
+    }
+    int sweep(const vector<int> &ids, int pos, int remaining) {
+        constexpr int width = 8192;
+        int count = std::min((remaining - 1) / chunk, sweepCapacity());
+        if (!sweepMode || count < 2)
+            return 0;
+        int b = chunk, first = model.hostLayers, stop = first + int(pipeline);
+        // A stripe alternates between the first two resident banks. Choose parity
+        // so the last two copies restore both original resident banks in place.
+        auto destination = [&](int l) { return first + (pipeline ? ((l ^ first) & 1) : 0); };
+        auto copyLayer = [&](int l, cudaStream_t stream) {
+            auto bank = model.banks[l], target = model.banks[destination(l)];
+            require(bank.bytes() <= target.bytes(), "stage size");
+            sweepPayload += size_t(bank.bytes()) * 256;
+            ++sweepCopies;
+            CHECK(cudaMemcpyAsync(target.base, bank.backing, size_t(bank.bytes()) * 256, cudaMemcpyHostToDevice,
+                                  stream));
+        };
+        // During prefill the reserved decode slots immediately below staging
+        // have no owner. Resident banks end before those bytes. The stream
+        // joins before phase relocation takes the entire pool back.
+        if (wideSweep)
+            require(!decoding && model.elastic && model.overlayBytes >= 210 * MiB &&
+                        prefill.staging == model.poolBase + model.poolSize,
+                    "wide sweep placement");
+        F rows = (F)(prefill.staging - (wideSweep ? model.extraSlotsBytes : 0));
+        int local = int(sweepSpace() / (b * width * sizeof(float)));
+        auto residual = [&](int j) {
+            return j < local ? rows + j * b * width : reinterpret_cast<F>(sweepExtra) + (j - local) * b * width;
+        };
+        Input *all =
+            sweepInputs ? reinterpret_cast<Input *>(sweepInputs->data) : (Input *)(rows + count * b * width);
+        Range range("prefill layer sweep");
+        stageSweep(ids, pos, count, b, all);
+        for (int l = 0; l <= stop; l++) {
+            if (!pipeline || !l)
+                copyLayer(l, s);
+            else
+                CHECK(cudaStreamWaitEvent(s, joinEvent));
+            sweptBase = model.banks[destination(l)].base;
+            if (pipeline && l < stop) {
+                // The preceding layer no longer needs the other bank.
+                CHECK(cudaEventRecord(forkEvent, s));
+                CHECK(cudaStreamWaitEvent(side, forkEvent));
+                copyLayer(l + 1, side);
+                CHECK(cudaEventRecord(joinEvent, side));
+            }
+            sweptLayer = l;
+            for (int j = 0; j < count; j++) {
+                CHECK(cudaMemcpyAsync(tokens, all + j * b, b * sizeof(Input), cudaMemcpyDeviceToDevice, s));
+                if (l > 0)
+                    CHECK(cudaMemcpyAsync(work->res, residual(j), b * width * 4, cudaMemcpyDeviceToDevice, s));
+                auto step = [&]() {
+                    if (l == 0)
+                        expand<<<dim3(8, b), 256, 0, s>>>(tokens, work->res, work->ngram, nullptr);
+                    if (l == 1)
+                        expand<<<dim3(8, b), 256, 0, s>>>(tokens, work->normalized, work->ngram, nullptr);
+                    if (l < stop)
+                        layer(l, b);
+                    else
+                        for (int i = l; i < 40; i++)
+                            layer(i, b);
+                };
+                if (graph) {
+                    auto &exec = graphs[10000 + l];
+                    if (!exec) {
+                        cudaGraph_t g;
+                        CHECK(cudaStreamBeginCapture(s, cudaStreamCaptureModeThreadLocal));
+                        step();
+                        CHECK(cudaStreamEndCapture(s, &g));
+                        CHECK(cudaGraphInstantiate(&exec, g, 0));
+                        CHECK(cudaGraphDestroy(g));
+                    }
+                    CHECK(cudaGraphLaunch(exec, s));
+                } else
+                    step();
+                if (l < stop)
+                    CHECK(cudaMemcpyAsync(residual(j), work->res, b * width * 4, cudaMemcpyDeviceToDevice, s));
+            }
+        }
+        sweptLayer = -1;
+        sync();
+        return count * b;
+    }
+    void forward(int b, bool head) {
+        require(!strip.data || !decoding || b == 1 || (verifyOutput && b <= decodeRows),
+                "phase workspace exceeded");
+        if (journal && b > 1) {
+            require(decoding && verifyOutput && head && b <= 8, "journal requires block verification");
+            CHECK(cudaMemcpyAsync(&journal->before, state, sizeof(Recurrent), cudaMemcpyDeviceToDevice, s));
+        }
+        auto &a = *work;
+        bool mapped = mappedInput || (decoding && directIO && head && b == 1);
+        expand<<<dim3(8, b), 256, 0, s>>>(mapped ? pinned : tokens, a.res, a.ngram, mapped ? tokens : nullptr);
+        trace("ple", a.ngram, b * 2048);
+        trace("embedding", a.res, 8192 * b);
+        for (int l = 0; l < 40; l++) {
+            layer(l, b);
+            if (!traceDir.empty()) {
+                string key = std::to_string(l);
+                trace("x" + key, a.res, 8192 * b);
+                trace("r" + key, a.chosen, 8 * b);
+                if (l % 4 != 3)
+                    trace("s" + key, state->state[l - l / 4], 32 * 128 * 128);
+            }
+        }
+        require(!alternateMixer, "unbalanced mixer scratch");
+        if (head && verifyOutput) {
+            hc("output_hc_", b, true);
+            if (signedOutput) {
+                auto w=get("output.weight").gpu;
+                if(b==1) {
+                    signedHead<8,1,0,4><<<62080,128,0,s>>>(w,a.input,verifyOutput);
+                    return;
+                }
+                auto buf=prefill.verifyScratch;
+                require(buf && blockWidth(b),"signed head width");
+                packInputs<<<dim3(4,b),128,0,s>>>(a.input,buf,2048,2048);
+                if(b==2) signedHead<1,2,3,6><<<62080,128,0,s>>>(w,(C)buf,verifyOutput);
+                if(b==3) signedHead<4,3,2,8><<<62080,128,0,s>>>(w,(C)buf,verifyOutput);
+                if(b==4) wideSix<1,4,2,1,4><<<62080,128,0,s>>>(w,(C)buf,verifyOutput);
+                if(b==6) signedHead<1,6,0,1><<<62080,128,0,s>>>(w,(C)buf,verifyOutput);
+                if(b==8) signedHead<1,8,0,1><<<62080,128,0,s>>>(w,(C)buf,verifyOutput);
+            } else if (!headLayout)
+                linear(s, get("output.weight"), a.input, verifyOutput, b);
+            else if (vectorHead && blockWidth(b)) {
+                auto buf = prefill.verifyScratch;
+                require(buf != nullptr, "missing verify scratch");
+                packInputs<<<dim3(4, b), 128, 0, s>>>(a.input, buf, 2048, 2048);
+                auto w = get("output.weight").gpu;
+                if (b == 3)
+                    packedHead<2, 3, true><<<62080, 128, 0, s>>>(w, (C)buf, verifyOutput);
+                if (b == 6)
+                    packedHead<1, 6, true><<<62080, 128, 0, s>>>(w, (C)buf, verifyOutput);
+                if (b == 8)
+                    packedHead<1, 8, true><<<62080, 128, 0, s>>>(w, (C)buf, verifyOutput);
+                if (b == 4)
+                    packedHead<2, 4, true><<<62080, 128, 0, s>>>(w, (C)buf, verifyOutput);
+                if (b == 2)
+                    packedHead<4, 2, true><<<62080, 128, 0, s>>>(w, (C)buf, verifyOutput);
+            } else if (b == 8)
+                packedHead<1, 8><<<62080, 128, 0, s>>>(get("output.weight").gpu, a.input, verifyOutput);
+            else if (b == 4)
+                packedHead<2, 4><<<62080, 128, 0, s>>>(get("output.weight").gpu, a.input, verifyOutput);
+            else if (b == 2)
+                packedHead<4, 2><<<62080, 128, 0, s>>>(get("output.weight").gpu, a.input, verifyOutput);
+            else
+                for (int j = 0; j < b; j++)
+                    packedHead<8><<<62080, 128, 0, s>>>(get("output.weight").gpu, a.input + j * 2048,
+                                                        verifyOutput + j * 248320);
+            return;
+        }
+        if (head) {
+            if (b > 1)
+                CHECK(cudaMemcpyAsync(a.res, a.res + (b - 1) * 8192, 8192 * sizeof(float),
+                                      cudaMemcpyDeviceToDevice, s));
+            hc("output_hc_", 1, true);
+            if (signedOutput)
+                signedHead<8,1,0,4><<<62080,128,0,s>>>(get("output.weight").gpu,a.input,logits);
+            else if (headLayout)
+                packedHead<8><<<62080, 128, 0, s>>>(get("output.weight").gpu, a.input, logits);
+            else
+                linear(s, get("output.weight"), a.input, logits, 1);
+            trace("logits", logits, 248320);
+        }
+    }
+    cudaGraphExec_t captured(int b, bool head, bool io) {
+        bool batchIO = decoding && head && verifyList;
+        auto &exec =
+            graphs[(head ? b : -b) + (variant ? 2048 : 0) + (decoding ? 4096 : 0) + (batchIO ? 8192 : 0)];
+        if (!exec) {
+            cudaGraph_t g;
+            CHECK(cudaStreamBeginCapture(s, cudaStreamCaptureModeThreadLocal));
+            if (io && measureStart)
+                CHECK(cudaEventRecordWithFlags(measureStart, s, cudaEventRecordExternal));
+            if (batchIO || (io && !directIO))
+                CHECK(cudaMemcpyAsync(tokens, pinned, b * sizeof(Input), cudaMemcpyHostToDevice, s));
+            forward(b, head);
+            if (batchIO) {
+                static_assert(sizeof(Groups) >= 8 * 485 * 4 * sizeof(MaxPair));
+                auto list = reinterpret_cast<MaxPair *>(groups);
+                candidates<512, true><<<dim3(485, b), 512, 0, s>>>(verifyOutput, list);
+                CHECK(cudaMemcpyAsync(verifyList, list, b * 485 * 4 * sizeof(MaxPair), cudaMemcpyDeviceToHost,
+                                      s));
+            }
+            if (io) {
+                auto shortlist = directIO ? capturedList : (MaxPair *)groups;
+                if (narrowList)
+                    candidates<512><<<485, 512, 0, s>>>(logits, shortlist);
+                else
+                    candidates<128><<<1940, 128, 0, s>>>(logits, shortlist);
+                if (!directIO)
+                    CHECK(cudaMemcpyAsync(capturedList, shortlist,
+                                          (narrowList ? 485 : 1940) * 4 * sizeof(MaxPair),
+                                          cudaMemcpyDeviceToHost, s));
+                if (measureEnd)
+                    CHECK(cudaEventRecordWithFlags(measureEnd, s, cudaEventRecordExternal));
+            }
+            CHECK(cudaStreamEndCapture(s, &g));
+            CHECK(cudaGraphInstantiate(&exec, g, 0));
+            CHECK(cudaGraphDestroy(g));
+        }
+        return exec;
+    }
+    // In a live conversation these positions came from the user or tools.
+    // Every row is committed. Keep the same width and causal update order,
+    // but omit the speculative journal, output projection and sampling.
+    void consumeKnown(const vector<int> &ids, int pos, int count) {
+        require(decoding && graph && !mappedInput && !journalWidth && verifyOutput && decodeRows == 8 &&
+                    pos >= 0 && count > 0 && count % 8 == 0 && pos + count <= cap &&
+                    pos + count <= int(ids.size()) && chunk >= 8,
+                "known input range");
+        Range range("known input");
+        auto saved = journal;
+        journal = nullptr;
+        auto exec = captured(8, false, false);
+        journal = saved;
+        // Each in-flight copy has its own pinned rows. Device tokens are
+        // consumed in order on s. Join before reusing any of the host rows.
+        while (count) {
+            int n = std::min(count, chunk / 8 * 8);
+            gatherRows(ids, pos, n, pinned);
+            for (int offset = 0; offset < n; offset += 8) {
+                CHECK(cudaMemcpyAsync(tokens, pinned + offset, 8 * sizeof(Input), cudaMemcpyHostToDevice, s));
+                CHECK(cudaGraphLaunch(exec, s));
+            }
+            sync();
+            pos += n;
+            count -= n;
+        }
+    }
+    void run(const vector<int> &ids, int pos, int b, bool head, bool wait = true) {
+        require(pos >= 0 && b > 0 && b <= chunk && pos + b <= cap, "capacity");
+        if (journal) {
+            require(!journalWidth, "uncommitted verification");
+            if (b > 1)
+                journalWidth = b;
+        }
+        gather(ids, pos, b);
+        bool io = decoding && capturedList && head && b == 1;
+        bool batchIO = decoding && head && verifyList;
+        if (batchIO)
+            require(b <= 8 && wait && graph, "graph shortlist requires synchronous verifier");
+        if (!mappedInput && !io && !batchIO) {
+            Range range("ngram transfer");
+            CHECK(cudaMemcpyAsync(tokens, pinned, b * sizeof(Input), cudaMemcpyHostToDevice, s));
+        }
+        if (!graph)
+            forward(b, head);
+        else {
+            auto exec = captured(b, head, io);
+            CHECK(cudaGraphLaunch(exec, s));
+        }
+        CHECK(cudaGetLastError());
+        if (wait)
+            sync();
+        if (io && wait && measureStart) {
+            float elapsed = 0;
+            CHECK(cudaEventElapsedTime(&elapsed, measureStart, measureEnd));
+            graphSamples.push_back(elapsed);
+        }
+    }
+};

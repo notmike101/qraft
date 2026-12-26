@@ -1,0 +1,121 @@
+# Warpwren
+
+**A standalone C++17 and CUDA inference engine for Qwen4-35B-A3B on a single 24 GiB RTX 3090.**
+
+Warpwren runs the two-shard Unsloth `UD-Q4_K_XL` checkpoint on Windows. It implements the GGUF loader, tokenizer, model graph, expert cache, CUDA kernels, sampling and speculative decoding. The main program is a local text CLI. A separate experimental executable runs the DFlash2 verifier and multi-turn coding benchmarks.
+
+[Build and run](#build-and-run) · [Benchmarks](#benchmarks) · [Architecture](docs/ARCHITECTURE.md) · [Reproduce the measurements](benchmarks/README.md) · [Optimization history](docs/PERFORMANCE.md)
+
+## What fits on one GPU?
+
+The two model files total about **33.75 GiB**. Warpwren maps the large n-gram embedding table from host memory and retrieves the rows needed for each token. It keeps frequently used experts on the GPU and fetches missing weights from pinned system RAM. The router still chooses eight of 256 experts per layer, plus a shared expert. A rare route never loses its place because its weights are cold.
+
+On the measured system, the v32 experiment streamed **265.57 visible tokens/s** on a fixed 150,000-token coding prompt and **166.88 tokens/s** during a four-turn investigation that grew to 199,194 tokens. Starting from an empty cache took minutes. The distinction matters when choosing between a one-off request and a long-running coding session.
+
+## Benchmarks
+
+One RTX 3090, Intel Core i9-10900KF, 128 GiB DDR4, Windows 11 with WDDM, CUDA 13.3 and driver 621.47. The link ran at **PCIe Gen3 ×8** under load. Timing runs had no profiler attached. All rates below describe a single user.
+
+### Fixed coding prompt at 150K
+
+Each configuration started twice in separate processes. Each process evaluated all 150,000 prompt tokens, generated one answer, then restored that prefix for five further answers. Each answer had 512 positions reserved. The task retrieves a registry value from generated Python source and implements interval merging with tests.
+
+| Metric | v4-slim baseline | v30 | v32 |
+|---|---:|---:|---:|
+| Pooled generation, 12 replies | 152.68 tok/s | 259.92 tok/s | **265.57 tok/s** |
+| Generation after fresh prefill | 151.12 tok/s | 242.11 tok/s | 247.28 tok/s |
+| Generation after prefix reuse | 153.02 tok/s | 264.14 tok/s | 269.90 tok/s |
+| Slowest reply | 151.04 tok/s | 241.99 tok/s | 246.15 tok/s |
+| Mean fresh prefill | 198.96 s | 162.83 s | 162.38 s |
+| Mean time to first token, excluding model load | 200.21 s | 164.16 s | 163.71 s |
+| Median of per-reply p95 token gaps | 6.84 ms | 20.66 ms | 20.19 ms |
+
+**How to read the rate.** We divide 4,250 first-to-last token intervals by the total time spent streaming them. That time fell from 27.84 to 16.00 seconds, a **73.94% increase in throughput**. Including the wait for the first token, v32 delivered 2.30 tok/s on the two fresh requests and 12.41 tok/s across all twelve. Accepted tokens can arrive in bursts, which explains the longer pauses between some tokens.
+
+The fastest v32 reply reached 321.21 tok/s. Only two of twelve exceeded 300, both with the same seed. The experimental goal of 305.351 pooled tok/s with every stream at or above 300 remains open. The ordinary CLI uses a different decode path.
+
+[All 36 measured streams](benchmarks/coding150k.csv) · [Executable and output fingerprints](benchmarks/recordings.json) · [26 development stages](benchmarks/history.csv)
+
+### Coding sessions with tool feedback
+
+These sessions start with source files, investigation history or earlier tool output. The model generates each new reply and gets follow-up questions, test results or tool responses. The table includes short tool calls and capped answers. Each row represents one session.
+
+| Task | Build | Occupied tokens, start → end | Fresh prefill | Median follow-up TTFT | Pooled generation |
+|---|---|---:|---:|---:|---:|
+| Review CUDA expert eviction | v30 | 192,574 → 199,194 | 220.85 s | 2.04 s | 162.01 tok/s |
+| Same investigation | v32 | 192,574 → 199,194 | 219.12 s | 2.01 s | **166.88 tok/s** |
+| Fix duplicate invoice totals | v30 | 251,669 → 253,404 | 286.30 s | 312 ms | 183.84 tok/s |
+| Decide whether a release passes CI | v30 | 248,830 → 251,539 | 284.52 s | 343 ms | 182.66 tok/s |
+| Trace rare experts, 96 protected per layer | v30 | 251,633 → 256,318 | 288.50 s | 2.57 s | 159.35 tok/s |
+| Same discussion, 16 protected | v30 | 251,633 → 256,318 | 290.07 s | 2.36 s | 160.96 tok/s |
+
+The cache investigation averaged 1.81 visible intervals per verification round, versus 3.90 on the fixed prompt. It also requested 24.68 GB of expert weights. The longer context and different text both matter. These measurements cannot isolate a context-length penalty.
+
+**Task quality matters.** The invoice repair failed. The release checker passed 19 revised cases twice, but the model misstated the aggregate speed. The first cache-review answer reached its 1,536-token cap and contained a calculation error. [Per-turn data](benchmarks/sessions.csv) includes EOS, accepted proposals, traffic, latency and individual checks. A passing check can cover just one part of a task.
+
+## How it works
+
+- **Hybrid backbone.** Forty blocks alternate three Gated DeltaNet layers with one sparse attention layer. Four residual streams connect the blocks. The engine handles recurrent state, convolution history, sparse attention pages and n-gram boundaries during restores.
+- **Batched verification.** A five-layer BF16 DFlash2 model proposes up to seven tokens. The target processes the pending token and proposals together, reusing weights across positions. The policy chooses widths of 1, 2, 3, 4, 6 or 8 using confidence and measured costs.
+- **Full target sampling.** The draft uses a prompt-aware subset of 65,536 rows. The target samples over its full 248,320-token vocabulary. On a mismatch it emits the target’s correction and discards speculative state beyond the committed prefix.
+- **CUDA execution.** Custom packed matrix kernels, warp reductions and CUDA Graphs reduce repeated work. The v32 proposal attention path uses TF32 inputs and FP32 accumulation. The target retains its original mixed quantization.
+- **Memory placement.** Prefill and decode use different layouts. The engine moves weights into a resident expert cache after prefill, protects hot entries and overlaps demand transfers with arithmetic where possible.
+
+See [the architecture guide](docs/ARCHITECTURE.md) for source links and [the profiling notes](docs/PERFORMANCE.md) for Nsight results, hardware limits and experiments that lost performance.
+
+## Build and run
+
+### Requirements
+
+- Windows x64, Visual Studio 2022 Build Tools with MSVC and Windows SDK, CUDA Toolkit 13.3, CMake 3.24 or newer and Ninja. The build targets SM 86.
+- PowerShell 7 for the examples. The benchmark tooling also uses Python. The native CLI runs independently of Python.
+- The two [Unsloth Qwen4-35B-A3B GGUF shards](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/baa46a43ed24a6d0a8f058087cab2cae7f4e84cd/UD-Q4_K_XL). The experimental verifier additionally needs the matching [incoai DFlash2 model](https://huggingface.co/incoai/Qwen4-35B-A3B-DFlash2/tree/cb9d9b21871526620506c9a6fb4d3f5ffff1bdc7).
+- Use a free GPU for the long runs. The 150K tests used about 46 GiB of peak process working set and left as little as 748 MiB free on the GPU at stream boundaries. Other cards and smaller RAM configurations are unverified.
+
+### Compile
+
+Open an **x64 Developer PowerShell for VS 2022** with `nvcc`, `cmake` and `ninja` on PATH.
+
+```powershell
+git clone https://github.com/notmike101/warpwren.git
+Set-Location warpwren
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel 2 --target qwen verify host_workers
+ctest --test-dir build -R '^(verify|host_workers)$' --output-on-failure
+```
+
+These two host tests check scheduling and CPU worker behavior. Other tests exercise CUDA, load the model or expect prior campaign artifacts. The original `run.ps1 build` uses the development machine’s Visual Studio path. The commands above use the current developer shell.
+
+### Place the weights
+
+```text
+C:\models\Qwen4-35B-A3B\
+├── UD-Q4_K_XL\
+│   ├── Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+│   └── Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf
+└── DFlash2\
+    └── model.safetensors
+```
+
+The CLI accepts `--root` for another model directory. The speculative research executable expects the exact default paths. Check the [recorded SHA-256 values](benchmarks/README.md#model-files) before using the supplied tensor offsets. Model weights are separate downloads.
+
+### Generate text
+
+```powershell
+.\build\qwen.exe --ctx 4096 --chunk 64 --graph --reuse --tokens 256 --prompt "Write a Python function to merge closed intervals."
+.\build\qwen.exe --ctx 8192 --chunk 64 --sample --seed 17 --tokens 512 --file .\question.txt
+```
+
+Supply UTF-8 user text without chat control tokens. The CLI writes generated text to stdout and timing information to stderr. It defaults to greedy decoding with reasoning off. The sampled benchmark uses temperature 1, top-k 20 and top-p 0.95. A process releases its allocations when it exits. There is no HTTP listener.
+
+For long-context experiments, follow the [benchmark instructions](benchmarks/README.md). They distinguish the baseline CLI, the speculative executable, and the Python agent harness.
+
+## Validation and limitations
+
+The saved v32 and v4-slim runs used the same fixed input and seeds 16–21. They matched on all 4,262 visible token IDs, rendered output bytes and twelve EOS stops. The matched v30 and v32 cache investigations produced the same 4,515 output tokens. These checks establish parity for the recorded inputs. They do not establish general model accuracy. The fixed answers still fail one included assertion and three fractional-input probes across the six seeds.
+
+Warpwren is a research snapshot for this model and hardware. The repository includes the native code, experiments, tests, selected calibration inputs and benchmark tables. Some historical analysis scripts depend on earlier binaries, local fixtures and profiler captures that are absent from the checkout. The documented reproduction paths identify those boundaries.
+
+## Acknowledgments
+
+[Nowayz/strix-qwen4](https://github.com/Nowayz/strix-qwen4) informed the work on feature taps, prefix restoration and grouped expert computation. Its HIP implementation targets Strix Halo. Warpwren executes its own CUDA kernels on NVIDIA hardware. The [original MIT notice](refs/LICENSE) belongs to the Strix reference. The checkpoint and draft are distributed by their respective publishers.

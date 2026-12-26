@@ -1,0 +1,67 @@
+# Anatomy of a request
+
+[Overview](../README.md) · [Benchmark protocol](../benchmarks/README.md) · [Performance](PERFORMANCE.md)
+
+Warpwren specializes in the text backbone of Qwen4-35B-A3B. The deployment constraint is a discrete GPU with less local memory than the size of the checkpoint. The engine changes placement between prompt processing and token generation because they reuse different data.
+
+```mermaid
+flowchart TD
+    A[UTF-8 user text] --> B[Chat template and byte-level BPE]
+    B --> C[Chunked prompt evaluation]
+    W[Memory-mapped GGUF shards] --> C
+    C --> D[Prompt checkpoint and expert placement]
+    D --> E[Pending input]
+    E --> F[DFlash2 proposals]
+    F --> G[Target verification]
+    E --> G
+    H[Pinned expert weights and KV pages] --> I[Device cache]
+    I --> G
+    G --> J[Full-vocabulary target sampling]
+    J --> K[Emit accepted prefix and target correction]
+    K --> L[Retain committed state]
+    L --> E
+```
+
+The direct edge from pending input to target evaluation covers scalar generation. The draft branch is specific to the speculative executable. Both paths execute on the same GPU.
+
+## 1. Load and tokenize
+
+[model.h](../src/model.h) maps the two GGUF v3 shards read-only and checks split metadata, tensor shapes, storage types and bounds. The first file contains the backbone and prediction tensors. The second holds the large `per_layer_token_embd.weight` table. The engine fetches sparse rows for the model’s bigram and trigram features instead of allocating that entire file on the GPU. Use trusted files matching the [recorded layout](../benchmarks/README.md#model-files).
+
+[tokenizer.h](../src/tokenizer.h) implements the byte-level tokenizer and the CLI chat template. [main.cu](../src/main.cu) owns the ordinary single-turn CLI. A user file supplies message text and the engine adds the template. The fixed benchmark creates a separate, deterministic source-code fixture with a known retrieval key.
+
+## 2. Evaluate the backbone
+
+[engine.cuh](../src/engine.cuh) orchestrates forty backbone blocks, each with four gated residual streams. Ten groups of four combine three recurrent Gated DeltaNet blocks with a Qwen Sparse Attention block. The extra native prediction block has a separate [MTP path](../src/mtp.cuh). The v32 measurement uses an external DFlash2 proposer.
+
+| Component | Implementation | What must survive across turns |
+|---|---|---|
+| Gated residual paths | [Mixer](../src/mixer.cuh) | Four streams and their projection order |
+| Recurrent and convolution layers | [Decode](../src/decode.cuh) | Recurrent state and convolution history |
+| Sparse attention | [QSA](../src/qsa.cuh), [page filtering](../src/page_filter.cuh) | Compressed keys, values, selection order and partial block boundaries |
+| Routed experts | [Residency](../src/residency.cuh), [grouped projections](../src/grouped.cuh) | All selected routes and their normalized weights |
+| Prefix reuse | [Checkpoint](../src/checkpoint.h), [KV directory](../src/kvfifo.cuh) | Valid position, token history, cached prefix state and logits |
+
+Sparse attention selects up to 512 blocks of four positions each. This budget is distinct from the number of occupied tokens. The model can retain a long prompt while consulting a sparse subset at each layer.
+
+## 3. Move from prefill to decode
+
+The v32 fixed experiment processes prompt chunks of 256 positions and groups work into layer sweeps. [CPU packers](../src/host_pack.h) arrange quantized weights for the GPU. Temporary allocations can be borrowed during prefill and returned before the draft runs. [Relocation](../src/relocate.cuh) then changes the placement of the experts and prompt pages.
+
+The recorded 150K run started with 18,476,358,848 bytes of device weights and 21,390,950,400 bytes of pinned weights. These values describe allocations at a phase boundary, not the total amount of unique model data. The prompt KV backing used 2,457,600,000 pinned bytes. The expert cache contained 8,824 slots in that run. Capacity depends on available memory and context.
+
+Each layer ranks 256 experts and chooses the top eight. A shared expert contributes separately. Cache protection influences which weights remain available. A missed expert still runs. When a transfer is necessary, the engine can load down-projection weights while the GPU works on gate and up projections.
+
+## 4. Verify a proposed continuation
+
+The [speculative harness](../tests/spec150.cu) captures mixed attention inputs at five target layers, 20, 24, 28, 32 and 36. [DFlash2](../src/dflash.cuh) proposes a continuation. [The width policy](../src/verify_policy.h) chooses how many positions to verify in one target pass. Width eight means one pending input plus seven proposals. At width one the target advances without requiring an accepted draft.
+
+Only the target sampler consumes the live random draws. A proposal can be emitted when it matches the target draw. At the first disagreement, the sampler emits its own token, invalidates the rejected suffix and restores the state for committed inputs. Keeping a recurrent checkpoint matters because resetting the attention position alone cannot restore convolution and DeltaNet history.
+
+[Draft matrix tiles](../src/draft_mma.cuh) use BF16 Tensor Core operations. [Draft attention](../src/draft_window.cuh) uses TF32-rounded operands with FP32 accumulation and normalization in v32. That can change the proposals. The target still uses its own full vocabulary and original weight formats. The [recorded parity checks](PERFORMANCE.md#correctness-checks) cover specific prompts and seeds.
+
+## Reference work
+
+[Nowayz/strix-qwen4](https://github.com/Nowayz/strix-qwen4/tree/f5ecb14eaa5c9ca3b74118a5a9402acdb7a08ecd) informed the investigation of draft feature selection, recurrent prefix restore and expert reuse. Its HIP kernels and AMD performance figures are separate from these measurements. See the [Strix reference notice](../refs/LICENSE).
+
+The [independent numerical oracle](../tests/oracle.py) uses Python and NumPy. The [external comparison script](../tools/reference.ps1) targets a separate local llama.cpp installation. Neither is a dependency of the CUDA inference loop.

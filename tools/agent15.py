@@ -1,0 +1,318 @@
+"""Replay a source investigation, then drive live, dependent turns on the native CUDA engine."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sysconfig
+import time
+
+import bench
+
+FLAGS = "--vocab 65536 --adaptive --split-attn --vector-head --phase --rank --pad-banks --fuse-hc --overlap-qsa --overlap-replay --graph-commit --prompt-vocab --quad --calibrated --router --route-codes --scalar-fast --panels --fast-attn --hc-vec --host-workers 8 --host-load --host-pack --float-matrices --expert-keep 96 --expert-prefix 0.001 --mask-routes --dual-gate --batch-q8 --graph-list --queue-commit --loan --wide-sweep".split()
+EXE = Path("build/agent15/spec150.exe")
+
+
+def save(path, body):
+    path.write_text(body, encoding="utf-8", newline="\n")
+
+
+def dump(path, obj):
+    save(path, json.dumps(obj, indent=2, ensure_ascii=False) + "\n")
+
+
+def engine():
+    intro = """I'm trying to figure out why the numbers in our GPU benchmark report don't match
+the time it actually takes me to get a reply. Trace the path from loading a prompt to
+flushing tokens and reporting throughput. Please keep this a local investigation.
+Any Python fix has to work with iterators too. Our CI pipes rows in once and can't rewind them."""
+    groups = [
+        ("Check the build and the user-facing CLI first.", [Path("CMakeLists.txt"),Path("README.md"),Path("src/main.cu")]),
+        ("Trace tokenization, model loading, prompt staging and sampling.",
+         [Path("src")/s for s in "tokenizer.h model.h benchmark_prompt.h sampling.h host_pack.h host_workers.h checkpoint.h speculation.h".split()]),
+        ("Follow the parts that run during a request, including the device memory planner and attention.",
+         [Path("src")/s for s in "engine.cuh qsa.cuh parallel_select.cuh attention_tile.cuh kvfifo.cuh residency.cuh relocate.cuh".split()]),
+        ("Inspect how weights are staged and batches are computed.",
+         sorted(Path("src").glob("*.cuh"))),
+        ("Compare the decode microbenchmarks and speculative harness with the CLI.",
+         [Path("tests")/s for s in "fast.cu batches.cu spec150.cu proposal.cu block.cu verify.cpp verify_matrix.cu mixer.cu".split()]),
+        ("Check how the actual runs are launched and how the logs and rates are verified.",
+         [Path("tools")/s for s in "bench.py host_samples.py host_summary.py compare150.py spec150.py report150.py".split()]
+         + sorted(Path("tests").glob("*.py"))),
+    ]
+    question = """I've narrowed this down. The HTML report sometimes crashes on empty results and the
+rate seems wrong after a one-token answer. Can you look at the pooled() helper in
+tools/spec_report.py? First get the actual function so we can see what it's doing.
+Reply with just a JSON read request like {"tool":"read","path":"tools/example.py","symbol":"foo"}."""
+    return intro, groups, question
+
+
+def service(root):
+    lib = Path(sysconfig.get_path("stdlib"))
+    def package(folder):
+        return sorted((lib/folder).glob("*.py"))
+    intro = """We've got a flaky production issue. Our gateway deduplicates in-flight requests.
+When a mobile client gives up, a desktop user waiting for the same object sometimes gets
+CancelledError. I can't reproduce it with a single client. Help me trace the asyncio path
+on Windows and check the way the test runner handles cancellation. No changes to Python itself.
+The gateway owner has a separate shutdown path. It needs to be able to cancel the upstream
+task even after we fix this. Our incident runbook calls this the drain deadline."""
+    groups = [
+        ("Trace the task and future state transitions and how timeout scopes work.",
+         [lib/"asyncio"/f for f in ("tasks.py","futures.py","timeouts.py","exceptions.py","taskgroups.py","runners.py")]),
+        ("Check scheduling and delivery of cancellation through the event loop.",
+         [lib/"asyncio"/f for f in ("base_events.py","events.py","locks.py","queues.py","mixins.py","coroutines.py","streams.py")]),
+        ("Follow transport closure through the Windows proactor and selector implementations.",
+         package("asyncio")),
+        ("Check the boundary with the executor and shared work queue.",
+         package("concurrent/futures")+[lib/"threading.py",lib/"queue.py",lib/"selectors.py"]),
+        ("Inspect async test isolation, mock calls and the test runner's exception reporting.",
+         package("unittest")),
+    ]
+    question = """I reduced the gateway code to this. Both callers pass the SAME already-running Task.
+
+# gateway/requests.py
+import asyncio
+
+async def wait_for_reply(shared, timeout):
+    return await asyncio.wait_for(shared, timeout)
+
+Can you reproduce it before suggesting a fix? The local test tool takes one JSON object,
+{"tool":"test","case":"..."} with cases single_client, two_waiters or clean_shutdown.
+Pick the best reproducer. Just send the call for now, the runner will give you the result."""
+    return intro,groups,question
+
+
+def cache_review():
+    _,groups,_ = engine()
+    intro = """I want to get twice the real output speed out of this 3090. A friend suggested
+we only keep the experts we use regularly on the card. Go through our CUDA implementation
+and the tests first, including how layers move between prefill and generation.
+We call the rollback build v4-slim. Keep it available. No changing the model, sampling,
+context or which routes the model actually chooses, even for a rare programming language."""
+    groups.append(("Check the eviction, correctness and byte accounting experiments.",
+                   [Path("tests")/s for s in ("router.cu","relocate.cu","experts.cu","sweep.cu","kvfifo.cu")]
+                   + [Path("tools")/s for s in ("policy150.py","expert13.py","compare_cache13.py","expert_cost14.py","kvtraffic150.py")]))
+    question = """What if we only load the experts that are regularly used and unload the ones
+that aren't? Obviously keep critical ones in. I'm not sure if we're doing this already.
+Can you trace a cache miss from the router through the actual weight load and show me
+what we'd have to change? Point me to files and symbols I can check. Don't edit anything yet."""
+    return intro,groups,question
+
+
+def prepare(root, case, smoke):
+    if case=="hot":
+        from hot_case import prepare as revisit
+        return revisit(root,smoke)
+    if case in ("rollout","ledger"):
+        from tickets30 import prepare as continue_ticket
+        return continue_ticket(root,case,smoke)
+    if case=="transfers":
+        from transfers_case import prepare as catchup
+        return catchup(root,smoke)
+    if case=="reopen":
+        from reopen_case import prepare as resume
+        return resume(root,smoke)
+    root.mkdir()
+    from release_case import scenario
+    from import_case import scenario as invoices
+    from archive_case import scenario as archive
+    from cursor_case import scenario as cursor
+    from retry_case import scenario as retry
+    intro, groups, question = {"retry":retry,"cursor":cursor,"archive":archive,"invoices":invoices,"release":scenario,"report":engine,"async":lambda:service(root),"cache":cache_review}[case]()
+    save(root/"turn-0.txt", intro)
+    save(root/"case.txt",case)
+    entries, seen = [], set()
+    if smoke and case=="archive":
+        groups=[("Check the glob matcher.",[Path(sysconfig.get_path("stdlib"))/"glob.py"])]
+    elif smoke and case=="invoices":
+        groups=[("Inspect how CSV fields become dictionaries.",[Path(sysconfig.get_path("stdlib"))/"csv.py"])]
+    elif smoke:
+        groups = [("Inspect the expert cache.",[Path("src/residency.cuh")])] if case=="cache" else [("Inspect the launcher and host instrumentation.", [Path("tools/bench.py"),Path("tools/host_samples.py")])]
+    for i, (reason, paths) in enumerate(groups):
+        files, names = [], []
+        for path in paths:
+            data = path.read_bytes()
+            sha = hashlib.sha256(data).hexdigest()
+            if sha in seen:
+                continue
+            seen.add(sha)
+            name = path.as_posix() if not path.is_absolute() else "Lib/"+path.relative_to(sysconfig.get_path("stdlib")).as_posix()
+            names.append(name)
+            entries.append(dict(group=i,path=name,sha256=sha,bytes=len(data)))
+            files.append(f"--- {name} ---\n{data.decode('utf-8-sig').replace(chr(13), '')}")
+        assert names
+        save(root/f"action-{i}.txt", reason+"\n"+json.dumps(dict(tool="read_files",paths=names)))
+        body = "read_files returned\n"+"\n".join(files)
+        if i+1 == len(groups):
+            body += "\n\nUser follow-up\n"+question
+        save(root/f"result-{i}.txt", body)
+    dump(root/"manifest.json",entries)
+
+
+def reuse(root, source, case):
+    """Freeze the investigation, never the generated continuation or tool feedback."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]+",source):
+        raise ValueError("expected a previous run label")
+    original = Path("results")/(source+"-inputs")
+    root.mkdir()
+    if (original/"case.txt").exists() and (original/"case.txt").read_text()!=case:
+        raise ValueError("history case mismatch")
+    save(root/"case.txt",case)
+    manifest = json.loads((original/"manifest.json").read_text(encoding="utf-8"))
+    if (case in ("async","invoices","reopen","archive","cursor","retry","ledger")) != all(e["path"].startswith("Lib/") for e in manifest):
+        raise ValueError("choose a source from the same case")
+    for filename in ["manifest.json","turn-0.txt"]:
+        shutil.copyfile(original/filename,root/filename)
+    groups=sorted({int(entry["group"]) for entry in manifest})
+    if case=="reopen":
+        groups.extend(range(len(groups),len(groups)+4))
+    if case in ("transfers","ledger","rollout","hot"):
+        groups=range(len(list(original.glob("action-*.txt"))))
+    for i in groups:
+        for kind in ("action","result"):
+            filename = f"{kind}-{i}.txt"
+            shutil.copyfile(original/filename,root/filename)
+
+
+class Session:
+    def __init__(self, root, case):
+        self.root, self.case = root, case
+        self.count = 6 if case in ("cursor","retry","ledger","rollout") else 4
+        self.offset = 0
+        self.checks = []
+
+    def answer(self, folder):
+        with (folder/"out.txt").open("rb") as f:
+            f.seek(self.offset)
+            answer = f.read().decode("utf-8",errors="replace").replace("\r\n","\n")
+            self.offset = f.tell()
+        assert answer.endswith("\n")
+        save(folder/f"answer-{len(self.checks)}.txt",answer[:-1])
+        return answer[:-1]
+
+    def poll(self, proc, folder):
+        i = len(self.checks)
+        if i>=self.count-1 or f"agent_done={i} " not in (folder/"log.txt").read_text(errors="replace"):
+            return
+        begin = time.perf_counter()
+        from agent_cases import followup
+        answer = self.answer(folder)
+        verdict, message = followup(self.case,i,answer,self.root)
+        save(self.root/f"turn-{i+1}.txt",message)
+        verdict["tool_ms"] = round(1000*(time.perf_counter()-begin),3)
+        self.checks.append(verdict)
+        dump(folder/"checks.json",self.checks)
+        proc.stdin.write(b"next\n")
+        proc.stdin.flush()
+
+    def finish(self, folder):
+        from agent_cases import followup
+        assert len(self.checks)==self.count-1
+        verdict, _ = followup(self.case,self.count-1,self.answer(folder),self.root)
+        self.checks.append(verdict)
+        dump(folder/"checks.json",self.checks)
+        print(json.dumps(self.checks))
+
+
+def main():
+    if not __debug__:
+        raise RuntimeError("Run with assertions enabled")
+    p = argparse.ArgumentParser()
+    p.add_argument("case", choices=["report","async","cache","release","invoices","reopen","archive","cursor","retry","transfers","ledger","rollout","hot"])
+    p.add_argument("name")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--smoke",action="store_true")
+    mode.add_argument("--history",help="reuse only the initial source history from a prior run label")
+    p.add_argument("--accept-fence",action="store_true",help="accept one Markdown JSON block for retry calls")
+    p.add_argument("--count",action="store_true")
+    p.add_argument("--protected-experts",type=int,default=96,help="number of hot slots per layer, 0 to 96")
+    p.add_argument("--draw-trace",action="store_true",help="post-run proposal diagnostic only")
+    p.add_argument("--route-trace",action="store_true",help="collect expert demand for offline analysis only")
+    p.add_argument("--candidate",type=Path,default=EXE,help="path to a compatible custom spec150 build")
+    p.add_argument("--skip-uncertain",action="store_true")
+    p.add_argument("--group-draft",action="store_true")
+    p.add_argument("--host-six",action="store_true")
+    p.add_argument("--split-fill",action="store_true")
+    p.add_argument("--page-filter",action="store_true")
+    p.add_argument("--share-head",action="store_true")
+    p.add_argument("--draft-rows",type=int,default=65536)
+    p.add_argument("--signed-down",action="store_true")
+    p.add_argument("--finish-down",action="store_true")
+    p.add_argument("--tensor-window",action="store_true")
+    p.add_argument("--signed-head",action="store_true")
+    p.add_argument("--draft-tiles",action="store_true")
+    p.add_argument("--bias-gate",action="store_true")
+    p.add_argument("--lane-mixer",action="store_true")
+    p.add_argument("--multi-row",action="store_true")
+    p.add_argument("--interleave-gate",action="store_true")
+    p.add_argument("--prompt-experts",action="store_true")
+    p.add_argument("--single-gate",action="store_true")
+    p.add_argument("--single-overlap",action="store_true")
+    p.add_argument("--static-q8",action="store_true")
+    p.add_argument("--joint-panels",action="store_true")
+    p.add_argument("--byte-gate",action="store_true")
+    p.add_argument("--draft-workspace",action="store_true")
+    p.add_argument("--width-ms")
+    p.add_argument("--marginal-rate",type=int)
+    p.add_argument("--known-input",action="store_true")
+    p.add_argument("--warp-scales",action="store_true")
+    p.add_argument("--window-kv",action="store_true")
+    a = p.parse_args()
+    if a.accept_fence and a.case!="retry":
+        p.error("--accept-fence is specific to retry")
+    if not 0<=a.protected_experts<=96:
+        p.error("long session protection requires at least 64 replaceable slots")
+    flags=FLAGS.copy()
+    if a.draft_rows%256 or not 256<=a.draft_rows<=248320:
+        p.error("draft rows must be a multiple of 256 in [256,248320]")
+    flags[flags.index("--vocab")+1]=str(a.draft_rows)
+    flags[flags.index("--expert-keep")+1]=str(a.protected_experts)
+    if a.split_fill and not a.host_six:
+        p.error("--split-fill needs --host-six")
+    if not re.fullmatch(r"[A-Za-z0-9_-]+",a.name):
+        p.error("use a new run label")
+    root = Path("results")/(a.name+"-inputs")
+    if a.history:
+        reuse(root,a.history,a.case)
+    else:
+        prepare(root,a.case,a.smoke)
+    if a.accept_fence:
+        save(root/"accept-fence.txt","Accept a single fenced JSON object in the tool adapter.")
+    if a.case=="archive":
+        # Stored separately from the prompt so older runs can still be audited.
+        save(root/"preview-v2.txt","Show schema errors and the in-memory file preview.")
+    interactive = a.case in ("cursor","retry","ledger","rollout")
+    opts = ["--agent-session",str(root),"--runs", "6" if interactive else "4",
+            "--max-new", "768" if interactive else "1536"]
+    for flag in ("group_draft","known_input","warp_scales","window_kv","host_six","split_fill","draft_workspace","byte_gate","joint_panels","static_q8","single_gate","single_overlap","page_filter","interleave_gate","prompt_experts","multi_row","lane_mixer","bias_gate","draft_tiles","signed_down","signed_head","finish_down","tensor_window","share_head","skip_uncertain"):
+        if getattr(a,flag):
+            opts.append("--"+flag.replace("_","-"))
+    if a.draw_trace:
+        opts.extend(["--audit-draws",str(Path("results")/(a.name+"-draws.csv"))])
+    if a.route_trace:
+        opts.extend(["--audit-experts",str(Path("results")/(a.name+"-routes.bin"))])
+    if a.width_ms:
+        opts.extend(["--width-ms",a.width_ms])
+    if a.marginal_rate:
+        opts.extend(["--marginal-rate",str(a.marginal_rate)])
+    if a.count:
+        subprocess.run([a.candidate,*flags,*opts,"--count-session"],check=True)
+        return
+    exe = Path("build")/f"v4-{a.name}.exe"
+    if exe.exists() or (Path("results")/a.name).exists():
+        raise FileExistsError(a.name)
+    shutil.copy2(a.candidate,exe)
+    os.environ["QWEN_EXE"] = str(exe)
+    session = Session(root,a.case)
+    bench.run(a.name,flags+opts,on_poll=session.poll)
+    session.finish(Path("results")/a.name)
+    from agent_report import summary
+    summary(a.name)
+
+
+if __name__=="__main__":
+    main()
