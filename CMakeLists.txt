@@ -103,6 +103,10 @@ foreach(branch IN ITEMS gate down)
 endforeach()
 target_compile_definitions(shared_down PRIVATE Q4_DOWN_TILES)
 
+add_executable(routed_tiles EXCLUDE_FROM_ALL tests/prompt_experts.cu)
+target_compile_definitions(routed_tiles PRIVATE ROUTED_TILES)
+target_compile_options(routed_tiles PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+
 add_executable(prompt_experts EXCLUDE_FROM_ALL tests/prompt_experts.cu)
 target_compile_options(prompt_experts PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 

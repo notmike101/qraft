@@ -156,6 +156,7 @@ Read the [sweep and agent measurements](../docs/PREFILL_SWEEPS.md). From the rep
 python tools/opening58.py
 python tools/projections58.py
 python tools/trials58.py
+python tools/routed58.py
 ```
 
 The opening audit checks the archived controls against the historical CSV files, recomputes the per-reply rates, checks the 751 full chunks, and matches the graph node counts to all 851 target rounds. The projection audit checks the two independent CUDA event series and the Nsight Compute counters. The 64-token arm is an exploratory measurement. The trial audit compares both switch settings against the same v57 output fingerprints, per-width counts, transfer volumes and memory checks.
@@ -200,6 +201,15 @@ For diagnostics, pass an existing four-turn cache label to `tools/profile-openin
 ```powershell
 .\tools\profile-opening.ps1 -Label new-opening -Arm agent57-cache-newcontrol
 ncu.bat --profile-from-start off --launch-count 2 --set detailed --export profiles/new-hc build/shape58/prompt_shapes.exe blk.0.hc_attn_down_inject.weight 1
+```
+
+The [expert tile experiment](../docs/PREFILL_SWEEPS.md#wider-routed-expert-tiles) requires the local `results/prefix-150000.bin` frequency table. This harness reads only the historical counts and samples fresh routes. Run each process separately. It emits a bitwise check and times the baseline and five alternatives. The two optional numeric arguments choose the quantization and arm for a single Nsight Compute comparison.
+
+```powershell
+cmake --build build/shape58 --target routed_tiles prompt_experts --parallel 2
+.\build\shape58\routed_tiles.exe > results/routed-new-a.log
+.\build\shape58\routed_tiles.exe > results/routed-new-b.log
+ncu.bat --profile-from-start off --launch-count 2 --set detailed --export profiles/new-routed4 build/shape58/routed_tiles.exe 4 4
 ```
 
 The local-only `export` modes expect the original labels, executable hashes, archive paths and profiler reports. They regenerate published CSVs, so leave them out when checking a public checkout. Keep the raw transcripts and Nsight captures private.

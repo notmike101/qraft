@@ -92,3 +92,20 @@ The [device and host samples](../benchmarks/v58-hardware.csv) give per-process m
 The [unprofiled per-width counters](../benchmarks/v58-rounds.csv) show that widths one and two used **16.41 s** in the archived-binary agent replay. The entire first-to-last budget for 300 tok/s is **15.04 s**. The other widths took another 7.73 s. The replay averaged 1.88 visible intervals per round, compared with 4.17 on the fixed exercise. The fixed run used width eight 186 times out of 510 rounds. The agent used it only 67 times out of 2,404. Forcing wider verification also risks more rejected proposals and rollback work.
 
 The four agent turns requested 22.36 GB of expert weights and 3.64 GB of KV pages. The engine executed every selected expert. These are requested bytes, including requests that can overlap compute. They do not directly give elapsed PCIe time. A prefill-only projection change cannot improve acceptance. The next generation experiment needs to lower the cost of narrow target passes or commit more tokens per round at unchanged target sampling.
+
+## Wider routed expert tiles
+
+The [routed projection experiment](../tests/routed_tiles.cuh) tests an independent change to the 2048 → 512 gate and up products. It uses real GGUF weights from layers 0 and 25. Synthetic inputs and sampled routes use two seeds and historical expert frequencies. Each token selects eight distinct experts. No previous answers or routes enter the verifier. This is a microbenchmark, separate from the switch trials above.
+
+For tiles containing five to eight routes, arm 4 assigns eight output rows per warp, up from four. Each warp reuses the input across twice as many rows, then performs two 32-output reductions in the original order. Tiles containing up to four routes keep their existing kernel. The [timings](../benchmarks/v58-routed.csv) include both kernels. Every arm matched the reference computed from unpacked weights for every output. There are eight comparisons per shape and batch across two processes, two routing seeds and both execution orders. Each compares median CUDA event times for four passes of twelve launches per arm.
+
+| Tensor | Batch | Median reduction, arm 4 | Worst reduction |
+| --- | ---: | ---: | ---: |
+| Q4_K gate | 256 | 5.83% | 5.48% |
+| Q4_K gate | 240 | 5.50% | 4.95% |
+| Q5_K up | 256 | 1.61% | −0.25% |
+| Q5_K up | 240 | 1.60% | 0.47% |
+
+The other arms test a four-row tile with three or four blocks per SM as a launch bound, and conversion of the minimum code through an FP32 mantissa. None outperformed arm 4 across all shapes. The Q5_K result had a small reversal. Only the Q4_K gate cleared a 4% reduction in every group.
+
+[Nsight Compute](../benchmarks/v58-routed-compute.csv) isolates the changed large tile at batch 256 and seed 22. The Q4_K kernel issued 36.82 million global load sectors, down from 68.93 million. DRAM traffic still rose from 81.22 to 90.93 MB. Registers increased from 125 to 254 per thread and achieved occupancy fell from 32.79% to 16.31%. Neither kernel recorded local loads. This shows a tradeoff between input reuse and register pressure. The next full trial should isolate the Q4_K gate and check its interaction with the Q8 switch. A 5.83% reduction for one product cannot be applied to the whole 71.83 s expert total.

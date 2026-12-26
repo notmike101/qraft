@@ -3,6 +3,11 @@
 #include "../src/engine.cuh"
 #include "../src/host_pack.h"
 #include <random>
+#ifdef ROUTED_TILES
+#include "routed_tiles.cuh"
+#include <cuda_profiler_api.h>
+static int sample;
+#endif
 
 template<int T,int N> void measure(Weights &model,int layer,const string &role,const int *counts) {
     constexpr int M=N==512 ? 2048 : 512;
@@ -24,6 +29,9 @@ template<int T,int N> void measure(Weights &model,int layer,const string &role,c
     CHECK(cudaEventCreate(&start));
     CHECK(cudaEventCreate(&stop));
     for (int seed : {22,107}) for(int b : {240,256}) {
+#ifdef ROUTED_TILES
+        if (sample && (b!=256 || seed!=22)) continue;
+#endif
         std::mt19937 rng(seed);
         std::discrete_distribution<int> pick(counts,counts+256);
         auto h=std::make_unique<Groups>();
@@ -41,7 +49,34 @@ template<int T,int N> void measure(Weights &model,int layer,const string &role,c
         vector<float> input(b*4096),out(b*8*M),ref(out.size());
         for(auto &v:input) v=(int(rng()%20379)-10189)/3611.f;
         CHECK(cudaMemcpy(x,input.data(),input.size()*4,cudaMemcpyHostToDevice));
-        auto run=[&](int arm) {
+        auto run=[&](int arm, bool wideOnly=false) {
+#ifdef ROUTED_TILES
+            constexpr int format = T==Q4K ? 1 : 2;
+            static_assert(N==2048 && (T==Q4K || T==Q5K));
+            if (arm < 0) {
+                launchSplit<T,true>(nullptr,groups,raw,x,y,N,M,stride,false,b);
+                return;
+            }
+            // Include the short kernel for exact comparisons and CUDA event timing.
+            // Nsight Compute inspects only the long kernel that changes.
+            switch (arm) {
+            case 0:
+                matrixExpert<T,4,true,8,true,1,false,false,format,2048,2>
+                    <<<dim3(32,b+96),128>>>(groups,packed,x,y,N,M,stride,false);
+                break;
+#define TILE(I,R,L,D) case I: routedTile<T,R,L,D><<<dim3(M/(4*R),b+96),128>>>(groups,packed,x,y); break
+                TILE(1,4,3,false);
+                TILE(2,4,4,false);
+                TILE(3,4,4,true);
+                TILE(4,8,2,false);
+                TILE(5,8,2,true);
+#undef TILE
+            }
+            if (!wideOnly)
+                matrixExpert<T,8,true,4,true,1,true,false,format,2048,2>
+                    <<<dim3(16,256),128>>>(groups,packed,x,y,N,M,stride,false);
+#else
+            (void)wideOnly;
             switch(arm) {
 #define TRY(A,S,D) case A: launchSplit<T,true,(T==Q4K ? 1 : T==Q5K ? 2 : 3),S,D>(nullptr,groups,packed,x,y,N,M,stride,N==512,b); break
                 TRY(0,0,0);
@@ -53,6 +88,7 @@ template<int T,int N> void measure(Weights &model,int layer,const string &role,c
 #undef TRY
                 default: launchSplit<T,true>(nullptr,groups,raw,x,y,N,M,stride,N==512,b);
             }
+#endif
         };
         for(int a=-1;a<6;a++) {
             CHECK(cudaMemset(y,a<0 ? 254 : 255,out.size()*4));
@@ -61,6 +97,16 @@ template<int T,int N> void measure(Weights &model,int layer,const string &role,c
             if(a>=0) require(!memcmp(ref.data(),out.data(),out.size()*4),"prompt expert mismatch");
         }
         printf("exact layer=%d role=%s seed=%d batch=%d count=%zu\n",layer,role.c_str(),seed,b,ref.size());
+#ifdef ROUTED_TILES
+        if (sample) {
+            CHECK(cudaProfilerStart());
+            run(0,true);
+            run(sample,true);
+            CHECK(cudaDeviceSynchronize());
+            CHECK(cudaProfilerStop());
+            break;
+        }
+#endif
         for(int pass=-1;pass<8;pass++) for(int j=0;j<6;j++) {
             int a=pass%2 ? 5-j : j;
             CHECK(cudaEventRecord(start));
@@ -78,7 +124,15 @@ template<int T,int N> void measure(Weights &model,int layer,const string &role,c
     CHECK(cudaEventDestroy(stop));
 }
 
+#ifdef ROUTED_TILES
+int main(int argc, char **argv) try {
+    require(argc==1 || argc==3,"usage: routed_tiles [4|5 arm]");
+    int bits = argc==3 ? std::stoi(argv[1]) : 0;
+    sample = argc==3 ? std::stoi(argv[2]) : 0;
+    require(argc==1 || ((bits==4 || bits==5) && sample>=1 && sample<=5),"invalid tile probe");
+#else
 int main() try {
+#endif
     size_t free,total;
     CHECK(cudaMemGetInfo(&free,&total));
     require(free>20ull*1024*MiB,"GPU busy");
@@ -97,10 +151,15 @@ int main() try {
         }
         require(used>=8 && sum==1200000,"route sample");
     }
+#ifdef ROUTED_TILES
+    if (bits!=5) measure<Q4K,2048>(model,0,"gate",counts[0]);
+    if (bits!=4) measure<Q5K,2048>(model,25,"up",counts[25]);
+#else
     measure<Q4K,2048>(model,0,"gate",counts[0]);
     measure<Q5K,512>(model,0,"down",counts[0]);
     measure<Q5K,2048>(model,25,"up",counts[25]);
     measure<Q6K,512>(model,25,"down",counts[25]);
+#endif
     return 0;
 } catch(const std::exception &err) {
     fprintf(stderr,"%s\n",err.what());
