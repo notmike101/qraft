@@ -1,0 +1,4 @@
+arm,threads,sha256,duration_ns,registers,occupancy_pct,dram_read_bytes,instructions,global_load_sectors,local_load_sectors,l1_hit_pct,l1_throughput_pct,long_scoreboard_pct,mio_throttle_pct,lg_throttle_cycles,l2_hit_pct,sm_pct
+0,256,3dbfae372a3e142f1bf5e5a4b7228a7c5e456bfd990f0b77c8a0e17c62badf6a,18240,54,48.75,2542208,3204544,2730011,0,73.76,52.27,58.88,10.44,0.02,89.14,47.53
+3,128,3dbfae372a3e142f1bf5e5a4b7228a7c5e456bfd990f0b77c8a0e17c62badf6a,19552,52,25.36,2585088,2314304,2429450,0,71.24,33.34,71.61,1.06,0.00,88.57,22.47
+7,128,3dbfae372a3e142f1bf5e5a4b7228a7c5e456bfd990f0b77c8a0e17c62badf6a,27392,46,26.24,2593920,2958064,2429442,0,71.24,21.46,78.68,0.53,0.00,88.59,19.95

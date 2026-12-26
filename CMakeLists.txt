@@ -264,3 +264,6 @@ target_compile_options(panel_tune PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 
 add_executable(cold_gate EXCLUDE_FROM_ALL tests/cold_gate.cu)
 target_compile_options(cold_gate PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+
+add_executable(branch_pairs EXCLUDE_FROM_ALL tests/branch_pairs.cu)
+target_compile_options(branch_pairs PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)

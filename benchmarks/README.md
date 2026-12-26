@@ -34,6 +34,8 @@ for build in ("v4-slim", "v30", "v32", "v33", "v37", "v38", "v39", "v40", "v41",
 
 The stored fingerprints allow comparisons of the records. Independent byte verification requires the original or newly generated outputs. For ID fingerprints, join decimal token IDs with single ASCII spaces and hash the result without a trailing newline. [Process metadata](recordings.json) gives the complete stdout, prompt and binary hashes. Each pair lists the first start before the second.
 
+The [v55 residual projection replay](../docs/BRANCH_PAIRS.md) covers all 78 post-injection matrices. Run `python tools/branches55.py` to check the [timing samples](v55-branches.csv) and [Nsight Compute counters](v55-counters.csv).
+
 The [page allocation study](../docs/PAGE_BUDGET.md) compares [expert placement](v54-placement.csv), [uniform page counts](v54-budget.csv) and [four restored runs](v54-saved.csv). Run `python tools/placement54.py`, `python tools/budget54.py` and `python tools/check54.py` with NumPy. The [GPU checks](v54-fifo-test.txt) cover each FIFO size and long suffix relocation.
 
 Use `python tools/warm54.py` with NumPy to pair the [518 round counts](v54-requests.csv) with the visible gaps in both fresh starts. The [warm comparison](../docs/PAGE_BUDGET.md#where-the-warm-replies-saved-time) separates changes in requested bytes from changes in elapsed time.

@@ -14,6 +14,8 @@ On the measured system, v54 streamed **314.40 visible tokens/s** on a fixed 150,
 
 ### Current experiments
 
+The [v55 residual projection experiment](docs/BRANCH_PAIRS.md) shared a Q8 row across two positions in a warp. The paired kernel executed fewer instructions but took at least 10.8% longer. Warpwren keeps one position per warp.
+
 The [v54 cache experiment](docs/PAGE_BUDGET.md) gives busier attention layers more of the existing 750 MiB of prompt page storage. This cut page requests by 35.02% on the 150K workload. Generation on the restored prefix rose from 316.68 to 319.32 tok/s across two comparisons. On the separate 74-file investigation, the split requested 5.11% more KV data. The uniform layout remains the default. On [seed 17](docs/PAGE_BUDGET.md#where-the-warm-replies-saved-time), the split saved 68.65 MB per start. The reply finished 2.97 ms sooner in one start and 5.85 ms later in the other.
 
 The [v54 down projection tests](docs/DOWN_INPUTS.md) compared 8,960 timing samples from real expert routes. Preparing vector inputs separately took more time than it saved. Splitting repeated experts into smaller groups of output rows also slowed the weighted replay.

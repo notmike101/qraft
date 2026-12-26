@@ -94,6 +94,8 @@ For a change to the KV page budget, preserve the entire suffix and every selecte
 
 Before changing default layer capacities, check the per-turn KV bytes on a separate long conversation. A layout tuned on the fixed 150K prompt [increased transfers on all four turns](docs/PAGE_BUDGET.md#four-turn-agent-session) of the cache review. For a timeline comparison, verify the capacity in every compiled kernel and record the interval from directory lookup to the attention read.
 
+When sharing weights between positions, track the number of independent warps per matrix as well as work per warp. Measure global load sectors and DRAM bytes separately. The [Q8 residual projection test](docs/BRANCH_PAIRS.md) shows how halving the warp count can outweigh instruction savings.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.
