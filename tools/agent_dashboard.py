@@ -207,6 +207,8 @@ def card(run, index=None, turns=None):
         modes.append("Eight-row Q4 prefill expert tiles")
     if report.get("draw_weight"):
         modes.append(f'Draw-aware verification weight {report["draw_weight"]:g}')
+    if report.get("zip_down"):
+        modes.append("Four-route expert down projections")
     if report.get("zip_q8"):
         modes.append("Four-position Q8 attention projections")
     if report.get("shape_q8"):

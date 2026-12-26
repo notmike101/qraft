@@ -164,7 +164,8 @@ __global__ void matrixExpert(const Groups *g, B weights, C x, F y, int n, int m,
             return;
     }
     int row = R * (blockIdx.x * 4 + threadIdx.x / 32), lane = threadIdx.x % 32;
-    int slots[Width], offsets[Width];
+    int slots[Width];
+    [[maybe_unused]] int offsets[Width];
     float sums[R][Width] = {};
 #pragma unroll
     for (int i = 0; i < Width; i++) {
@@ -255,15 +256,25 @@ __global__ void matrixExpert(const Groups *g, B weights, C x, F y, int n, int m,
                 } else
                     a[r] = kWeight<T>(p, j, lane);
             }
+            [[maybe_unused]] float inputs[Width];
+            if constexpr (Zipped) {
+                static_assert(!Vector && Shape == 512 && Width == (Short ? 4 : 8));
+#pragma unroll
+                for (int p = 0; p < Width / 4; ++p) {
+                    int group = Short ? LongDownRows + blockIdx.y : 2 * blockIdx.y + p;
+                    float4 a4 = reinterpret_cast<const float4 *>(x)[group * 512 + k + 32 * j + lane];
+                    inputs[4*p] = a4.x;
+                    inputs[4*p+1] = a4.y;
+                    inputs[4*p+2] = a4.z;
+                    inputs[4*p+3] = a4.w;
+                }
+            }
 #pragma unroll
             for (int i = 0; i < Width; i++) {
                 float v;
-                if constexpr (Zipped) {
-                    static_assert(!Vector && Shape == 512 && Width == (Short ? 4 : 8));
-                    int group = Short ? LongDownRows + blockIdx.y : 2 * blockIdx.y + i / 4;
-                    float4 a4 = reinterpret_cast<const float4 *>(x)[group * 512 + k + 32 * j + lane];
-                    v = i % 4 == 0 ? a4.x : i % 4 == 1 ? a4.y : i % 4 == 2 ? a4.z : a4.w;
-                } else if constexpr (Vector) {
+                if constexpr (Zipped)
+                    v = inputs[i];
+                else if constexpr (Vector) {
                     int group = (offsets[i] - lane + k) / 4 + (j / 4) * 32 + lane;
                     float4 part = ((const float4 *)x)[group];
                     v = j % 4 == 0 ? part.x : j % 4 == 1 ? part.y : j % 4 == 2 ? part.z : part.w;
@@ -332,6 +343,20 @@ inline void launchSplit(cudaStream_t s, const Groups *groups, B w, C x, F y, int
     else
         matrixExpert<Type, 4, Header, 4, false, 1, true, false, Packed, Shape, Decode>
             <<<dim3(m / 16, 256), 128, 0, s>>>(groups, w, x, y, n, m, bytes, down);
+}
+// Use the same two scatter lists for the zipped activations and both products.
+// The caller has checked the packed layout, signed Q6 codes and scratch size.
+template <int Type>
+inline void launchZippedDown(cudaStream_t s, const Groups *groups, B w, C gate, C up, F x, F y, int batch) {
+    static_assert(Type == Q5K || Type == Q6K);
+    constexpr int pack = Type == Q5K ? 2 : 3, bytes = Type == Q5K ? 352 : 420;
+    constexpr int rows = Type == Q5K ? 8 : 4, mode = Type == Q5K ? 2 : 5;
+    activateDown<true><<<dim3(2, LongDownRows + 256), 256, 0, s>>>(groups, gate, up,
+                                                                    reinterpret_cast<float4 *>(x));
+    matrixExpert<Type, rows, Type == Q5K, 8, true, 1, false, false, pack, 512, mode, true>
+        <<<dim3(512 / rows, batch + 96), 128, 0, s>>>(groups, w, x, y, 512, 2048, bytes, true);
+    matrixExpert<Type, 8, Type == Q5K, 4, true, 1, true, false, pack, 512, mode, true>
+        <<<dim3(64, 256), 128, 0, s>>>(groups, w, x, y, 512, 2048, bytes, true);
 }
 #include "routed_tiles.cuh"
 inline void launchGrouped(cudaStream_t s, Groups *groups, const Tensor &a, C x, F y, int b, bool down,

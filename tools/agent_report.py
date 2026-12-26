@@ -136,6 +136,7 @@ def summary(name, *, persist=True):
                   split_pages="--split-pages" in meta["args"],
                   wide_q4="--wide-q4" in meta["args"],
                   draw_weight=float(meta["args"][meta["args"].index("--draw-weight")+1]) if "--draw-weight" in meta["args"] else None,
+                  zip_down="--zip-down" in meta["args"],
                   zip_q8="--zip-q8" in meta["args"],
                   shape_q8="--shape-q8" in meta["args"],
                   pack_mix="--pack-mix" in meta["args"],

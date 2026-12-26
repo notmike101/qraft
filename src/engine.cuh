@@ -1468,17 +1468,35 @@ struct Engine {
             combine<><<<dim3(16, b), 256, 0, s>>>(tokens, a.x, partial, chunks, dst);
         projectOutput(out, dst, a.output, b);
     }
-    void expert(const string &name, int b, C x, F y, bool down = false) {
+    bool zipDown = false;
+    void expert(const string &name, int b, F x, F y, C up = nullptr) {
+        const bool down = up != nullptr;
         Tensor a = get(name);
         int layer = std::stoi(name.substr(4));
         require(!model.hostPacked || (groupedMode && b >= 64 && prefill.splitTiles && !decoding),
                 "packed prefill needs split expert matrices");
+        // The recurrent or attention projection in work->x is dead by the FFN.
+        // Keep the original in-place activation for every non-zipped path.
+        const bool zipped = down && zipDown && !decoding && (b == 256 || b == 240) && groupedMode &&
+                            prefill.splitTiles && prefill.promptExperts && model.hostPacked &&
+                            a.cols == 512 && a.rows == 2048 &&
+                            (a.type == Q5K || (a.type == Q6K && model.hostSix && model.signedSix));
+        if (down && !zipped)
+            swiglu<<<16 * b, 256, 0, s>>>(x, up);
+        auto groupedProduct = [&] {
+            if (!zipped)
+                return launchGrouped(s, groups, a, x, y, b, down, model.hostPacked, model.hostSix, model.signedSix);
+            if (a.type == Q5K)
+                launchZippedDown<Q5K>(s, groups, a.gpu, x, up, work->x, y, b);
+            else
+                launchZippedDown<Q6K>(s, groups, a.gpu, x, up, work->x, y, b);
+        };
         if (decoding || sweptLayer == layer) {
             int plane = down ? 2 : name.find("ffn_up") == string::npos ? 0 : 1;
             Bank bank = decoding ? live[layer] : model.banks[layer];
             a.gpu = (decoding ? bank.base : sweptBase) + bank.offset(plane, decoding ? bank.slots : 256);
             if (groupedMode && b >= 64)
-                launchGrouped(s, groups, a, x, y, b, down, model.hostPacked, model.hostSix, model.signedSix);
+                groupedProduct();
             else
                 linear(s, a, x, y, b, work->chosen, down);
             return;
@@ -1498,7 +1516,7 @@ struct Engine {
             a.gpu = prefill.staging;
         }
         if (groupedMode && b >= 64 && a.type != Q8)
-            launchGrouped(s, groups, a, x, y, b, down, model.hostPacked, model.hostSix, model.signedSix);
+            groupedProduct();
         else
             linear(s, a, x, y, b, work->chosen, down);
     }
@@ -1986,8 +2004,7 @@ struct Engine {
         }
         expert(n + "ffn_gate_exps.weight", b, a.input, a.act);
         expert(n + "ffn_up_exps.weight", b, a.input, a.up);
-        swiglu<<<16 * b, 256, 0, s>>>(a.act, a.up);
-        expert(n + "ffn_down_exps.weight", b, a.act, a.routed, true);
+        expert(n + "ffn_down_exps.weight", b, a.act, a.routed, a.up);
         linear(s, get(n + "ffn_gate_inp_shexp.weight"), a.input, a.sg, b);
         linear(s, get(n + "ffn_gate_shexp.weight"), a.input, a.act, b);
         linear(s, get(n + "ffn_up_shexp.weight"), a.input, a.up, b);

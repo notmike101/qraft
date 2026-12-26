@@ -87,7 +87,7 @@ int main(int argc, char **argv) try {
     bool profile = false, adaptive = false, split = false, vectorHead = false, phase = false, rank = false;
     string promptText, auditPath, drawPath, pagePath, session;
     int Prefix = 150000, Reserve = 512, suffix = 512;
-    bool wideQ4 = false, zipQ8 = false;
+    bool wideQ4 = false, zipQ8 = false, zipDown = false;
     bool shapeQ8 = false, packMix = false, packOutput = false, warpCombine = false;
     bool windowKV = false, splitPages = false, skipUncertain = false;
     bool six = false, splitFill = false, workLoan = false, byteGate = false, joint = false;
@@ -163,6 +163,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--wide-q4") {
             wideQ4 = true;
+            continue;
+        }
+        if (s == "--zip-down") {
+            zipDown = true;
             continue;
         }
         if (s == "--zip-q8") {
@@ -667,6 +671,10 @@ int main(int argc, char **argv) try {
         fprintf(stderr, "shape_q8=1\n");
     require(!promptExperts || (fresh && hostPack), "prompt experts need fresh packed input");
     require(!wideQ4 || promptExperts, "wide Q4 needs packed prompt experts");
+    require(!zipDown || (promptExperts && signedDown), "zipped down needs packed prompt experts and signed Q6");
+    e.zipDown = zipDown;
+    if (zipDown)
+        fprintf(stderr, "zip_down=1\n");
     prefill.promptExperts = promptExperts;
     prefill.wideQ4 = wideQ4;
     if (wideQ4)
