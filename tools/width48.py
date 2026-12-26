@@ -95,9 +95,13 @@ if __name__ == "__main__":
     versions = parser.add_mutually_exclusive_group()
     versions.add_argument("--v49", action="store_true", help="Use linear scheduling trials")
     versions.add_argument("--v50", action="store_true", help="Use queued replay trials")
+    versions.add_argument("--v51", action="store_true", help="Use direct journal trials")
     parser.add_argument("action", nargs="?", choices=["export"])
     args = parser.parse_args()
-    if args.v50:
+    if args.v51:
+        import check51
+        version, audit = "v51", check51
+    elif args.v50:
         import check50
         version, audit = "v50", check50
     elif args.v49:
