@@ -84,3 +84,74 @@ The [per-seed width breakdown](../benchmarks/v49-seed-widths.csv) explains why a
 [Hardware samples](../benchmarks/v49-host.txt) recorded PCIe Gen3 ×8 under load, 100% median GPU utilization during prefill and 98% during generation. The CPU averaged about one logical core during generation. The maximum sampled temperature was 78.72 °C. Peak WDDM process memory reached 22.37 GiB dedicated and 23.03 GiB shared. At least 69.82 GiB of physical RAM remained available in the samples. Requested expert and KV bytes rose from 3.399 and 1.539 GB to 3.458 and 1.571 GB across both starts. Those counts exclude unrelated traffic.
 
 Independent integer probes passed. The generated assertion on seed 17 and the fractional probes on seeds 17, 19 and 20 still failed. Identical outputs preserve those errors. The original [v4-slim fallback](../benchmarks/v4-args.json) and [v48 prices](../benchmarks/v48-args.json) remain available.
+
+## Four-turn coding investigation
+
+The v49 run used the same 74 files and four turns as v48. The frozen input grew from 192,574 to 199,194 occupied tokens. All 4,515 visible IDs, rendered bytes, task checks and stops matched v48. The first answer hit its output cap with the same calculation error. The other three reached EOS.
+
+| Turn | Tokens | Occupied | First token | Visible tok/s |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 1,536 | 194,110 | 211.68 s | 172.60 |
+| 2 | 612 | 195,328 | 1.61 s | 183.56 |
+| 3 | 1,185 | 197,260 | 1.82 s | 192.92 |
+| 4 | 1,182 | 199,194 | 1.84 s | 182.33 |
+
+Generation moved from 179.87 to **181.63 tok/s** (+0.98%). Each configuration has one session. Prefill took 210.29 s. The median follow-up first token took 1.82 s. The three follow-ups delivered 140.41 tok/s including those waits. Including load and prefill, all four turns took 254.44 s for 17.74 tok/s. The v48 process finished in 253.00 s at 17.85 tok/s. Generation alone took 243 ms less with the new schedule.
+
+The [width breakdown](../benchmarks/v49-session-widths.csv) shows that v49 spent 24.92% of agent verification time on widths four through eight, versus 71.12% during fixed verification. The actual agent round count changed from 2,525 to 2,420. The historical replay used an older draft and cannot predict that count exactly. Generation requested 22.326 GB of expert weights and 3.454 GB of KV data. At least 812 MiB of GPU memory remained free at reply boundaries. The [session table](../benchmarks/sessions.csv) identifies the linear schedule as `agent48-cache-linear` because both experiments used the same binary.
+
+### Delivery within replies
+
+The [interactive pacing report](../benchmarks/README.md#compare-delivery-within-a-reply) plots consecutive windows of 64 intervals inside a single reply. The ten warm streams exceeded the pooled goal together, but pauses over 20 ms became more frequent on both workloads. The longest gap on the coding session rose from 50.64 to 55.39 ms.
+
+| Session | Pooled tok/s | Slowest window | Median window | Longest gap | Gaps over 20 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fixed v48 | 299.05 | 191.37 | 323.12 | 34.66 ms | 24 |
+| Fixed v49 | 301.28 | 188.85 | 322.21 | 34.33 ms | 30 |
+| Agent v48 | 179.87 | 105.17 | 182.54 | 50.64 ms | 34 |
+| Agent v49 | 181.63 | 106.99 | 183.39 | 55.39 ms | 38 |
+
+## NVIDIA Nsight
+
+Two [Nsight Systems captures](../benchmarks/v49-trace.csv) traced four rounds on the 150K saved prefix. The archived executables matched the qualification hash. Both traces executed widths 3, 8, 4 and 1 and recorded 4,569 kernels. The two rules happened to select the same widths in that window. These profiles describe the work inside those rounds. Use the unprofiled sessions to compare the schedules.
+
+| Group | v48 summed kernel time | v49 summed kernel time |
+| --- | ---: | ---: |
+| Expert products | 12.682 ms | 12.754 ms |
+| Other matrix products | 9.422 ms | 9.479 ms |
+| Residual mixing | 5.862 ms | 5.910 ms |
+| Draft | 5.117 ms | 5.080 ms |
+
+The v49 kernel activity covered 45.00 ms of a 57.05 ms span. Durations in the table can overlap. Profiling adds overhead. Nsight Compute measured the fifth Q4_K `tiledGate` launch on a width-six block replay at 79.62 µs. It read 49.46 MB from DRAM, used 64 registers per thread and reached 60.23% achieved occupancy. SM throughput was 72.03% and DRAM throughput was 67.38%. The launch recorded 9,899,866 global load sectors, zero local load sectors and 31,326,720 warp instructions. This diagnostic reserves additional memory and does not report live generation speed.
+
+The [clock comparison](../benchmarks/v49-clocks.csv) takes the last twelve samples in each process with GPU utilization of at least 90% and over 22,000 MiB used. The two restored-prefix linear runs had median SM clocks of 1,710 and 1,680 MHz, versus 1,635 and 1,627.5 MHz after full prefill. The median memory clock was 9,701 MHz for all six runs. The samples are device-wide and cannot attribute the throughput difference to clocks alone. No power or clock settings changed.
+
+## Reconciliation and reproduction
+
+The [anchor audit](../benchmarks/v49-anchors.csv) compares two diagnostics with the same inputs, one for each rule. At each position the stored committed feature hash matched. The draft confidence vector differed at 1,709 of 2,131 positions and the number of matching proposals differed at four positions. Those differences did not change any of the 518 round boundaries for the linear policy. The source of the confidence variation has not been isolated.
+
+One width decision changed. At zero-based position 162 of seed 19, the estimated benefit of advancing from four to six positions was 0.750815 tokens on the earlier history and 0.740989 on the new history. The decision threshold is 0.75. Both runs missed the first proposal and advanced by one token. Offline replay is useful for screening candidates. Check observed widths before attributing a speed difference to a predicted change in work.
+
+From the repository root, use these commands with assertions enabled. They read the public benchmark files without a GPU.
+
+```powershell
+python tools/policy49.py
+python tools/check49.py
+python tools/check49.py budget
+python tools/width48.py --v49
+python tools/trace49.py
+python tools/anchors49.py
+python tools/pace_report.py --v49
+```
+
+The native `verify` test checks 32,768 combinations of confidence and calibration against an independent sum of marginal utilities. It also checks the tie rule, all six widths, the old price table and malformed settings. Run the [CPU checks](../AGENTS.md#development-commands) before repeating the [150K experiment](../benchmarks/README.md#fixed-150k-experiment).
+
+Use the original v48 options with `--width-ms 8,9.5,11,12.5,15.5,18.5 --marginal-rate 250` replacing the two old values. For the four-turn agent test, pass `-WidthMs '8,9.5,11,12.5,15.5,18.5' -MarginalRate 250` to the v48 launcher. The saved checkpoint, raw prompts, exact four-turn inputs, profiler captures and original binary archives stay local. To verify the original local logs use `python tools/check49.py fixed` and `python tools/check49.py agent`.
+
+The original Nsight commands used the following labels. Choose fresh labels when repeating captures. The block test samples the fifth matching kernel in the captured region. Both Systems captures use the full target and the actual adaptive policy.
+
+```powershell
+.\tools\profile19.ps1 -Arm v48-mix -Label v49-normal -DraftRows 24576
+.\tools\profile19.ps1 -Arm v49-linear -Label v49-linear-trace -DraftRows 24576
+ncu.bat --profile-from-start off --kernel-name-base function --kernel-name tiledGate --launch-skip 4 --launch-count 1 --metrics dram__bytes_read.sum,dram__bytes_write.sum,smsp__inst_executed.sum,l1tex__t_sectors_pipe_lsu_mem_global_op_ld.sum,l1tex__t_sectors_pipe_lsu_mem_local_op_ld.sum --section SpeedOfLight --section LaunchStats --section Occupancy --section WarpStateStats --section MemoryWorkloadAnalysis --export profiles/v49-gate build/live48/blockcost.exe --mix-rows-profile
+```

@@ -1,8 +1,66 @@
 #include "../src/speculation.h"
+#include "../src/verify_policy.h"
 #include <stdexcept>
 #include "../src/prefill_chunks.h"
 #include "../src/code_rows.h"
 #include <sstream>
+
+static void checkVerifyPolicy() {
+    VerifyPolicy linear;
+    linear.costs("8,9.5,11,12.5,15.5,18.5");
+    linear.marginal = .25;
+    if (!linear.intermediate() || !linear.custom)
+        throw std::runtime_error("missing intermediate widths");
+
+    // Four exact squares yield dyadic probabilities with or without calibration.
+    // Compare the generic utility against the sum of marginal contributions,
+    // charging 1.5 ms * .25 tokens/ms per additional verified position.
+    constexpr double raw[] = {0., .25, .5625, 1.};
+    constexpr double calibrated[] = {0., .125, .421875, 1.};
+    unsigned selected = 0;
+    for (bool adjust : {false, true}) {
+        for (int mask = 0; mask < (1 << 14); ++mask) {
+            double confidence[7];
+            double chance = 1, value = 0, best = 0;
+            int wanted = 1;
+            for (int i = 0; i < 7; ++i) {
+                int choice = (mask >> (2 * i)) & 3;
+                confidence[i] = raw[choice];
+                chance *= adjust ? calibrated[choice] : raw[choice];
+                value += chance - .375;
+                int width = i + 2;
+                if (width != 5 && width != 7 && value > best) {
+                    best = value;
+                    wanted = width;
+                }
+            }
+            if (linear.choose(confidence, adjust) != wanted)
+                throw std::runtime_error("linear verification costs");
+            selected |= 1u << wanted;
+        }
+    }
+    if (selected != 0b101011110u)
+        throw std::runtime_error("verification width coverage");
+    double tie[7] = {.375, 1, 1, 1, 1, 1, 1};
+    if (linear.choose(tie, false) != 1)
+        throw std::runtime_error("equal utilities should retain the shorter batch");
+
+    VerifyPolicy previous;
+    previous.costs("9.9,12.0,14.1,15.8,19.8,23.6");
+    previous.marginal = .225;
+    double pair[7] = {.5625, 0, 0, 0, 0, 0, 0};
+    if (previous.choose(pair, true) != 1 || linear.choose(pair, true) != 2)
+        throw std::runtime_error("verification price boundary");
+    for (const char *bad : {"8,9.5,11,12.5,15.5", "0,1,2,3,4,5", "8,-1,11,12,15,18",
+                            "8,9,11,12,15,18,21", "8,9,11,12,15,18ms"}) {
+        try {
+            VerifyPolicy invalid;
+            invalid.costs(bad);
+            throw std::runtime_error("invalid verification cost accepted");
+        } catch (const std::invalid_argument &) {
+        }
+    }
+}
 
 static void checkCodeRows() {
     using proposal::codeRows;
@@ -86,6 +144,7 @@ static void checkPrefillPlan() {
     static_assert(prefillPlan(318, 256, false).next == 256);
 }
 int main() {
+    checkVerifyPolicy();
     checkCodeRows();
     checkPrefillPlan();
     checkCacheSweep();

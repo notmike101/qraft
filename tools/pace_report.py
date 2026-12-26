@@ -59,8 +59,12 @@ def panel(label, gaps):
     </section>"""
 
 
-def generate(v48=False):
-    if v48:
+def generate(v48=False, v49=False):
+    if v49:
+        from pacing49 import AGENT, BASE, LIVE, combined
+        previous, current = "v48", "v49"
+        data = combined()
+    elif v48:
         from pacing48 import AGENT, BASE, LIVE, combined
         previous, current = "v47", "v48"
         data = combined()
@@ -83,6 +87,8 @@ def generate(v48=False):
     output = Path(f"results/{current}-pacing.html")
     output.parent.mkdir(exist_ok=True)
     experiment = "changing residual gate tiles" if v48 else "batching the PLE projections"
+    if v49:
+        experiment = "repricing verification batches"
     page = """<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Warpwren · Token pacing</title>
 <style>
@@ -116,5 +122,7 @@ if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("enable assertions")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--v48", action="store_true", help="Compare v47 and v48")
-    generate(parser.parse_args().v48)
+    versions = parser.add_mutually_exclusive_group()
+    versions.add_argument("--v48", action="store_true", help="Compare v47 and v48")
+    versions.add_argument("--v49", action="store_true", help="Compare v48 and v49")
+    generate(**vars(parser.parse_args()))

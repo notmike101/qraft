@@ -120,6 +120,8 @@ The [v44 expert schedules](COLD_GATES.md) separated resident and missing gate pr
 
 ## Generation in a growing session
 
+The [v49 investigation](VERIFY_COSTS.md#four-turn-coding-investigation) streamed at 181.63 tok/s. The three follow-ups delivered 140.41 tok/s including first-token waits. The entire process delivered 17.74 tok/s including load and prefill.
+
 The [v48 investigation](MIX_ROWS.md#four-turn-coding-investigation) streamed at 179.87 tok/s. Including the follow-up waits reduced those requests to 139.45 tok/s. Across the whole process including load and prefill, the rate was 17.85 tok/s.
 
 The [v47 four-turn investigation](PLE_ROWS.md#four-turn-coding-investigation) reached 179.46 tok/s. Follow-ups including first-token waits reached 138.80 tok/s. A [rolling comparison](PLE_ROWS.md#delivery-within-each-reply) shows how bursts and pauses affect shorter stretches of output.

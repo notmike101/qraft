@@ -1,0 +1,7 @@
+seed,tokens,feature_hash_changes,confidence_changes,match_length_changes,predicted_rounds,actual_rounds,shared_anchors,width_changes,advance_changes,changed_anchor,predicted_gain,observed_gain
+16,380,0,329,2,94,94,94,0,0,,,
+17,483,0,417,1,133,133,133,0,0,,,
+18,349,0,289,0,82,82,82,0,0,,,
+19,284,0,252,1,69,69,69,1,0,162,0.7508151261360771,0.7409892345713177
+20,365,0,305,0,90,90,90,0,0,,,
+21,270,0,117,0,50,50,50,0,0,,,
