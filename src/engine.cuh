@@ -510,7 +510,7 @@ struct Engine {
     bool overlapDown = false, byteGate = false;
     bool laneUp = false, laneDown = false;
     bool interleaveGate = false, multiRow = false;
-    bool tileNorm = false, groupThree = false;
+    bool tileNorm = false, groupThree = false, shiftGate = false;
     bool laneMixer = false, biasGate = false, signedOutput = false, finishDown = false;
     void packSignedOutput() {
         require(decoding && !signedOutput && headLayout && vectorHead && verifyOutput, "signed head transition");
@@ -1424,6 +1424,14 @@ struct Engine {
                                 else
                                     tiledGate<Q5K,128,8,2,5,1,0,4,0,1>
                                         <<<grid,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen,peers,8*b);
+                            } else if (shiftGate && b >= 4) {
+                                dim3 interleaved(128,8*b+(b+1)/2);
+                                if (bank.gate == 589824)
+                                    tiledGate<Q4K,128,8,4,17,2,2,8,2>
+                                        <<<interleaved,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen,peers,8*b);
+                                else
+                                    tiledGate<Q5K,128,8,2,17,2,2,8>
+                                        <<<interleaved,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen,peers,8*b);
                             } else if (finishGate && biasGate && bank.gate == 589824) {
                                 if (b >= 4)
                                     tiledGate<Q4K,128,8,4,5,2,2,8,2>

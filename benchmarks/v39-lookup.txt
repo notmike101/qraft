@@ -1,0 +1,24 @@
+v38-three pooled 277.278 low 251.1 rounds/proposed/accepted/misses/kv 545 1867 1586 890 94321 draft/verify ms 886.6 6615.1 free MiB 682.0 widths {1: 106, 2: 69, 3: 58, 4: 86, 6: 79, 8: 147}
+v39-draw pooled 277.9675 low 254.93 rounds/proposed/accepted/misses/kv 545 1867 1586 890 94321 draft/verify ms 883.7 6602.7 free MiB 682.0 widths {1: 106, 2: 69, 3: 58, 4: 86, 6: 79, 8: 147}
+Equal input, generated IDs, rendered bytes, seeds and stopping points
+Matched schedules, prior settings, rollback counts, expert and KV fill requests.
+Estimated baseline for six replies 7784.73 ms
+match_length width uses accepted estimated_ms_saved
+3 4 141 184 -469.43
+3 6 134 195 -796.86
+3 8 127 203 -1150.28
+4 4 64 90 -151.53
+4 6 61 92 -326.33
+4 8 55 99 -429.61
+6 4 37 61 -49.35
+6 6 34 63 -134.72
+6 8 29 69 -157.37
+8 4 20 40 -24.95
+8 6 18 41 -69.19
+8 8 14 46 -51.74
+12 4 6 15 6.78
+12 6 4 17 17.25
+12 8 4 17 2.51
+16 4 1 3 4.94
+16 6 1 3 1.63
+16 8 1 3 -2.05

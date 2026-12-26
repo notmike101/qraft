@@ -83,7 +83,7 @@ struct TargetSampler {
 int main(int argc, char **argv) try {
     VerifyPolicy policy;
     int vocab = 65536;
-    bool launchClock = false, tileNorm = false, groupThree = false;
+    bool launchClock = false, tileNorm = false, groupThree = false, shiftGate = false;
     bool profile = false, adaptive = false, split = false, vectorHead = false, phase = false, rank = false;
     string promptText, auditPath, drawPath, session;
     int Prefix = 150000, Reserve = 512, suffix = 512;
@@ -111,6 +111,10 @@ int main(int argc, char **argv) try {
     for (int i = 1; i < argc; i++) {
         string s = argv[i];
         // Keep the main option chain below MSVC's nested block limit.
+        if (s == "--shift-gate") {
+            shiftGate = true;
+            continue;
+        }
         if (s == "--group-three") {
             groupThree = true;
             continue;
@@ -425,6 +429,10 @@ int main(int argc, char **argv) try {
     e.tileNorm = tileNorm;
     require(!groupThree || (masks && finishGate && finishDown && phase),
             "three-position groups require masked routing, gate and down reductions, and relocation");
+    require(!shiftGate || finishGate, "shifted gate needs the packed gate reduction");
+    e.shiftGate = shiftGate;
+    if (shiftGate)
+        fprintf(stderr, "shift_gate=1\n");
     e.groupThree = groupThree;
     if (groupThree)
         fprintf(stderr, "group_three=1\n");

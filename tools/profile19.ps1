@@ -1,6 +1,7 @@
-param([switch]$Scalar,[ValidatePattern('^[a-z0-9-]+$')][string]$Label='v19-reference32',
+param([switch]$Scalar,[switch]$WidthEight,[ValidatePattern('^[a-z0-9-]+$')][string]$Label='v19-reference32',
       [ValidatePattern('^[a-z0-9-]+$')][string]$Arm='v18-stage-marg')
 $ErrorActionPreference='Stop'
+if ($Scalar -and $WidthEight) {throw 'choose one trace width'}
 Set-Location "$PSScriptRoot\.."
 if(Get-Process -Name qwen,v2-*,v3-*,v4-*,v5-*,v6-*,v7-*,spec150,verify_matrix,attention,batches,relocate,experts,fast,mixer,llama*,ninfer*,strata,ollama,ncu,nsys,blockcost,gate_tiles,proposal -ErrorAction SilentlyContinue){throw 'busy'}
 if([int](nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits) -lt 23000){throw 'GPU busy'}
@@ -16,11 +17,12 @@ $opts=$id.args[1..($id.args.Count-1)]
 # Diagnostic only. Keep room for CUDA graph tracing. The full target and the
 # 65,536-row unprofiled experiments are unchanged.
 $opts[[array]::IndexOf($opts, '--vocab') + 1] = '32768'
-if ($Scalar) {
+if ($Scalar -or $WidthEight) {
     $costIndex=[array]::IndexOf($opts,'--width-ms')
-    if ($costIndex -lt 0) { throw 'scalar trace requires explicit width prices' }
-    # Preserve intermediate-width setup but make scalar the only profitable width.
-    $opts[$costIndex+1]='9.9,0,1000,0,1000,0'
+    if ($costIndex -lt 0) { throw 'fixed-width trace requires explicit width prices' }
+    # Keep the intermediate-width paths available for graph setup. Make a
+    # single width win regardless of draft confidence in the captured range.
+    $opts[$costIndex+1] = if ($WidthEight) { '1000,0,1000,0,1000,1' } else { '9.9,0,1000,0,1000,0' }
 }
 $opts | ConvertTo-Json | Set-Content "$base.args" -Encoding utf8
 & $ns profile -t cuda,nvtx --sample=none --cpuctxsw=none --cuda-graph-trace=node --capture-range=cudaProfilerApi --capture-range-end=stop -o $base $binary @opts --profile --runs 1 > "$base.out" 2> "$base.log"

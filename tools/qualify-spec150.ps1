@@ -33,6 +33,7 @@ param(
     [switch]$FinishPanel,
     [switch]$TileNorm,
     [switch]$GroupThree,
+    [switch]$ShiftGate,
     [switch]$ShareHead,
     [switch]$InterleaveGate,
     [switch]$PromptExperts,
@@ -96,6 +97,7 @@ try {
     if ($FinishPanel) { $options += '--finish-panel' }
     if ($TileNorm) { $options += '--tile-norm' }
     if ($GroupThree) { $options += '--group-three' }
+    if ($ShiftGate) { $options += '--shift-gate' }
     if ($MultiRow) { $options += '--multi-row' }
     if ($PromptExperts) { $options += '--prompt-experts' }
     if ($SingleGate) { $options += '--single-gate' }

@@ -1,0 +1,20 @@
+v39-wide32 build/v4-v39-wide32.exe 5123 kernels
+span ms 83.783 kernel active 72.525 no kernel 11.259 overlap 2.555
+Expert products 480 23.683 ms 31.54 % of summed kernel time
+Matrix products 740 13.958 ms 18.59 % of summed kernel time
+HC 980 8.239 ms 10.97 % of summed kernel time
+QSA 440 6.632 ms 8.83 % of summed kernel time
+Output and sample 8 5.69 ms 7.58 % of summed kernel time
+Draft 885 5.539 ms 7.38 % of summed kernel time
+Bank and KV cache 384 4.287 ms 5.71 % of summed kernel time
+DeltaNet and convolution 852 4.285 ms 5.71 % of summed kernel time
+Routing 320 2.673 ms 3.56 % of summed kernel time
+Other 34 0.093 ms 0.12 % of summed kernel time
+windowDots 20 calls 0.273 ms
+windowValues 20 calls 0.244 ms
+normalizeWindow 20 calls 0.055 ms
+copyKind 1 12 copies 78496 bytes 0.0327 ms
+copyKind 2 12 copies 528896 bytes 0.1008 ms
+copyKind 8 300 copies 1107542016 bytes 1.6266 ms
+tiledGate width 8 ms 14.281103
+rowDown width 8 ms 9.043583

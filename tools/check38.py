@@ -151,8 +151,8 @@ def compare_widths(path):
             print(kind, w, f"{old:.3f}", f"{new:.3f}", f"{100 * (new / old - 1):.3f}")
 
 
-def blocks():
-    profile, rollback = [(ROOT / ("v38-" + name + ".log")).read_text(encoding="utf-8-sig")
+def blocks(version="v38"):
+    profile, rollback = [(ROOT / (version + "-" + name + ".log")).read_text(encoding="utf-8-sig")
                          for name in ("profile", "rollback")]
     for width in (1, 2, 3, 4, 6, 8):
         assert f"exact width={width} logits=5959680" in profile

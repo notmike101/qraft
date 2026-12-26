@@ -94,6 +94,44 @@ template<int Type> void launchGate(int l,int b,int arm,cudaStream_t s) {
         TRY(12,8,2,6);
         TRY(13,8,2,3);
     }
+#elif defined(Q4_WIDE_GATE)
+    #define ARGS h.bank,h.gate,h.up,p->input,p->result,p->slots,p->peers,8*b
+    #define TRY(ID,K,U,M) case ID: \
+        tiledGate<Type,128,K,U,M,2,2,8,(Type==Q4K?2:0)><<<dim3(128,8*b+(b+1)/2),128,0,s>>>(ARGS); break
+    constexpr int baseline = Type == Q4K ? 4 : 2;
+    switch (arm) {
+        TRY(0,8,baseline,5);
+#ifdef Q4_PERM_GATE
+        TRY(1,8,baseline,16);
+        TRY(2,8,baseline,17);
+        TRY(3,8,baseline,18);
+        TRY(4,8,baseline,19);
+        TRY(5,8,baseline,20);
+        TRY(6,8,baseline,21);
+        TRY(7,8,(Type==Q4K?2:4),17);
+        TRY(8,8,(Type==Q4K?2:4),20);
+        TRY(9,8,1,17);
+        TRY(10,8,1,20);
+        TRY(11,7,baseline,17);
+        TRY(12,7,baseline,20);
+        TRY(13,8,8,17);
+#else
+        TRY(1,8,baseline,12);
+        TRY(2,8,baseline,13);
+        TRY(3,8,baseline,(Type==Q4K?14:15));
+        TRY(4,8,1,12);
+        TRY(5,8,(Type==Q4K?2:4),12);
+        TRY(6,8,8,12);
+        TRY(7,7,baseline,12);
+        TRY(8,9,baseline,12);
+        TRY(9,8,1,13);
+        TRY(10,8,(Type==Q4K?2:4),13);
+        TRY(11,8,8,13);
+        TRY(12,7,baseline,13);
+        TRY(13,9,baseline,13);
+#endif
+        default: throw std::runtime_error("invalid gate experiment");
+    }
 #elif defined(Q4_REDUCE_GATE)
     #define ARGS h.bank,h.gate,h.up,p->input,p->result,p->slots,p->peers,8*b
     #define TRY(ID,K,U,F) case ID: \

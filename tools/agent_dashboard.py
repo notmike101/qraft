@@ -185,6 +185,8 @@ def card(run, index=None, turns=None):
         modes.append("Tiled residual normalization")
     if report.get("group_three"):
         modes.append("Three-position expert groups")
+    if report.get("shift_gate"):
+        modes.append("Shifted gate products")
     if report.get("row_aging"):
         modes.append("Age experts per processed row")
     if report.get("route_trace"):

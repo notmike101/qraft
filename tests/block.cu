@@ -115,7 +115,8 @@ int main(int argc, char **argv) try {
     bool laneUp = option == "--lane-up" || option == "--lane-both";
     bool laneDown = option == "--lane-down" || option == "--lane-both";
     bool singleOverlap = option == "--single-overlap";
-    bool groupThree = option == "--group-three";
+    bool shiftGate = option == "--shift-gate";
+    bool groupThree = shiftGate || option == "--group-three";
     bool tileNorm = groupThree || option == "--tile-norm";
     bool reductions = tileNorm || option == "--reductions";
     bool finishDown = reductions || option == "--finish-down";
@@ -299,6 +300,7 @@ int main(int argc, char **argv) try {
             e.finishGate=e.finishPanel=reductions;
             e.tileNorm=tileNorm;
             e.groupThree=groupThree;
+            e.shiftGate=shiftGate;
             e.finishDown=finishDown;
             if(finishDown || option=="--signed-six") e.packSignedOutput();
             printf("signed_six planes=%d head=%d\n",planes,int(e.signedOutput));
@@ -315,7 +317,12 @@ int main(int argc, char **argv) try {
         for (int offset : {24, 96, 168}) for (int b : {1}) {
 #else
         for (int offset : {24, 96}) for (int b : {2,3,4,6,8}) {
+#ifdef Q4_WIDE_GATE
+            require(groupThree, "wide gate screen requires --group-three");
+            if (b < 4 || (profile && b != 8)) continue;
+#else
             if (profile && b!=6) continue;
+#endif
 #endif
             require(cp.restore(seq)==150000,"gate replay restore");
             for (int pos=0;pos<offset;pos+=8) e.run(seq,150000+pos,8,true);

@@ -55,6 +55,47 @@ template <int Type> struct PackedExpertTile {
         int s = __byte_perm(sc[j / 4], 0u, 0x4440u + j % 4);
         int b = __byte_perm(mn[j / 4], 0u, 0x4440u + j % 4);
         int l = quant(j);
+        if constexpr (Mode >= 12 && Mode <= 21) {
+            // Keep some quant bits in place. A product p shifted left by h
+            // represents exactly 2^(23-h) + p when added to this float's
+            // bit pattern. The largest product is 63*15 (Q4) or 63*31 (Q5).
+            // Both fit in the significand with h <= 12.
+            constexpr int Bits = Type == Q4K ? 4 : 5;
+            constexpr int Group = Mode == 16 || Mode == 19 ? 1 :
+                                  Mode == 13 || Mode == 18 || Mode == 21 ? 2 :
+                                  Mode == 14 ? 3 : Mode == 15 ? 4 : (Type == Q4K ? 4 : 3);
+            int shift = (j % Group) * Bits;
+            unsigned word = words >> (Bits * (j / Group) * Group);
+            if constexpr (Type == Q5K) {
+                // The first six quants occupy 30 bits of words. The last
+                // pair spans the two remaining bits and the side byte.
+                if (j >= 6) {
+                    word = (words >> 30) | (high << 2);
+                    shift = (j - 6) * 5;
+                } else if (shift > 12) {
+                    word = words >> (j * 5);
+                    shift = 0;
+                }
+            }
+            unsigned raw = word & (((1u << Bits) - 1) << shift);
+            if constexpr (Group == 1) {
+                raw = l;
+                shift = 0;
+            }
+            unsigned base = 0x4b000000u - (unsigned(shift) << 23);
+            float value = __uint_as_float(base + unsigned(s) * raw) - __uint_as_float(base);
+            // Compare immediate selectors with the original PRMT spelling.
+            // The thread index varies only in bytes that are never selected.
+            unsigned bits;
+            if constexpr (Mode >= 19)
+                bits = __byte_perm(mn[j / 4], 0x4b000000u | (threadIdx.x & 255), 0x7550u + j % 4);
+            else if constexpr (Mode >= 16)
+                bits = __byte_perm(0x4b000000u, mn[j / 4], 0x3004u + j % 4);
+            else
+                bits = __byte_perm(mn[j / 4], 0x4b000000u, 0x7440u + j % 4);
+            float bf = __uint_as_float(bits);
+            return d * value - __fmaf_rn(m, bf, -8388608.f * m);
+        }
         if constexpr (Mode >= 4 && Mode <= 9) {
             // A byte permute builds the exact FP32 value 2^23 + bias.
             // Multiplication by 2^23 is exact for all finite half scales.
