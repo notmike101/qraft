@@ -14,6 +14,8 @@ On the measured system, v55 streamed **315.50 visible tokens/s** on a fixed 150,
 
 ### Current experiments
 
+The [v56 batch size study](docs/BATCH_COSTS.md) tested three alternatives to the linear price curve. On a restored prefix, the slowest of twelve replies reached 304.40 tok/s with the selected schedule. Those runs skip prompt processing.
+
 The [v55 proposal table](docs/DRAFT_COVERAGE.md) gives DFlash2 26,624 candidate rows. The target still samples all 248,320. Seed 20 needed two fewer verification rounds per start, saving most of the 46.91 ms gained over v54. The [full-reply Nsight study](docs/WARM_REPLY.md) shows why a batch of eight can cost more late in the slowest reply. The router picked more distinct experts and attention requested more pages.
 
 The [v55 residual projection experiment](docs/BRANCH_PAIRS.md) shared a Q8 row across two positions in a warp. The paired kernel executed fewer instructions but took at least 10.8% longer. Warpwren keeps one position per warp.

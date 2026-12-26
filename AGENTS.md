@@ -100,6 +100,8 @@ For a full warm capture, use [the reply profiler](docs/WARM_REPLY.md) and count 
 
 When changing the proposal table, keep the ranking independent of generated answers. Compare target IDs and bytes even if the draft schedules differ. Measure actual expert slots separately for restored and fresh starts. A [larger table](docs/DRAFT_COVERAGE.md) reduced restored capacity while leaving fresh capacity unchanged.
 
+For a price search, validate the predictions against observed batch counts in both orders. Use the [batch cost replay](docs/BATCH_COSTS.md) to check the sum of verified positions and accepted proposals. Report the worst individual reply alongside the pooled rate. Separate estimates from restored and fresh measurements.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.
