@@ -64,6 +64,8 @@ For sparse attention changes, compare the entire score buffer, including masked 
 
 For expert kernels, time Q5_K and Q6_K layers separately at each affected width. Include the shared expert output in byte comparisons and check all 257 FP32 router scores before selection. For independent switches, run both single changes and the combination in opposite orders with the same binary. [Router and down projections](docs/EXPERT_PANELS.md) explains the tests. Run `python tools/check43.py` for the offline screen.
 
+For concurrent expert fills, exercise both empty and full miss sets. Compare the gate outputs and all three weight planes, including repeated routes that need a second group. In traces measure the interval from lookup to down projection as well as overlap. Separate profiler output names from block test logs. The [transfer study](docs/COLD_GATES.md) shows why more concurrent work can still take longer.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

@@ -76,7 +76,7 @@ __device__ __forceinline__ void selectRoutes(C logits, int *ids, F weights) {
 // Age every expert at the same rate. Never evict an expert used in this step.
 // The selected slots replace the original routed IDs only after lookup.
 template <bool Pair = false, bool Quad = false, bool Select = false, bool Mask = false,
-          bool Once = false>
+          bool Once = false, bool Partition = false>
 __global__ void lookupBank(Directory *d, int *ids, float decay = .985f, int active = 8, int *peer = nullptr,
                            C logits = nullptr, F coeff = nullptr, Byte *audit = nullptr) {
     int e = threadIdx.x;
@@ -96,6 +96,7 @@ __global__ void lookupBank(Directory *d, int *ids, float decay = .985f, int acti
     if (!e)
         count = 0;
     __syncthreads();
+    [[maybe_unused]] bool cold = false;
     if (e < active) {
         int id = ids[e];
         // Diagnostic only. Preserve the logical route before bank remapping,
@@ -107,6 +108,7 @@ __global__ void lookupBank(Directory *d, int *ids, float decay = .985f, int acti
             first = atomicOr(wanted + id, 1ull << e) == 0;
         else
             first = atomicAdd(wanted + id, 1) == 0;
+        if constexpr (Partition) cold = d->slot[id] < 0;
         if (first && d->slot[id] < 0)
             misses[atomicAdd(&count, 1)] = id;
     }
@@ -159,6 +161,19 @@ __global__ void lookupBank(Directory *d, int *ids, float decay = .985f, int acti
         d->faults += count;
         d->calls += active / 8;
     }
+    if constexpr (Partition) {
+        static_assert(Mask && Pair && Select);
+        // At most eight distinct positions use an expert. The pair-only
+        // path is used at width two. The other widths group four at a time.
+        if (e < count) {
+            auto mask = wanted[misses[e]];
+            int first = __ffsll(mask);
+#pragma unroll
+            for (int step = 0; step < (Quad ? 4 : 2); ++step)
+                mask &= mask - 1;
+            peer[128 + e] = first | (__ffsll(mask) << 8);
+        }
+    }
     if constexpr (Mask) {
         static_assert(Pair);
         // The set bits are all occurrences of this expert in token order.
@@ -181,6 +196,8 @@ __global__ void lookupBank(Directory *d, int *ids, float decay = .985f, int acti
                 }
             }
             peer[e] = code;
+            if constexpr (Partition)
+                peer[64 + e] = cold ? -1 : code;
         }
     } else if constexpr (Pair) {
         // Each logical expert occurs at most once per token. Pair

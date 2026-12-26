@@ -10,6 +10,7 @@
 #include "decode.cuh"
 #include "route_panel.cuh"
 #include "panel_down.cuh"
+#include "cold_gate.cuh"
 #include "relocate.cuh"
 #include "mixer.cuh"
 #include "verify_hc.cuh"
@@ -516,6 +517,7 @@ struct Engine {
     bool interleaveGate = false, multiRow = false;
     bool rowQ8 = false, scorePanel = false;
     bool panelDownEnabled = false, routePanelEnabled = false;
+    int coldGates = 0;
     bool tileNorm = false, groupThree = false, shiftGate = false, tileOutput = false;
     bool laneMixer = false, biasGate = false, signedOutput = false, finishDown = false;
     void packSignedOutput() {
@@ -1307,6 +1309,9 @@ struct Engine {
         const bool scalarRoute = singleOverlap && decoding && b == 1;
         require(!scalarRoute || (combined && jointExpert && overlapDown), "single fill needs fused scalar experts");
         const bool splitFill = overlapDown && (batchRoute || scalarRoute);
+        const bool partition = coldGates && batchRoute;
+        require(!partition || (splitFill && maskRoutes && quadRoutes && groupThree && !rowAging && byteGate &&
+                               verifyPairs && codes && b <= 8), "cold gates require masked verifier groups");
         require(!splitFill || (side && model.hostSix && bankLayout && dualGate && verifyDown && verifyPairs &&
                               !pooled && fusedExperts && bankMode), "split bank requires dual verifier");
         {
@@ -1361,7 +1366,14 @@ struct Engine {
                             // With three positions a selected expert occurs at most three times.
                             // The quad descriptor already names its third position twice.
                             const bool largerGroups = b >= 4 || (groupThree && b == 3);
-                            if (rowAging) {
+                            if (partition) {
+                                if (largerGroups)
+                                    lookupBank<true, true, true, true, false, true><<<1, 256, 0, s>>>(
+                                        d, a.chosen, decay, b * 8, peer, a.router, a.coeff, audit);
+                                else
+                                    lookupBank<true, false, true, true, false, true><<<1, 256, 0, s>>>(
+                                        d, a.chosen, decay, b * 8, peer, a.router, a.coeff, audit);
+                            } else if (rowAging) {
                                 // Age by processed rows. Credit each fetched or resident expert
                                 // once per group. A scalar lookup already has those semantics.
                                 const float retention = float(std::pow(.999, b));
@@ -1397,7 +1409,13 @@ struct Engine {
                         require(b == 1 || (verifyOutput && !pooled && (verifyPairs || !codes) && jointExpert &&
                                            combined && fusedExperts && oneStep),
                                 "packed verification requires per-layer fused banks");
-                        if (splitFill) {
+                        if (partition) {
+                            CHECK(cudaEventRecord(forkEvent, s));
+                            CHECK(cudaStreamWaitEvent(side, forkEvent));
+                            launchColdGate(coldGates, side, live[l], d, a.input, a.x,
+                                           reinterpret_cast<const int *>(a.up));
+                            CHECK(cudaEventRecord(joinEvent, side));
+                        } else if (splitFill) {
                             copyPlanes<0><<<dim3(8, 1, 2), 128, 0, s>>>(live[l], d);
                             CHECK(cudaEventRecord(forkEvent, s));
                             CHECK(cudaStreamWaitEvent(side, forkEvent));
@@ -1441,7 +1459,8 @@ struct Engine {
                 // Each plane is ready before its consumer, including split fills.
                 dim3 upGrid(72 * b, 32), downGrid(32 * b, 64);
                 if (verifyPairs) {
-                    auto peers = reinterpret_cast<const int *>(a.up);
+                    // Only the gate skips cold slots. Down uses the full table after joining.
+                    auto peers = reinterpret_cast<const int *>(a.up) + (partition ? 64 : 0);
                     if (dualGate && codes) {
                         dim3 grid(128, 9 * b);
                         if (byteGate) {

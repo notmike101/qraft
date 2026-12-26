@@ -39,6 +39,8 @@ param(
     [switch]$ScorePanel,
     [switch]$RoutePanel,
     [switch]$PanelDown,
+    [switch]$ColdGate,
+    [switch]$ColdSeparate,
     [switch]$ShareHead,
     [switch]$InterleaveGate,
     [switch]$PromptExperts,
@@ -108,6 +110,8 @@ try {
     if ($ScorePanel) { $options += '--score-panel' }
     if ($RoutePanel) { $options += '--route-panel' }
     if ($PanelDown) { $options += '--panel-down' }
+    if ($ColdGate) { $options += '--cold-gate' }
+    if ($ColdSeparate) { $options += '--cold-separate' }
     if ($MultiRow) { $options += '--multi-row' }
     if ($PromptExperts) { $options += '--prompt-experts' }
     if ($SingleGate) { $options += '--single-gate' }

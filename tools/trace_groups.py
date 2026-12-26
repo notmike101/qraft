@@ -16,6 +16,7 @@ CATEGORIES = {
     'DeltaNet and convolution': 'prepareOne delta gated prepare convolution pleGate',
     'Output and sample': 'packedHead signedHead wideSix tileHead candidates',
     'Bank and KV cache': 'loadPackedBank copyPlanes resolveBlock fill',
+    'Missing gates and fills': 'coldGate',
     'Draft': 'draftTile Kernel2 dotScores groupDots gatherValues windowDots normalizeWindow windowValues combineValues rms cast splitKreduce_kernel rotate conv shortlist mergeRuns gate publishAccepted stageAccepted embed'
 }
 CATS = {k:category for category,keys in CATEGORIES.items() for k in keys.split()}

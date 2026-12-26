@@ -56,6 +56,8 @@ Each layer ranks 256 experts and chooses the top eight. A shared expert contribu
 
 During verification, `--route-panel` lets neighboring positions reuse [FP32 router weights](../src/route_panel.cuh). With six or eight positions, each warp computes two scores for the same row. The top-eight selection still sees all 256 scores per position. The shared gate has its own score. With `--panel-down`, the [down projection](../src/panel_down.cuh) reuses each shared expert weight across two or four positions and keeps routed outputs in their original slots. Both changes apply after prompt evaluation. See the [kernel measurements](EXPERT_PANELS.md).
 
+With [concurrent fills](COLD_GATES.md), the router records which experts were absent before assigning cache slots. The main stream runs the shared expert and resident gates while a second stream handles the missing weights and gates. Each stream owns different output slots. A CUDA event joins the two before the down projection reads the complete route table. The default path still copies the gate and up weights before starting the gate products.
+
 ## 4. Verify a proposed continuation
 
 The [speculative harness](../tests/spec150.cu) captures mixed attention inputs at five target layers, 20, 24, 28, 32 and 36. [DFlash2](../src/dflash.cuh) proposes a continuation. [The width policy](../src/verify_policy.h) chooses how many positions to verify in one target pass. Width eight means one pending input plus seven proposals. At width one the target advances without requiring an accepted draft.

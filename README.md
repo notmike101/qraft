@@ -14,6 +14,8 @@ On the measured system, v43 streamed **286.07 visible tokens/s** on a fixed 150,
 
 ### Current experiments
 
+The [v44 transfer experiment](docs/COLD_GATES.md) starts work on resident experts while missing weights arrive from host memory. On a restored 150K prompt, separating copies from computation improved generation by 0.39%. Fusing them into one kernel reduced throughput by 0.32%. Both schedules preserve every route.
+
 The [v43 expert experiment](docs/EXPERT_PANELS.md) reuses weights across positions in the FP32 router and shared expert. With eight positions, the isolated router took 39% less time. The down projection took 11% less time in Q5_K layers and 10% less in Q6_K layers. The engine still executes all eight routed experts and the shared expert. Across all twelve fixed replies, generation improved by 1.49% over v42.
 
 [Which experts should stay in VRAM?](docs/EXPERT_PANELS.md#keeping-recently-used-experts-resident) In an offline replay, keeping recently used experts longer saved 892 loads in the four-turn coding session and only one in the fixed benchmark. The measured builds keep the existing cache policy.

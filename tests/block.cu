@@ -115,7 +115,8 @@ int main(int argc, char **argv) try {
     bool laneUp = option == "--lane-up" || option == "--lane-both";
     bool laneDown = option == "--lane-down" || option == "--lane-both";
     bool singleOverlap = option == "--single-overlap";
-    bool expertPanels = option == "--expert-panels";
+    int coldGates = option == "--cold-gate" ? 1 : option == "--cold-separate" ? 2 : 0;
+    bool expertPanels = coldGates || option == "--expert-panels";
     bool scorePanel = expertPanels || option == "--score-panel";
     bool rowQ8 = scorePanel || option == "--row-q8";
     bool tileOutput = rowQ8 || option == "--tile-head";
@@ -309,6 +310,7 @@ int main(int argc, char **argv) try {
             e.rowQ8=rowQ8;
             e.scorePanel=scorePanel;
             e.panelDownEnabled=e.routePanelEnabled=expertPanels;
+            e.coldGates=coldGates;
             e.finishDown=finishDown;
             if(finishDown || option=="--signed-six") e.packSignedOutput();
             printf("signed_six planes=%d head=%d\n",planes,int(e.signedOutput));

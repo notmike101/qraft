@@ -46,6 +46,8 @@ The [wide-gate study](../docs/SHIFT_GATE.md) compares [shifted products](v39-gat
 
 The [tiled vocabulary study](../docs/TILED_HEAD.md) includes [saved-prefix comparisons](v40-saved.txt), [verification times by width](v40-widths.csv), [fresh prefill segments](v40-prefill.csv), [round costs](v40-cost.txt) and [hardware readings](v40-host.txt). Use `python tools/check40.py` to check the isolated samples and `python tools/check40.py timing` to compare verification times. The scheduled sweep bytes count the uploads recorded by the engine. The GPU TX and RX samples cover the whole device.
 
+The [v44 transfer experiment](../docs/COLD_GATES.md) compares [CUDA graph timings](v44-gate.csv), [request frequencies](v44-demand.csv), [Nsight Systems traces](v44-traces.txt) and [Nsight Compute counters](v44-counters.txt). The saved-prefix [streams](v44-streams.csv), [per-width timings](v44-widths.csv) and [audit](v44-saved.txt) use the full draft vocabulary. Recompute the summaries with `python tools/check44.py`, `python tools/check44.py screen` and `python tools/demand44.py`.
+
 The [v43 Nsight Systems traces](v43-trace.txt) show which fill kernels overlap other GPU work. The [expert retention replay](v43-recent.csv) estimates requested bytes for nine eviction windows. Run `python tools/recent43.py` to compare them with recorded misses and traffic without local weights or route logs.
 
 The [v42 expert replay](v42-reuse.csv) compares recent use and long-term frequency under the same protected slots. Run `python tools/check42.py traffic` for an offline check. The [Nsight Systems summary](v42-trace.txt) shows the two forced-width profiles.

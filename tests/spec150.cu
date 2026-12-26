@@ -91,6 +91,7 @@ int main(int argc, char **argv) try {
     bool six = false, splitFill = false, workLoan = false, byteGate = false, joint = false;
     bool signedDown = false, signedHeadFlag = false, tileOutput = false, rowQ8 = false, scorePanel = false;
     bool routePanels = false, downPanels = false;
+    int coldGates = 0;
     bool finishDown = false, tensorWindow = false;
     bool finishGate = false, finishPanel = false, rowAging = false;
     bool draftTiles = false, multiRow = false, shareHead = false, laneMixer = false, biasGate = false;
@@ -112,6 +113,11 @@ int main(int argc, char **argv) try {
     for (int i = 1; i < argc; i++) {
         string s = argv[i];
         // Keep the main option chain below MSVC's nested block limit.
+        if (s == "--cold-gate" || s == "--cold-separate") {
+            require(!coldGates, "choose one cold gate mode");
+            coldGates = s == "--cold-gate" ? 1 : 2;
+            continue;
+        }
         if (s == "--route-panel") {
             routePanels = true;
             continue;
@@ -455,6 +461,10 @@ int main(int argc, char **argv) try {
     require(!rowQ8 || (panels && joint && finishPanel), "row Q8 requires packed joint panels");
     require(!downPanels || (multiRow && groupThree && finishDown), "down panels require grouped multi-row experts");
     require(!routePanels || router, "route panels require the batched router");
+    require(!coldGates || (splitFill && byteGate && groupThree && !rowAging), "cold gate options");
+    e.coldGates = coldGates;
+    if (coldGates)
+        fprintf(stderr, "cold_gate=%d\n", coldGates);
     e.routePanelEnabled = routePanels;
     e.panelDownEnabled = downPanels;
     if (routePanels)

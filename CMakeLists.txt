@@ -225,3 +225,6 @@ target_compile_options(route_panel PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>
 add_executable(panel_tune EXCLUDE_FROM_ALL tests/gate_tiles.cu)
 target_compile_definitions(panel_tune PRIVATE Q4_DOWN_TILES Q4_ROW_BENCH Q4_PANEL_DOWN Q4_PANEL_TUNE)
 target_compile_options(panel_tune PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+
+add_executable(cold_gate EXCLUDE_FROM_ALL tests/cold_gate.cu)
+target_compile_options(cold_gate PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)

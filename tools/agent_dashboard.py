@@ -197,6 +197,10 @@ def card(run, index=None, turns=None):
         modes.append("Batched router scores")
     if report.get("panel_down"):
         modes.append("Shared expert down projections")
+    if report.get("cold_gate"):
+        modes.append("Fused cold expert staging")
+    if report.get("cold_separate"):
+        modes.append("Concurrent resident and missing gates")
     if report.get("row_aging"):
         modes.append("Age experts per processed row")
     if report.get("route_trace"):

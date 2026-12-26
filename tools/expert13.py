@@ -66,7 +66,7 @@ def capacities(prior, sizes, budget, minimum=192):
     return cap
 
 
-def simulate(seq, cap, prior, protect=0, decay=.999, factor=256., lazy=0, host=11, lru=False):
+def simulate(seq, cap, prior, protect=0, decay=.999, factor=256., lazy=0, host=11, lru=False, observe=None):
     # Always protect ALL active experts in this block. New entries cannot be evicted.
     rank=np.argsort(np.argsort(-prior,axis=1,kind="stable"),axis=1)
     loaded = cap.copy()
@@ -84,6 +84,8 @@ def simulate(seq, cap, prior, protect=0, decay=.999, factor=256., lazy=0, host=1
             if lru: heat[active]=total
             else: heat=(heat.astype(float)*float(np.float32(decay))+w).astype(np.float32)
             misses=(active & ~slots).sum(1)
+            if observe is not None:
+                observe(r, w, misses)
             for l in np.flatnonzero(misses):
                 faults[r,l]+=misses[l]
                 drop=misses[l]+loaded[l]-cap[l]
