@@ -74,6 +74,8 @@ Before changing recurrent state ownership, test both starting buffers and all re
 
 For dense BF16 projections, preserve each lane’s FP32 accumulation and reduction order. Time the scalar case and odd batch widths separately. Check the actual full-vocabulary outputs after testing individual matrices. The [PLE benchmark](docs/PLE_ROWS.md) includes both levels of testing.
 
+For residual gates, compare both attention and FFN matrices with poisoned output buffers. Test odd widths and both state banks. In an adaptive profile, match each layer to its actual verification width and use interval unions for overlapping kernels. Keep kernel durations separate from the measured payload. See [residual gate timings](docs/MIX_ROWS.md).
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

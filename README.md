@@ -14,6 +14,8 @@ On the measured system, v47 streamed **298.23 visible tokens/s** on a fixed 150,
 
 ### Current experiments
 
+The [v48 residual gate experiment](docs/MIX_ROWS.md) reduces the work assigned to each warp at selected widths. The width-two projection took 15% less time in isolation. In four restored-prefix runs the full engine averaged 304.00 tok/s with the change and 302.58 without it. The control runs varied more than that difference.
+
 The [batched PLE experiment](docs/PLE_ROWS.md) reuses each BF16 embedding projection weight across speculative positions. In isolation the larger projection fell from 300 to 72 µs at width eight. Width one keeps the scalar kernel.
 
 The [v46 verifier](docs/STATE_BANKS.md) rotates between two existing DeltaNet state buffers. In opposite-order tests with the same saved 150K prefix, generation rose from 297.13 to 301.31 tok/s. The change avoided 35.99 GB of GPU-local copies across six replies. A separate prefill option temporarily stores activations in attention cache rows before they are needed. This cut scheduled weight uploads from 35.03 to 17.52 GB per fresh prompt. Mean prefill fell from 156.67 to 155.13 seconds.
