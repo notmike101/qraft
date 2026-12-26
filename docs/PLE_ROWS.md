@@ -103,3 +103,31 @@ The pooled threshold of 305.351 tok/s requires 332.14 ms less streaming time. Th
 [Hardware readings](../benchmarks/v47-host.txt) showed PCIe Gen3 ×8 under load, median GPU utilization of 100% during prefill and 98% during generation in each start, and a maximum sampled temperature of 78.53 °C. WDDM recorded peaks of 22.37 GiB dedicated and 23.03 GiB shared. At least 69.96 GiB of physical RAM remained available in the host samples. CPU use during generation averaged about one logical core. The engine requested 3.399 GB of expert and 1.539 GB of KV transfers across both starts, unchanged from v46. These are application counts, separate from device-wide PCIe samples.
 
 Independent integer probes passed. The same generated assertion failed for seed 17 and the same fractional cases failed for seeds 17, 19 and 20. Identical output on this prompt does not establish general accuracy. For raw log checks use `python tools/check47.py fixed`. The [benchmark guide](../benchmarks/README.md) includes the unchanged v4-slim fallback.
+
+## Four-turn coding investigation
+
+The frozen 74-file investigation started at 192,574 tokens. Each turn added tool feedback or answered a question about caching and data movement. With the same v47 executable, all four replies matched v46 on 4,515 visible tokens, rendered bytes, stops, checks and cache requests. The first reply hit its length cap and retained a calculation error. Later replies stopped at EOS.
+
+| Task | Final context | Output tokens | v46 tok/s | v47 tok/s |
+| --- | ---: | ---: | ---: | ---: |
+| Cache trace | 194,110 | 1,536 | 170.40 | 171.37 |
+| Traffic analysis | 195,328 | 612 | 180.78 | 181.00 |
+| Throughput bound | 197,260 | 1,185 | 188.34 | 188.30 |
+| Handoff | 199,194 | 1,182 | 179.67 | 181.24 |
+
+Pooled visible generation rose 0.44%, from 178.67 to 179.46 tok/s. Total first-to-last streaming time fell by 110.78 ms over four replies. Prefill took 209.77 seconds, up from 209.48. Median follow-up time to first token was 1.84 seconds. Follow-ups delivered 138.80 tok/s including those waits. The full process took 253.32 seconds including load and prefill, giving 17.82 tok/s overall. The difference is small and each build has one session.
+
+[Width counts](../benchmarks/v47-session-widths.csv) show that 1,173 of 2,525 agent rounds were scalar, where v47 uses the original kernel. Widths four and above accounted for 23.78% of agent verification time and 70.47% on the fixed prompt. Generation requested 21.995 GB of expert weights and 3.419 GB of KV data, with 10,522 expert misses. At least 812 MiB of GPU memory remained at reply boundaries and PCIe ran at Gen3 ×8. Use `python tools/check47.py agent` with the local archives to compare the two sessions.
+
+## Delivery within each reply
+
+Run `python tools/pace_report.py` from the repository root to turn the [published timing data](../benchmarks/v47-pacing.csv) into a local report at `results/v47-pacing.html`. The [benchmark guide](../benchmarks/README.md#compare-delivery-within-a-reply) explains the units. The report compares 64 consecutive visible token intervals at a time. It excludes the wait for the first token and never crosses a reply boundary.
+
+| Workload | Whole-reply pooled tok/s | Slowest window | 5th percentile | Median window | Longest gap | Gaps over 20 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fixed v46 | 296.26 | 194.01 | 231.37 | 320.51 | 33.18 ms | 30 |
+| Fixed v47 | 298.23 | 191.08 | 231.91 | 322.79 | 32.57 ms | 23 |
+| Agent v46 | 178.67 | 107.14 | 145.89 | 180.72 | 48.63 ms | 40 |
+| Agent v47 | 179.46 | 107.72 | 146.22 | 181.97 | 47.69 ms | 35 |
+
+The fixed run had 3,160 gaps under 0.1 ms out of 4,250, because a verification round can emit several tokens together. Only 1,985 of 4,511 gaps were that short on the agent workload. The slowest fixed window regressed despite the increase in pooled throughput. These overlapping windows describe when tokens arrive. The performance target still applies to whole streams.

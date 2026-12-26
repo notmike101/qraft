@@ -114,6 +114,8 @@ The [v44 expert schedules](COLD_GATES.md) separated resident and missing gate pr
 
 ## Generation in a growing session
 
+The [v47 four-turn investigation](PLE_ROWS.md#four-turn-coding-investigation) reached 179.46 tok/s. Follow-ups including first-token waits reached 138.80 tok/s. A [rolling comparison](PLE_ROWS.md#delivery-within-each-reply) shows how bursts and pauses affect shorter stretches of output.
+
 The [v46 four-turn investigation](STATE_BANKS.md#four-turn-coding-investigation) pooled at 178.67 tok/s. All 4,515 visible tokens and cache requests matched v45. Prefill took 209.48 seconds and the median follow-up wait was 1.84 seconds.
 
 The [v45 four-turn investigation](SOURCE_RANKS.md#four-turn-coding-investigation) reached 177.18 tok/s. The new draft table needed 28 more rounds but saved 496 ms of proposal time and 2.68 GB of requested expert weights. All four replies matched v44.

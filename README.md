@@ -10,7 +10,7 @@ Warpwren runs the two-shard Unsloth `UD-Q4_K_XL` checkpoint on Windows. It imple
 
 The two model files total about **33.75 GiB**. Warpwren maps the large n-gram embedding table from host memory and retrieves the rows needed for each token. It keeps frequently used experts on the GPU and fetches missing weights from pinned system RAM. The router still chooses eight of 256 experts per layer, plus a shared expert. A rare route never loses its place because its weights are cold.
 
-On the measured system, v47 streamed **298.23 visible tokens/s** on a fixed 150,000-token coding prompt. The v46 build averaged **178.67 tokens/s** during a four-turn investigation that grew to 199,194 tokens. Starting from an empty cache took minutes. The distinction matters when choosing between a one-off request and a long-running coding session.
+On the measured system, v47 streamed **298.23 visible tokens/s** on a fixed 150,000-token coding prompt. The same build averaged **179.46 tokens/s** during a four-turn investigation that grew to 199,194 tokens. Starting from an empty cache took minutes. The distinction matters when choosing between a one-off request and a long-running coding session.
 
 ### Current experiments
 
@@ -94,13 +94,16 @@ These sessions start with source files, investigation history or earlier tool ou
 | Same investigation | v43 | 192,574 → 199,194 | 209.96 s | 1.89 s | 173.98 tok/s |
 | Same investigation | v44 | 192,574 → 199,194 | 210.20 s | 1.89 s | 174.37 tok/s |
 | Same investigation | v45 | 192,574 → 199,194 | 210.29 s | 1.85 s | 177.18 tok/s |
-| Same investigation | v46 | 192,574 → 199,194 | 209.48 s | 1.84 s | **178.67 tok/s** |
+| Same investigation | v46 | 192,574 → 199,194 | 209.48 s | 1.84 s | 178.67 tok/s |
+| Same investigation | v47 | 192,574 → 199,194 | 209.77 s | 1.84 s | **179.46 tok/s** |
 | Fix duplicate invoice totals | v30 | 251,669 → 253,404 | 286.30 s | 312 ms | 183.84 tok/s |
 | Decide whether a release passes CI | v30 | 248,830 → 251,539 | 284.52 s | 343 ms | 182.66 tok/s |
 | Trace rare experts, 96 protected per layer | v30 | 251,633 → 256,318 | 288.50 s | 2.57 s | 159.35 tok/s |
 | Same discussion, 16 protected | v30 | 251,633 → 256,318 | 290.07 s | 2.36 s | 160.96 tok/s |
 
-The [v46 workload comparison](docs/STATE_BANKS.md#four-turn-coding-investigation) shows that batches of four or more positions consumed 70.68% of verification time on the fixed prompt and 23.96% in the cache review. The cache investigation averaged 1.79 visible intervals per verification round, versus 3.91 on the fixed prompt. It also requested 22.00 GB of expert weights. The longer context and different text both matter. These measurements cannot isolate a context-length penalty.
+The [v47 workload comparison](docs/PLE_ROWS.md#four-turn-coding-investigation) shows that batches of four or more positions consumed 70.47% of verification time on the fixed prompt and 23.78% in the cache review. The cache investigation averaged 1.79 visible intervals per verification round, versus 3.91 on the fixed prompt. It also requested 22.00 GB of expert weights. The longer context and different text both matter. These measurements cannot isolate a context-length penalty.
+
+The [interactive pacing report](benchmarks/README.md#compare-delivery-within-a-reply) compares v46 and v47 within each reply. The slowest 64-interval window in v47 averaged 191.08 tok/s on the fixed prompt and 107.72 tok/s during the agent investigation. Run `python tools/pace_report.py` and open `results/v47-pacing.html`.
 
 **Task quality matters.** The invoice repair failed. The release checker passed 19 revised cases twice, but the model misstated the aggregate speed. The first cache-review answer reached its 1,536-token cap and contained a calculation error. [Per-turn data](benchmarks/sessions.csv) includes EOS, accepted proposals, traffic, latency and individual checks. A passing check can cover just one part of a task.
 
@@ -163,7 +166,7 @@ For long-context experiments, follow the [benchmark instructions](benchmarks/REA
 
 ## Validation and limitations
 
-The saved v47, v46, v45, v44, v43, v42, v41, v40, v39, v38, v37, v33, v32, v30 and v4-slim runs used the same fixed input and seeds 16–21. They matched on all 4,262 visible token IDs, rendered output bytes and twelve EOS stops. The matched v30, v32, v33, v39, v40, v41, v42, v43, v44, v45 and v46 cache investigations produced the same 4,515 output tokens. These checks establish parity for the recorded inputs. They do not establish general model accuracy. The fixed answers still fail one included assertion and three fractional-input probes across the six seeds.
+The saved v47, v46, v45, v44, v43, v42, v41, v40, v39, v38, v37, v33, v32, v30 and v4-slim runs used the same fixed input and seeds 16–21. They matched on all 4,262 visible token IDs, rendered output bytes and twelve EOS stops. The matched v30, v32, v33, v39, v40, v41, v42, v43, v44, v45, v46 and v47 cache investigations produced the same 4,515 output tokens. These checks establish parity for the recorded inputs. They do not establish general model accuracy. The fixed answers still fail one included assertion and three fractional-input probes across the six seeds.
 
 Warpwren is a research snapshot for this model and hardware. The repository includes the native code, experiments, tests, selected calibration inputs and benchmark tables. Some historical analysis scripts depend on earlier binaries, local fixtures and profiler captures that are absent from the checkout. The documented reproduction paths identify those boundaries.
 
