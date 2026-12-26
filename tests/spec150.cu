@@ -23,6 +23,7 @@ struct TargetSampler {
     bool greedy = false;
     bool measureDraws = false;
     vector<double> drawMass;
+    vector<int> drawRank;
     TargetSampler(Engine &engine, int seed) : e(engine), rng(seed) {}
     void prepare(F input, int b) {
         rows = input;
@@ -75,19 +76,57 @@ struct TargetSampler {
             if (valid)
                 for (int j=0;j<20;++j)
                     mass+=std::exp(double(start[j].value-start[0].value));
+            int rank = -1;
+            for (int j = 0; valid && j < 20; ++j)
+                if (start[j].id == token)
+                    rank = j;
+            drawRank.push_back(rank);
             drawMass.push_back(valid ? std::exp(double(logits[token]-start[0].value))/mass : -1.);
         }
         return token;
     }
 };
+// Estimate whether the unused part of an earlier draft would justify even
+// one extra target row. The selector sees just the current anchor, followed
+// by its own guesses. No stale token can enter the verification batch.
+static bool skipFromTail(const proposal::Probe &draft, const proposal::Result &earlier,
+                         int offset, int anchor, double mass, const VerifyPolicy &policy,
+                         bool calibrated, const std::mt19937 &rng, int rounds, int committed) {
+    if (offset < 1 || offset >= 7 || !VerifyPolicy::lowYield(rounds, committed) ||
+        !(mass >= 0 && mass < .75))
+        return false;
+    auto preview = rng;
+    if (VerifyPolicy::quantile(preview) <= .5)
+        return false;
+#if defined(__SSE2__) || defined(_M_X64)
+    double confidence[7] = {};
+    for (int t = offset; t < 7; ++t) {
+        const auto *p = earlier.top + 16 * t;
+        float scores[16];
+        selector::scores(draft.pred.data() + anchor * 256, draft.succ.data(),
+                         earlier.hidden + t * 256, p, scores);
+        int best = int(std::max_element(scores, scores + 16) - scores);
+        anchor = p[best].id;
+        require(anchor >= 0 && anchor < Vocab && std::isfinite(scores[best]), "draft tail");
+        double sum = 0;
+        for (float score : scores)
+            sum += std::exp(double(score - scores[best]));
+        confidence[t - offset] = 1. / sum;
+    }
+    return policy.plan(confidence, calibrated, rng) == 1;
+#else
+    return false;
+#endif
+}
+
 int main(int argc, char **argv) try {
     VerifyPolicy policy;
     int vocab = 65536;
     bool launchClock = false, tileNorm = false, groupThree = false, shiftGate = false;
     bool profile = false, adaptive = false, split = false, vectorHead = false, phase = false, rank = false;
-    string promptText, auditPath, drawPath, pagePath, session;
+    string promptText, auditPath, drawPath, choicePath, pagePath, session;
     int Prefix = 150000, Reserve = 512, suffix = 512;
-    bool wideQ4 = false, zipQ8 = false, zipDown = false;
+    bool tailSkip = false, wideQ4 = false, zipQ8 = false, zipDown = false;
     bool shapeQ8 = false, packMix = false, packOutput = false, warpCombine = false;
     bool windowKV = false, splitPages = false, skipUncertain = false;
     bool six = false, splitFill = false, workLoan = false, byteGate = false, joint = false;
@@ -130,6 +169,14 @@ int main(int argc, char **argv) try {
         if (s == "--lane-selector" || s == "--check-selector") {
             laneSelector = true;
             checkSelector |= s == "--check-selector";
+            continue;
+        }
+        if (s == "--tail-skip") {
+            tailSkip = true;
+            continue;
+        }
+        if (s == "--audit-choices" && i + 1 < argc) {
+            choicePath = argv[++i];
             continue;
         }
         if (s == "--queue-replay") {
@@ -715,6 +762,10 @@ int main(int argc, char **argv) try {
     if (policy.drawWeight)
         fprintf(stderr, "draw_weight=%.9g\n", policy.drawWeight);
     require(!skipUncertain || (adaptive && !greedy), "skip requires adaptive sampling");
+    require(!tailSkip || (laneSelector && queueReplay && policy.drawWeight > 0),
+            "tail skip requires lane selector, queued replay and draw-aware planning");
+    if (tailSkip)
+        fprintf(stderr, "tail_skip=1\n");
     require(!queueCommit || graphCommit, "queued commits require graph commit");
     require(!compareList || !greedy, "check list requires sampling");
     require(!queueReplay || (overlapReplay && queueCommit && graphList && !greedy && !skipUncertain),
@@ -765,6 +816,20 @@ int main(int argc, char **argv) try {
         require(draws.good(),"draw diagnostic open");
         draws << std::setprecision(17);
     }
+    // Private offline diagnostic. The proposer never reads this file.
+    std::ofstream choices;
+    if (!choicePath.empty()) {
+        require(draws.is_open() && codeVocab && draft.vocabIds && laneSelector && !shareHead &&
+                    !skipUncertain && !std::filesystem::exists(choicePath),
+                "choice audit needs a new path, draw audit, lane selector and dedicated code table");
+        choices.open(choicePath, std::ios::binary);
+        int header[] = {0x51434831, 1, runs, Reserve, vocab};
+        vector<int> table(vocab);
+        CHECK(cudaMemcpy(table.data(), draft.vocabIds, vocab * sizeof(int), cudaMemcpyDeviceToHost));
+        choices.write(reinterpret_cast<const char *>(header), sizeof(header));
+        choices.write(reinterpret_cast<const char *>(table.data()), vocab * sizeof(int));
+        require(choices.good(), "choice audit header");
+    }
     std::ofstream auditFile;
     if (!auditPath.empty()) {
         require(!std::filesystem::exists(auditPath) && quad && router && rank && routeCodes,
@@ -796,7 +861,7 @@ int main(int argc, char **argv) try {
         vector<double> times;
         TargetSampler sampler(e, 16 + r);
         sampler.greedy = greedy;
-        sampler.measureDraws = draws.is_open() || skipUncertain;
+        sampler.measureDraws = draws.is_open() || skipUncertain || tailSkip;
         sampler.compareList = compareList;
         double request = now();
         bool cold = fresh && !r;
@@ -964,7 +1029,8 @@ int main(int argc, char **argv) try {
         int widths[9] = {}, acceptedAt[9] = {};
         double verifyAt[9] = {}, elapsedAt[9] = {};
         int skips = 0, budget = 0, deferred = 0, observed = 0, delivered = 0;
-        int tracedSkips = 0;
+        int tracedSkips = 0, lastDraft = -8;
+        double scalarMs = 0;
         vector<int> liveWidth, liveKeep;
         if (draws.is_open()) {
             liveWidth.resize(Reserve);
@@ -998,7 +1064,14 @@ int main(int argc, char **argv) try {
                 draft.materialize(2048 + at - deferred, deferred);
                 deferred = 0;
             }
-            if (!bypass && at + 8 <= limit) {
+            bool scalar = tailSkip && at + 8 <= limit &&
+                          skipFromTail(draft, *draft.answer, at - lastDraft, ids.back(),
+                                       sampler.drawMass.back(), policy, calibrated, sampler.rng,
+                                       rounds, anchor - turnStart);
+            if (scalar)
+                ++skips;
+            if (!bypass && !scalar && at + 8 <= limit) {
+                lastDraft = at;
                 Range range("draft");
                 preds = draft.next(ids.back(), at, nullptr, 1, 2);
                 if (adaptive)
@@ -1026,7 +1099,7 @@ int main(int argc, char **argv) try {
             accepted += d.accepted;
             int keep = 1 + d.accepted;
             if (draws.is_open()) {
-                liveWidth[anchor-turnStart] = bypass ? -1 : b;
+                liveWidth[anchor-turnStart] = bypass ? -1 : scalar ? -2 : b;
                 liveKeep[anchor-turnStart] = keep;
             }
             frontier = anchor + keep;
@@ -1055,6 +1128,8 @@ int main(int argc, char **argv) try {
             if (!bypass && !eos && int(times.size()) < Reserve) {
                 require(ids.size() == size_t(anchor + keep + 1), "committed frontier");
                 Range materialize("accepted features");
+                if (scalar)
+                    draft.advance(at);
                 if (graphCommit && at + 8 <= limit)
                     draft.accepted(2048 + at, keep, !queueCommit || at + keep + 8 > limit);
                 else
@@ -1068,6 +1143,8 @@ int main(int argc, char **argv) try {
             if (overlapReplay && b > 1 && keep < b && !(queueReplay && nextDraft))
                 e.sync();
             auto t5 = now();
+            if (scalar)
+                scalarMs += 1000 * (t5 - t);
             phase[0] += t1 - t;
             phase[1] += t2 - t1;
             phase[2] += t3 - t2;
@@ -1096,6 +1173,8 @@ int main(int argc, char **argv) try {
         CHECK(cudaMemGetInfo(&free, &total));
         require(free >= 640 * MiB, "end headroom");
         require(times.size() > 1, "empty continuation");
+        if (tailSkip)
+            fprintf(stderr, "tail_skips run=%d count=%d elapsed_ms=%.6f\n", r, skips, scalarMs);
         if (skipUncertain)
             fprintf(stderr, "skip_draft=%d observed=%d delivered=%d traced_skips=%d\n", skips, observed, delivered, tracedSkips);
         if (launchClock)
@@ -1194,11 +1273,24 @@ int main(int argc, char **argv) try {
             CHECK(cudaMemcpy(features.data(),draft.feature+size_t(2048+turnStart-Prefix)*5*proposal::D,
                              features.size()*2,cudaMemcpyDeviceToHost));
             std::mt19937 replay(16 + r);
-            int replayRounds = 0;
+            int replayRounds = 0, previous = -8;
+            proposal::Result saved{};
             for(int i=turnStart; i<int(ids.size()); ++i) {
                 VerifyPolicy::quantile(replay);
                 bool allowed=i+8<=turnStart+Reserve;
                 auto p=draft.next(ids[i],i-Prefix,nullptr,1,2);
+                if (choices.is_open()) {
+                    // Record only after finishing the turn. Keep the selector inputs,
+                    // including the seven rows used by the BF16 vocabulary projection.
+                    int row[] = {r, i-turnStart, ids[i], sampler.drawRank.at(i-turnStart)};
+                    choices.write(reinterpret_cast<const char *>(row), sizeof(row));
+                    choices.write(reinterpret_cast<const char *>(draft.answer->top), sizeof(draft.answer->top));
+                    choices.write(reinterpret_cast<const char *>(draft.answer->hidden), sizeof(draft.answer->hidden));
+                    vector<proposal::bf> head(7 * proposal::D);
+                    CHECK(cudaMemcpy(head.data(), draft.scratch, head.size()*2, cudaMemcpyDeviceToHost));
+                    choices.write(reinterpret_cast<const char *>(head.data()), head.size()*2);
+                    require(choices.good(), "choice audit row");
+                }
                 int match=0;
                 while(match<7 && i+1+match<int(ids.size()) && p[match]==ids[i+1+match]) ++match;
                 int planned = allowed ? policy.schedule(draft.confidence, calibrated, replay,
@@ -1207,6 +1299,19 @@ int main(int argc, char **argv) try {
                       << ',' << planned;
                 for(double c:draft.confidence) draws << ',' << c;
                 int j=i-turnStart, w=liveWidth[j];
+                if (tailSkip && w) {
+                    bool skip = allowed && skipFromTail(draft, saved, j - previous, ids[i],
+                                                        sampler.drawMass[j], policy, calibrated,
+                                                        replay, replayRounds, j);
+                    require(skip == (w == -2), "replayed tail skip");
+                    if (skip) {
+                        require(liveKeep[j] == 1, "scalar acceptance");
+                        ++replayRounds;
+                    } else if (allowed) {
+                        previous = j;
+                        saved = *draft.answer;
+                    }
+                }
                 if(w>0) {
                     ++replayRounds;
                     require(w==planned,"replayed live width");
@@ -1222,6 +1327,10 @@ int main(int argc, char **argv) try {
             }
             draws.flush();
             require(draws.good(),"draw diagnostic write");
+            if (choices.is_open()) {
+                choices.flush();
+                require(choices.good(), "choice audit write");
+            }
         }
         e.bankReport();
         std::cout << "\n";

@@ -48,6 +48,11 @@ def summary(name, *, persist=True):
     skip_rows = values("skip_draft=")
     assert len(skip_rows)==(expected_runs if "--skip-uncertain" in meta["args"] else 0)
     assert len(kv)==(expected_runs if has_window else 0)
+    tails = values("tail_skips ")
+    assert len(tails)==(expected_runs if "--tail-skip" in meta["args"] else 0)
+    assert not (tails and skip_rows)
+    for i,step in enumerate(tails):
+        assert int(step["run"])==i and int(step["count"])>=0 and float(step["elapsed_ms"])>=0
     rows = zip(values("run="),values("cached="),values("agent_done="),values("bank_steps="),
                series("visible_ms",float),series("generated_ids",int),checks,strict=True)
     for i,(r,state,end,bank,times,ids,check) in enumerate(rows):
@@ -79,7 +84,8 @@ def summary(name, *, persist=True):
         turns.append(dict(turn=i,task=check["task"],passed=check["passed"],input=start,added=added,
                           cached=int(state["cached"]),occupied=occupied,visible=visible,eos=bool(int(r["eos"])),
                           token32_ms=times[31] if visible>=32 else None,
-                          bypassed=int(skip_rows[i]["skip_draft"]) if skip_rows else 0,
+                          bypassed=(int(tails[i]["count"]) if tails else
+                                    int(skip_rows[i]["skip_draft"]) if skip_rows else 0),
                           ttft_ms=times[0],last_ms=times[-1],visible_tps=rate,request_tps=1000*visible/times[-1],
                           gap_p95_ms=statistics.quantiles(gaps,n=20,method="inclusive")[18] if len(gaps)>1 else gaps[0],
                           max_gap_ms=max(gaps),accepted=int(r["accepted"]),proposed=int(r["proposals"]),
@@ -136,6 +142,7 @@ def summary(name, *, persist=True):
                   split_pages="--split-pages" in meta["args"],
                   wide_q4="--wide-q4" in meta["args"],
                   draw_weight=float(meta["args"][meta["args"].index("--draw-weight")+1]) if "--draw-weight" in meta["args"] else None,
+                  tail_skip="--tail-skip" in meta["args"],
                   zip_down="--zip-down" in meta["args"],
                   zip_q8="--zip-q8" in meta["args"],
                   shape_q8="--shape-q8" in meta["args"],

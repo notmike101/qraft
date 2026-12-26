@@ -11,6 +11,7 @@ add_executable(qwen src/main.cu)
 target_compile_options(qwen PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo;-Xcompiler=/utf-8>)
 add_executable(verify tests/verify.cpp)
 add_test(NAME verify COMMAND verify)
+add_executable(proposal_replay EXCLUDE_FROM_ALL tests/proposal_replay.cpp)
 add_executable(draw_policy tests/draw_policy.cpp)
 add_test(NAME draw_policy COMMAND draw_policy)
 add_executable(selector_test tests/selector.cpp)
@@ -164,6 +165,10 @@ target_compile_options(bias_single PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>
 add_executable(draft_mma EXCLUDE_FROM_ALL tests/draft_mma.cu)
 target_link_libraries(draft_mma PRIVATE CUDA::cublas)
 target_compile_options(draft_mma PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+
+add_executable(draft_table EXCLUDE_FROM_ALL tests/draft_table.cu)
+target_link_libraries(draft_table PRIVATE CUDA::cublas)
+target_compile_options(draft_table PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 
 add_executable(draft_compare EXCLUDE_FROM_ALL tests/draft_compare.cu)
 target_link_libraries(draft_compare PRIVATE CUDA::cublas)

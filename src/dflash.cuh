@@ -223,6 +223,11 @@ __global__ void mergeRuns(const MaxPair *runs, MaxPair *out, int groups) {
         __syncthreads();
     }
 }
+// A target-only step has no draft graph to transfer the new position.
+// Queue by value so an earlier publication still sees its own offset.
+__global__ void setHistoryOffset(int2 *params, int offset) {
+    params->y = offset;
+}
 struct Result {
     MaxPair top[7 * 16];
     float hidden[7 * 256];
@@ -490,6 +495,12 @@ struct Probe {
             publishAccepted<<<b, 256, 0, stream>>>(k, v, pastK + l * historyRows * 256,
                                                    pastV + l * historyRows * 256, params);
         }
+    }
+    void advance(int offset) {
+        require(graph && request->y < offset && offset < historyRows - 2048, "draft offset");
+        request->y = offset;
+        setHistoryOffset<<<1, 1, 0, stream>>>(params, offset);
+        CHECK(cudaGetLastError());
     }
     void accepted(int start, int b, bool wait = true) {
         require(graph && start == 2048 + request->y && b >= 1 && b <= 8 && start + b <= historyRows,
