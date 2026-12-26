@@ -33,6 +33,7 @@ COLLECTION = [
     ("v29-live-tiles", "BF16 Tensor Core draft", "v29-live-tiles.html"),
     ("v30-live-six", "Signed Q6 projections", "v30-live-six.html"),
     ("v32-live-window", "Warp sums and TF32 draft attention", "v32-live-window.html"),
+    ("v33-live-reduce", "Q4 gate and Q8 panel reductions", "v33-live-reduce.html"),
 ]
 
 
@@ -53,7 +54,7 @@ def collect(limit):
             extended = tag in {"v18-live-width","v19-live-gate","v20-live-joint","v21-live-pair","v22-live-pages","v23-live-inter","v25-live-multi","v27-live-lanes","v28-live-bias"}
             # The shared head changes proposal precision and widths. Keep the
             # same exact ID and byte checks across policies below.
-            group = "window" if tag=="v32-live-window" else "tiled" if tag in ("v29-live-tiles","v30-live-six") else "shared" if tag == "v26-live-share" else extended
+            group = "window" if tag in ("v32-live-window","v33-live-reduce") else "tiled" if tag in ("v29-live-tiles","v30-live-six") else "shared" if tag == "v26-live-share" else extended
             assert matched.setdefault(group, fingerprint) == fingerprint
             if group:
                 assert len([line for line in fingerprint[0] if line.startswith("widths_123468 ")]) == 6

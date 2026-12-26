@@ -18,11 +18,14 @@ All stages below used the same 150,000-token coding fixture. A row represents a 
 | v25 | 247.60 | 163.13 s | Reuse activations across four output rows per warp |
 | v29 | 255.09 | 163.62 s | BF16 draft Tensor Core kernels and packed arithmetic improvements |
 | v30 | 259.92 | 162.83 s | Signed six-bit layouts for expert and vocabulary projections |
-| v32 | **265.57** | **162.38 s** | Distributed warp sums and TF32 draft attention |
+| v32 | 265.57 | 162.38 s | Distributed warp sums and TF32 draft attention |
+| v33 | **270.11** | **158.51 s** | [Q4 gate and Q8 panel reductions](REDUCTIONS.md) |
 
-The twelve replies took 27.84 seconds of streaming on v4-slim, 24.34 on v6, 16.35 on v30 and 16.00 on v32. Faster verification accounts for much of the improvement after v6. The number of target rounds actually grew from 1,064 in v6 to 1,090 in v32. Time per verification fell from 19.55 ms to 12.78 ms.
+The twelve replies took 27.84 seconds of streaming on v4-slim, 24.34 on v6, 16.35 on v30, 16.00 on v32 and 15.73 on v33. Faster verification accounts for much of the improvement after v6. The number of target rounds actually grew from 1,064 in v6 to 1,090 in v32. Time per verification fell from 19.55 ms to 12.78 ms.
 
-The final step from v30 to v32 saved about 0.35 seconds across those twelve replies. Most of that change came from drafting, which fell from 1.894 to 1.638 ms per round. The prefill difference of 0.45 seconds falls within the 1.44-second spread of the two v32 trials.
+The step from v30 to v32 saved about 0.35 seconds across those twelve replies. Most of that change came from drafting, which fell from 1.894 to 1.638 ms per round. The prefill difference of 0.45 seconds falls within the 1.44-second spread of the two v32 trials.
+
+A single restart of the v32 control reached 270.19 tok/s with a 157.50 s prefill. The two v33 starts bracketed that rate at 270.81 and 269.42 tok/s. Both changes apply during verification, so the faster prefill compared with historical v32 cannot be attributed to the reductions. [Paired saved-prefix tests and Nsight results](REDUCTIONS.md) give a closer comparison.
 
 ## What the profilers measured
 
@@ -46,15 +49,17 @@ Nsight Compute replayed two Q6 down projections. Each thread still used 96 regis
 
 Each v32 start requested 934 expert fills and 94,321 KV pages across six replies. The engine counted 1.284 MB of expert and KV requests per visible interval, compared with 1.285 MB in v30. These are requested payload sizes, not physical bus counters. The fixed session stopped each reply with at least 748 MiB free. WDDM reported peak dedicated and shared allocations of about 22,852 and 23,626 MiB. Pinned host buffers contribute to shared allocations. Sampling cannot exclude transient paging.
 
+[v33 hardware samples](../benchmarks/v33-host.txt) showed the same median GPU utilization and stream-end headroom. GPU receive rates during generation had medians of 344 and 450 MiB/s over 15 and 16 samples. The largest sampled receive burst reached 10,618 MiB/s during prefill. Peak sampled temperature was 78.09 degrees Celsius.
+
 A separate experiment protected 16 experts per layer instead of 96 on a discussion that grew beyond 256K. It reduced requested expert data by 7.17 GB and saved 0.84 seconds over three follow-ups. Total process time rose from 327.53 to 328.13 seconds. One pair does not support changing the default. Sharing the target vocabulary matrix with the draft in v26 also freed cache slots, but speed fell from 247.60 to 246.82 tok/s. The dedicated draft matrix remained in use.
 
 ## Correctness checks
 
-- All three [fixed builds](../benchmarks/coding150k.csv) matched the prompt fingerprint, per-seed output fingerprints and complete rendered stdout across two starts. The [recordings](../benchmarks/recordings.json) identify the historical binaries.
-- The v32 target test matched 5,959,680 logits at each width of 1, 2, 3, 4, 6 and 8. Rollback passed 29 cases, including checks across 7,201,280 divergent logits. Forced loads triggered 89,898 plane comparisons.
+- All four [fixed builds](../benchmarks/coding150k.csv) matched the prompt fingerprint, per-seed output fingerprints and complete rendered stdout across two starts. The [recordings](../benchmarks/recordings.json) identify the historical binaries.
+- The v32 and v33 target tests each matched 5,959,680 logits at each width of 1, 2, 3, 4, 6 and 8. Rollback passed 29 cases, including checks across 7,201,280 divergent logits. Forced loads triggered 89,898 plane comparisons.
 - The [draft probe](../benchmarks/v32-probe.txt) measured 0.00349 relative L2 error across 11,010,048 proposal logits, with exact repeatability. The change is confined to the proposal path.
 - Preserving target output also preserves existing mistakes. Seed 17 failed an included assertion. Seeds 17, 19 and 20 failed fractional-input probes. Independent integer probes passed.
 
 ## Remaining bottleneck
 
-At 3.90 visible intervals per verification round, reaching 305.351 tok/s requires about 12.77 ms per complete round. The [measured total](../benchmarks/v32-cost.txt) was 14.68 ms. Target verification alone occupied 12.78 ms. Further improvements need to reduce verification cost, increase committed output per round, or both. The 192K agent replay also exposes much heavier expert traffic, so a change that wins on the fixed prompt needs a separate agent measurement.
+At 3.90 visible intervals per verification round, reaching 305.351 tok/s requires about 12.77 ms per complete round. The [v33 total](../benchmarks/v33-cost.txt) was 14.43 ms, including 12.55 ms of target verification. The slowest case by output per round needs a tighter budget of 11.56 ms to sustain 300 tok/s. Further improvements need to reduce verification cost, increase committed output per round, or both. The 192K agent replay also exposes much heavier expert traffic, so a change that wins on the fixed prompt needs a separate agent measurement.

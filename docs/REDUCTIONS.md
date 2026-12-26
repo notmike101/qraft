@@ -44,3 +44,36 @@ The fastest Q5 variant for the fixed mix lost one of the four comparisons. The r
 The combined verifier matched 5,959,680 logits at each width of 1, 2, 3, 4, 6 and 8. Restoring the prefix passed 29 cases with 66,181,120 bytes of state and 7,201,280 divergent continuation logits. Forcing 29,966 expert loads produced 89,898 successful plane comparisons.
 
 The optional CMake targets are `reduce_gate`, `finish_panel` and `blockcost`. The panel experiment requires only the GGUF files. The gate replay and block tests also need the original local prefix and continuation fixtures. [The sweep analyzer](../tools/reductions33.py) reads both sets of logs. [The workload audit](../tools/compare33.py) checks the historical campaign archive. Faster isolated products alone do not establish faster visible generation.
+
+## What changed under Nsight
+
+[Systems](../benchmarks/v33-traces.txt) captured four rounds with the same gate launch shapes and a reduced 32,768-row proposal vocabulary for tracing headroom. Each row below sums 160 kernel calls except for the capture span. Overlap means the sums do not directly predict elapsed time.
+
+| Work | v32 flags | Both switches |
+|---|---:|---:|
+| Routed gate and up projections | 8.459 ms | 8.383 ms |
+| Joint Q8 panels | 5.678 ms | 5.410 ms |
+| Expert down projections | 5.323 ms | 5.306 ms |
+| Capture span | 63.835 ms | 63.412 ms |
+
+Both traces recorded the same explicit copy sizes, including 43,876 bytes host to device and 296,096 bytes device to host. Mapped memory accesses are outside those copy counts. The bank and KV kernels totaled 4.040 and 4.104 ms.
+
+Nsight Compute profiled the width-six DeltaNet panel separately. Duration fell from 42.30 to 40.35 μs and DRAM throughput rose from 70.14% to 73.38% of peak. Both kernels used 64 registers per thread. Achieved occupancy fell from 60.17% to 58.78%.
+
+## Same executable, saved prefix
+
+Each entry below pools six complete replies using 65,536 proposal rows. The reverse order helps show drift. These runs restore a local snapshot and have a different cache allocation from fresh starts.
+
+| Switches | Forward pass, tok/s | Reverse pass, tok/s |
+|---|---:|---:|
+| Neither | 272.00 | 276.21 |
+| Panel only | 275.83 | 277.16 |
+| Both | 278.06 | 277.85 |
+
+The combined version was fastest in each pass, with a smaller margin on the reverse pass. Every pass took 545 rounds, accepted 1,586 of 1,867 proposals, and requested 890 expert fills and 94,321 KV pages.
+
+## Fresh starts
+
+The [recorded arguments](../benchmarks/v33-args.json) enable both switches. Across two processes and twelve replies the rate was 270.11 tok/s. The two runs separately reached 270.81 and 269.42 tok/s. Both matched v32 on output IDs, rendered bytes, verification widths, acceptance, cache fills and stop conditions. Each process requested 934 expert fills and 94,321 KV pages.
+
+A restart with the archived v32 settings reached 270.19 tok/s on one set of six replies. An earlier control omitted the loan, static Q8, prompt expert and wide sweep flags and is excluded. There is no clear generation advantage over the matched restart. The [phase breakdown](../benchmarks/v33-cost.txt) leaves a gap of about 1.67 ms per round at the current acceptance rate.

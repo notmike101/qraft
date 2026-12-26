@@ -1,0 +1,44 @@
+v33-ref32 build/v4-v33-ref32.exe 4921 kernels
+span ms 63.835 kernel active 50.23 no kernel 13.605 overlap 1.984
+Expert products 480 14.099 ms 27.0 % of summed kernel time
+Matrix products 740 10.16 ms 19.46 % of summed kernel time
+HC 980 6.473 ms 12.4 % of summed kernel time
+Draft 885 5.411 ms 10.36 % of summed kernel time
+QSA 420 4.393 ms 8.41 % of summed kernel time
+Bank and KV cache 384 4.04 ms 7.74 % of summed kernel time
+Output and sample 8 3.207 ms 6.14 % of summed kernel time
+DeltaNet and convolution 670 2.397 ms 4.59 % of summed kernel time
+Routing 320 1.938 ms 3.71 % of summed kernel time
+Other 34 0.097 ms 0.19 % of summed kernel time
+windowDots 20 calls 0.264 ms
+windowValues 20 calls 0.235 ms
+normalizeWindow 20 calls 0.053 ms
+copyKind 1 12 copies 43876 bytes 0.0271 ms
+copyKind 2 12 copies 296096 bytes 0.0698 ms
+copyKind 8 296 copies 819288064 bytes 1.2986 ms
+tiledGate 160 8.4588 ms
+jointPanel 160 5.6784 ms
+rowDown 160 5.3232 ms
+draftTile 144 3.0946 ms
+v33-both32 build/v4-v33-both32.exe 4921 kernels
+span ms 63.412 kernel active 49.878 no kernel 13.535 overlap 1.938
+Expert products 480 13.986 ms 26.99 % of summed kernel time
+Matrix products 740 9.9 ms 19.11 % of summed kernel time
+HC 980 6.496 ms 12.54 % of summed kernel time
+Draft 885 5.362 ms 10.35 % of summed kernel time
+QSA 420 4.356 ms 8.41 % of summed kernel time
+Bank and KV cache 384 4.104 ms 7.92 % of summed kernel time
+Output and sample 8 3.201 ms 6.18 % of summed kernel time
+DeltaNet and convolution 670 2.392 ms 4.62 % of summed kernel time
+Routing 320 1.92 ms 3.71 % of summed kernel time
+Other 34 0.097 ms 0.19 % of summed kernel time
+windowDots 20 calls 0.261 ms
+windowValues 20 calls 0.233 ms
+normalizeWindow 20 calls 0.053 ms
+copyKind 1 12 copies 43876 bytes 0.027 ms
+copyKind 2 12 copies 296096 bytes 0.07 ms
+copyKind 8 296 copies 819288064 bytes 1.2917 ms
+tiledGate 160 8.3825 ms
+jointPanel 160 5.4096 ms
+rowDown 160 5.306 ms
+draftTile 144 3.067 ms

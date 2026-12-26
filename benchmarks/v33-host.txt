@@ -1,0 +1,22 @@
+v4-v33-live-reduce-a host samples 694 GPU samples 356
+peak working set, peak private, min available, physical GiB 45.929 46.079 70.122 127.805
+load samples 32 16 CPU logical cores mean/peak 2.77 8.287 GPU median %/W/MHz 10.5 141.9 2010.0
+  GPU TX sample median/max MiB/s 18.55 1334.24
+  GPU RX sample median/max MiB/s 236.73 10555.46
+prefill samples 596 307 CPU logical cores mean/peak 0.091 1.053 GPU median %/W/MHz 100.0 301.6 1410.0
+  GPU TX sample median/max MiB/s 3.84 1349.02
+  GPU RX sample median/max MiB/s 13.16 10611.53
+generation samples 31 15 CPU logical cores mean/peak 0.96 1.052 GPU median %/W/MHz 98.0 328.0 1635.0
+  GPU TX sample median/max MiB/s 39.15 163.51
+  GPU RX sample median/max MiB/s 344.47 2773.14
+v4-v33-live-reduce-b host samples 702 GPU samples 360
+peak working set, peak private, min available, physical GiB 46.038 46.196 70.138 127.805
+load samples 31 16 CPU logical cores mean/peak 2.777 7.941 GPU median %/W/MHz 11.5 145.2 2010.0
+  GPU TX sample median/max MiB/s 55.88 1342.39
+  GPU RX sample median/max MiB/s 181.63 10410.45
+prefill samples 606 310 CPU logical cores mean/peak 0.092 1.053 GPU median %/W/MHz 100.0 296.2 1380.0
+  GPU TX sample median/max MiB/s 3.86 989.63
+  GPU RX sample median/max MiB/s 13.21 10617.97
+generation samples 31 16 CPU logical cores mean/peak 0.956 1.052 GPU median %/W/MHz 98.0 324.5 1650.0
+  GPU TX sample median/max MiB/s 47.06 149.63
+  GPU RX sample median/max MiB/s 450.37 1224.95

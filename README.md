@@ -10,11 +10,11 @@ Warpwren runs the two-shard Unsloth `UD-Q4_K_XL` checkpoint on Windows. It imple
 
 The two model files total about **33.75 GiB**. Warpwren maps the large n-gram embedding table from host memory and retrieves the rows needed for each token. It keeps frequently used experts on the GPU and fetches missing weights from pinned system RAM. The router still chooses eight of 256 experts per layer, plus a shared expert. A rare route never loses its place because its weights are cold.
 
-On the measured system, the v32 experiment streamed **265.57 visible tokens/s** on a fixed 150,000-token coding prompt and **166.88 tokens/s** during a four-turn investigation that grew to 199,194 tokens. Starting from an empty cache took minutes. The distinction matters when choosing between a one-off request and a long-running coding session.
+On the measured system, v33 streamed **270.11 visible tokens/s** on a fixed 150,000-token coding prompt. The same v33 build averaged **168.37 tokens/s** during a four-turn investigation that grew to 199,194 tokens. Starting from an empty cache took minutes. The distinction matters when choosing between a one-off request and a long-running coding session.
 
 ### Current experiments
 
-The [v33 reduction tests](docs/REDUCTIONS.md) cover two opt-in changes to routed Q4 experts and batched Q8 projections. Both preserve the existing CUDA paths when disabled. The tables below use v32 as the measured reference for those experiments.
+The [v33 reduction tests](docs/REDUCTIONS.md) cover two opt-in changes to routed Q4 experts and batched Q8 projections. Both preserve the existing CUDA paths when disabled. On the same day, a fresh v32 control reached 270.19 tok/s, within the range of the two v33 starts. The measured kernel savings have yet to yield a clear end-to-end advantage over that control.
 
 ## Benchmarks
 
@@ -24,21 +24,21 @@ One RTX 3090, Intel Core i9-10900KF, 128 GiB DDR4, Windows 11 with WDDM, CUDA 13
 
 Each configuration started twice in separate processes. Each process evaluated all 150,000 prompt tokens, generated one answer, then restored that prefix for five further answers. Each answer had 512 positions reserved. The task retrieves a registry value from generated Python source and implements interval merging with tests.
 
-| Metric | v4-slim baseline | v30 | v32 |
-|---|---:|---:|---:|
-| Pooled generation, 12 replies | 152.68 tok/s | 259.92 tok/s | **265.57 tok/s** |
-| Generation after fresh prefill | 151.12 tok/s | 242.11 tok/s | 247.28 tok/s |
-| Generation after prefix reuse | 153.02 tok/s | 264.14 tok/s | 269.90 tok/s |
-| Slowest reply | 151.04 tok/s | 241.99 tok/s | 246.15 tok/s |
-| Mean fresh prefill | 198.96 s | 162.83 s | 162.38 s |
-| Mean time to first token, excluding model load | 200.21 s | 164.16 s | 163.71 s |
-| Median of per-reply p95 token gaps | 6.84 ms | 20.66 ms | 20.19 ms |
+| Metric | v4-slim baseline | v30 | v32 | v33 |
+|---|---:|---:|---:|---:|
+| Pooled generation, 12 replies | 152.68 tok/s | 259.92 tok/s | 265.57 tok/s | **270.11 tok/s** |
+| Generation after fresh prefill | 151.12 tok/s | 242.11 tok/s | 247.28 tok/s | 251.01 tok/s |
+| Generation after prefix reuse | 153.02 tok/s | 264.14 tok/s | 269.90 tok/s | 274.65 tok/s |
+| Slowest reply | 151.04 tok/s | 241.99 tok/s | 246.15 tok/s | 250.71 tok/s |
+| Mean fresh prefill | 198.96 s | 162.83 s | 162.38 s | 158.51 s |
+| Mean time to first token, excluding model load | 200.21 s | 164.16 s | 163.71 s | 159.85 s |
+| Median of per-reply p95 token gaps | 6.84 ms | 20.66 ms | 20.19 ms | 19.90 ms |
 
-**How to read the rate.** We divide 4,250 first-to-last token intervals by the total time spent streaming them. That time fell from 27.84 to 16.00 seconds, a **73.94% increase in throughput**. Including the wait for the first token, v32 delivered 2.30 tok/s on the two fresh requests and 12.41 tok/s across all twelve. Accepted tokens can arrive in bursts, which explains the longer pauses between some tokens.
+**How to read the rate.** We divide 4,250 first-to-last token intervals by the total time spent streaming them. That time fell from 27.84 to 15.73 seconds, a **76.92% increase in throughput**. Including the wait for the first token, v33 delivered 2.35 tok/s on the two fresh requests and 12.71 tok/s across all twelve. Accepted tokens can arrive in bursts, which explains the longer pauses between some tokens.
 
-The fastest v32 reply reached 321.21 tok/s. Only two of twelve exceeded 300, both with the same seed. The experimental goal of 305.351 pooled tok/s with every stream at or above 300 remains open. The ordinary CLI uses a different decode path.
+The fastest v33 reply reached 326.33 tok/s. Only two of twelve exceeded 300, both with the same seed. The experimental goal of 305.351 pooled tok/s with every stream at or above 300 remains open. The ordinary CLI uses a different decode path.
 
-[All 36 measured streams](benchmarks/coding150k.csv) · [Executable and output fingerprints](benchmarks/recordings.json) · [26 development stages](benchmarks/history.csv)
+[All 48 measured streams](benchmarks/coding150k.csv) · [Executable and output fingerprints](benchmarks/recordings.json) · [27 development stages](benchmarks/history.csv)
 
 ### Coding sessions with tool feedback
 
@@ -47,7 +47,8 @@ These sessions start with source files, investigation history or earlier tool ou
 | Task | Build | Occupied tokens, start → end | Fresh prefill | Median follow-up TTFT | Pooled generation |
 |---|---|---:|---:|---:|---:|
 | Review CUDA expert eviction | v30 | 192,574 → 199,194 | 220.85 s | 2.04 s | 162.01 tok/s |
-| Same investigation | v32 | 192,574 → 199,194 | 219.12 s | 2.01 s | **166.88 tok/s** |
+| Same investigation | v32 | 192,574 → 199,194 | 219.12 s | 2.01 s | 166.88 tok/s |
+| Same investigation | v33 | 192,574 → 199,194 | 213.12 s | 2.00 s | **168.37 tok/s** |
 | Fix duplicate invoice totals | v30 | 251,669 → 253,404 | 286.30 s | 312 ms | 183.84 tok/s |
 | Decide whether a release passes CI | v30 | 248,830 → 251,539 | 284.52 s | 343 ms | 182.66 tok/s |
 | Trace rare experts, 96 protected per layer | v30 | 251,633 → 256,318 | 288.50 s | 2.57 s | 159.35 tok/s |
@@ -116,7 +117,7 @@ For long-context experiments, follow the [benchmark instructions](benchmarks/REA
 
 ## Validation and limitations
 
-The saved v32 and v4-slim runs used the same fixed input and seeds 16–21. They matched on all 4,262 visible token IDs, rendered output bytes and twelve EOS stops. The matched v30 and v32 cache investigations produced the same 4,515 output tokens. These checks establish parity for the recorded inputs. They do not establish general model accuracy. The fixed answers still fail one included assertion and three fractional-input probes across the six seeds.
+The saved v33, v32, v30 and v4-slim runs used the same fixed input and seeds 16–21. They matched on all 4,262 visible token IDs, rendered output bytes and twelve EOS stops. The matched v30, v32 and v33 cache investigations produced the same 4,515 output tokens. These checks establish parity for the recorded inputs. They do not establish general model accuracy. The fixed answers still fail one included assertion and three fractional-input probes across the six seeds.
 
 Warpwren is a research snapshot for this model and hardware. The repository includes the native code, experiments, tests, selected calibration inputs and benchmark tables. Some historical analysis scripts depend on earlier binaries, local fixtures and profiler captures that are absent from the checkout. The documented reproduction paths identify those boundaries.
 
