@@ -122,6 +122,7 @@ def summary(name, *, persist=True):
                   shift_gate="--shift-gate" in meta["args"],
                   tile_head="--tile-head" in meta["args"],
                   row_q8="--row-q8" in meta["args"],
+                  score_panel="--score-panel" in meta["args"],
                   row_aging="--row-aging" in meta["args"],
                   route_trace="--audit-experts" in meta["args"],
                   tensor_window="--tensor-window" in meta["args"],

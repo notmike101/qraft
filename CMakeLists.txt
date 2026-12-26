@@ -211,3 +211,6 @@ target_compile_options(split_output PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo
 add_executable(row_panel EXCLUDE_FROM_ALL tests/joint_panel.cu)
 target_compile_definitions(row_panel PRIVATE Q4_ROW_PANEL)
 target_compile_options(row_panel PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+
+add_executable(index_panel EXCLUDE_FROM_ALL tests/index_panel.cu)
+target_compile_options(index_panel PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)

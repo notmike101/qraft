@@ -36,6 +36,7 @@ param(
     [switch]$ShiftGate,
     [switch]$TileHead,
     [switch]$RowQ8,
+    [switch]$ScorePanel,
     [switch]$ShareHead,
     [switch]$InterleaveGate,
     [switch]$PromptExperts,
@@ -102,6 +103,7 @@ try {
     if ($ShiftGate) { $options += '--shift-gate' }
     if ($TileHead) { $options += '--tile-head' }
     if ($RowQ8) { $options += '--row-q8' }
+    if ($ScorePanel) { $options += '--score-panel' }
     if ($MultiRow) { $options += '--multi-row' }
     if ($PromptExperts) { $options += '--prompt-experts' }
     if ($SingleGate) { $options += '--single-gate' }

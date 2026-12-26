@@ -1,0 +1,79 @@
+Nsight Compute 2026.2.1, RTX 3090. One launch per arm from the index_panel test.
+
+v42-qsa-3  position 150000  batch 3
+void scoreGroups<16, 2, 0>(const Input *, const float *, Cache, float *, int, int, BlockFilter *) (1024, 2, 1)x(128, 1, 1), Context 1, Stream 13, Device 0, CC 8.6
+DRAM Throughput                   %        61.95
+Duration                         us        36.38
+Compute (SM) Throughput           %        81.62
+Local Memory Spilling Requests                                 0
+Shared Memory Spilling Requests                                0
+Memory Throughput                           Gbyte/s       575.20
+L1/TEX Hit Rate                                   %        56.73
+L2 Hit Rate                                       %        10.69
+Warp Cycles Per Issued Instruction             cycle         9.83
+Registers Per Thread             register/thread              96
+Achieved Occupancy                        %        37.59
+void indexPanel<16, 4, 1, 0, 0>(const Input *, const float *, Cache, float *, int, int, BlockFilter *) (128, 3, 1)x(128, 1, 1), Context 1, Stream 13, Device 0, CC 8.6
+DRAM Throughput                   %        52.40
+Duration                         us        21.06
+Compute (SM) Throughput           %        57.02
+Local Memory Spilling Requests                                 0
+Shared Memory Spilling Requests                                0
+Memory Throughput                           Gbyte/s       486.84
+L1/TEX Hit Rate                                   %         9.86
+L2 Hit Rate                                       %        67.68
+Warp Cycles Per Issued Instruction             cycle         9.25
+Registers Per Thread             register/thread              72
+Achieved Occupancy                        %        36.44
+
+v42-qsa-8-striped  position 150000  batch 8
+void scoreGroups<16, 2, 0>(const Input *, const float *, Cache, float *, int, int, BlockFilter *) (1024, 4, 1)x(128, 1, 1), Context 1, Stream 13, Device 0, CC 8.6
+DRAM Throughput                   %        59.73
+Duration                         us        71.55
+Compute (SM) Throughput           %        87.03
+Local Memory Spilling Requests                                 0
+Shared Memory Spilling Requests                                0
+Memory Throughput                           Gbyte/s       555.45
+L1/TEX Hit Rate                                   %        63.22
+L2 Hit Rate                                       %        13.94
+Warp Cycles Per Issued Instruction             cycle        10.06
+Registers Per Thread             register/thread              96
+Achieved Occupancy                        %        38.09
+void indexPanel<16, 2, 2, 0, 1>(const Input *, const float *, Cache, float *, int, int, BlockFilter *) (512, 4, 1)x(128, 1, 1), Context 1, Stream 13, Device 0, CC 8.6
+DRAM Throughput                   %        28.56
+Duration                         us        39.87
+Compute (SM) Throughput           %        73.97
+Local Memory Spilling Requests                                 0
+Shared Memory Spilling Requests                                0
+Memory Throughput                           Gbyte/s       265.61
+L1/TEX Hit Rate                                   %        48.71
+L2 Hit Rate                                       %        76.02
+Warp Cycles Per Issued Instruction             cycle         5.99
+Registers Per Thread             register/thread             113
+Achieved Occupancy                        %        29.83
+
+v42-qsa-256  position 150000  batch 256
+void scoreGroups<8, 2, 0>(const Input *, const float *, Cache, float *, int, int, BlockFilter *) (64, 128, 1)x(128, 1, 1), Context 1, Stream 13, Device 0, CC 8.6
+DRAM Throughput                   %        31.96
+Duration                         ms         1.23
+Compute (SM) Throughput           %        65.53
+Local Memory Spilling Requests                                 0
+Shared Memory Spilling Requests                                0
+Memory Throughput                           Gbyte/s       297.40
+L1/TEX Hit Rate                                   %        52.75
+L2 Hit Rate                                       %        75.11
+Warp Cycles Per Issued Instruction             cycle         5.66
+Registers Per Thread             register/thread             168
+Achieved Occupancy                        %        24.32
+void indexPanel<16, 2, 2, 0, 1>(const Input *, const float *, Cache, float *, int, int, BlockFilter *) (16, 128, 1)x(128, 1, 1), Context 1, Stream 13, Device 0, CC 8.6
+DRAM Throughput                   %         6.64
+Duration                         us       861.06
+Compute (SM) Throughput           %        77.39
+Local Memory Spilling Requests                                 0
+Shared Memory Spilling Requests                                0
+Memory Throughput                           Gbyte/s        61.78
+L1/TEX Hit Rate                                   %        21.19
+L2 Hit Rate                                       %        99.85
+Warp Cycles Per Issued Instruction             cycle         5.26
+Registers Per Thread             register/thread             113
+Achieved Occupancy                        %        31.70

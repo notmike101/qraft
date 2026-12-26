@@ -1,5 +1,6 @@
 #pragma once
 #include "qsa.cuh"
+#include "index_panel.cuh"
 #include "launch_clock.h"
 #include "page_filter.cuh"
 #include "kvfifo.cuh"
@@ -511,7 +512,7 @@ struct Engine {
     bool overlapDown = false, byteGate = false;
     bool laneUp = false, laneDown = false;
     bool interleaveGate = false, multiRow = false;
-    bool rowQ8 = false;
+    bool rowQ8 = false, scorePanel = false;
     bool tileNorm = false, groupThree = false, shiftGate = false, tileOutput = false;
     bool laneMixer = false, biasGate = false, signedOutput = false, finishDown = false;
     void packSignedOutput() {
@@ -1155,7 +1156,18 @@ struct Engine {
                     indexQuery<<<4 * b, 128, 0, s>>>(tokens, a.iq, get(n + "indexer.q_norm.weight").fp());
                 if (indexProbes)
                     copyIndexProbes<<<b, 512, 0, s>>>(tokens, a.iq, indexProbes, probePrompt, l);
-                if (groupScores && verifyOutput && decoding && b >= 2 && b <= 8)
+                if (scorePanel && groupScores && b >= 16)
+                    indexPanel<16, 2, 2, 0, 1>
+                        <<<dim3(16, (b + 1) / 2), 128, 0, s>>>(tokens, a.iq, c, scores, stride, b);
+                else if (scorePanel && groupScores && verifyOutput && decoding && b >= 2 && b <= 8) {
+                    if (b == 3)
+                        indexPanel<16, 4, 1, 0><<<dim3(128, 3), 128, 0, s>>>(tokens, a.iq, c, scores, stride, b);
+                    else if (b == 4)
+                        indexPanel<16, 2, 2, 0><<<dim3(128, 2), 128, 0, s>>>(tokens, a.iq, c, scores, stride, b);
+                    else
+                        indexPanel<16, 2, 2, 0, 1>
+                            <<<dim3(512, (b + 1) / 2), 128, 0, s>>>(tokens, a.iq, c, scores, stride, b);
+                } else if (groupScores && verifyOutput && decoding && b >= 2 && b <= 8)
                     scoreGroups<16, 2>
                         <<<dim3(1024, (b + 1) / 2), 128, 0, s>>>(tokens, a.iq, c, scores, stride, b);
                 else if (groupScores && b >= 16)

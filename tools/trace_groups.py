@@ -12,7 +12,7 @@ CATEGORIES = {
     'Routing': 'warpRouter routerDot route lookupBank compactDot distribute scheduleTails census',
     'Matrix products': 'gdnInput outputProjection qkvProjection indexProjection verifyMatrix panelQ8 jointPanel splitOutput packedMatrix packInputs gemv floatPanel',
     'HC': 'teamDown parallelMix blockMix blockInjectNorm wideDown injectPack downVector laneHC injectTile norm mix inject activate',
-    'QSA': 'pageHistogram pageOffsets pageGather attendTile combine scoreGroups registerSelect prepareIndex rope pool score scoreTiles parallelSelect',
+    'QSA': 'pageHistogram pageOffsets pageGather attendTile combine scoreGroups indexPanel registerSelect prepareIndex rope pool score scoreTiles parallelSelect',
     'DeltaNet and convolution': 'prepareOne delta gated prepare convolution pleGate',
     'Output and sample': 'packedHead signedHead wideSix tileHead candidates',
     'Bank and KV cache': 'loadPackedBank copyPlanes resolveBlock fill',

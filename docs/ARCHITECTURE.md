@@ -44,6 +44,8 @@ The direct edge from pending input to target evaluation covers scalar generation
 
 Sparse attention selects up to 512 blocks of four positions each. This budget is distinct from the number of occupied tokens. The model can retain a long prompt while consulting a sparse subset at each layer.
 
+With `--score-panel`, the [index kernel](../src/index_panel.cuh) reuses pooled keys across queries and distributes the reductions across lanes during prefill and multi-position verification. Each query keeps its own causal limit. The [scoring study](INDEX_PANEL.md) includes byte comparisons, L2 counters and launch geometry.
+
 ## 3. Move from prefill to decode
 
 The v32 fixed experiment processes prompt chunks of 256 positions and groups work into layer sweeps. [CPU packers](../src/host_pack.h) arrange quantized weights for the GPU. Temporary allocations can be borrowed during prefill and returned before the draft runs. [Relocation](../src/relocate.cuh) then changes the placement of the experts and prompt pages.

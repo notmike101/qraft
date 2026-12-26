@@ -60,6 +60,8 @@ For vocabulary projections, compare every row at all six verifier widths. The [t
 
 For Q8 projection work, check the input and output matrices separately. Keep activation packing in the timing and run both DeltaNet and attention shapes. The [v41 study](docs/Q8_ROWS.md) covers the width-specific dispatch. Run `python tools/check41.py` for the published measurements.
 
+For sparse attention changes, compare the entire score buffer, including masked slots, at the 512-block threshold and the upper context boundary. Test an odd verification width and a partial prompt chunk. [Index scoring](docs/INDEX_PANEL.md) documents the CUDA test and profiler commands. Use `python tools/check42.py` to inspect the published timings.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.
