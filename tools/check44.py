@@ -134,7 +134,10 @@ def compare_live(agent=False):
                 options.remove("--cold-separate")
             assert options == json.loads((ROOT / "v43-args.json").read_bytes())
     if agent:
-        compare_turns(*AGENT, LIVE[0], "cold_separate")
+        compare_turns(*AGENT, LIVE[0], "cold_separate", log_mode=("cold_gate", "2"))
+        for name in ("manifest.json", "turn-0.txt"):
+            paths = [Path("results", label+"-inputs", name) for label in AGENT]
+            assert paths[0].read_bytes() == paths[1].read_bytes()
 
 
 def gaps():

@@ -148,3 +148,23 @@ The [budget calculation](../tools/budget44.py) uses the extra bytes and elapsed 
 | Remaining requests | 0.763 GB | 118 ms |
 
 For seed 16, the mean deficit at 300 tok/s was 178 ms. Its 909 MB of expert requests correspond to 140 ms, of which 31 ms came from requests beyond first use. For seed 17, the corresponding figures are 164 ms needed, 63 ms total and 28 ms beyond first use. The estimates count even work that overlaps other kernels. Individual misses can have different service rates, so these numbers are neither strict bounds nor achievable savings. They indicate that improving expert eviction alone is unlikely to reach the goal. Gate and down computation on the common resident path remains a larger opportunity.
+
+## Four-turn coding investigation
+
+The [v44 session](../benchmarks/sessions.csv) opened with 192,574 positions from 74 files and ended at 199,194 occupied tokens. The opening manifest and text matched v43 byte for byte. The model produced the same 4,515 visible IDs, rendered responses and stops. All four turn checks matched. The first reply still reached its 1,536-token limit and contained the earlier calculation error.
+
+| Measurement | v43 | v44 |
+|---|---:|---:|
+| Fresh prefill | 209.96 s | 210.20 s |
+| Median first token on follow-ups | 1.89 s | 1.89 s |
+| Visible generation | 173.98 tok/s | 174.37 tok/s |
+| Follow-ups including response waits | 134.52 tok/s | 134.90 tok/s |
+| Target verification | 21.545 s | 21.548 s |
+| Streaming over 4,511 intervals | 25.929 s | 25.871 s |
+| Entire process | 254.49 s | 254.92 s |
+
+The four replies streamed at 165.63, 177.05, 184.04 and 175.78 tok/s. The 0.22% increase represents 58 ms of streaming time in one comparison. Target verification took 2.82 ms longer and the complete process took 0.43 s longer. This run offers little evidence for a benefit to the whole session. The process delivered 17.71 visible tokens/s including startup and input.
+
+[Verification widths](../benchmarks/v44-session-widths.csv) matched across all 2,497 rounds, including 1,159 scalar rounds unaffected by the new schedule. The target accepted 2,017 of 2,697 proposals. The 11,816 expert misses requested 24.676 GB of weights. KV misses requested 3.403 GB. Both totals matched v43. The PCIe link ran at Gen3 ×8 and CUDA reported at least 860 MiB free at turn boundaries.
+
+With the frozen `agent15-cache-b` history available, run `.\tools\bench-agent.ps1 -Case cache -Tag split -ColdSeparate -Candidate build/spec150.exe` using a fresh tag. See the [benchmark guide](../benchmarks/README.md) for starting a new history. The [agent audit](../tools/check44.py) checks `--cold-separate`, the named report option and the engine's numeric `cold_gate=2` record in addition to matching work and responses.

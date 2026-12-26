@@ -88,13 +88,15 @@ def agent():
     compare_turns(control, run, LIVE[0], "shift_gate")
 
 
-def compare_turns(control, run, fixed, flag):
+def compare_turns(control, run, fixed, flag, *, log_mode=None):
     from compare16 import process, signatures
 
     ref, _ = process(control)
     root, meta = process(run)
     assert meta["sha256"] == process(fixed)[1]["sha256"]
-    assert signatures(root, flag + "=") == [flag + "=1"]
+    # Multi-mode schedules can use one numeric engine log and distinct CLI flags.
+    key, value = log_mode if log_mode is not None else (flag, "1")
+    assert signatures(root, key + "=") == [key + "=" + value]
     report = json.loads((root / "agent.json").read_bytes())
     assert all(report[k] for k in (flag, "shift_gate", "tile_norm", "group_three"))
     assert report["input_tokens"] == 192574 and report["source_files"] == 74
