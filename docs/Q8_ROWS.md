@@ -46,9 +46,52 @@ The integrated path passed the six-width checkpoint comparison with 5,959,680 lo
 
 Four [saved-prefix processes](../benchmarks/v41-saved.txt) ran the same executable in control, candidate, candidate, control order. Each produced 2,131 visible tokens and six EOS stops. Generation reached 281.31, 284.72, 284.96 and 283.97 tok/s respectively. Pooling by visible streaming time gives 282.63 for the control and 284.84 for the candidate. Both orders favored the change, but the difference between controls was larger than the pooled improvement. Proposal schedules, stops, rollbacks, expert and KV fills, generated IDs and rendered bytes matched.
 
+## Two fresh starts at 150K
+
+Each process evaluated the full 150,000-token coding fixture with 512 output positions reserved, used the 65,536-row proposal head, and verified against the full target. One fresh reply and five prefix hits gave 2,131 visible tokens and 545 verification rounds per start. The [stream records](../benchmarks/coding150k.csv) and [fingerprints](../benchmarks/recordings.json) match the original v4-slim answers. All six seeds reached EOS. The assertion failure for seed 17 and fractional probe failures for 17, 19 and 20 remain.
+
+| Seed | v40 pooled tok/s | v41 start A | v41 start B | v41 pooled tok/s | ms per round | Budget at 300 tok/s |
+|---:|---:|---:|---:|---:|---:|---:|
+| 16, fresh | 254.55 | 256.12 | 256.32 | 256.22 | 14.645 | 12.508 |
+| 17 | 264.88 | 266.30 | 264.95 | 265.62 | 13.055 | 11.559 |
+| 18 | 289.03 | 291.74 | 290.30 | 291.02 | 14.407 | 13.976 |
+| 19 | 282.75 | 282.71 | 280.38 | 281.54 | 13.403 | 12.578 |
+| 20 | 272.34 | 273.09 | 271.94 | 272.51 | 14.060 | 12.772 |
+| 21 | 337.28 | 339.35 | 331.19 | 335.22 | 15.432 | 17.244 |
+
+The last two columns divide total visible streaming time and the time allowed for the same visible intervals by the observed number of rounds. Seed 16 needs 2.14 ms less per round to clear 300 tok/s at the same acceptance rate.
+
+The processes reached 279.27 and 277.53 tok/s. Across the 4,250 intervals, **278.40 tok/s** represents 82.35% over v4-slim. The 0.53 tok/s gain over v40 is smaller than the 1.73 tok/s difference between v41 starts. The measured first replies both improved. Only seed 21 cleared 300 tok/s.
+
+[Verification time](../benchmarks/v41-widths.csv) fell by 48.54 ms across the two starts. Width eight accounted for 38.67 ms of that change. Width six was 1.09 ms slower despite the faster isolated output projection. Total visible streaming time fell by 29.22 ms. [Round accounting](../benchmarks/v41-cost.txt) includes terminal EOS work. At the same acceptance rate the pooled goal needs 12.77 ms per round, compared with 14.01 ms measured.
+
+### Hardware readings
+
+[Fresh prefill](../benchmarks/v41-prefill.csv) averaged 157.57 seconds. The 0.05-second difference from v40 is small relative to the 2.66-second spread across starts. Each prefill still scheduled 52 uploads totaling 25.30 GB. Mean time to first token was 158.90 seconds excluding model load. Including that wait, the two fresh requests delivered 2.37 tok/s.
+
+Each process requested 1.957 GB of expert fills and 0.773 GB of KV data during generation. [Hardware samples](../benchmarks/v41-host.txt) showed the active PCIe link at Gen3 ×8. Median device receive rates during generation were 354 and 402 MiB/s. GPU utilization medians were 100% in prefill and 98% in generation. CUDA reported 748 MiB free at each response boundary. Sampled WDDM usage peaked at 22.32 GiB dedicated and 23.07 GiB shared per process. Shared memory includes mapped host backing, and samples cannot exclude transient paging.
+
+## Could different expert capacities save PCIe traffic?
+
+The [offline replay](../tools/capacity41.py) varied how the existing memory budget was divided among 40 layers. It retained 96 protected experts per layer and the existing heat and eviction rules. A layer received at least 192 slots for the fixed workload or 160 for the longer investigation. Every expert selected for a block stayed resident until that block finished.
+
+Within a layer, raise each prior probability to a power and renormalize. Divide those values by the expert's byte size raised to the price exponent. This orders additional slots across layers. The control uses 1 for both exponents. Smaller powers make the distribution flatter. A price exponent of zero gives no weight to expert size.
+
+The fixed replay used v38 route records and the agent replay used a v34 route capture. The archived outputs and width counts matched v40. Using the v40 capacities and default replacement policy reproduced all six per-reply fill counts and byte totals and all four per-turn counts and totals. The measurements below are simulated requests in decimal GB. The agent total includes known tool inputs as well as generation. No recorded routes or answers entered the live verifier.
+
+| Power | Price exponent | Fixed first reply | Fixed total | Agent generation | Agent total |
+|---:|---:|---:|---:|---:|---:|
+| 1, control | 1 | 0.909 | 1.957 | 13.119 | 24.676 |
+| 1 | 0 | 0.922 | 1.961 | 13.128 | 24.610 |
+| 3 | 1 | 0.896 | 1.909 | 13.619 | 25.382 |
+| 0.5 | 1 | 0.929 | 2.066 | 12.544 | 24.202 |
+| 0.25 | 0 | 0.951 | 2.076 | 12.578 | 24.022 |
+
+Across the [21 settings](../benchmarks/v41-capacity.csv), no alternative reduced verification traffic on both workloads. The best fixed policy saved 2.42% of the requested bytes but raised agent generation traffic. The best agent generation policy saved 4.38% there but raised fixed traffic. The live cache policy stays unchanged. This study does not establish a latency improvement.
+
 ## Reproduction
 
-Run `python tools/check41.py` at the repository root with assertions enabled to check the published timing tables and reproduce the estimated savings. This needs only the Python standard library. For a new screen with [local weights](../benchmarks/README.md#model-files), use a configured CUDA build directory and run one process at a time.
+Run `python tools/check41.py` at the repository root with assertions enabled to check the published timing tables and reproduce the estimated savings. The default command needs only the Python standard library. For the integrated comparison, run `python tools/check41.py timing`. Regenerating the capacity table with `python tools/capacity41.py` requires the original route archives and NumPy. For a new screen with [local weights](../benchmarks/README.md#model-files), use a configured CUDA build directory and run one process at a time.
 
 ```powershell
 cmake --build build --parallel 2 --target split_output row_panel blockcost spec150

@@ -4,7 +4,7 @@
 
 ## Inspect the saved measurements without a GPU
 
-[Fixed prompt](coding150k.csv) has 96 rows across eight builds. [Sessions](sessions.csv) has 40 turns across nine runs. Each fixed row records the seed, occupied and cached input, prefill and first-token times, visible count, stop state, duration and SHA-256 of the token IDs. Times with an `_ms` suffix use milliseconds. `free` is reported device memory in bytes. Empty fields were unavailable or inapplicable.
+[Fixed prompt](coding150k.csv) has 108 rows across nine builds. [Sessions](sessions.csv) has 40 turns across nine runs. Each fixed row records the seed, occupied and cached input, prefill and first-token times, visible count, stop state, duration and SHA-256 of the token IDs. Times with an `_ms` suffix use milliseconds. `free` is reported device memory in bytes. Empty fields were unavailable or inapplicable.
 
 Run this Python snippet at the repository root with the standard library. It recalculates throughput from durations and checks the reported output fingerprints against the baseline. It needs no CUDA installation.
 
@@ -15,7 +15,7 @@ from pathlib import Path
 with Path("benchmarks/coding150k.csv").open() as f:
     rows = list(csv.DictReader(f))
 baseline = {}
-for build in ("v4-slim", "v30", "v32", "v33", "v37", "v38", "v39", "v40"):
+for build in ("v4-slim", "v30", "v32", "v33", "v37", "v38", "v39", "v40", "v41"):
     group = [r for r in rows if r["build"] == build]
     assert len(group) == 12
     assert {(r["start"], int(r["seed"])) for r in group} == {
@@ -46,6 +46,8 @@ The [wide-gate study](../docs/SHIFT_GATE.md) compares [shifted products](v39-gat
 
 The [tiled vocabulary study](../docs/TILED_HEAD.md) includes [saved-prefix comparisons](v40-saved.txt), [verification times by width](v40-widths.csv), [fresh prefill segments](v40-prefill.csv), [round costs](v40-cost.txt) and [hardware readings](v40-host.txt). Use `python tools/check40.py` to check the isolated samples and `python tools/check40.py timing` to compare verification times. The scheduled sweep bytes count the uploads recorded by the engine. The GPU TX and RX samples cover the whole device.
 
+The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
+
 ## Model files
 
 Follow the [directory layout](../README.md#place-the-weights). The development machine recorded the following files. The speculative loader uses byte offsets from [the tensor manifest](../results/v2-taps/manifest.txt), so a differently serialized draft can be incompatible even when the tensor shapes match.
@@ -74,7 +76,7 @@ Start in the repository root after [configuring CMake](../README.md#compile). Us
 cmake --build build --parallel 2 --target qwen spec150
 nvidia-smi
 $dest = New-Item -ItemType Directory -Path ("results/replay-" + (Get-Date -Format yyyyMMdd-HHmmss))
-foreach ($version in 'v4','v40') {
+foreach ($version in 'v4','v41') {
     $binary = if ($version -eq 'v4') { '.\build\qwen.exe' } else { '.\build\spec150.exe' }
     $options = @(Get-Content "benchmarks/$version-args.json" -Raw | ConvertFrom-Json)
     foreach ($start in 'A','B') {
@@ -87,7 +89,7 @@ foreach ($version in 'v4','v40') {
 }
 ```
 
-[v4 flags](v4-args.json) select the scalar path. [v30](v30-args.json), [v32](v32-args.json), [v33](v33-args.json), [v37](v37-args.json), [v38](v38-args.json), [v39](v39-args.json) and [v40](v40-args.json) run on `spec150.exe`. All seven verifier configurations include `--fresh` and the complete task in one argument. The [fixture generator](../src/benchmark_prompt.h) supplies the Python modules to reach exactly 150,000 tokens. Do not pass the JSON as a single string. These settings can be replayed on a new build, but recompilation does not recreate historical binaries.
+[v4 flags](v4-args.json) select the scalar path. [v30](v30-args.json), [v32](v32-args.json), [v33](v33-args.json), [v37](v37-args.json), [v38](v38-args.json), [v39](v39-args.json), [v40](v40-args.json) and [v41](v41-args.json) run on `spec150.exe`. All eight verifier configurations include `--fresh` and the complete task in one argument. The [fixture generator](../src/benchmark_prompt.h) supplies the Python modules to reach exactly 150,000 tokens. Do not pass the JSON as a single string. These settings can be replayed on a new build, but recompilation does not recreate historical binaries.
 
 Look for one full evaluation and five complete prefix hits per process. The recorded answer lengths were 380, 483, 349, 284, 365 and 270 tokens, each followed by EOS. Recompute rates from first and last visible timestamps. A different stop, output hash, input or sampling configuration changes the comparison.
 
@@ -100,7 +102,7 @@ $trial = 'cache-' + (Get-Date -Format yyyyMMdd-HHmmss)
 python tools/agent15.py cache $trial --candidate build/spec150.exe --group-draft --known-input --window-kv --host-six --split-fill --draft-workspace --byte-gate --joint-panels --static-q8 --single-gate --page-filter --interleave-gate --prompt-experts --multi-row --lane-mixer --bias-gate --draft-tiles --signed-down --signed-head --finish-down --tensor-window --finish-gate --finish-panel --width-ms '9.9,12.0,14.1,15.8,19.8,23.6' --marginal-rate 225
 ```
 
-To use the v40 configuration, append `--tile-norm --group-three --shift-gate --tile-head` to that v33 command.
+To use the v41 configuration, append `--tile-norm --group-three --shift-gate --tile-head --row-q8` to that v33 command.
 
 The harness writes `results/<label>/turns.csv` and `agent.json`. Adding `--count` selects the input count path. The source files have evolved since the frozen 192,574-token opening history. A newly assembled conversation will have a different length and may exceed the configured capacity. Use `--history <previous-label>` to reuse a locally prepared opening history with a new label.
 
