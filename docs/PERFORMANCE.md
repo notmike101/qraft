@@ -88,6 +88,8 @@ The [v42 index kernel](INDEX_PANEL.md) saved 192.24 ms of target verification ac
 
 The [v43 router and down projection](EXPERT_PANELS.md) saved 207.43 ms in verification and 221.02 ms in streaming across twelve fixed replies. Width eight contributed 113.91 ms of the verification saving. Both switches also improved both orders of the [restored-prefix comparison](EXPERT_PANELS.md#separating-the-two-switches). The two new kernels run only during generation.
 
+The [v43 trace](EXPERT_PANELS.md#nsight-systems-and-pcie-overlap) showed 71% of down-weight fill time overlapped other kernels. Gate and up weights and KV fills ran alone. An [offline 16-batch grace period](EXPERT_PANELS.md#keeping-recently-used-experts-resident) saved one of 934 fixed expert loads. In the agent replay it lowered expert requests by 7.42% overall and 3.77% during verification. There is no measured throughput gain from that policy.
+
 A [replay of recent expert use](INDEX_PANEL.md#which-expert-transfers-can-eviction-avoid) reduced requested expert bytes by 7.43% on the four-turn history. The same setting did not reduce the fixed workload. The first fixed answer has 706.76 MB of unavoidable fills with the current opening placement.
 
 ## Correctness checks
@@ -99,7 +101,7 @@ A [replay of recent expert use](INDEX_PANEL.md#which-expert-transfers-can-evicti
 
 ## Generation in a growing session
 
-The [four-turn v42 investigation](INDEX_PANEL.md#four-turn-coding-investigation) reached 172.70 tok/s over 4,515 visible tokens and 133.10 tok/s on follow-ups including response waits. All four replies matched v41. Streaming took 204 ms less across the four turns, a small difference in a single comparison. Widths one and two handled 1,886 of 2,497 rounds. By comparison, the same widths handled just 175 of 545 rounds in each fixed session. [Per-width measurements](../benchmarks/v42-session-widths.csv) show why faster wide batches alone are unlikely to close the gap.
+The [four-turn v43 investigation](EXPERT_PANELS.md#four-turn-coding-investigation) reached 173.98 tok/s over 4,515 visible tokens and 134.52 tok/s on follow-ups including response waits. All four replies matched v42. Widths one and two handled 1,886 of 2,497 rounds. The same widths handled just 175 of 545 rounds in each fixed session. [Per-width measurements](../benchmarks/v43-session-widths.csv) show why faster wide batches alone are unlikely to close the gap.
 
 ## Remaining bottleneck
 

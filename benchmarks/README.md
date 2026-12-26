@@ -4,7 +4,7 @@
 
 ## Inspect the saved measurements without a GPU
 
-[Fixed prompt](coding150k.csv) has 132 rows across eleven builds. [Sessions](sessions.csv) has 48 turns across eleven runs. Each fixed row records the seed, occupied and cached input, prefill and first-token times, visible count, stop state, duration and SHA-256 of the token IDs. Times with an `_ms` suffix use milliseconds. `free` is reported device memory in bytes. Empty fields were unavailable or inapplicable.
+[Fixed prompt](coding150k.csv) has 132 rows across eleven builds. [Sessions](sessions.csv) has 52 turns across twelve runs. Each fixed row records the seed, occupied and cached input, prefill and first-token times, visible count, stop state, duration and SHA-256 of the token IDs. Times with an `_ms` suffix use milliseconds. `free` is reported device memory in bytes. Empty fields were unavailable or inapplicable.
 
 Run this Python snippet at the repository root with the standard library. It recalculates throughput from durations and checks the reported output fingerprints against the baseline. It needs no CUDA installation.
 
@@ -34,7 +34,7 @@ for build in ("v4-slim", "v30", "v32", "v33", "v37", "v38", "v39", "v40", "v41",
 
 The stored fingerprints allow comparisons of the records. Independent byte verification requires the original or newly generated outputs. For ID fingerprints, join decimal token IDs with single ASCII spaces and hash the result without a trailing newline. [Process metadata](recordings.json) gives the complete stdout, prompt and binary hashes. Each pair lists the first start before the second.
 
-The [v42 width breakdown](v42-session-widths.csv) compares verification costs on the latest fixed runs and the same agent history on v41 and v42. The [v40 width breakdown](v40-session-widths.csv) includes the new fixed runs and compares the same four-turn investigation on v39 and v40. The [prior breakdown](v39-session-widths.csv) compares both v39 fixed starts with the four-turn cache investigations on v33 and v39. Sum the verification milliseconds for widths 4, 6 and 8 and divide by all verification milliseconds for each workload to measure how much time the wide gate can affect. The table excludes known input processing.
+The [v43 width breakdown](v43-session-widths.csv) covers the two fresh starts and both v42 and v43 replays of the same 74-file history. The [v42 width breakdown](v42-session-widths.csv) compares verification costs on the v42 fixed runs and the same agent history on v41 and v42. The [v40 width breakdown](v40-session-widths.csv) includes the new fixed runs and compares the same four-turn investigation on v39 and v40. The [prior breakdown](v39-session-widths.csv) compares both v39 fixed starts with the four-turn cache investigations on v33 and v39. Sum the verification milliseconds for widths 4, 6 and 8 and divide by all verification milliseconds for each workload to measure how much time the wide gate can affect. The table excludes known input processing.
 
 For the agent sessions use `sum(visible - 1) / sum((last_ms - ttft_ms) / 1000)` within a session. The `process_s` and `prefill_s` fields appear only on turn zero. `input` is occupied context before generation, `occupied` is measured after the reply. The `passed` flag records the particular turn check. Some checks only look for key details in the answer. See [task outcomes](../README.md#coding-sessions-with-tool-feedback).
 
@@ -45,6 +45,8 @@ The [three-position study](../docs/THREE_POSITIONS.md) includes [individual kern
 The [wide-gate study](../docs/SHIFT_GATE.md) compares [shifted products](v39-gates.csv) and [byte selection](v39-perm-gates.csv) alongside a [forced-width Systems trace](v39-capture.txt), [prompt lookup estimates](v39-lookup.txt), [width selection estimates](v39-policy.txt), [saved-prefix runs](v39-saved.txt) and [width costs](v39-widths.csv). The [round costs](v39-cost.txt) and [hardware samples](v39-host.txt) describe the unprofiled v39 runs. Use `python tools/check39.py` to recompute kernel timings from the published medians.
 
 The [tiled vocabulary study](../docs/TILED_HEAD.md) includes [saved-prefix comparisons](v40-saved.txt), [verification times by width](v40-widths.csv), [fresh prefill segments](v40-prefill.csv), [round costs](v40-cost.txt) and [hardware readings](v40-host.txt). Use `python tools/check40.py` to check the isolated samples and `python tools/check40.py timing` to compare verification times. The scheduled sweep bytes count the uploads recorded by the engine. The GPU TX and RX samples cover the whole device.
+
+The [v43 Nsight Systems traces](v43-trace.txt) show which fill kernels overlap other GPU work. The [expert retention replay](v43-recent.csv) estimates requested bytes for nine eviction windows. Run `python tools/recent43.py` to compare them with recorded misses and traffic without local weights or route logs.
 
 The [v42 expert replay](v42-reuse.csv) compares recent use and long-term frequency under the same protected slots. Run `python tools/check42.py traffic` for an offline check. The [Nsight Systems summary](v42-trace.txt) shows the two forced-width profiles.
 

@@ -1,0 +1,71 @@
+v43-before32 SHA256 42744592d1632c2a0ee62fa3e1a1fc548ce2b2aa3f8dce7b5f9ccae9180aed68
+Saved 150000, forced width eight, four rounds, draft rows 32768, target rows 248320
+5123 kernels, span ms 80.89992
+routerDot gridX gridY registersPerThread [(129, 8, 37)]
+rowDown gridX gridY registersPerThread [(128, 72, 72), (128, 72, 96)]
+fill calls active_ms concurrent_with_other_kernels_ms alone_ms
+gate_up 160 1.57117 0.00000 1.57117
+down 160 1.09805 0.78944 0.30861
+kv 32 1.14497 0.00000 1.14497
+combined 352 3.81419 0.78944 3.02475
+kernel calls summed_ms
+tiledGate 160 14.06434
+rowDown 160 8.98918
+jointPanel 160 7.52694
+laneHC 312 4.52412
+tileHead 4 3.60914
+splitOutput 160 3.51552
+draftTile 144 3.08177
+delta 240 2.67006
+copyPlanes 320 2.66923
+blockMix 320 2.22641
+gemv 88 2.0955
+attendTile 40 1.856
+routerDot 160 1.76577
+indexPanel 40 1.47229
+injectTile 312 1.18438
+fill 32 1.14497
+lookupBank 160 0.87706
+convolution 248 0.81008
+prepare 240 0.52438
+resolveBlock 32 0.47245
+packInputs 324 0.40298
+combine 40 0.40195
+weighted 160 0.35434
+rms 108 0.35088
+
+v43-after32 SHA256 42744592d1632c2a0ee62fa3e1a1fc548ce2b2aa3f8dce7b5f9ccae9180aed68
+Saved 150000, forced width eight, four rounds, draft rows 32768, target rows 248320
+5123 kernels, span ms 79.23736
+routePanel gridX gridY registersPerThread [(129, 4, 40)]
+panelDown gridX gridY registersPerThread [(128, 66, 96), (128, 68, 72)]
+fill calls active_ms concurrent_with_other_kernels_ms alone_ms
+gate_up 160 1.57069 0.00000 1.57069
+down 160 1.11408 0.79530 0.31878
+kv 32 1.14298 0.00000 1.14298
+combined 352 3.82775 0.79530 3.03245
+kernel calls summed_ms
+tiledGate 160 14.47721
+panelDown 160 8.22402
+jointPanel 160 7.14811
+laneHC 312 4.53041
+tileHead 4 3.60609
+splitOutput 160 3.51274
+draftTile 144 3.08026
+copyPlanes 320 2.68478
+delta 240 2.68148
+blockMix 320 2.22129
+gemv 88 2.08362
+attendTile 40 1.85968
+indexPanel 40 1.47427
+injectTile 312 1.19002
+fill 32 1.14298
+routePanel 160 1.07997
+lookupBank 160 0.87456
+convolution 248 0.80912
+prepare 240 0.51946
+resolveBlock 32 0.47197
+packInputs 324 0.4025
+combine 40 0.40214
+weighted 160 0.36345
+rms 108 0.35366

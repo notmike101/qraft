@@ -121,3 +121,68 @@ The [fingerprints](../benchmarks/recordings.json) and local byte comparisons mat
 CUDA reported 748 MiB free at every reply boundary. The process peaked at 46.00 GiB of working set. WDDM samples reached 22.32 GiB dedicated and 23.07 GiB shared memory, including host backing. Sampling can miss short-lived allocations and paging.
 
 For the [150K protocol](../benchmarks/README.md#fixed-150k-experiment), use the [v42 arguments](../benchmarks/v42-args.json) with `--route-panel --panel-down`. Drop either flag to isolate the other change. `python tools/check43.py timing` recomputes the per-width differences using the published tables.
+
+## Four-turn coding investigation
+
+The [session](../benchmarks/sessions.csv) opened with the same 74 files and 192,574 tokens as the v42 cache investigation. By the last answer the model had 199,194 occupied positions. The four replies streamed at 165.38, 177.23, 183.25 and 175.27 tok/s. All 4,515 visible IDs, rendered answers, turn checks and stop conditions matched v42. The first answer still hit its 1,536-token limit and contained a calculation error.
+
+| Measurement | v42 | v43 |
+|---|---:|---:|
+| Fresh prefill | 210.26 s | 209.96 s |
+| Median follow-up time to first token | 1.93 s | 1.89 s |
+| Visible generation | 172.70 tok/s | 173.98 tok/s |
+| Follow-ups including first-token waits | 133.10 tok/s | 134.52 tok/s |
+| Target verification | 21.779 s | 21.545 s |
+| Streaming over 4,511 intervals | 26.120 s | 25.929 s |
+
+Generation improved 0.74%, a 191 ms reduction in a single comparison. The whole process took 254.49 s, or 17.74 visible tokens/s including startup and input. [Widths four, six and eight](../benchmarks/v43-session-widths.csv) accounted for 24.24% of verification time compared with 71.47% for the fixed fixture. The two-position path saved 94 ms over 727 rounds. The session requested 24.676 GB of expert weights and 3.403 GB of KV fills, equal to v42. CUDA reported at least 860 MiB free at turn boundaries. The active link remained PCIe Gen3 ×8.
+
+With the archived `agent15-cache-b` inputs, run `.\tools\bench-agent.ps1 -Case cache -Tag both -RoutePanel -PanelDown -Candidate build/spec150.exe`. The measured session reused a frozen history. See the [benchmark guide](../benchmarks/README.md) for the local input requirements and how to run with a different history.
+
+## Nsight Systems and PCIe overlap
+
+Both [captures](../benchmarks/v43-trace.txt) use the same binary as the fresh runs. Each restored 150K tokens and forced four rounds at width eight. To leave room for node tracing, the draft used 32,768 vocabulary rows. The target still evaluated 248,320. These short captures provide kernel timings only. For generation rates see the unprofiled results above.
+
+| Four rounds | Control | Both switches |
+|---|---:|---:|
+| Router, 160 launches | 1.766 ms | 1.080 ms |
+| Down projection, 160 launches | 8.989 ms | 8.224 ms |
+| Expert gate products, 160 launches | 14.064 ms | 14.477 ms |
+| First kernel start to last kernel end | 80.900 ms | 79.237 ms |
+
+The two modified kernels saved a combined 1.45 ms. The unchanged gate product varied by 0.41 ms and remains the largest kernel by summed time. For the [host-backed weights](../src/residency.cuh) and [KV pages](../src/kvfifo.cuh), the trace shows when fill kernels run alone and when they overlap other kernels.
+
+| Fill path with both switches | Active | Overlap with other kernels | Alone |
+|---|---:|---:|---:|
+| Gate and up weights | 1.571 ms | 0.000 ms | 1.571 ms |
+| Down weights | 1.114 ms | 0.795 ms | 0.319 ms |
+| KV pages | 1.143 ms | 0.000 ms | 1.143 ms |
+| All fills | 3.828 ms | 0.795 ms | 3.032 ms |
+
+About 71% of down-weight fill time overlapped other kernels. The gate and up weights plus KV pages ran alone for 0.678 ms per forced round. The [analysis script](../tools/panel_trace.py) takes the union of GPU kernel intervals, then subtracts the active time remaining after excluding a given fill family. Durations include empty launches and all kernel overhead. They cannot measure bytes on the bus or predict the time a new schedule would save. A useful next test would make the resident part of the gate projection available while missing experts load.
+
+For the original local archives, the commands below check both the executable hash and the launch counts. Use unused labels for the two captures.
+
+```powershell
+.\tools\profile19.ps1 -Arm v43-ref -Label v43-before32 -WidthEight
+.\tools\profile19.ps1 -Arm v43-both -Label v43-after32 -WidthEight
+python tools/panel_trace.py v43-before32 v43-after32
+```
+
+## Keeping recently used experts resident
+
+The [earlier retention study](EXPERT_AGING.md) explored how to count use. This [offline replay](../tools/recent43.py) adds a grace period to the existing frequency score. The opening placement, per-layer byte budgets, 96 protected experts per layer and all active routes stay fixed. On a miss the cache prefers to evict a resident untouched in the previous *W* target batches. Inside each group it evicts the lowest frequency score first. If necessary it evicts recently touched residents too. A zero window reproduces the live totals for each reply and turn. No route IDs or learned settings enter generation.
+
+The archived v38 fixed and v34 agent demand traces matched v43 on generated IDs, output bytes and width counts. The [table](../benchmarks/v43-recent.csv) reports logical requests in bytes. Fixed parts 0–5 correspond to seeds 16–21. In the agent session, even parts are known input and odd parts are generation. A nonempty fill counts one layer and batch with at least one miss. It may load multiple experts.
+
+| Workload | Live policy | 16-batch grace period | Reduction |
+|---|---:|---:|---:|
+| Fixed, first answer | 908.89 MB | 908.89 MB | 0% |
+| Fixed, all six answers | 1,956.56 MB | 1,954.26 MB | 0.12% |
+| Agent, known input | 11,557.52 MB | 10,220.51 MB | 11.57% |
+| Agent, generation | 13,118.66 MB | 12,624.19 MB | 3.77% |
+| Agent, total | 24,676.18 MB | 22,844.70 MB | 7.42% |
+
+Of eight positive windows from 1 to 128 batches, 16 gave the lowest overall traffic on this one agent session. It saved 892 expert loads there, versus just one on the fixed task. Most of the 1.83 GB difference came from reading tool results between answers. This experiment did not time a new GPU policy. The current implementation keeps the existing eviction rule.
+
+Run `python tools/recent43.py` to check the published data. With NumPy, `python tests/panels43.py` exercises overlapping intervals and two synthetic eviction cases, including a full set of 64 active routes. Rebuilding the table with `python tools/recent43.py export` also needs the archived route and session files.
