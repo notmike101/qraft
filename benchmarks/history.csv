@@ -46,3 +46,4 @@ v53,312.586973,155.357944,Specialize short expert gates and use explicit vector 
 v54,314.401265,155.748213,"Redistribute the same 96,000 prompt page slots across eight attention layers."
 v55,315.496015,155.426223,"Expand the source-ranked draft table from 24,576 to 26,624 rows."
 v56,312.546558,156.64415,Reprice adaptive verification widths to reduce the slowest reply times.
+v57,316.322257,155.852615,Write packed projection inputs directly and reduce attention peaks within warps.

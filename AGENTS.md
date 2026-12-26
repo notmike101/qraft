@@ -106,6 +106,8 @@ When an offline width forecast and a live histogram diverge, collect a new `--au
 
 When a producer writes packed activations, check both layouts with the `packed_producers` CUDA target. Preserve the raw residual for taps, routing, indexing and side-stream experts. Count packing calls across a complete reply and compare the time spent in producers and their consumers together. Use the same executable for both switch settings.
 
+Use `python tools/check57.py` from the repository root to audit the first build that passed both streaming targets. Preserve the [v4-slim reference](benchmarks/v4-args.json) and [v57 measurements](docs/PACKED_ACTIVATIONS.md#two-fresh-starts). Report the narrowest per-reply margin in milliseconds, even when the pooled rate passes. Keep 64-interval windows and multi-turn session results separate from the whole-reply threshold.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

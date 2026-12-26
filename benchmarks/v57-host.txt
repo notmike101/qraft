@@ -1,0 +1,30 @@
+v4-v57-live-packed-a host samples 683 GPU samples 350
+peak working set, peak private, min available, physical GiB 45.912 46.126 69.216 127.805
+WDDM process samples, peak dedicated and shared GiB 681 22.374 23.039
+load samples 35 18 CPU logical cores mean/peak 2.6 8.097 GPU median %/W/MHz 2.5 134.5 1852.5
+  active PCIe generation x lanes 3x8
+  GPU TX sample median/max MiB/s 4.29 1340.53
+  GPU RX sample median/max MiB/s 23.6 10476.11
+prefill samples 585 300 CPU logical cores mean/peak 0.07 1.053 GPU median %/W/MHz 100.0 306.6 1425.0
+  active PCIe generation x lanes 3x8
+  GPU TX sample median/max MiB/s 3.86 1021.0
+  GPU RX sample median/max MiB/s 13.02 10625.36
+generation samples 31 15 CPU logical cores mean/peak 0.961 1.051 GPU median %/W/MHz 98.0 332.4 1635.0
+  active PCIe generation x lanes 3x8
+  GPU TX sample median/max MiB/s 38.77 184.92
+  GPU RX sample median/max MiB/s 285.72 2069.42
+v4-v57-live-packed-b host samples 693 GPU samples 356
+peak working set, peak private, min available, physical GiB 45.912 46.126 69.118 127.805
+WDDM process samples, peak dedicated and shared GiB 692 22.374 23.039
+load samples 37 19 CPU logical cores mean/peak 2.508 8.267 GPU median %/W/MHz 0.0 132.9 1695.0
+  active PCIe generation x lanes 3x8
+  GPU TX sample median/max MiB/s 6.06 1340.2
+  GPU RX sample median/max MiB/s 68.47 10542.25
+prefill samples 596 305 CPU logical cores mean/peak 0.072 1.054 GPU median %/W/MHz 100.0 299.7 1395.0
+  active PCIe generation x lanes 3x8
+  GPU TX sample median/max MiB/s 3.77 1036.69
+  GPU RX sample median/max MiB/s 12.68 10474.11
+generation samples 31 16 CPU logical cores mean/peak 0.948 1.054 GPU median %/W/MHz 98.0 325.2 1635.0
+  active PCIe generation x lanes 3x8
+  GPU TX sample median/max MiB/s 46.73 251.58
+  GPU RX sample median/max MiB/s 369.98 2000.43

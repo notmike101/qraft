@@ -54,6 +54,7 @@ COLLECTION = [
     ("v54-live-split", "Layer-specific KV page budgets", "v54-live-split.html"),
     ("v55-live-source", "26,624 source-ranked draft rows", "v55-live-source.html"),
     ("v56-live-edge", "Verification prices for the slowest replies", "v56-live-edge.html"),
+    ("v57-live-packed", "Packed activations and sparse attention reduction", "v57-live-packed.html"),
 ]
 
 
@@ -83,6 +84,8 @@ def collect(limit):
                 prior, group = ("source26", "edge") if tag == "v56-live-edge" else ("split-pages", "source26")
                 assert tokens(fingerprint) == tokens(matched[prior])
                 assert fingerprint[1] == matched[prior][1]
+            elif tag == "v57-live-packed":
+                group = "edge"
             elif tag == "v54-live-split":
                 # Only the KV payload may differ across these schedules.
                 # pair() compared both raw streams, including all fills.

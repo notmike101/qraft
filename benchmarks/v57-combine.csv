@@ -1,0 +1,5 @@
+width,packed,parallel,smsp__inst_executed.sum,l1tex__t_sectors_pipe_lsu_mem_global_op_ld.sum,l1tex__t_sectors_pipe_lsu_mem_global_op_st.sum,l1tex__t_sectors_pipe_lsu_mem_local_op_ld.sum,dram__bytes_read.sum,dram__bytes_write.sum,launch__registers_per_thread,gpu__time_duration.sum
+8,0,0,784384,251331,4096,0,4491008,0,37,12064
+8,0,1,304384,218330,4096,0,4485376,0,40,9024
+8,1,0,790528,251450,16384,0,4486144,9600,37,12128
+8,1,1,310528,217565,16384,0,4491520,7040,40,9184

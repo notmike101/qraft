@@ -4,7 +4,7 @@
 
 ## Inspect the saved measurements without a GPU
 
-[Fixed prompt](coding150k.csv) has 288 rows across twenty-four configurations. [Sessions](sessions.csv) has 104 turns across twenty-five runs. Each fixed row records the seed, occupied and cached input, prefill and first-token times, visible count, stop state, duration and SHA-256 of the token IDs. Times with an `_ms` suffix use milliseconds. `free` is reported device memory in bytes. Empty fields were unavailable or inapplicable.
+[Fixed prompt](coding150k.csv) has 300 rows across twenty-five configurations. [Sessions](sessions.csv) has 108 turns across twenty-six runs. Each fixed row records the seed, occupied and cached input, prefill and first-token times, visible count, stop state, duration and SHA-256 of the token IDs. Times with an `_ms` suffix use milliseconds. `free` is reported device memory in bytes. Empty fields were unavailable or inapplicable.
 
 Run this Python snippet at the repository root with the standard library. It recalculates throughput from durations and checks the reported output fingerprints against the baseline. It needs no CUDA installation.
 
@@ -15,7 +15,7 @@ from pathlib import Path
 with Path("benchmarks/coding150k.csv").open() as f:
     rows = list(csv.DictReader(f))
 baseline = {}
-for build in ("v4-slim", "v30", "v32", "v33", "v37", "v38", "v39", "v40", "v41", "v42", "v43", "v44", "v45", "v46", "v47", "v48", "v49", "v50", "v51", "v52", "v53", "v54", "v55", "v56"):
+for build in ("v4-slim", "v30", "v32", "v33", "v37", "v38", "v39", "v40", "v41", "v42", "v43", "v44", "v45", "v46", "v47", "v48", "v49", "v50", "v51", "v52", "v53", "v54", "v55", "v56", "v57"):
     group = [r for r in rows if r["build"] == build]
     assert len(group) == 12
     assert {(r["start"], int(r["seed"])) for r in group} == {
@@ -35,6 +35,10 @@ for build in ("v4-slim", "v30", "v32", "v33", "v37", "v38", "v39", "v40", "v41",
 The stored fingerprints allow comparisons of the records. Independent byte verification requires the original or newly generated outputs. For ID fingerprints, join decimal token IDs with single ASCII spaces and hash the result without a trailing newline. [Process metadata](recordings.json) gives the complete stdout, prompt and binary hashes. Each pair lists the first start before the second.
 
 Use `python tools/reply55.py` to check [266 rounds](v55-reply.csv) across two [full Nsight Systems captures](../docs/WARM_REPLY.md) of seed 17. The [proposal table study](../docs/DRAFT_COVERAGE.md) compares four orderings on the [saved 150K prefix](v55-rows.csv). Run `python tools/rows55.py` for the unprofiled results.
+
+Run `python tools/check57.py` with NumPy to recompute the [v57 fresh rates](../docs/PACKED_ACTIVATIONS.md#two-fresh-starts) from [token intervals](v57-pacing.csv). It verifies the full prompt hash, visible ID hashes, rendered bytes, EOS, cache boundaries, binary identity and exact flag changes. Compare the [prefill segments](v57-prefill.csv), [time per round](v57-cost.txt), [CPU, GPU and PCIe samples](v57-host.txt) and [width totals](v57-fixed-widths.csv). Use `python tools/width48.py --v57` to check [each seed](v57-seed-widths.csv) against its time budget.
+
+`python tools/trace57.py` reads the separate [restored runs](v57-restored.csv) and [four full seed 17 captures](v57-reply.csv). The [kernel study](../docs/PACKED_ACTIVATIONS.md#nsight-systems) describes the matched switch settings, synthetic CUDA test and profiling overhead.
 
 Use `python tools/prices56.py` with NumPy to check the [v56 replay estimates](v56-prices.csv) against [eight restored runs](v56-saved.csv). The [batch size study](../docs/BATCH_COSTS.md) compares all four schedules in both orders.
 
@@ -87,6 +91,8 @@ The [v48 width breakdown](v48-session-widths.csv) compares both fixed starts wit
 The [v47 width breakdown](v47-session-widths.csv) covers the new starts and the [v46 and v47 investigation](../docs/PLE_ROWS.md#four-turn-coding-investigation). The [v46 width breakdown](v46-session-widths.csv) compares the two new starts and the same [four-turn investigation](../docs/STATE_BANKS.md#four-turn-coding-investigation) on v45 and v46. The [v45 width breakdown](v45-session-widths.csv) includes both fresh starts and the [four-turn investigation](../docs/SOURCE_RANKS.md#four-turn-coding-investigation) on v44 and v45. The [v44 width breakdown](v44-session-widths.csv) compares both fresh starts and the four-turn runs on v43 and v44. The [v43 width breakdown](v43-session-widths.csv) covers the two fresh starts and both v42 and v43 replays of the same 74-file history. The [v42 width breakdown](v42-session-widths.csv) compares verification costs on the v42 fixed runs and the same agent history on v41 and v42. The [v40 width breakdown](v40-session-widths.csv) includes the new fixed runs and compares the same four-turn investigation on v39 and v40. The [prior breakdown](v39-session-widths.csv) compares both v39 fixed starts with the four-turn cache investigations on v33 and v39. Sum the verification milliseconds for widths 4, 6 and 8 and divide by all verification milliseconds for each workload to measure how much time the wide gate can affect. The table excludes known input processing.
 
 ### Compare delivery within a reply
+
+Run `python tools/pace_report.py --v57` to compare [v56](v56-pacing.csv) with [v57](v57-pacing.csv) in `results/v57-pacing.html`. Select either 150K start or a turn of the 74-file investigation. [Time by width](v57-session-widths.csv) covers both workloads.
 
 Run `python tools/pace_report.py --v56` to build `results/v56-pacing.html` from [v55](v55-pacing.csv) and [v56](v56-pacing.csv). The [batch sizes](v56-session-widths.csv) include both fixed runs and both configurations of the [four-turn investigation](../docs/BATCH_COSTS.md#four-turn-agent-session).
 
@@ -170,7 +176,7 @@ Start in the repository root after [configuring CMake](../README.md#compile). Us
 cmake --build build --parallel 2 --target qwen spec150
 nvidia-smi
 $dest = New-Item -ItemType Directory -Path ("results/replay-" + (Get-Date -Format yyyyMMdd-HHmmss))
-foreach ($version in 'v4','v56') {
+foreach ($version in 'v4','v57') {
     $binary = if ($version -eq 'v4') { '.\build\qwen.exe' } else { '.\build\spec150.exe' }
     $options = @(Get-Content "benchmarks/$version-args.json" -Raw | ConvertFrom-Json)
     foreach ($start in 'A','B') {
@@ -183,7 +189,7 @@ foreach ($version in 'v4','v56') {
 }
 ```
 
-[v4 flags](v4-args.json) select the scalar path. [v30](v30-args.json), [v32](v32-args.json), [v33](v33-args.json), [v37](v37-args.json), [v38](v38-args.json), [v39](v39-args.json), [v40](v40-args.json), [v41](v41-args.json), [v42](v42-args.json), [v43](v43-args.json), [v44](v44-args.json), [v45](v45-args.json), [v46](v46-args.json), [v47](v47-args.json), [v48](v48-args.json), [v49](v49-args.json), [v50](v50-args.json), [v51](v51-args.json), [v52](v52-args.json), [v53](v53-args.json), [v54](v54-args.json), [v55](v55-args.json) and [v56](v56-args.json) run on `spec150.exe`. Run v45 through v56 from the repository root so the executable can read [the ID ranking](python314.ids). All twenty-three verifier configurations include `--fresh` and the complete task in one argument. The [fixture generator](../src/benchmark_prompt.h) supplies the Python modules to reach exactly 150,000 tokens. Do not pass the JSON as a single string. These settings can be replayed on a new build, but recompilation does not recreate historical binaries.
+[v4 flags](v4-args.json) select the scalar path. [v30](v30-args.json), [v32](v32-args.json), [v33](v33-args.json), [v37](v37-args.json), [v38](v38-args.json), [v39](v39-args.json), [v40](v40-args.json), [v41](v41-args.json), [v42](v42-args.json), [v43](v43-args.json), [v44](v44-args.json), [v45](v45-args.json), [v46](v46-args.json), [v47](v47-args.json), [v48](v48-args.json), [v49](v49-args.json), [v50](v50-args.json), [v51](v51-args.json), [v52](v52-args.json), [v53](v53-args.json), [v54](v54-args.json), [v55](v55-args.json), [v56](v56-args.json) and [v57](v57-args.json) run on `spec150.exe`. Run v45 through v57 from the repository root so the executable can read [the ID ranking](python314.ids). All twenty-four verifier configurations include `--fresh` and the complete task in one argument. The [fixture generator](../src/benchmark_prompt.h) supplies the Python modules to reach exactly 150,000 tokens. Do not pass the JSON as a single string. These settings can be replayed on a new build, but recompilation does not recreate historical binaries.
 
 Look for one full evaluation and five complete prefix hits per process. The recorded answer lengths were 380, 483, 349, 284, 365 and 270 tokens, each followed by EOS. Recompute rates from first and last visible timestamps. A different stop, output hash, input or sampling configuration changes the comparison.
 
@@ -196,7 +202,7 @@ $trial = 'cache-' + (Get-Date -Format yyyyMMdd-HHmmss)
 python tools/agent15.py cache $trial --candidate build/spec150.exe --group-draft --known-input --window-kv --host-six --split-fill --draft-workspace --byte-gate --joint-panels --static-q8 --single-gate --page-filter --interleave-gate --prompt-experts --multi-row --lane-mixer --bias-gate --draft-tiles --signed-down --signed-head --finish-down --tensor-window --finish-gate --finish-panel --width-ms '9.9,12.0,14.1,15.8,19.8,23.6' --marginal-rate 225
 ```
 
-To use the v44 configuration, append `--tile-norm --group-three --shift-gate --tile-head --row-q8 --score-panel --route-panel --panel-down --cold-separate` to that v33 command. For v45, also append `--draft-rows 24576 --code-vocab --source-ranks benchmarks/python314.ids`. For v46, keep the v45 options and add `--rotate-state --future-kv`. For v47, also append `--ple-rows`. For the v48 experimental kernel, add `--mix-rows` to those options. For v49, set `--width-ms 8,9.5,11,12.5,15.5,18.5 --marginal-rate 250` in place of the earlier price settings. For v50, keep those prices and append `--queue-replay --lane-selector` on x64. For v51, also append `--direct-journal`. For v52, add `--prime-graphs` to v51. For v53, enable `--short-gate --vector-gate` in addition to v52. For v54 add `--split-pages` to the v53 configuration with the existing KV window. For v55 change `--draft-rows 24576` to `--draft-rows 26624`. For v56 change the price argument to `--width-ms 8,9.25,11.25,13,15.5,17.75`.
+To use the v44 configuration, append `--tile-norm --group-three --shift-gate --tile-head --row-q8 --score-panel --route-panel --panel-down --cold-separate` to that v33 command. For v45, also append `--draft-rows 24576 --code-vocab --source-ranks benchmarks/python314.ids`. For v46, keep the v45 options and add `--rotate-state --future-kv`. For v47, also append `--ple-rows`. For the v48 experimental kernel, add `--mix-rows` to those options. For v49, set `--width-ms 8,9.5,11,12.5,15.5,18.5 --marginal-rate 250` in place of the earlier price settings. For v50, keep those prices and append `--queue-replay --lane-selector` on x64. For v51, also append `--direct-journal`. For v52, add `--prime-graphs` to v51. For v53, enable `--short-gate --vector-gate` in addition to v52. For v54 add `--split-pages` to the v53 configuration with the existing KV window. For v55 change `--draft-rows 24576` to `--draft-rows 26624`. For v56 change the price argument to `--width-ms 8,9.25,11.25,13,15.5,17.75`. For v57 append `--pack-mix --pack-output --warp-combine`.
 
 The harness writes `results/<label>/turns.csv` and `agent.json`. Adding `--count` selects the input count path. The source files have evolved since the frozen 192,574-token opening history. A newly assembled conversation will have a different length and may exceed the configured capacity. Use `--history <previous-label>` to reuse a locally prepared opening history with a new label.
 

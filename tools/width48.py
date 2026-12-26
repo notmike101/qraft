@@ -98,12 +98,16 @@ if __name__ == "__main__":
     versions.add_argument("--v51", action="store_true", help="Use direct journal trials")
     versions.add_argument("--v52", action="store_true", help="Use graph setup trials")
     versions.add_argument("--v53", action="store_true", help="Use specialized gate trials")
+    versions.add_argument("--v57", action="store_true", help="Use packed activation trials")
     versions.add_argument("--v56", action="store_true", help="Use adaptive batch price trials")
     versions.add_argument("--v55", action="store_true", help="Use the 26,624-row proposal trials")
     versions.add_argument("--v54", action="store_true", help="Use split page budgets")
     parser.add_argument("action", nargs="?", choices=["export"])
     args = parser.parse_args()
-    if args.v56:
+    if args.v57:
+        import check57
+        version, audit = "v57", check57
+    elif args.v56:
         import check56
         version, audit = "v56", check56
     elif args.v55:

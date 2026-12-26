@@ -67,7 +67,6 @@ def validate_agent():
 
 def published():
     """Recalculate from interval timestamps rather than trusting rounded TPS fields."""
-    from statistics import median
     from pacing47 import read
 
     rows = read(B / "coding150k.csv")
@@ -76,22 +75,28 @@ def published():
     expected = json.loads((B / "v55-args.json").read_bytes())
     expected[expected.index("--width-ms") + 1] = PRICES["edge"]
     assert expected == json.loads((B / "v56-args.json").read_bytes())
+    rates_from_gaps(rows, stamps, fp, LIVE, "v56", EXE)
+
+
+def rates_from_gaps(rows, stamps, fp, labels, version, binary):
+    from statistics import median
+
     origin = [r for r in rows if r["build"] == "v4-slim"]
-    chosen = [r for r in rows if r["build"] == "v56"]
+    chosen = [r for r in rows if r["build"] == version]
     assert len(origin) == len(chosen) == 12
     controls = [k for k in fp if k.startswith("v4-slim-")]
     assert len(controls) == 2
     for key in ("prompt_ids_sha256", "stdout_sha256"):
-        assert len({fp[k][key] for k in controls + LIVE}) == 1
+        assert len({fp[k][key] for k in controls + labels}) == 1
     intervals, ticks, rates = 0, 0, []
     for i, (r, ref) in enumerate(zip(chosen, origin, strict=True)):
         run, reply = divmod(i, 6)
-        label = LIVE[run]
+        label = labels[run]
         assert r["start"] == "AB"[run] and int(r["seed"]) == reply + 16
         assert all(r[k] == ref[k] for k in ("seed", "visible", "eos", "output_ids_sha256"))
         assert r["eos"] == "1" and int(r["prompt_tokens"]) == 150000
         assert int(r["cached"]) == (150000 if reply else 0)
-        assert int(r["free"]) >= 640 * 2**20 and fp[label]["binary_sha256"] == EXE
+        assert int(r["free"]) >= 640 * 2**20 and fp[label]["binary_sha256"] == binary
         record, = [s for s in stamps if s["label"] == label and int(s["reply"]) == reply]
         gaps = list(map(int, record["gaps_100ns"].split()))
         assert min(gaps) >= 0 and len(gaps) == int(r["visible"]) - 1
@@ -108,7 +113,9 @@ def published():
     assert abs(base - 152.67543035611448) < 1e-6
     pooled = intervals * 1e7 / ticks
     print("pooled, median, minimum, streams >=300", pooled, median(rates), min(rates), sum(r >= 300 for r in rates))
-    print("passes both rate requirements", pooled >= max(305.351, base * 2) and min(rates) >= 300)
+    passed = pooled >= max(305.351, base * 2) and min(rates) >= 300
+    print("passes both rate requirements", passed)
+    return passed
 
 
 if __name__ == "__main__":
