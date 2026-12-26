@@ -10,11 +10,11 @@ Warpwren runs the two-shard Unsloth `UD-Q4_K_XL` checkpoint on Windows. It imple
 
 The two model files total about **33.75 GiB**. Warpwren maps the large n-gram embedding table from host memory and retrieves the rows needed for each token. It keeps frequently used experts on the GPU and fetches missing weights from pinned system RAM. The router still chooses eight of 256 experts per layer, plus a shared expert. A rare route never loses its place because its weights are cold.
 
-On the measured system, v43 streamed **286.07 visible tokens/s** on a fixed 150,000-token coding prompt. The same build averaged **173.98 tokens/s** during a four-turn investigation that grew to 199,194 tokens. Starting from an empty cache took minutes. The distinction matters when choosing between a one-off request and a long-running coding session.
+On the measured system, v44 streamed **286.53 visible tokens/s** on a fixed 150,000-token coding prompt. The v43 build averaged **173.98 tokens/s** during a four-turn investigation that grew to 199,194 tokens. Starting from an empty cache took minutes. The distinction matters when choosing between a one-off request and a long-running coding session.
 
 ### Current experiments
 
-The [v44 transfer experiment](docs/COLD_GATES.md) starts work on resident experts while missing weights arrive from host memory. On a restored 150K prompt, separating copies from computation improved generation by 0.39%. Fusing them into one kernel reduced throughput by 0.32%. Both schedules preserve every route.
+The [v44 transfer experiment](docs/COLD_GATES.md) starts work on resident experts while missing weights arrive from host memory. On a restored 150K prompt, separating copies from computation improved generation by 0.39%. Fusing them into one kernel reduced throughput by 0.32%. Both schedules preserve every route. Across two fresh starts and ten prefix hits, the 0.16% gain over v43 was smaller than the spread between starts.
 
 The [v43 expert experiment](docs/EXPERT_PANELS.md) reuses weights across positions in the FP32 router and shared expert. With eight positions, the isolated router took 39% less time. The down projection took 11% less time in Q5_K layers and 10% less in Q6_K layers. The engine still executes all eight routed experts and the shared expert. Across all twelve fixed replies, generation improved by 1.49% over v42.
 
@@ -58,15 +58,16 @@ Each configuration started twice in separate processes. Each process evaluated a
 | v40 | 277.87 | 254.55 | 283.50 | 254.11 | 157.62 s | 158.95 s | 19.13 ms |
 | v41 | 278.40 | 256.22 | 283.73 | 256.12 | 157.57 s | 158.90 s | 18.98 ms |
 | v42 | 281.88 | 258.68 | 287.47 | 258.11 | 156.87 s | 158.21 s | 18.69 ms |
-| v43 | **286.07** | 261.84 | 291.94 | 261.59 | 156.41 s | 157.74 s | 18.34 ms |
+| v43 | 286.07 | 261.84 | 291.94 | 261.59 | 156.41 s | 157.74 s | 18.34 ms |
+| v44 | **286.53** | 262.88 | 292.24 | 261.50 | 157.78 s | 159.11 s | 18.36 ms |
 
 Fresh and reused rates cover two and ten replies respectively. Prefill and time to first token are means across fresh starts, excluding model load. The gap column gives the median of the twelve per-reply 95th percentile token gaps.
 
-**How to read the rate.** We divide 4,250 first-to-last token intervals by the total time spent streaming them. That time fell from 27.84 to 14.86 seconds, an **87.37% increase in throughput**. Including the wait for the first token, v43 delivered 2.39 tok/s on the two fresh requests and 12.90 tok/s across all twelve. Accepted tokens can arrive in bursts, which explains the longer pauses between some tokens.
+**How to read the rate.** We divide 4,250 first-to-last token intervals by the total time spent streaming them. That time fell from 27.84 to 14.83 seconds, an **87.67% increase in throughput**. Including the wait for the first token, v44 delivered 2.37 tok/s on the two fresh requests and 12.80 tok/s across all twelve. Accepted tokens can arrive in bursts, which explains the longer pauses between some tokens.
 
-The fastest v43 reply reached 349.64 tok/s. 3 of 12 replies reached 300 tok/s. The experimental goal of 305.351 pooled tok/s with every stream at or above 300 remains open. The ordinary CLI uses a different decode path.
+The fastest v44 reply reached 349.79 tok/s. Of the 12 replies, 4 reached 300 tok/s. The experimental goal of 305.351 pooled tok/s with every stream at or above 300 remains open. The ordinary CLI uses a different decode path.
 
-[All 132 measured streams](benchmarks/coding150k.csv) · [Executable and output fingerprints](benchmarks/recordings.json) · [34 development stages](benchmarks/history.csv)
+[All 144 measured streams](benchmarks/coding150k.csv) · [Executable and output fingerprints](benchmarks/recordings.json) · [35 development stages](benchmarks/history.csv)
 
 ### Coding sessions with tool feedback
 
@@ -150,7 +151,7 @@ For long-context experiments, follow the [benchmark instructions](benchmarks/REA
 
 ## Validation and limitations
 
-The saved v43, v42, v41, v40, v39, v38, v37, v33, v32, v30 and v4-slim runs used the same fixed input and seeds 16–21. They matched on all 4,262 visible token IDs, rendered output bytes and twelve EOS stops. The matched v30, v32, v33, v39, v40, v41, v42 and v43 cache investigations produced the same 4,515 output tokens. These checks establish parity for the recorded inputs. They do not establish general model accuracy. The fixed answers still fail one included assertion and three fractional-input probes across the six seeds.
+The saved v44, v43, v42, v41, v40, v39, v38, v37, v33, v32, v30 and v4-slim runs used the same fixed input and seeds 16–21. They matched on all 4,262 visible token IDs, rendered output bytes and twelve EOS stops. The matched v30, v32, v33, v39, v40, v41, v42 and v43 cache investigations produced the same 4,515 output tokens. These checks establish parity for the recorded inputs. They do not establish general model accuracy. The fixed answers still fail one included assertion and three fractional-input probes across the six seeds.
 
 Warpwren is a research snapshot for this model and hardware. The repository includes the native code, experiments, tests, selected calibration inputs and benchmark tables. Some historical analysis scripts depend on earlier binaries, local fixtures and profiler captures that are absent from the checkout. The documented reproduction paths identify those boundaries.
 

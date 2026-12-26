@@ -41,6 +41,7 @@ COLLECTION = [
     ("v41-live-out", "Row-wise Q8 projections", "v41-live-out.html"),
     ("v42-live-qsa", "Shared sparse index keys", "v42-live-qsa.html"),
     ("v43-live-both", "Router and shared expert panels", "v43-live-both.html"),
+    ("v44-live-split", "Concurrent resident and missing gates", "v44-live-split.html"),
 ]
 
 
@@ -62,7 +63,8 @@ def collect(limit):
             # The shared head changes proposal precision and widths. Keep the
             # same exact ID and byte checks across policies below.
             if tag in ("v32-live-window", "v33-live-reduce", "v37-live-norm", "v38-live-three",
-                       "v39-live-shift", "v40-live-tile", "v41-live-out", "v42-live-qsa", "v43-live-both"):
+                       "v39-live-shift", "v40-live-tile", "v41-live-out", "v42-live-qsa", "v43-live-both",
+                       "v44-live-split"):
                 group = "window"
             elif tag in ("v29-live-tiles", "v30-live-six"):
                 group = "tiled"

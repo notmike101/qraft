@@ -137,6 +137,49 @@ def compare_live(agent=False):
         compare_turns(*AGENT, LIVE[0], "cold_separate")
 
 
+def gaps():
+    from compare16 import process, signatures
+    from decimal import Decimal
+    from statistics import quantiles
+    w = csv.writer(sys.stdout, lineterminator="\n")
+    w.writerow("build start seed intervals stream_ms gap_p50_ms gap_p95_ms max_gap_ms under_100us over_20ms".split())
+    for build, labels in (("v43", CONTROL), ("v44", LIVE)):
+        for start, label in zip("AB", labels):
+            root, _ = process(label)
+            rows = signatures(root, "visible_ms ")
+            assert len(rows) == 6
+            for seed, line in enumerate(rows, 16):
+                # Keep the original 0.1 ns timer output units when comparing thresholds.
+                stamps = [int(Decimal(x)*10000000) for x in line.split()[1:]]
+                d = [b-a for a, b in zip(stamps, stamps[1:])]
+                assert min(d) >= 0
+                p95 = quantiles(d, n=20, method="inclusive")[18]
+                w.writerow([build, start, seed, len(d), sum(d)/1e7, median(d)/1e7, p95/1e7, max(d)/1e7,
+                            sum(v < 1000000 for v in d), sum(v > 200000000 for v in d)])
+
+
+def check_gaps():
+    with (ROOT / "coding150k.csv").open() as f:
+        recorded = {(r["build"], r["start"], r["seed"]): r for r in csv.DictReader(f)}
+    with (ROOT / "v44-gaps.csv").open() as f:
+        samples = list(csv.DictReader(f))
+    assert len(samples) == 24
+    for build in ("v43", "v44"):
+        rows = [r for r in samples if r["build"] == build]
+        assert {(r["start"], int(r["seed"])) for r in rows} == {(s,i) for s in "AB" for i in range(16,22)}
+        for r in rows:
+            original = recorded[build,r["start"],r["seed"]]
+            assert int(original["visible"]) == 1 + int(r["intervals"])
+            for key in ("stream_ms", "gap_p95_ms"):
+                assert abs(float(r[key])-float(original[key])) < .000001
+            assert 0 <= float(r["gap_p50_ms"]) <= float(r["gap_p95_ms"]) <= float(r["max_gap_ms"])
+            assert 0 <= int(r["under_100us"]) <= int(r["intervals"])-int(r["over_20ms"])
+        print(build, "intervals, under 100 us, over 20 ms", *(sum(int(r[k]) for r in rows) for k in
+              ("intervals", "under_100us", "over_20ms")))
+        print("median stream p50 and p95, largest gap in ms", median(float(r["gap_p50_ms"]) for r in rows),
+              median(float(r["gap_p95_ms"]) for r in rows), max(float(r["max_gap_ms"]) for r in rows))
+
+
 def timing_live():
     from check40 import verify_times
     with (ROOT / "v44-fixed-widths.csv").open() as f:
@@ -151,6 +194,10 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     if not args:
         timing()
+    elif args == ["gaps"]:
+        check_gaps()
+    elif args == ["export-gaps"]:
+        gaps()
     elif args == ["saved"]:
         saved()
     elif args == ["streams"]:
@@ -180,4 +227,4 @@ if __name__ == "__main__":
         for arm in ("fuse","split"):
             blocks(f"v44-{arm}-check")
     else:
-        raise ValueError("expected saved, streams, widths, export, screen, fixed, fixed-widths, fixed-timing, prefill, agent, sessions or blocks")
+        raise ValueError("expected gaps, export-gaps, saved, streams, widths, export, screen, fixed, fixed-widths, fixed-timing, prefill, agent, sessions or blocks")

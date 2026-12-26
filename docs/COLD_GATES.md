@@ -109,3 +109,42 @@ foreach ($arm in 'ref','fuse','split') {
 python tools/cold_trace.py
 python tools/demand44.py export
 ```
+
+## Two fresh starts at 150K
+
+Two independent unprofiled processes ran the [v44 options](../benchmarks/v44-args.json) with `--cold-separate`. Each evaluated all 150,000 prompt tokens and reserved 512 output positions. The first reply used seed 16 and five more replies restored the prompt for seeds 17–21. The target sampled the full vocabulary. The [stream table](../benchmarks/coding150k.csv) uses first-to-last visible token intervals.
+
+| Seed | v43 pooled tok/s | Start A | Start B | v44 pooled | Mean ms/round | Budget at 300 tok/s |
+|---|---:|---:|---:|---:|---:|---:|
+| 16 | 261.84 | 264.28 | 261.50 | 262.88 | 14.274 | 12.508 |
+| 17 | 272.40 | 272.51 | 271.95 | 272.23 | 12.738 | 11.559 |
+| 18 | 300.20 | 301.81 | 301.72 | 301.76 | 13.894 | 13.976 |
+| 19 | 288.54 | 290.93 | 290.29 | 290.61 | 12.984 | 12.578 |
+| 20 | 280.03 | 280.42 | 277.48 | 278.94 | 13.736 | 12.772 |
+| 21 | 348.72 | 349.79 | 347.08 | 348.43 | 14.847 | 17.244 |
+
+The two starts reached 287.33 and 285.74 tok/s. **286.53 tok/s pooled** is 87.67% above v4-slim and 0.16% above v43. The v43 difference of 0.46 tok/s is smaller than the 1.59 tok/s spread between these starts. The separate schedule remains optional.
+
+Across twelve replies, [verification time](../benchmarks/v44-fixed-widths.csv) decreased by 7.49 ms and streaming by 23.94 ms. Width eight actually took 5.85 ms longer in verification. The [interval distribution](../benchmarks/v44-gaps.csv) shows the bursts produced by speculative verification. Of 4,250 gaps, 3,158 were under 100 µs and 59 exceeded 20 ms. The medians of the per-stream p50 and p95 were 0.0026 ms and 18.36 ms. The longest gap was 35.17 ms. Use `python tools/check44.py gaps` to compare against v43.
+
+The [recordings](../benchmarks/recordings.json) matched v4-slim on input, 4,262 visible token IDs, rendered bytes and 12 EOS stops. Every verification width count, acceptance count, rollback count, expert request and KV request matched the corresponding v43 run. The generated answers retain the failed assertion on seed 17 and failed fractional-input probes on seeds 17, 19 and 20.
+
+### Startup and memory
+
+[Fresh prefill](../benchmarks/v44-prefill.csv) took 157.49 and 158.06 seconds, averaging 157.78 s or 951 prompt tokens/s. That is 1.36 s slower than v43. The new schedule runs only after prefill. Each start retained 52 uploads totaling 25.30 GB. Time to first token averaged 159.11 s excluding the mean 8.99 s model load. Including the first-token wait, the fresh requests delivered 2.37 tok/s.
+
+The [hardware samples](../benchmarks/v44-host.txt) recorded PCIe Gen3 ×8. Both runs reached median GPU utilization of 100% during prefill and 98% during generation. Median GPU receive rates during generation were 356 and 321 MiB/s. The two processes each requested 1.957 GB of expert fills and 0.773 GB of KV pages for six replies. CUDA reported 748 MiB free at each reply boundary. Peak WDDM dedicated and shared process samples were 22.32 and 23.07 GiB. The shared figure includes host backing. Short-lived paging can escape sampling.
+
+## Can expert traffic close the gap?
+
+At the current acceptance rate the [round budget](../benchmarks/v44-cost.txt) is 12.77 ms for 305.351 pooled tok/s. The measured average was 13.61 ms, including 11.73 ms in target verification and 1.62 ms in the draft. Over six replies we need to save **457 ms** on average. Four of twelve streams reached 300 tok/s. The slowest needs another 14.72% in throughput.
+
+The [budget calculation](../tools/budget44.py) uses the extra bytes and elapsed time between four and eight misses on the same controlled schedule. Across 20 comparisons the median incremental rate was 6.48 GB/s, with a range of 6.26 to 6.54 GB/s. This includes GPU work and is a rough estimate for pricing the measured requests. It is separate from sampled link throughput.
+
+| Per six replies | Bytes | Estimated time at 6.48 GB/s |
+|---|---:|---:|
+| All expert requests | 1.957 GB | 302 ms |
+| First use of initially absent experts | 1.194 GB | 184 ms |
+| Remaining requests | 0.763 GB | 118 ms |
+
+For seed 16, the mean deficit at 300 tok/s was 178 ms. Its 909 MB of expert requests correspond to 140 ms, of which 31 ms came from requests beyond first use. For seed 17, the corresponding figures are 164 ms needed, 63 ms total and 28 ms beyond first use. The estimates count even work that overlaps other kernels. Individual misses can have different service rates, so these numbers are neither strict bounds nor achievable savings. They indicate that improving expert eviction alone is unlikely to reach the goal. Gate and down computation on the common resident path remains a larger opportunity.
