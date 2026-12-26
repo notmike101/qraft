@@ -39,6 +39,31 @@ The [full table](../benchmarks/v42-index.csv) contains 1,840 medians. The second
 | 8 | 13.94% | 76.02% | 71.55 µs | 39.87 µs |
 | 256 | 75.11% | 99.85% | 1.23 ms | 861.06 µs |
 
+## Two fresh starts at 150K
+
+Each independent process evaluated all 150,000 prompt tokens with 512 positions reserved for output. Seeds 16 through 21 generated one fresh answer and five prefix hits. Both processes used a 65,536-row DFlash2 head, all 248,320 target rows and the v41 sampler. The profiler was off.
+
+| Seed | v41 pooled tok/s | v42 A | v42 B | v42 pooled tok/s | Observed ms/round | Allowed at 300 tok/s |
+|---:|---:|---:|---:|---:|---:|---:|
+| 16 | 256.22 | 259.25 | 258.11 | 258.68 | 14.506 | 12.508 |
+| 17 | 265.62 | 269.25 | 268.44 | 268.84 | 12.898 | 11.559 |
+| 18 | 291.02 | 295.72 | 294.20 | 294.96 | 14.215 | 13.976 |
+| 19 | 281.54 | 285.96 | 286.03 | 286.00 | 13.194 | 12.578 |
+| 20 | 272.51 | 276.51 | 273.71 | 275.11 | 13.928 | 12.772 |
+| 21 | 335.22 | 340.52 | 342.03 | 341.27 | 15.158 | 17.244 |
+
+The [stream measurements](../benchmarks/coding150k.csv) give 282.40 and 281.36 tok/s for the two starts. Across 4,250 intervals, **281.88 tok/s** is 1.25% above v41 and 84.63% above v4-slim. Only seed 21 passed 300 tok/s, twice. The columns in milliseconds divide streaming time and allowed time by the actual round count. At the measured acceptance rate, seed 16 needs about 2.00 ms less per round. The [pooled budget](../benchmarks/v42-cost.txt) requires 12.77 ms per round, down from 13.83 ms.
+
+The [width breakdown](../benchmarks/v42-widths.csv) shows 192.24 ms less target verification work across the twelve replies. Width eight accounted for 93.97 ms. Scalar verification, which retained the old implementation, changed by 1.19 ms in total. Visible streaming took 188.46 ms less than v41. The v41 comparison uses historical starts. The separate [saved-prefix comparison](../benchmarks/v42-saved.txt) alternated the switch with the same executable. Control, candidate, candidate and control ran at 280.65, 287.00, 286.10 and 284.26 tok/s. Both orders favored the change, with a pooled increase from 282.44 to 286.55 tok/s across these cached runs.
+
+All 4,262 visible IDs, output bytes and EOS stops matched v4-slim. The [recordings](../benchmarks/recordings.json) identify the files used. The original seed 17 assertion failure and the fractional-input failures on seeds 17, 19 and 20 remain. The separate checkpoint test matched 5,959,680 logits at each of six widths. All 29 rejection cases matched 66,181,120 state bytes and 7,201,280 divergent logits. Forced evictions checked 89,898 weight planes across 29,966 loads.
+
+### Startup, prefill and PCIe
+
+The [two fresh prefills](../benchmarks/v42-prefill.csv) took 155.64 and 158.11 seconds. The 156.87-second mean was 0.70 seconds below v41. The 2.47-second spread between starts limits how much we can conclude about that difference. Each process still scheduled 52 uploads totaling 25.30 GB. Mean first-token time was 158.21 seconds excluding the 8.78-second mean load. Including first-token waits, the fresh requests produced 2.38 tok/s.
+
+[Hardware sampling](../benchmarks/v42-host.txt) recorded PCIe Gen3 ×8 under load. Each process requested 1.957 GB of expert fills and 0.773 GB of KV fills during generation, unchanged from v41. Median GPU receive rates during generation were 358 and 406 MiB/s. GPU utilization medians reached 100% during prefill and 98% during generation. CUDA reported 748 MiB free at every reply boundary. WDDM samples peaked at 22.32 GiB dedicated and 23.07 GiB shared per process. The latter includes host backing. Samples cannot exclude transient paging.
+
 ## Reproduction
 
 At the repository root, use the [configured build shell](../README.md#build-and-run) and one idle GPU. Run `python tools/check42.py` with assertions enabled to check the published tables without a GPU. To repeat the screen, use a PowerShell version that preserves native stdout bytes and an empty output directory for new records.

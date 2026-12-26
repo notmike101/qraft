@@ -10,9 +10,11 @@ Warpwren runs the two-shard Unsloth `UD-Q4_K_XL` checkpoint on Windows. It imple
 
 The two model files total about **33.75 GiB**. Warpwren maps the large n-gram embedding table from host memory and retrieves the rows needed for each token. It keeps frequently used experts on the GPU and fetches missing weights from pinned system RAM. The router still chooses eight of 256 experts per layer, plus a shared expert. A rare route never loses its place because its weights are cold.
 
-On the measured system, v41 streamed **278.40 visible tokens/s** on a fixed 150,000-token coding prompt. The same v41 build averaged **171.36 tokens/s** during a four-turn investigation that grew to 199,194 tokens. Starting from an empty cache took minutes. The distinction matters when choosing between a one-off request and a long-running coding session.
+On the measured system, v42 streamed **281.88 visible tokens/s** on a fixed 150,000-token coding prompt. The v41 build averaged **171.36 tokens/s** during a four-turn investigation that grew to 199,194 tokens. Starting from an empty cache took minutes. The distinction matters when choosing between a one-off request and a long-running coding session.
 
 ### Current experiments
+
+The [v42 sparse attention experiment](docs/INDEX_PANEL.md) lets neighboring queries share index keys. This reduced scoring time by 26% to 45% for batches of two to eight positions at 150K. All ten sparse layers still score every eligible block. The RTX 3090 ran the same 150K task with unchanged output.
 
 The [v33 reduction tests](docs/REDUCTIONS.md) cover two opt-in changes to routed Q4 experts and batched Q8 projections. Both preserve the existing CUDA paths when disabled. On the same day, a fresh v32 control reached 270.19 tok/s, within the range of the two v33 starts. The measured kernel savings have yet to yield a clear end-to-end advantage over that control.
 
@@ -48,13 +50,14 @@ Each configuration started twice in separate processes. Each process evaluated a
 | v38 | 273.07 | 251.56 | 278.24 | 249.54 | 157.33 s | 158.67 s | 19.68 ms |
 | v39 | 273.69 | 252.81 | 278.69 | 251.64 | 157.24 s | 158.57 s | 19.56 ms |
 | v40 | 277.87 | 254.55 | 283.50 | 254.11 | 157.62 s | 158.95 s | 19.13 ms |
-| v41 | **278.40** | 256.22 | 283.73 | 256.12 | 157.57 s | 158.90 s | 18.98 ms |
+| v41 | 278.40 | 256.22 | 283.73 | 256.12 | 157.57 s | 158.90 s | 18.98 ms |
+| v42 | **281.88** | 258.68 | 287.47 | 258.11 | 156.87 s | 158.21 s | 18.69 ms |
 
 Fresh and reused rates cover two and ten replies respectively. Prefill and time to first token are means across fresh starts, excluding model load. The gap column gives the median of the twelve per-reply 95th percentile token gaps.
 
-**How to read the rate.** We divide 4,250 first-to-last token intervals by the total time spent streaming them. That time fell from 27.84 to 15.27 seconds, an **82.35% increase in throughput**. Including the wait for the first token, v41 delivered 2.37 tok/s on the two fresh requests and 12.80 tok/s across all twelve. Accepted tokens can arrive in bursts, which explains the longer pauses between some tokens.
+**How to read the rate.** We divide 4,250 first-to-last token intervals by the total time spent streaming them. That time fell from 27.84 to 15.08 seconds, an **84.63% increase in throughput**. Including the wait for the first token, v42 delivered 2.38 tok/s on the two fresh requests and 12.86 tok/s across all twelve. Accepted tokens can arrive in bursts, which explains the longer pauses between some tokens.
 
-The fastest v41 reply reached 339.35 tok/s. Only two of twelve exceeded 300, both with the same seed. The experimental goal of 305.351 pooled tok/s with every stream at or above 300 remains open. The ordinary CLI uses a different decode path.
+The fastest v42 reply reached 342.03 tok/s. Only two of twelve exceeded 300, both with the same seed. The experimental goal of 305.351 pooled tok/s with every stream at or above 300 remains open. The ordinary CLI uses a different decode path.
 
 [All 108 measured streams](benchmarks/coding150k.csv) · [Executable and output fingerprints](benchmarks/recordings.json) · [32 development stages](benchmarks/history.csv)
 
@@ -138,7 +141,7 @@ For long-context experiments, follow the [benchmark instructions](benchmarks/REA
 
 ## Validation and limitations
 
-The saved v41, v40, v39, v38, v37, v33, v32, v30 and v4-slim runs used the same fixed input and seeds 16–21. They matched on all 4,262 visible token IDs, rendered output bytes and twelve EOS stops. The matched v30, v32, v33 and v39 cache investigations produced the same 4,515 output tokens. These checks establish parity for the recorded inputs. They do not establish general model accuracy. The fixed answers still fail one included assertion and three fractional-input probes across the six seeds.
+The saved v42, v41, v40, v39, v38, v37, v33, v32, v30 and v4-slim runs used the same fixed input and seeds 16–21. They matched on all 4,262 visible token IDs, rendered output bytes and twelve EOS stops. The matched v30, v32, v33, v39, v40 and v41 cache investigations produced the same 4,515 output tokens. These checks establish parity for the recorded inputs. They do not establish general model accuracy. The fixed answers still fail one included assertion and three fractional-input probes across the six seeds.
 
 Warpwren is a research snapshot for this model and hardware. The repository includes the native code, experiments, tests, selected calibration inputs and benchmark tables. Some historical analysis scripts depend on earlier binaries, local fixtures and profiler captures that are absent from the checkout. The documented reproduction paths identify those boundaries.
 
