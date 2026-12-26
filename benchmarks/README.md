@@ -180,6 +180,27 @@ python tools/spec150.py newplan59 @opts --shape-q8 --wide-q4 --draw-weight 0.5
 
 The switch `-DrawTrace` adds a post-turn diagnostic. Use a separate label for that run. It replays the draft at all anchors, so its wall time includes work that is absent from the main trials. The private CSV contains probabilities and hashes and should stay local. `draw_policy.exe path/to/audit.csv` reads probabilities, reconstructs the canonical draws and writes hypothetical widths. The estimator uses the v58 agent replay and a historical fixed draft audit, and checks their output bytes and IDs against v57. The private export commands assume the exact archived labels and file paths.
 
+The [complete session profile](../docs/DRAW_AWARE.md#where-the-four-turns-spend-time) separates [prefill intervals](v59-sweeps.csv) and [kernel shapes](v59-shapes.csv), [tool processing](v59-known.csv), [unprofiled waits](v59-waits.csv), [target graphs](v59-targets.csv) and [draft differences](v59-audit.csv). The offline checks above cover the trial comparisons. The two additional commands below cover the trace and the [narrow Q8 trials](v59-narrow.csv) and [Nsight Compute counters](v59-narrow-compute.csv).
+
+```powershell
+python tools/session59.py
+python tools/narrow59.py
+```
+
+On the original workstation, `python tools/session59.py capture` requires the matched candidate archive and a fresh capture destination. It records CUDA graph nodes and NVTX ranges with Nsight Systems. The `export` mode reads the private SQLite trace and the two draft audits. The script intentionally checks paths, hashes and the complete transcript. It will refuse a different build. Keep the raw reports local because they contain model output.
+
+To repeat the isolated Gated DeltaNet test with the local target weights, build the optional target. Run each command separately on an idle GPU. Choose unused output names.
+
+```powershell
+cmake --build build/wide59 --target narrow_input
+.\build\wide59\narrow_input.exe > results/new-narrow-a.csv
+.\build\wide59\narrow_input.exe > results/new-narrow-b.csv
+ncu.bat --profile-from-start off --launch-count 2 --set detailed --export profiles/new-input1 build/wide59/narrow_input.exe 1 7
+ncu.bat --profile-from-start off --launch-count 2 --set detailed --export profiles/new-input2 build/wide59/narrow_input.exe 2 5
+```
+
+The two arguments select the width and the comparison arm. Profiling starts only after every variant passes the bitwise check. Timing mode runs both widths and alternates the arm order on each pass. The verifier used for the paired trials has the original narrow kernels.
+
 ## v58 prefill investigation
 
 Read the [sweep and agent measurements](../docs/PREFILL_SWEEPS.md). From the repository root, check the saved data with Python and assertions enabled.

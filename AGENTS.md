@@ -114,6 +114,8 @@ For [fresh prefill experiments](docs/PREFILL_SWEEPS.md), run `python tools/openi
 
 For the draw-aware width policy, run `draw_policy` on the target C++ standard library before timing. Check both one-item and multi-item probability lists. Use a private copy of the RNG for width selection and verify the target stream remains unchanged. Count completed rounds and committed positions separately per turn. A capped reply needs no EOS sampling step. Run `python tools/forecast59.py` for the saved offline comparison and `python tools/trials59.py` for the [actual paired trials](docs/DRAW_AWARE.md).
 
+Run `python tools/session59.py` and `python tools/narrow59.py` for the [four-turn trace and narrow Q8 tests](docs/DRAW_AWARE.md#where-the-four-turns-spend-time). Keep the cumulative tool input timer separate from the GPU range. Count each turn once when using the repeated spans in `v59-known.csv`. Separate overlapping gate and copy work from elapsed time.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

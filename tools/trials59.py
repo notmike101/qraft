@@ -54,7 +54,7 @@ def verify(name, agent, active):
 
 
 def export():
-    rows, events, hosts, blocks = [], [], [], []
+    rows, events, hosts, blocks, waits = [], [], [], [], []
     for name,agent,active in CASES:
         group = verify(name,agent,active)
         root,_ = process(name)
@@ -62,6 +62,12 @@ def export():
         sweep, = signatures(root,"sweep_space=")
         traffic = dict(x.split("=") for x in sweep.split())
         hosts.extend(dict(**record,**traffic) for record in hardware(name,group[0]))
+        if agent:
+            for turn,(r,line) in enumerate(zip(group[1:],signatures(root,"known_rows="),strict=True),1):
+                parts = dict(s.split("=") for s in line.split())
+                assert 0<float(parts["known_ms"])<r["ttft_ms"]
+                waits.append(dict(label=name,turn=turn,**parts,evaluated=r["evaluated"],
+                                  ttft_ms=r["ttft_ms"],remaining_ms=round(r["ttft_ms"]-float(parts["known_ms"]),5)))
         for line in signatures(root,"width_cost "):
             events.append(dict(label=name,**dict(x.split("=") for x in line.split()[1:])))
         for line in signatures(root,"prefill pos="):
@@ -69,6 +75,7 @@ def export():
     save("trials",rows)
     save("rounds",events)
     save("hardware",hosts)
+    save("waits",waits)
     save("chunks",blocks)
 
 
@@ -101,6 +108,8 @@ def check():
     profiles = read(B/"v59-hardware.csv")
     chunks = read(B/"v59-chunks.csv")
     forecasts = read(B/"v59-forecast.csv")
+    waits = read(B/"v59-waits.csv")
+    assert len(waits)==6
     buckets = read(B/"v59-rounds.csv")
     assert len(trials)==20 and len({x["pid"] for x in trials})==4
     assert len(profiles)==8 and len(chunks)==20
@@ -139,7 +148,16 @@ def check():
             assert sum(int(x["accepted"]) for x in widths)==int(row["accepted"])
             assert all(0<float(x["verify_ms"])<=float(x["total_ms"]) for x in widths)
             if any(int(forecast[f"w{w}"])!=hist.get(w,0) for w in WIDTHS):
-                print("forecast mismatch",name,turn,forecast["rounds"],row["rounds"])
+                print("width forecast differs",name,turn,"forecast and measured",
+                      [int(forecast[f"w{w}"]) for w in WIDTHS],[hist.get(w,0) for w in WIDTHS])
+        if agent:
+            history=[r for r in waits if r["label"]==name]
+            assert [int(r["known_rows"]) for r in history]==[600,744,744]
+            for number,(r,turn) in enumerate(zip(history,group[1:],strict=True),1):
+                assert int(r["turn"])==number and int(r["known_rows"])<=int(r["evaluated"])
+                assert float(r["known_ms"])>0 and float(r["remaining_ms"])>0
+                assert r["ttft_ms"]==turn["ttft_ms"] and r["evaluated"]==turn["evaluated"]
+                assert abs(float(r["known_ms"])+float(r["remaining_ms"])-float(r["ttft_ms"]))<.0001
         summary(group,events,agent,active)
 
 
