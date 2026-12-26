@@ -17,6 +17,7 @@
 #include "inject_tile.cuh"
 #include "tile_head.cuh"
 #include "vector_q8.cuh"
+#include "zipped_prompt.cuh"
 #include "host_workers.h"
 #include "host_pack.h"
 #include "prefill_chunks.h"
@@ -1219,6 +1220,20 @@ struct Engine {
         convolution<3>
             <<<32, 256, 0, s>>>(a.normalized, a.res, state->ple, get("blk.1.ple_conv1d.weight").gpu, b);
     }
+    // The previous layer's weighted sum has consumed routed[] on s. The next
+    // FFN writes it only after these projections. Use at most 4096 of its
+    // 16384 floats per position, with no extra resident allocation.
+    bool zipQ8 = false;
+    void attentionProjection(const Tensor &w, C input, F output, int b) {
+        if (zipQ8 && !decoding && prefill.packed && (b == 256 || b == 240) &&
+            w.type == Q8 && w.planes == 1) {
+            if (w.cols == 2048 && (w.rows == 12288 || w.rows == 8192))
+                return zipProjection<2048, 4, 4, 16, 4, 3, 4>(s, w.gpu, input, output, work->routed, w.rows, b);
+            if (w.cols == 4096 && w.rows == 2048)
+                return zipProjection<4096, 4, 4, 16, 4, 3, 4>(s, w.gpu, input, output, work->routed, w.rows, b);
+        }
+        linear(s, w, input, output, b);
+    }
     bool packedOutput(const Tensor &w, int b) const {
         return packOutput && rowQ8 && decoding && verifyOutput && prefill.verifyScratch &&
                prefill.packed && prefill.panels && blockWidth(b) &&
@@ -1250,7 +1265,7 @@ struct Engine {
                 case 8: return launchOutput<8,2,8,4,64>(s,w.gpu,input,output,buf);
             }
         }
-        linear(s, w, input, output, b);
+        attentionProjection(w, input, output, b);
     }
     void gdn(const string &n, int l, int b) {
         Range range("DeltaNet");
@@ -1268,7 +1283,7 @@ struct Engine {
                                        nullptr, raw, beta, nullptr}, ready ? a.gate : a.input, b,
                                        ready ? reinterpret_cast<float4 *>(a.gate) : prefill.verifyScratch, finishPanel, rowQ8);
         } else {
-            linear(s, get(n + "attn_qkv_gate.weight"), a.input, raw, b);
+            attentionProjection(get(n + "attn_qkv_gate.weight"), a.input, raw, b);
             linear(s, get(n + "ssm_beta_alpha.weight"), a.input, beta, b);
         }
         if (journal && b > 1 && !direct) {
@@ -1422,7 +1437,7 @@ struct Engine {
                                       get(n + "attn_v.weight").gpu, a.x, a.k, a.v}, ready ? a.gate : a.input, b,
                                       ready ? reinterpret_cast<float4 *>(a.gate) : prefill.verifyScratch, finishPanel, rowQ8);
         } else {
-            linear(s, get(n + "attn_q.weight"), a.input, a.x, b);
+            attentionProjection(get(n + "attn_q.weight"), a.input, a.x, b);
             linear(s, get(n + "attn_k.weight"), a.input, a.k, b);
             linear(s, get(n + "attn_v.weight"), a.input, a.v, b);
         }

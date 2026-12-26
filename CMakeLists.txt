@@ -88,6 +88,8 @@ target_compile_options(joint_panel PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>
 
 add_executable(narrow_input EXCLUDE_FROM_ALL tests/narrow_input.cu)
 target_compile_options(narrow_input PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+add_executable(prompt_zip EXCLUDE_FROM_ALL tests/prompt_zip.cu)
+target_compile_options(prompt_zip PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 add_executable(prompt_shapes EXCLUDE_FROM_ALL tests/prompt_shapes.cu)
 target_compile_options(prompt_shapes PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 add_executable(static_q8 EXCLUDE_FROM_ALL tests/static_q8.cu)

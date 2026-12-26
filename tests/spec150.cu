@@ -87,7 +87,7 @@ int main(int argc, char **argv) try {
     bool profile = false, adaptive = false, split = false, vectorHead = false, phase = false, rank = false;
     string promptText, auditPath, drawPath, pagePath, session;
     int Prefix = 150000, Reserve = 512, suffix = 512;
-    bool wideQ4 = false;
+    bool wideQ4 = false, zipQ8 = false;
     bool shapeQ8 = false, packMix = false, packOutput = false, warpCombine = false;
     bool windowKV = false, splitPages = false, skipUncertain = false;
     bool six = false, splitFill = false, workLoan = false, byteGate = false, joint = false;
@@ -163,6 +163,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--wide-q4") {
             wideQ4 = true;
+            continue;
+        }
+        if (s == "--zip-q8") {
+            zipQ8 = true;
             continue;
         }
         if (s == "--shape-q8") {
@@ -654,6 +658,10 @@ int main(int argc, char **argv) try {
     require(!staticQ8 || batchQ8, "static projections need batch Q8");
     require(!shapeQ8 || staticQ8, "shape projections need static Q8");
     prefill.staticQ8 = staticQ8;
+    require(!zipQ8 || (fresh && shapeQ8), "zipped inputs need fresh shape Q8");
+    e.zipQ8 = zipQ8;
+    if (zipQ8)
+        fprintf(stderr, "zip_q8=1\n");
     prefill.shapeQ8 = shapeQ8;
     if (shapeQ8)
         fprintf(stderr, "shape_q8=1\n");
