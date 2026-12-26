@@ -1,0 +1,54 @@
+# Repository Guidelines
+
+## Project overview
+
+Warpwren is a standalone C++17/CUDA text inference engine for the two-shard Qwen4-35B-A3B `UD-Q4_K_XL` checkpoint. The development target is one RTX 3090 (SM 86) on Windows with WDDM. Keep loading, tokenization, model execution, and sampling in the native engine. Other runtimes serve as independent references.
+
+## Architecture and data flow
+
+| Area | Where to start |
+| --- | --- |
+| Ordinary text CLI | `src/main.cu` builds as `qwen.exe`. `src/model.h` validates and maps the GGUF shards read-only. `src/tokenizer.h` handles byte-level BPE and the chat template. |
+| Target execution | `src/engine.cuh` gathers n-gram rows from host memory, runs chunked prefill, and dispatches decode with optional CUDA graphs. The 40 backbone blocks repeat three Gated DeltaNet blocks and one Qwen Sparse Attention block. See `src/decode.cuh` and `src/qsa.cuh`. |
+| Long-context state | `src/relocate.cuh` changes placement after prefill. `src/residency.cuh` manages experts backed by pinned host memory. `src/kvfifo.cuh` and `src/checkpoint.h` manage cache state and prefix restoration. |
+| Speculative verifier | `tests/spec150.cu` builds as `spec150.exe`. `src/dflash.cuh` proposes tokens, `src/verify_policy.h` chooses the batch width, and the target checks the continuation. |
+| Evidence | `tools/` contains launchers and analysis scripts. `benchmarks/` contains replay options, measurements, and fingerprints. `docs/ARCHITECTURE.md` and `docs/PERFORMANCE.md` explain the engine and prior experiments. |
+
+## Development commands
+
+From the repo root in an x64 VS 2022 Developer PowerShell, use MSVC, the Windows SDK, CUDA Toolkit 13.3, CMake 3.24+, and Ninja.
+
+```powershell
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel 2 --target qwen verify host_workers
+ctest --test-dir build -R '^(verify|host_workers)$' --output-on-failure
+```
+
+`verify` and `host_workers` run without a GPU or model files. CMake still needs the CUDA toolkit to configure. For model-free CUDA checks, build `probe sparse router kvfifo` and run CTest with `-R '^(probe|sparse|router|kvfifo)$'`. `reader` and `fast` use local weights. Build experiment targets such as `spec150`, `blockcost`, and `inject_tile` explicitly. `run.ps1 build` uses the original workstation's toolchain path and runs all registered tests.
+
+With the [model files](benchmarks/README.md#model-files) in place, smoke-test a real completion.
+
+```powershell
+.\build\qwen.exe --ctx 4096 --chunk 64 --graph --reuse --tokens 64 --prompt "Write a Python function to merge closed intervals."
+```
+
+`qwen.exe` accepts `--root` for an alternate model location. `spec150.exe` expects the documented paths and the matching DFlash2 checkpoint. Use PowerShell 7.4+ for byte-preserving benchmark redirection and leave Python assertions enabled.
+
+## Code conventions
+
+- Follow `.clang-format` and surrounding code. The configuration uses four spaces, attached braces, a 112-column limit, and preserved include order. Use `CHECK(...)` for CUDA calls and `require(...)` for invariants.
+- Keep graph-captured buffers alive for replay. Layout or dispatch changes after capture need a separate graph key or recapture. `HostWorkers` handles disjoint CPU packing ranges. The caller owns CUDA streams and the token frontier.
+- Cache policy controls residency. Execute all eight selected routed experts and the shared expert for each position, including on a cache miss.
+- A verification batch includes the pending token plus zero or more proposals. Preserve full-vocabulary target sampling and its RNG draw order. After rejection, restore recurrent and convolution state and the logical KV frontier before the next target step. Preserve FP32 accumulation order on paths that claim bitwise parity.
+
+## Testing and benchmark evidence
+
+- Use the [benchmark guide](benchmarks/README.md) for reproductions and `tools/agent15.py` for multi-turn coding cases. Historical audit scripts may need local archives. Check prerequisites before starting, use a unique label, and run one GPU workload at a time. The long-run harness checks for at least 23,000 MiB of free VRAM.
+- For the fixed 150K qualification, keep the prompt, full target sampling, seeds 16–21, and 512 reserved output positions identical. Run two independent unprofiled processes, each with one fresh evaluation and five prefix hits. Check token IDs, rendered bytes, and EOS before comparing rates. Keep the v4-slim fallback. The doubling gate in `tests/specgate150.py` requires 305.351 pooled tok/s and 300 tok/s in every stream.
+- Track fresh prefill and TTFT separately from visible generation. Pool generation by dividing total first-to-last token intervals by total streaming seconds. Record PCIe link state under load and GPU memory headroom. Use Nsight Systems for timelines and Nsight Compute for kernel counters. Report profiler captures, saved-prefix experiments, and qualification runs separately.
+- Preserve checked-in calibration fixtures. Keep model weights, executable archives, binary traces, and raw session data local. Update the README, experiment notes, and curated benchmark records when reporting new performance results.
+
+## Repository operations
+
+- In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.
+- On the owner's workstation, use the configured GitHub bot wrappers for repository reads and contributions. Personal mode requires explicit approval for the specific operation.
