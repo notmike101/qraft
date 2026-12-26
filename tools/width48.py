@@ -98,9 +98,13 @@ if __name__ == "__main__":
     versions.add_argument("--v51", action="store_true", help="Use direct journal trials")
     versions.add_argument("--v52", action="store_true", help="Use graph setup trials")
     versions.add_argument("--v53", action="store_true", help="Use specialized gate trials")
+    versions.add_argument("--v54", action="store_true", help="Use split page budgets")
     parser.add_argument("action", nargs="?", choices=["export"])
     args = parser.parse_args()
-    if args.v53:
+    if args.v54:
+        import check54
+        version, audit = "v54", check54
+    elif args.v53:
         import check53
         version, audit = "v53", check53
     elif args.v52:

@@ -10,13 +10,13 @@ Warpwren runs the two-shard Unsloth `UD-Q4_K_XL` checkpoint on Windows. It imple
 
 The two model files total about **33.75 GiB**. Warpwren maps the large n-gram embedding table from host memory and retrieves the rows needed for each token. It keeps frequently used experts on the GPU and fetches missing weights from pinned system RAM. The router still chooses eight of 256 experts per layer, plus a shared expert. A rare route never loses its place because its weights are cold.
 
-On the measured system, v53 streamed **312.59 visible tokens/s** on a fixed 150,000-token coding prompt, up **104.74%** from v4-slim. Seven of twelve replies reached 300 tok/s. The same v53 configuration averaged **185.38 tokens/s** during a four-turn investigation that grew to 199,194 tokens. Starting from an empty cache took minutes. The distinction matters when choosing between a one-off request and a long-running coding session.
+On the measured system, v54 streamed **314.40 visible tokens/s** on a fixed 150,000-token coding prompt, up **105.93%** from v4-slim. Nine of twelve replies reached 300 tok/s. The same v54 configuration averaged **184.84 tokens/s** during a four-turn investigation that grew to 199,194 tokens. Starting from an empty cache took minutes. The distinction matters when choosing between a one-off request and a long-running coding session.
 
 ### Current experiments
 
-The [v54 cache experiment](docs/PAGE_BUDGET.md) gives busier attention layers more of the existing 750 MiB of prompt page storage. This cut page requests by 35.02% on the 150K workload. Generation on the restored prefix rose from 316.68 to 319.32 tok/s across two comparisons.
+The [v54 cache experiment](docs/PAGE_BUDGET.md) gives busier attention layers more of the existing 750 MiB of prompt page storage. This cut page requests by 35.02% on the 150K workload. Generation on the restored prefix rose from 316.68 to 319.32 tok/s across two comparisons. On the separate 74-file investigation, the split requested 5.11% more KV data. The uniform layout remains the default.
 
-The [v54 down projection tests](docs/DOWN_INPUTS.md) compared 8,960 timing samples from real expert routes. Preparing vector inputs separately took more time than it saved. Splitting repeated experts into smaller groups of output rows also slowed the weighted replay. The highest measured pooled rate remains the v53 measurement below.
+The [v54 down projection tests](docs/DOWN_INPUTS.md) compared 8,960 timing samples from real expert routes. Preparing vector inputs separately took more time than it saved. Splitting repeated experts into smaller groups of output rows also slowed the weighted replay.
 
 The [v53 expert gate experiment](docs/SHORT_GATES.md) specializes widths one to three and uses explicit vector loads at widths four, six and eight. The wide kernels saved 5.58–5.92% of gate time across two replays with packing included. The original packing attempt slowed every measured shape. Nsight Compute showed where those extra memory requests came from.
 
@@ -92,15 +92,16 @@ Each configuration started twice in separate processes. Each process evaluated a
 | v50 | 304.46 | 283.37 | 309.46 | 283.00 | 155.69 s | 156.98 s | 17.67 ms |
 | v51 | 307.97 | 286.85 | 312.97 | 286.57 | 155.44 s | 156.73 s | 17.55 ms |
 | v52 | 309.47 | 297.53 | 312.19 | 286.27 | 156.39 s | 157.69 s | 17.56 ms |
-| v53 | **312.59** | 299.60 | 315.56 | 292.50 | 155.36 s | 156.68 s | 17.28 ms |
+| v53 | 312.59 | 299.60 | 315.56 | 292.50 | 155.36 s | 156.68 s | 17.28 ms |
+| v54 | **314.40** | 300.13 | 317.68 | 291.47 | 155.75 s | 157.07 s | 17.21 ms |
 
 Fresh and reused rates cover two and ten replies respectively. Prefill and time to first token are means across fresh starts, excluding model load. The gap column gives the median of the twelve per-reply 95th percentile token gaps.
 
-**How to read the rate.** Divide 4,250 first-to-last token intervals by the time spent streaming them. That time fell from 27.84 seconds on v4-slim to 13.60 seconds on v53. Including the wait for the first token, v53 delivered 2.41 tok/s on the two fresh requests and 13.04 tok/s across all twelve. Accepted tokens can arrive in bursts, which explains the longer pauses between some tokens.
+**How to read the rate.** Divide 4,250 first-to-last token intervals by the time spent streaming them. That time fell from 27.84 seconds on v4-slim to 13.52 seconds on v54. Including the wait for the first token, v54 delivered 2.40 tok/s on the two fresh requests and 13.01 tok/s across all twelve. Accepted tokens can arrive in bursts, which explains the longer pauses between some tokens.
 
-The two independent v53 starts reached 312.70 and 312.48 tok/s, above the 305.351 tok/s pooled target. [Individual replies](docs/SHORT_GATES.md#two-empty-cache-starts) ranged from 292.50 to 380.97 tok/s. Seeds 16 and 17 fell short of 300 tok/s in both processes. Seed 20 missed once at 298.35 tok/s. The full goal remains open. The ordinary CLI uses a different decode path.
+The two independent v54 starts reached 314.45 and 314.35 tok/s, above the 305.351 tok/s pooled target. [Individual replies](docs/PAGE_BUDGET.md#two-fresh-150k-starts) ranged from 291.47 to 380.95 tok/s. Seed 16 missed 300 tok/s once and seed 17 missed in both processes. The full goal remains open. The ordinary CLI uses a different decode path.
 
-[All 252 measured streams](benchmarks/coding150k.csv) · [Executable and output fingerprints](benchmarks/recordings.json) · [44 development stages](benchmarks/history.csv)
+[All 264 measured streams](benchmarks/coding150k.csv) · [Executable and output fingerprints](benchmarks/recordings.json) · [45 development stages](benchmarks/history.csv)
 
 ### Coding sessions with tool feedback
 
@@ -126,14 +127,15 @@ These sessions start with source files, investigation history or earlier tool ou
 | Same investigation | v51 | 192,574 → 199,194 | 209.76 s | 1.82 s | 184.10 tok/s |
 | Same investigation | v52 | 192,574 → 199,194 | 209.69 s | 1.83 s | 184.56 tok/s |
 | Same investigation | v53 | 192,574 → 199,194 | 209.52 s | 1.80 s | **185.38 tok/s** |
+| Same investigation | v54 | 192,574 → 199,194 | 209.78 s | 1.80 s | 184.84 tok/s |
 | Fix duplicate invoice totals | v30 | 251,669 → 253,404 | 286.30 s | 312 ms | 183.84 tok/s |
 | Decide whether a release passes CI | v30 | 248,830 → 251,539 | 284.52 s | 343 ms | 182.66 tok/s |
 | Trace rare experts, 96 protected per layer | v30 | 251,633 → 256,318 | 288.50 s | 2.57 s | 159.35 tok/s |
 | Same discussion, 16 protected | v30 | 251,633 → 256,318 | 290.07 s | 2.36 s | 160.96 tok/s |
 
-The [v53 workload comparison](docs/SHORT_GATES.md#four-turn-agent-session) shows that batches of four or more positions consumed 71.07% of verification time on the fixed prompt and 24.80% in the cache review. The investigation averaged 1.86 visible intervals per verification round, versus 4.10 on the fixed prompt. It also requested 22.33 GB of expert weights. The longer context and different text both matter. These measurements cannot isolate a context-length penalty.
+The [v54 workload comparison](docs/PAGE_BUDGET.md#four-turn-agent-session) shows that batches of four or more positions consumed 70.94% of verification time on the fixed prompt and 24.79% in the cache review. The investigation averaged 1.86 visible intervals per verification round, versus 4.10 on the fixed prompt. It also requested 22.33 GB of expert weights. The longer context and different text both matter. These measurements cannot isolate a context-length penalty.
 
-The [interactive pacing report](benchmarks/README.md#compare-delivery-within-a-reply) compares v52 and v53 within each reply. The slowest 64-interval window moved from 221.20 to 221.14 tok/s on the fixed prompt and from 115.67 to 116.18 tok/s during the agent investigation. Run `python tools/pace_report.py --v53` and open `results/v53-pacing.html`.
+The [interactive pacing report](benchmarks/README.md#compare-delivery-within-a-reply) compares v53 and v54 within each reply. The slowest 64-interval window moved from 221.14 to 223.12 tok/s on the fixed prompt and from 116.18 to 116.34 tok/s during the agent investigation. Run `python tools/pace_report.py --v54` and open `results/v54-pacing.html`.
 
 **Task quality matters.** The invoice repair failed. The release checker passed 19 revised cases twice, but the model misstated the aggregate speed. The first cache-review answer reached its 1,536-token cap and contained a calculation error. [Per-turn data](benchmarks/sessions.csv) includes EOS, accepted proposals, traffic, latency and individual checks. A passing check can cover just one part of a task.
 
@@ -141,7 +143,7 @@ The [interactive pacing report](benchmarks/README.md#compare-delivery-within-a-r
 
 - **Hybrid backbone.** Forty blocks alternate three Gated DeltaNet layers with one sparse attention layer. Four residual streams connect the blocks. The engine handles recurrent state, convolution history, sparse attention pages and n-gram boundaries during restores.
 - **Batched verification.** A five-layer BF16 DFlash2 model proposes up to seven tokens. The target processes the pending token and proposals together, reusing weights across positions. The policy chooses widths of 1, 2, 3, 4, 6 or 8 using confidence and measured costs.
-- **Full target sampling.** The v45 through v53 drafts use a source-ranked subset of 24,576 rows. The v44 draft uses a prompt-aware subset of 65,536 rows. The target samples over its full 248,320-token vocabulary. On a mismatch it emits the target’s correction and discards speculative state beyond the committed prefix.
+- **Full target sampling.** The v45 through v54 drafts use a source-ranked subset of 24,576 rows. The v44 draft uses a prompt-aware subset of 65,536 rows. The target samples over its full 248,320-token vocabulary. On a mismatch it emits the target’s correction and discards speculative state beyond the committed prefix.
 - **CUDA execution.** Custom packed matrix kernels, warp reductions and CUDA Graphs reduce repeated work. The v32 proposal attention path uses TF32 inputs and FP32 accumulation. The target retains its original mixed quantization.
 - **Memory placement.** Prefill and decode use different layouts. The engine moves weights into a resident expert cache after prefill, protects hot entries and overlaps demand transfers with arithmetic where possible.
 
@@ -196,7 +198,7 @@ For long-context experiments, follow the [benchmark instructions](benchmarks/REA
 
 ## Validation and limitations
 
-The saved v53, v52, v51, v50, v49, v48, v47, v46, v45, v44, v43, v42, v41, v40, v39, v38, v37, v33, v32, v30 and v4-slim runs used the same fixed input and seeds 16–21. They matched on all 4,262 visible token IDs, rendered output bytes and twelve EOS stops. The matched v30, v32, v33, v39, v40, v41, v42, v43, v44, v45, v46, v47, v48, v49, v50, v51, v52 and v53 cache investigations produced the same 4,515 output tokens. These checks establish parity for the recorded inputs. They do not establish general model accuracy. The fixed answers still fail one included assertion and three fractional-input probes across the six seeds.
+The saved v54, v53, v52, v51, v50, v49, v48, v47, v46, v45, v44, v43, v42, v41, v40, v39, v38, v37, v33, v32, v30 and v4-slim runs used the same fixed input and seeds 16–21. They matched on all 4,262 visible token IDs, rendered output bytes and twelve EOS stops. The matched v30, v32, v33, v39, v40, v41, v42, v43, v44, v45, v46, v47, v48, v49, v50, v51, v52, v53 and v54 cache investigations produced the same 4,515 output tokens. These checks establish parity for the recorded inputs. They do not establish general model accuracy. The fixed answers still fail one included assertion and three fractional-input probes across the six seeds.
 
 Warpwren is a research snapshot for this model and hardware. The repository includes the native code, experiments, tests, selected calibration inputs and benchmark tables. Some historical analysis scripts depend on earlier binaries, local fixtures and profiler captures that are absent from the checkout. The documented reproduction paths identify those boundaries.
 

@@ -59,8 +59,12 @@ def panel(label, gaps):
     </section>"""
 
 
-def generate(v48=False, v49=False, v50=False, v51=False, v52=False, v53=False):
-    if v53:
+def generate(v48=False, v49=False, v50=False, v51=False, v52=False, v53=False, v54=False):
+    if v54:
+        from check54 import AGENT, BASE, LIVE, B
+        previous, current = "v53", "v54"
+        data = read(B / "v53-pacing.csv") + read(B / "v54-pacing.csv")
+    elif v53:
         from check53 import AGENT, BASE, LIVE, B
         previous, current = "v52", "v53"
         data = read(B / "v52-pacing.csv") + read(B / "v53-pacing.csv")
@@ -113,6 +117,8 @@ def generate(v48=False, v49=False, v50=False, v51=False, v52=False, v53=False):
         experiment = "preparing CUDA graphs during expert placement"
     if v53:
         experiment = "specializing short gates and vectorizing wide gate loads"
+    if v54:
+        experiment = "redistributing the prompt KV cache across layers"
     page = """<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Warpwren · Token pacing</title>
 <style>
@@ -153,4 +159,5 @@ if __name__ == "__main__":
     versions.add_argument("--v51", action="store_true", help="Compare v50 and v51")
     versions.add_argument("--v52", action="store_true", help="Compare v51 and v52")
     versions.add_argument("--v53", action="store_true", help="Compare v52 and v53")
+    versions.add_argument("--v54", action="store_true", help="Compare v53 and v54")
     generate(**vars(parser.parse_args()))

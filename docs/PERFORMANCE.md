@@ -36,9 +36,10 @@ All stages below used the same 150,000-token coding fixture. A row represents a 
 | v50 | 304.46 | 155.69 s | [Queue rollback and score four draft candidates per vector](QUEUED_REPLAY.md) |
 | v51 | 307.97 | 155.44 s | [Write DeltaNet projections directly to the journal](DIRECT_JOURNAL.md) |
 | v52 | 309.47 | 156.39 s | [Prepare CUDA graphs during expert placement](GRAPH_SETUP.md) |
-| v53 | **312.59** | 155.36 s | [Specialize short gates and vectorize wide gate inputs](SHORT_GATES.md) |
+| v53 | 312.59 | 155.36 s | [Specialize short gates and vectorize wide gate inputs](SHORT_GATES.md) |
+| v54 | **314.40** | 155.75 s | [Redistribute the prompt KV pages across attention layers](PAGE_BUDGET.md) |
 
-The twelve replies took 27.84 seconds of streaming on v4-slim, 24.34 on v6, 16.35 on v30, 16.00 on v32, 15.73 on v33, 15.63 on v37, 15.56 on v38, 15.53 on v39, 15.30 on v40, 15.27 on v41, 15.08 on v42, 14.86 on v43, 14.83 on v44, 14.50 on v45, 14.35 on v46, 14.25 on v47, 14.21 on v48, 14.11 on v49, 13.96 on v50, 13.80 on v51, 13.73 on v52 and 13.60 on v53. Faster verification accounts for much of the improvement after v6. The number of target rounds actually grew from 1,064 in v6 to 1,090 in v32. Time per verification fell from 19.55 ms to 12.78 ms.
+The twelve replies took 27.84 seconds of streaming on v4-slim, 24.34 on v6, 16.35 on v30, 16.00 on v32, 15.73 on v33, 15.63 on v37, 15.56 on v38, 15.53 on v39, 15.30 on v40, 15.27 on v41, 15.08 on v42, 14.86 on v43, 14.83 on v44, 14.50 on v45, 14.35 on v46, 14.25 on v47, 14.21 on v48, 14.11 on v49, 13.96 on v50, 13.80 on v51, 13.73 on v52, 13.60 on v53 and 13.52 on v54. Faster verification accounts for much of the improvement after v6. The number of target rounds actually grew from 1,064 in v6 to 1,090 in v32. Time per verification fell from 19.55 ms to 12.78 ms.
 
 The step from v30 to v32 saved about 0.35 seconds across those twelve replies. Most of that change came from drafting, which fell from 1.894 to 1.638 ms per round. The prefill difference of 0.45 seconds falls within the 1.44-second spread of the two v32 trials.
 
@@ -106,6 +107,8 @@ The [v43 trace](EXPERT_PANELS.md#nsight-systems-and-pcie-overlap) showed 71% of 
 
 A [replay of recent expert use](INDEX_PANEL.md#which-expert-transfers-can-eviction-avoid) reduced requested expert bytes by 7.43% on the four-turn history. The same setting did not reduce the fixed workload. The first fixed answer has 706.76 MB of unavoidable fills with the current opening placement.
 
+The [v54 cache layout](PAGE_BUDGET.md#two-fresh-150k-starts) cut requested KV bytes by 35.02% and combined expert and KV bytes by 10.94%. Pooled generation rose 0.58% over v53. Nine streams reached 300 tok/s, up from seven. The slowest reply fell from 292.50 to 291.47 tok/s. The equal-size allocation remains available by omitting `--split-pages`.
+
 The [v54 down projection experiments](DOWN_INPUTS.md) left the v53 configuration unchanged. Both replays passed byte comparisons, but neither change lowered the weighted time with input preparation included.
 
 The [v53 gates](SHORT_GATES.md#integrated-cuda-graphs) saved time at width eight in both Nsight comparisons. A 282 µs delay at width four affected one capture. The unprofiled fresh trials averaged 312.59 tok/s, a 1.01% increase over v52. Both configurations made the same expert and KV requests.
@@ -138,6 +141,8 @@ The [v44 expert schedules](COLD_GATES.md) separated resident and missing gate pr
 
 ## Generation in a growing session
 
+The [v54 investigation](PAGE_BUDGET.md#four-turn-agent-session) requested 176 MB more KV data across its four turns. It streamed the same 4,515 tokens at 184.84 tok/s, 0.29% slower than v53. All four replies requested more pages with the split. The [Nsight Systems comparison](PAGE_BUDGET.md#gpu-timeline) shows where that same layout saved time on the fixed prompt.
+
 The [v53 investigation](SHORT_GATES.md#four-turn-agent-session) generated 4,515 tokens at 185.38 tok/s. Its six verification widths used the same number of rounds as v52. Visible streaming took 109 ms less in one comparison. The initial answer hit the same cap and contained the same arithmetic mistake.
 
 The [v52 investigation](GRAPH_SETUP.md#four-turn-agent-session) generated the same 4,515 tokens at 184.56 tok/s. The process took 252.84 s including 209.69 s of prefill. Generation rose 0.25% in one comparison with v51. The first turn still reached its output limit and made an arithmetic error.
@@ -160,4 +165,4 @@ The [four-turn v44 investigation](COLD_GATES.md#four-turn-coding-investigation) 
 
 ## Remaining bottleneck
 
-At 4.102 visible intervals per verification round, reaching 305.351 tok/s requires 13.435 ms per round. The [v53 total](../benchmarks/v53-cost.txt) was 13.124 ms, including 11.576 ms of verification. Five replies still missed 300 tok/s. The warm [seed 17](SHORT_GATES.md#two-empty-cache-starts) runs account for 78.86 of the remaining 88.92 ms. They need a 12.08 ms round, with a mean of 12.38 ms observed.
+At 4.102 visible intervals per verification round, reaching 305.351 tok/s requires 13.435 ms per round. The [v54 total](../benchmarks/v54-cost.txt) was 13.048 ms, including 11.492 ms of verification. Three replies still missed 300 tok/s. The warm [seed 17](PAGE_BUDGET.md#two-fresh-150k-starts) runs account for 81.74 of the remaining 83.67 ms. They need a 12.08 ms round, with a mean of 12.39 ms observed.

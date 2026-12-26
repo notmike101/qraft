@@ -75,3 +75,103 @@ The [four processes](../benchmarks/v54-saved.csv) used one standalone binary and
 | Pooled | 316.68 | 319.32 | 0.83% |
 
 Mean sampled GPU clocks were 1,687.5 MHz in both arms. The slowest stream rose from 297.19 to 298.75 tok/s. Seed 17 saved 5.84 ms on average. Requested KV traffic fell from 95,864 to 62,289 pages, a 35.02% reduction. Copies can overlap with other GPU work. The traffic difference alone does not determine elapsed time. These process timings exclude full prefill.
+
+## Two fresh 150K starts
+
+Two independent unprofiled processes evaluated all 150,000 input tokens, generated the first answer with a 512-position reserve and restored the prompt for five more replies. The [arguments](../benchmarks/v54-args.json) add only `--split-pages` to v53. Model, sampling, input IDs and seeds are unchanged. No audit or profiler ran during qualification.
+
+| Seed | Tokens | Start A, tok/s | Start B, tok/s | Uniform KV misses | Split KV misses |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | 380 | 299.54 | 300.72 | 18,949 | 15,814 |
+| 17 | 483 | 293.66 | 291.47 | 22,092 | 13,712 |
+| 18 | 349 | 328.34 | 328.69 | 17,492 | 9,304 |
+| 19 | 284 | 318.53 | 318.52 | 12,294 | 6,766 |
+| 20 | 365 | 305.89 | 305.23 | 14,741 | 10,163 |
+| 21 | 270 | 377.31 | 380.95 | 10,296 | 6,530 |
+
+Both fresh processes reproduced the per-reply KV predictions exactly. Expert requests held at 819 fills and 1,728,929,792 bytes per process. KV requests fell from 785,317,888 to 510,271,488 bytes per process. Together the two categories fell from 1.183 to 1.054 MB per visible interval, a 10.94% reduction. For the ten prefix hits the drop was from 0.895 to 0.752 MB per interval. These are engine counters for requested payloads. They exclude other traffic on the shared PCIe link.
+
+The [two starts](../benchmarks/coding150k.csv) delivered 314.45 and 314.35 tok/s. Pooled generation rose from 312.59 to **314.40 tok/s**, 0.58% over v53 and 105.93% over v4-slim. Streaming took 13.518 s for 4,250 first-to-last intervals. Including the first-token wait gives 2.40 tok/s on the two fresh requests and 13.01 tok/s across all twelve.
+
+Nine replies cleared 300 tok/s, up from seven. The worst rate fell from 292.50 to 291.47 tok/s. The [remaining deficits](../benchmarks/v54-seed-widths.csv) are 1.92 ms on the first opening reply and 34.70 and 47.05 ms on seed 17. The pooled threshold was met. The per-stream requirement failed. These small timing changes include clock and process variation.
+
+The [verification schedule](../benchmarks/v54-fixed-widths.csv) matched v53 on all widths, accepted proposals and rollbacks. The [mean round](../benchmarks/v54-cost.txt) took 13.048 ms, including 11.492 ms of verification. On seed 17 the 482 intervals still require 133 rounds, averaging 12.39 ms against a 12.08 ms budget. The slowest case would need 3.24% less verification time across all widths, or 4.94% less if improvements were confined to widths four through eight, assuming other costs stay fixed.
+
+### Startup, resources and correctness
+
+[Full prefill](../benchmarks/v54-prefill.csv) took 154.26 and 157.24 s. The first visible token arrived after 155.58 and 158.56 s, excluding 9.16 and 9.23 s of model loading. Median warm time to first token was 0.324 ms. The mean prefill changed by +0.39 s from v53 with the same 36 sweep copies. The layout changes page placement after prefill.
+
+[Host and GPU sampling](../benchmarks/v54-host.txt) recorded PCIe 3.0 ×8 under load, 98% median generation GPU utilization, and median GPU receive rates of 224 and 388 MiB/s from 16 generation samples per process. WDDM peak process allocations were 22.38 GiB dedicated and 23.03 GiB shared. Peak working set was 45.96 GiB and the minimum sampled available system memory was 69.61 GiB. The engine reported 688 MiB free at the reply boundaries. Those readings do not establish a continuous minimum.
+
+All 4,262 visible IDs, rendered bytes and twelve EOS stops matched the baseline. The [quality checks](../tests/quality.py) again found one failed assertion in seed 17 and fractional-input failures on seeds 17, 19 and 20. Each implementation passed the 100 integer probes after isolating seed 17 from its failing self-test. Identical outputs preserve these errors.
+
+
+## Four-turn agent session
+
+The [cache investigation](../benchmarks/sessions.csv) starts from 74 source files and 192,574 occupied input tokens. The user asks for a cache trace, provides new traffic measurements, asks for a speed limit and then requests a handoff. By the end the model has used 199,194 tokens. The split was chosen on the fixed prompt before testing this different conversation.
+
+| Turn | Visible tokens | v53 tok/s | v54 tok/s | v53 KV MB | v54 KV MB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Trace | 1,536 | 176.74 | 176.18 | 1,298.37 | 1,359.31 |
+| Traffic | 612 | 186.87 | 186.20 | 319.68 | 327.63 |
+| Bound | 1,185 | 197.01 | 196.24 | 952.80 | 1,021.84 |
+| Handoff | 1,182 | 185.43 | 185.20 | 882.75 | 921.20 |
+| Total | 4,515 | **185.38** | **184.84** | 3,453.60 | 3,629.97 |
+
+Each turn requested more KV data. The split added 21,530 page transfers (176.37 MB, 5.11%) across the session. Expert requests stayed at 10,685 fills and 22.33 GB. The first-to-last time increased by 71 ms over 4,511 intervals. One run per configuration is insufficient to attribute the 0.29% rate difference entirely to the page layout. The transfer counts show that a fixed choice of layer sizes can backfire. Keep the uniform option for general use.
+
+The [widths](../benchmarks/v54-session-widths.csv) explain why optimizations for large batches have limited reach in this session. The verifier ran 2,420 rounds, including 1,694 with only one or two positions. Widths four, six and eight accounted for 24.79% of verification time here and 70.94% on the fixed prompt. The session generated 1.86 visible intervals per round compared with 4.10 on the fixed prompt.
+
+The v54 process took 253.51 s, including model load and 209.78 s of prefill. Initial TTFT was 211.21 s, excluding load. Median follow-up TTFT was 1.80 s. Including follow-up input evaluation, the three later requests averaged 142.54 tok/s together. The full process delivered 17.81 tok/s. The link ran at PCIe 3.0 ×8 and the smallest reported free device memory at the end of a turn was 808 MiB.
+
+All output IDs, bytes, stop conditions and recorded checks matched the v53 session. The opening response hit its length limit and contained the same arithmetic error. The [pacing comparison](../benchmarks/README.md#compare-delivery-within-a-reply) shows a slowest 64-interval window of 116.34 tok/s here and 223.12 tok/s on the fixed prompt. These overlapping windows describe local pauses. The throughput requirement applies to whole replies.
+
+## GPU timeline
+
+Two separate Nsight Systems node traces captured the same four restored-prefix verification rounds in the same executable. The [exporter](../tools/critical54.py) checked the binary hash, arguments, 24,576 draft rows, launch order and compiled capacity for every attention layer with a FIFO. For each of the [64 observations](../benchmarks/v54-fill.csv) it measured the time from the start of the directory lookup to the start of the first attention kernel reading those pages. That interval includes page fills, any wait for rotary position encoding (RoPE) and launch gaps.
+
+| Positions in round | Uniform fill, µs | Split fill, µs | Uniform lookup to attention, µs | Split lookup to attention, µs |
+| ---: | ---: | ---: | ---: | ---: |
+| 3 | 241.0 | 149.5 | 296.1 | 204.5 |
+| 8 | 484.9 | 394.6 | 603.0 | 510.9 |
+| 4 | 117.2 | 74.4 | 184.9 | 146.9 |
+| 1 | 15.1 | 11.0 | 132.1 | 127.5 |
+| Sum | 858.2 | 629.5 | 1,216.2 | 989.7 |
+
+Layer 2 alone saved 303 µs in fill time. Extra work elsewhere reduced the net saving to 229 µs. Lookup time across all eight layers changed from 247 to 250 µs. The single-position fill finished by the end of RoPE, while the wider rounds spent 843 µs and 619 µs respectively filling pages after RoPE finished. These four rounds show where the time went early in the reply. They do not establish the benefit on later replies or the longer agent session.
+
+## Reproduction
+
+The public tables and Python 3 with NumPy are enough to check payload arithmetic, the miss classifications and both comparison orders.
+
+```powershell
+python tools/placement54.py
+python tools/budget54.py
+python tools/check54.py
+python tools/critical54.py
+python tools/width48.py --v54
+python tools/pace_report.py --v54
+```
+
+The [build and model guide](../benchmarks/README.md) explains fresh evaluation. The following local development commands also need the calibration files and archived fixtures. Use fresh labels for new runs. The original recordings, per-position page choices and complete model outputs stay local.
+
+```powershell
+cmake -S . -B build/split54 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/split54 --parallel 2 --target spec150 kvfifo verify selector_test host_workers
+ctest --test-dir build/split54 -R '^(kvfifo|verify|selector_test|host_workers)$' --output-on-failure
+.\tools\qualify-spec150.ps1 -Label v54-live-split -Exe build/split54/spec150.exe -GroupDraft -HostSix -SplitFill -DraftWorkspace -ByteGate -JointPanels -StaticQ8 -SingleGate -PageFilter -InterleaveGate -MultiRow -LaneMixer -BiasGate -DraftTiles -SignedDown -SignedHead -FinishDown -TensorWindow -FinishGate -FinishPanel -TileNorm -GroupThree -ShiftGate -TileHead -RowQ8 -ScorePanel -RoutePanel -PanelDown -ColdSeparate -PromptExperts -WidthMs '8,9.5,11,12.5,15.5,18.5' -MarginalRate 250 -DualGate -BatchQ8 -GraphList -QueueCommit -MaskRoutes -HotExperts -FloatMatrices -HcVec -HostPack -Loan -FastAttention -Panels -ScalarFast -RouteCodes -BatchedRouter -HostWorkers 8 -HostLoad -WideSweep -Quad -Calibrated -PromptVocab -SourceRanks benchmarks/python314.ids -Vocab 24576 -RotateState -FutureKV -PleRows -MixRows -QueueReplay -LaneSelector -DirectJournal -PrimeGraphs -ShortGate -VectorGate -SplitPages -FusedVerification
+.\tools\bench-agent.ps1 -Case cache -Tag split -Candidate build/split54/spec150.exe -SourceRanks benchmarks/python314.ids -DraftRows 24576 -WidthMs '8,9.5,11,12.5,15.5,18.5' -MarginalRate 250 -RotateState -FutureKV -PleRows -MixRows -QueueReplay -LaneSelector -DirectJournal -PrimeGraphs -ShortGate -VectorGate -SplitPages -Frozen
+```
+
+The independent calibration used the archived scalar `v4-answers.exe` with SHA-256 `8f7655cf7bf21a2f899783486e779675e03ff525cc17ecf418d4e39a809febbb`. `python tools/calibrate54.py outline build/v4-answers.exe` and the corresponding `report` command create the two count files locally. The exporter checks their hashes against the original runs. To record a new calibration with the same prompts, supply the path to a compatible `qwen.exe`. Different binaries may produce different counts.
+
+The page diagnostic used the restored v53 candidate arguments with `--audit-experts results/v54-routes.bin --audit-pages results/v54-pages.bin`. Both output files must be new. The four timing trials used the restored v53 options, adding `--split-pages` only to the middle two processes. All four used the same new executable. The diagnostic is a separate build. Use `python tools/placement54.py export`, `python tools/budget54.py export` and `python tools/check54.py export` only to rebuild the tables from the original local archives.
+
+
+To capture the integrated timeline on the original workstation, use the archived restored prefixes and run the following commands separately from qualification. The exporter expects these local labels.
+
+```powershell
+.\tools\profile19.ps1 -Arm v54-flat -Label v54-flat-nsys -DraftRows 24576
+.\tools\profile19.ps1 -Arm v54-split -Label v54-split-nsys -DraftRows 24576
+python tools/critical54.py export
+```

@@ -92,6 +92,8 @@ For concurrent expert fills, measure lookup start to down projection start per l
 
 For a change to the KV page budget, preserve the entire suffix and every selected prompt page. Compare the exact eviction cursor and full pages at each capacity. Verify the [budget replay](docs/PAGE_BUDGET.md#page-audit-and-allocation) against the uniform layout first. A weight loaded at startup may be evicted before its first request. Distinguish that event from a miss on an expert already used during generation.
 
+Before changing default layer capacities, check the per-turn KV bytes on a separate long conversation. A layout tuned on the fixed 150K prompt [increased transfers on all four turns](docs/PAGE_BUDGET.md#four-turn-agent-session) of the cache review. For a timeline comparison, verify the capacity in every compiled kernel and record the interval from directory lookup to the attention read.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.
