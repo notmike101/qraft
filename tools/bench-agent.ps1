@@ -55,6 +55,8 @@ param(
     [switch]$ShortGate,
     [switch]$VectorGate,
     [switch]$TailSkip,
+    [switch]$ResidualQ8,
+    [switch]$NarrowQ8,
     [switch]$ZipDown,
     [switch]$ZipQ8,
     [switch]$WideQ4,
@@ -80,6 +82,7 @@ Set-Location "$PSScriptRoot\.."
 if ($Case -eq 'workday' -and !($DraftTiles -or $BiasGate -or $MultiRow -or $LaneMixer -or $ShareHead -or $Pages -or $SignedDown -or $SignedHead -or $Smoke)) {
     $SignedDown = $SignedHead = $true
 }
+if (($ResidualQ8 -or $NarrowQ8) -and !$Build -and !$Candidate) { $Candidate = 'build/q8tiles63/spec150.exe' }
 if ($TailSkip -and !$Build -and !$Candidate) { $Candidate = 'build/tails62/spec150.exe' }
 if ($ZipDown -and !$Build -and !$Candidate) { $Candidate = 'build/lanes61/spec150.exe' }
 if ($ZipQ8 -and !$Build -and !$Candidate) { $Candidate = 'build/zip60/spec150.exe' }
@@ -186,7 +189,7 @@ if ($Pages) {
 if ($Smoke -and $Frozen) { throw 'Use one history source' }
 if ($Smoke -and $WindowKV) {throw 'Paging requires at least 150000 input tokens'}
 if ($SplitFill -and !$HostSix) {throw 'Use -HostSix with -SplitFill'}
-$variant = if ($TailSkip) { 'agent62' } elseif ($ZipDown) { 'agent61' } elseif ($ZipQ8) { 'agent60' } elseif ($WideQ4 -or $DrawWeight) { 'agent59' } elseif ($ShapeQ8) { 'agent58' } elseif ($PackMix -or $PackOutput -or $WarpCombine) { 'agent57' } elseif ($SplitPages) { 'agent54' } elseif ($ShortGate -or $VectorGate) { 'agent53' } elseif ($PrimeGraphs) { 'agent52' } elseif ($DirectJournal) { 'agent51' } elseif ($QueueReplay -or $LaneSelector) { 'agent50' } elseif ($MixRows) { 'agent48' } elseif ($PleRows) { 'agent47' } elseif ($RotateState -or $FutureKV) { 'agent46' } elseif ($CodeVocab -or $SourceRanks) { 'agent45' } elseif ($ColdGate -or $ColdSeparate) { 'agent44' } elseif ($RoutePanel -or $PanelDown) { 'agent43' } elseif ($ScorePanel) { 'agent42' } elseif ($RowQ8) { 'agent41' } elseif ($TileHead) { 'agent40' } elseif ($ShiftGate) { 'agent39' } elseif ($GroupThree) { 'agent38' } elseif ($TileNorm) { 'agent37' } elseif ($RowAging) { 'agent34' } elseif ($FinishGate -or $FinishPanel) { 'agent33' } elseif ($FinishDown -or $TensorWindow) { 'agent32' } elseif ($SignedDown -or $SignedHead) { 'agent30' } elseif ($DraftTiles) { 'agent29' } elseif ($BiasGate) { 'agent28' } elseif ($LaneMixer) { 'agent27' } elseif ($ShareHead) { 'agent26' } elseif ($MultiRow) { 'agent25' } elseif ($SkipUncertain) { 'agent24' } elseif ($InterleaveGate -or $PromptExperts) { 'agent23' } elseif ($PageFilter) { 'agent22' } elseif ($SingleGate -or $SingleOverlap) { 'agent21' } elseif ($StaticQ8) { 'agent20tiles' } elseif ($JointPanels) { 'agent20' } elseif ($ByteGate) { 'agent19' } elseif ($DraftWorkspace -or $WidthMs -or $MarginalRate) { 'agent18' } elseif ($HostSix) { 'agent17' } elseif ($GroupDraft -or $KnownInput -or $WindowKV) { 'agent16' } else { 'agent15' }
+$variant = if ($ResidualQ8 -or $NarrowQ8) { 'agent63' } elseif ($TailSkip) { 'agent62' } elseif ($ZipDown) { 'agent61' } elseif ($ZipQ8) { 'agent60' } elseif ($WideQ4 -or $DrawWeight) { 'agent59' } elseif ($ShapeQ8) { 'agent58' } elseif ($PackMix -or $PackOutput -or $WarpCombine) { 'agent57' } elseif ($SplitPages) { 'agent54' } elseif ($ShortGate -or $VectorGate) { 'agent53' } elseif ($PrimeGraphs) { 'agent52' } elseif ($DirectJournal) { 'agent51' } elseif ($QueueReplay -or $LaneSelector) { 'agent50' } elseif ($MixRows) { 'agent48' } elseif ($PleRows) { 'agent47' } elseif ($RotateState -or $FutureKV) { 'agent46' } elseif ($CodeVocab -or $SourceRanks) { 'agent45' } elseif ($ColdGate -or $ColdSeparate) { 'agent44' } elseif ($RoutePanel -or $PanelDown) { 'agent43' } elseif ($ScorePanel) { 'agent42' } elseif ($RowQ8) { 'agent41' } elseif ($TileHead) { 'agent40' } elseif ($ShiftGate) { 'agent39' } elseif ($GroupThree) { 'agent38' } elseif ($TileNorm) { 'agent37' } elseif ($RowAging) { 'agent34' } elseif ($FinishGate -or $FinishPanel) { 'agent33' } elseif ($FinishDown -or $TensorWindow) { 'agent32' } elseif ($SignedDown -or $SignedHead) { 'agent30' } elseif ($DraftTiles) { 'agent29' } elseif ($BiasGate) { 'agent28' } elseif ($LaneMixer) { 'agent27' } elseif ($ShareHead) { 'agent26' } elseif ($MultiRow) { 'agent25' } elseif ($SkipUncertain) { 'agent24' } elseif ($InterleaveGate -or $PromptExperts) { 'agent23' } elseif ($PageFilter) { 'agent22' } elseif ($SingleGate -or $SingleOverlap) { 'agent21' } elseif ($StaticQ8) { 'agent20tiles' } elseif ($JointPanels) { 'agent20' } elseif ($ByteGate) { 'agent19' } elseif ($DraftWorkspace -or $WidthMs -or $MarginalRate) { 'agent18' } elseif ($HostSix) { 'agent17' } elseif ($GroupDraft -or $KnownInput -or $WindowKV) { 'agent16' } else { 'agent15' }
 if ($Build -and $Candidate) {throw 'Choose -Build or provide an existing -Candidate executable'}
 if (!$Candidate) { $Candidate = "build/$variant/spec150.exe" }
 if ($Build) {
@@ -269,6 +272,8 @@ foreach ($job in $cases) {
     if ($SplitPages) { $opts += '--split-pages' }
     if ($ZipDown) { $opts += '--zip-down' }
     if ($TailSkip) { $opts += '--tail-skip' }
+    if ($ResidualQ8) { $opts += '--residual-q8' }
+    if ($NarrowQ8) { $opts += '--narrow-q8' }
     if ($ZipQ8) { $opts += '--zip-q8' }
     if ($WideQ4) { $opts += '--wide-q4' }
     if ($DrawWeight) { $opts += @('--draw-weight', $DrawWeight.ToString([cultureinfo]::InvariantCulture)) }

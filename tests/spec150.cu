@@ -126,6 +126,7 @@ int main(int argc, char **argv) try {
     bool profile = false, adaptive = false, split = false, vectorHead = false, phase = false, rank = false;
     string promptText, auditPath, drawPath, choicePath, pagePath, session;
     int Prefix = 150000, Reserve = 512, suffix = 512;
+    bool residualQ8 = false, narrowQ8 = false;
     bool tailSkip = false, wideQ4 = false, zipQ8 = false, zipDown = false;
     bool shapeQ8 = false, packMix = false, packOutput = false, warpCombine = false;
     bool windowKV = false, splitPages = false, skipUncertain = false;
@@ -169,6 +170,11 @@ int main(int argc, char **argv) try {
         if (s == "--lane-selector" || s == "--check-selector") {
             laneSelector = true;
             checkSelector |= s == "--check-selector";
+            continue;
+        }
+        if (s == "--residual-q8" || s == "--narrow-q8") {
+            residualQ8 |= s == "--residual-q8";
+            narrowQ8 |= s == "--narrow-q8";
             continue;
         }
         if (s == "--tail-skip") {
@@ -710,6 +716,14 @@ int main(int argc, char **argv) try {
     require(!shapeQ8 || staticQ8, "shape projections need static Q8");
     prefill.staticQ8 = staticQ8;
     require(!zipQ8 || (fresh && shapeQ8), "zipped inputs need fresh shape Q8");
+    require(!residualQ8 || zipQ8, "residual Q8 needs --zip-q8");
+    require(!narrowQ8 || (fuseHc && joint), "narrow Q8 needs fused HC and joint panels");
+    e.residualQ8 = residualQ8;
+    e.narrowQ8 = narrowQ8;
+    if (residualQ8)
+        fprintf(stderr, "residual_q8=1\n");
+    if (narrowQ8)
+        fprintf(stderr, "narrow_q8=1\n");
     e.zipQ8 = zipQ8;
     if (zipQ8)
         fprintf(stderr, "zip_q8=1\n");

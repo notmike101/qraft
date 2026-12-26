@@ -255,6 +255,8 @@ def main():
     p.add_argument("--split-pages", action="store_true")
     p.add_argument("--zip-q8", action="store_true")
     p.add_argument("--tail-skip", action="store_true")
+    p.add_argument("--residual-q8", action="store_true")
+    p.add_argument("--narrow-q8", action="store_true")
     p.add_argument("--zip-down", action="store_true")
     p.add_argument("--wide-q4", action="store_true")
     p.add_argument("--draw-weight", type=float)
@@ -345,6 +347,10 @@ def main():
         opts.append("--zip-down")
     if a.tail_skip:
         opts.append("--tail-skip")
+    if a.residual_q8:
+        opts.append("--residual-q8")
+    if a.narrow_q8:
+        opts.append("--narrow-q8")
     if a.draw_trace:
         opts.extend(["--audit-draws",str(Path("results")/(a.name+"-draws.csv"))])
     if a.route_trace:

@@ -5,22 +5,29 @@
 // k % 32 for every reduction, including the 240-position tail.
 template<int V> using PromptGroup = std::conditional_t<V == 4, float4, std::conditional_t<V == 2, float2, float>>;
 
-template<int V, int N>
+template<int V, int N, int Pitch = N>
 __global__ void zipPositions(C src, PromptGroup<V> *dst) {
     int col = 256 * blockIdx.x + threadIdx.x;
-    C x = src + blockIdx.y * (N * V) + col;
+    static_assert(Pitch >= N);
+    C x = src + blockIdx.y * (Pitch * V) + col;
     if constexpr (V == 4)
-        dst[blockIdx.y * N + col] = make_float4(x[0], x[N], x[2*N], x[3*N]);
+        dst[blockIdx.y * N + col] = make_float4(x[0], x[Pitch], x[2*Pitch], x[3*Pitch]);
     else
-        dst[blockIdx.y * N + col] = make_float2(x[0], x[N]);
+        dst[blockIdx.y * N + col] = make_float2(x[0], x[Pitch]);
 }
 
-template<int N, int V, int R, int T, int U, int Blocks, bool Broadcast>
-__global__ void __launch_bounds__(128, Blocks)
+template<int N, int V, int R, int T, int U, int Blocks, bool Broadcast,
+         int Threads = 128, bool Bias = false>
+__global__ void __launch_bounds__(Threads, Blocks)
 zippedPrompt(B w, const PromptGroup<V> *__restrict__ x, F y, int m) {
     static_assert(N % 256 == 0 && T % V == 0 && R*T % 32 == 0 && 32 % R == 0);
     const int lane = threadIdx.x % 32;
-    const int row = (blockIdx.z * gridDim.x + blockIdx.x) * 4 * R + threadIdx.x / 32 * R;
+    const int row = (blockIdx.z * gridDim.x + blockIdx.x) * (Threads/32) * R + threadIdx.x / 32 * R;
+    if constexpr (N == 8192) {
+        static_assert(260 % R == 0);
+        if (row >= m)
+            return;
+    }
     const int first = blockIdx.y * T;
     auto codes = reinterpret_cast<const unsigned *>(w) + row * (N/4) + lane;
     auto scales = reinterpret_cast<const uint2 *>(w + N*m) + row * (N/128);
@@ -62,7 +69,12 @@ zippedPrompt(B w, const PromptGroup<V> *__restrict__ x, F y, int m) {
             for (int r = 0; r < R; ++r) {
                 unsigned bits = (f < 2 ? d[r].x : d[r].y) >> (16*(f%2));
                 float scale = __half2float(__ushort_as_half(bits & 65535));
-                float code = float((signed char)(q[r] >> (8*f)));
+                float code;
+                if constexpr (Bias)
+                    code = f==0 ? expandQ8<0,true>(q[r]) : f==1 ? expandQ8<1,true>(q[r]) :
+                           f==2 ? expandQ8<2,true>(q[r]) : expandQ8<3,true>(q[r]);
+                else
+                    code = float((signed char)(q[r] >> (8*f)));
 #pragma unroll
                 for (int p = 0; p < T; ++p)
                     acc[p][r] += v[p] * scale * code;
@@ -79,14 +91,18 @@ zippedPrompt(B w, const PromptGroup<V> *__restrict__ x, F y, int m) {
     }
 }
 
-template<int N, int V, int R, int T, int U, int Blocks, int Stripe, bool Broadcast = false>
+template<int N, int V, int R, int T, int U, int Blocks, int Stripe, bool Broadcast = false,
+         int Pitch = N, int Threads = 128, bool Bias = false>
 inline void zipProjection(cudaStream_t stream, B w, C input, F y, F temp, int m, int batch) {
     static_assert(V == 1 || V == 2 || V == 4);
     static_assert(!Broadcast || N % 2048 == 0);
+    static_assert(Threads==64 || Threads==128 || Threads==256);
+    static_assert(Pitch==N || V!=1);
     auto panel = reinterpret_cast<PromptGroup<V> *>(temp);
     if constexpr (V != 1)
-        zipPositions<V,N><<<dim3(N/256, batch/V), 256, 0, stream>>>(input, panel);
+        zipPositions<V,N,Pitch><<<dim3(N/256, batch/V), 256, 0, stream>>>(input, panel);
     const auto *data = V == 1 ? reinterpret_cast<const PromptGroup<V> *>(input) : panel;
-    dim3 grid(Stripe, batch/T, m/(4*R*Stripe));
-    zippedPrompt<N,V,R,T,U,Blocks,Broadcast><<<grid, 128, 0, stream>>>(w, data, y, m);
+    constexpr int rows = (Threads/32)*R*Stripe;
+    dim3 grid(Stripe, batch/T, N == 8192 ? (m+rows-1)/rows : m/rows);
+    zippedPrompt<N,V,R,T,U,Blocks,Broadcast,Threads,Bias><<<grid, Threads, 0, stream>>>(w, data, y, m);
 }

@@ -4,16 +4,23 @@
 #include "../src/zipped_prompt.cuh"
 #include <cuda_profiler_api.h>
 #include <random>
+#ifdef RESIDUAL_Q8
+#include "residual_arms.cuh"
+#endif
 
 namespace {
+#ifdef RESIDUAL_Q8
+constexpr int arms = 21, copies = 6, passes = 8;
+#else
 constexpr int arms = 14, copies = 4, passes = 8;
+#endif
 
-template<int N>
+template<int N, int Pitch = N>
 void compare(Tensor t, const string &key, int batch, int seed, int profile) {
     int m = t.rows;
-    require(t.type==Q8 && t.cols==N && t.planes==1 && m%512==0 && batch%16==0, "zip shape");
+    require(t.type==Q8 && t.cols==N && t.planes==1 && (m%512==0 || (N==8192 && m==260)) && batch%16==0, "zip shape");
     Arena arena;
-    arena.alloc(192 * MiB);
+    arena.alloc(256 * MiB);
     auto raw = arena.get<Byte>(t.bytes);
     CHECK(cudaMemcpy(raw, t.host, t.bytes, cudaMemcpyHostToDevice));
     Byte *planes[copies];
@@ -21,17 +28,23 @@ void compare(Tensor t, const string &key, int batch, int seed, int profile) {
         w = arena.get<Byte>(t.bytes);
         packQ8<<<N*m/1024,256>>>(raw, w, N*m/128);
     }
-    vector<float> input(batch*N), gold(batch*m+32), got(gold.size());
+    vector<float> input(batch*Pitch), gold(batch*m+32), got(gold.size());
     std::mt19937 rng(seed+batch);
     for (float &x : input) x = (int(rng()%50001)-25000)/13713.f;
+    if constexpr (Pitch>N)
+        for (int j=0;j<batch;++j)
+            std::fill(input.begin()+j*Pitch+N, input.begin()+(j+1)*Pitch, NAN);
     F x = arena.get<float>(input.size());
     F y = arena.get<float>(got.size());
-    F panel = arena.get<float>(input.size()+32);
+    F panel = arena.get<float>(batch*N+32);
     CHECK(cudaMemcpy(x, input.data(), input.size()*4, cudaMemcpyHostToDevice));
     prefill.packed = prefill.stripes = prefill.square = prefill.denseScatter = true;
     prefill.staticQ8 = prefill.shapeQ8 = prefill.batchQ8 = true;
     auto run = [&](int arm, int plane) {
         t.gpu = planes[plane];
+#ifdef RESIDUAL_Q8
+        residualProbe<N,Pitch>(arm,t,x,y,panel,m,batch);
+#else
         switch (arm) {
             case 0: linear(nullptr, t, x, y, batch); break;
 #define TRY(I, ...) case I: zipProjection<N,__VA_ARGS__>(nullptr,t.gpu,x,y,panel,m,batch); break
@@ -51,15 +64,16 @@ void compare(Tensor t, const string &key, int batch, int seed, int profile) {
             TRY(13, 4,8,16,2,2,4);
 #undef TRY
         }
+#endif
     };
     for (int arm = 0; arm < arms; ++arm) {
         if (profile && arm && arm != profile) continue;
         CHECK(cudaMemset(y, 255, got.size()*4));
-        CHECK(cudaMemset(panel, 255, (input.size()+32)*4));
+        CHECK(cudaMemset(panel, 255, (batch*N+32)*4));
         run(arm, 0);
         CHECK(cudaMemcpy(got.data(), y, got.size()*4, cudaMemcpyDeviceToHost));
         unsigned guard[32];
-        CHECK(cudaMemcpy(guard, panel+input.size(), sizeof(guard), cudaMemcpyDeviceToHost));
+        CHECK(cudaMemcpy(guard, panel+batch*N, sizeof(guard), cudaMemcpyDeviceToHost));
         for (auto v : guard) require(v==~0u, "panel overrun");
         if (!arm) {
             for (int j=0; j<batch*m; ++j) require(std::isfinite(got[j]), "invalid reference");
@@ -100,11 +114,23 @@ int main(int argc, char **argv) try {
     require(argc==2 || argc==4, "usage: prompt_zip seed [key arm]");
     int seed=std::stoi(argv[1]), profile=argc==4 ? std::stoi(argv[3]) : 0;
     require(argc==2 || (profile>0 && profile<arms), "arm");
+    size_t free,total;
+    CHECK(cudaMemGetInfo(&free,&total));
+    require(free>=23000*MiB,"GPU busy");
     Weights w("C:/models/Qwen4-35B-A3B");
     bool matched=false;
     puts("key,n,m,batch,seed,pass,arm,exact,us");
     for (int batch : {256,240}) {
         if (profile && batch!=256) break;
+#ifdef RESIDUAL_Q8
+#define RESIDUAL(K,N,P) if (!profile || string(argv[2])==K) { \
+            compare<N,P>(w.a.tensors.at(K),K,batch,seed,profile); matched=true; }
+        RESIDUAL("blk.0.hc_attn_down_inject.weight",8192,8192)
+        RESIDUAL("blk.0.hc_attn_up.weight",256,260)
+        RESIDUAL("blk.0.ffn_up_shexp.weight",2048,2048)
+        RESIDUAL("blk.0.ffn_down_shexp.weight",512,512)
+#undef RESIDUAL
+#endif
 #define PROBE(K,N) if (!profile || string(argv[2])==K) { \
             compare<N>(w.a.tensors.at(K), K, batch, seed, profile); matched=true; }
         PROBE("blk.0.attn_qkv_gate.weight",2048)

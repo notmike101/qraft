@@ -1,70 +1,13 @@
 // Actual one- and two-position Gated DeltaNet input products from the agent trace.
 // Width one consumes raw FP32. Width two receives the producer's packed float4 rows.
 #include "../src/engine.cuh"
+#include "../src/subwarp_q8.cuh"
 #include <cuda_profiler_api.h>
 #include <random>
 
 namespace {
 constexpr int mainRows = 12288, betaRows = 64, rows = mainRows + betaRows, cols = 2048;
 constexpr int copies = 4, arms = 9;
-
-// Each warp reads 16 groups of four FP16 scales per output row. Broadcast
-// variants load all 64 scales as one word per lane and use warp shuffles to
-// select the group. The existing kernels issue uniform uint2 loads.
-template<int T, int R, int U, bool Broadcast, bool Bias>
-__global__ void narrowInput(B main, B beta, C x, F y) {
-    int lane = threadIdx.x & 31;
-    int first = R * ((blockIdx.x * blockDim.x + threadIdx.x) / 32);
-    int row = first < mainRows ? first : first - mainRows;
-    int stride = first < mainRows ? mainRows : betaRows;
-    B w = first < mainRows ? main : beta;
-    if (first >= mainRows)
-        y += mainRows * T;
-    auto q = reinterpret_cast<const unsigned *>(w) + row * (cols / 4);
-    auto scales = reinterpret_cast<const uint2 *>(w + cols * stride) + row * 16;
-    [[maybe_unused]] unsigned words[R];
-    if constexpr (Broadcast) {
-#pragma unroll
-        for (int r = 0; r < R; ++r)
-            words[r] = reinterpret_cast<const unsigned *>(scales + r * 16)[lane];
-    }
-    float acc[R*T] = {};
-#pragma unroll U
-    for (int k = 0; k < 16; ++k) {
-        unsigned codes[R];
-        uint2 d[R];
-#pragma unroll
-        for (int r = 0; r < R; ++r) {
-            codes[r] = q[r * (cols / 4) + k * 32 + lane];
-            if constexpr (Broadcast) {
-                d[r].x = __shfl_sync(0xffffffff, words[r], 2*k);
-                d[r].y = __shfl_sync(0xffffffff, words[r], 2*k+1);
-            } else
-                d[r] = scales[r * 16 + k];
-        }
-#pragma unroll
-        for (int t = 0; t < T; ++t) {
-            float4 v;
-            if constexpr (T == 1) {
-                C a = x + k*128 + lane;
-                v = make_float4(a[0],a[32],a[64],a[96]);
-            } else
-                v = reinterpret_cast<const float4 *>(x)[t*512+k*32+lane];
-#pragma unroll
-            for (int r = 0; r < R; ++r) {
-                float &z = acc[t*R+r];
-                z += v.x * __half2float(__ushort_as_half(d[r].x & 65535)) * expandQ8<0,Bias>(codes[r]);
-                z += v.y * __half2float(__ushort_as_half(d[r].x >> 16)) * expandQ8<1,Bias>(codes[r]);
-                z += v.z * __half2float(__ushort_as_half(d[r].y & 65535)) * expandQ8<2,Bias>(codes[r]);
-                z += v.w * __half2float(__ushort_as_half(d[r].y >> 16)) * expandQ8<3,Bias>(codes[r]);
-            }
-        }
-    }
-    float z = finishTile<R*T>(acc,lane);
-    constexpr int step = 32 / (R*T);
-    if (lane % step == 0)
-        y[(lane/step/R)*stride + row + (lane/step)%R] = z;
-}
 
 template<int T>
 void probe(Weights &model, int capture) {

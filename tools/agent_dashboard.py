@@ -207,6 +207,10 @@ def card(run, index=None, turns=None):
         modes.append("Eight-row Q4 prefill expert tiles")
     if report.get("draw_weight"):
         modes.append(f'Draw-aware verification weight {report["draw_weight"]:g}')
+    if report.get("residual_q8"):
+        modes.append("Grouped Q8 residual and shared expert projections")
+    if report.get("narrow_q8"):
+        modes.append("Single-position Q8 input projections")
     if report.get("tail_skip"):
         modes.append(f'Unused draft confidence ({report["bypassed"]:,} skips)')
     if report.get("zip_down"):

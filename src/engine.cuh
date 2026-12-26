@@ -18,6 +18,7 @@
 #include "tile_head.cuh"
 #include "vector_q8.cuh"
 #include "zipped_prompt.cuh"
+#include "subwarp_q8.cuh"
 #include "host_workers.h"
 #include "host_pack.h"
 #include "prefill_chunks.h"
@@ -1194,9 +1195,22 @@ struct Engine {
             hcMix<<<2048, 128, 0, s>>>(get(name + "up.weight").gpu, a.lo, a.normalized, a.input);
             return;
         }
-        linear(s, get(name + (final ? "down.weight" : "down_inject.weight")), a.normalized, a.lo, b);
+        const auto &down = get(name + (final ? "down.weight" : "down_inject.weight"));
+        const auto &up = get(name + "up.weight");
+        const bool group = !final && groupedPrompt(b) &&
+            down.type == Q8 && down.cols == 8192 && down.rows == 260 && down.planes == 1 &&
+            up.type == Q8 && up.cols == 256 && up.rows == 8192 && up.planes == 1;
+        // The preceding weighted sum on s has released routed (16384 floats per position).
+        if (group)
+            zipProjection<8192,4,4,8,2,5,1>(s, down.gpu, a.normalized, a.lo, a.routed, 260, b);
+        else
+            linear(s, down, a.normalized, a.lo, b);
         activate<<<b, 256, 0, s>>>(a.lo, final ? 256 : 260);
-        linear(s, get(name + "up.weight"), a.lo, a.gate, b, nullptr, false, final ? 256 : 260);
+        // Keep the four trailing injection values live in each 260-float row.
+        if (group)
+            zipProjection<256,4,4,16,2,4,4,false,260>(s, up.gpu, a.lo, a.gate, a.routed, 8192, b);
+        else
+            linear(s, up, a.lo, a.gate, b, nullptr, false, final ? 256 : 260);
         mix<<<dim3(8, b), 256, 0, s>>>(a.normalized, a.gate, a.input);
     }
     bool pleBatch = false, mixBatch = false;
@@ -1223,7 +1237,10 @@ struct Engine {
     // The previous layer's weighted sum has consumed routed[] on s. The next
     // FFN writes it only after these projections. Use at most 4096 of its
     // 16384 floats per position, with no extra resident allocation.
-    bool zipQ8 = false;
+    bool zipQ8 = false, residualQ8 = false, narrowQ8 = false;
+    bool groupedPrompt(int b) const {
+        return residualQ8 && !decoding && prefill.packed && (b == 256 || b == 240);
+    }
     void attentionProjection(const Tensor &w, C input, F output, int b) {
         if (zipQ8 && !decoding && prefill.packed && (b == 256 || b == 240) &&
             w.type == Q8 && w.planes == 1) {
@@ -1273,7 +1290,11 @@ struct Engine {
         bool direct = directJournal && journal && b > 1;
         F raw = direct ? journal->x[l] : a.x;
         F beta = direct ? journal->beta[l] : a.ba;
-        if (fusedHc && b == 1)
+        if (narrowQ8 && decoding && b == 1 && fusedHc && prefill.packed &&
+            canJoin(get(n + "attn_qkv_gate.weight"), 12288) && canJoin(get(n + "ssm_beta_alpha.weight"), 64))
+            narrowInput<1,2,4,true,true><<<1544,128,0,s>>>(get(n + "attn_qkv_gate.weight").gpu,
+                get(n + "ssm_beta_alpha.weight").gpu, a.input, a.x, nullptr, a.ba);
+        else if (fusedHc && b == 1)
             gdnInput<<<3088, 128, 0, s>>>(get(n + "attn_qkv_gate.weight").gpu,
                                           get(n + "ssm_beta_alpha.weight").gpu, a.input, a.x, a.ba);
         else if (jointPanels && decoding && prefill.packed && blockWidth(b) &&
@@ -1422,7 +1443,12 @@ struct Engine {
         Range range("QSA attention");
         if (special && decoding && b == 1 && get(n + "attn_q.weight").type == Q8 &&
             get(n + "attn_k.weight").type == Q8 && get(n + "attn_v.weight").type == Q8) {
-            if (shareSM)
+            if (narrowQ8 && shareSM && prefill.packed && canJoin(get(n + "attn_q.weight"), 8192) &&
+                canJoin(get(n + "attn_k.weight"), 512) && canJoin(get(n + "attn_v.weight"), 512))
+                subwarpInput<true,1,4,2,true,false><<<576,128,0,s>>>(
+                    {get(n + "attn_q.weight").gpu, get(n + "attn_k.weight").gpu,
+                     get(n + "attn_v.weight").gpu, a.x, a.k, a.v}, a.input);
+            else if (shareSM)
                 qkvProjection<4><<<576, 128, 0, s>>>(get(n + "attn_q.weight").gpu, get(n + "attn_k.weight").gpu,
                                                      get(n + "attn_v.weight").gpu, a.input, a.x, a.k, a.v);
             else
@@ -2006,10 +2032,27 @@ struct Engine {
         expert(n + "ffn_up_exps.weight", b, a.input, a.up);
         expert(n + "ffn_down_exps.weight", b, a.act, a.routed, a.up);
         linear(s, get(n + "ffn_gate_inp_shexp.weight"), a.input, a.sg, b);
-        linear(s, get(n + "ffn_gate_shexp.weight"), a.input, a.act, b);
-        linear(s, get(n + "ffn_up_shexp.weight"), a.input, a.up, b);
+        const auto &sharedGate = get(n + "ffn_gate_shexp.weight");
+        const auto &sharedUp = get(n + "ffn_up_shexp.weight");
+        const auto &sharedDown = get(n + "ffn_down_shexp.weight");
+        const bool group = groupedPrompt(b) && canJoin(sharedGate, 512) && canJoin(sharedUp, 512) &&
+            sharedDown.type == Q8 && sharedDown.cols == 512 && sharedDown.rows == 2048 && sharedDown.planes == 1;
+        // The routed product is still live. Its input scratch x is free on s.
+        if (group) {
+            auto panel = reinterpret_cast<float4 *>(a.x);
+            zipPositions<4,2048><<<dim3(8,b/4),256,0,s>>>(a.input, panel);
+            dim3 grid(8, b/16, 4);
+            zippedPrompt<2048,4,4,16,4,3,false><<<grid,128,0,s>>>(sharedGate.gpu, panel, a.act, 512);
+            zippedPrompt<2048,4,4,16,4,3,false><<<grid,128,0,s>>>(sharedUp.gpu, panel, a.up, 512);
+        } else {
+            linear(s, sharedGate, a.input, a.act, b);
+            linear(s, sharedUp, a.input, a.up, b);
+        }
         swiglu<<<2 * b, 256, 0, s>>>(a.act, a.up);
-        linear(s, get(n + "ffn_down_shexp.weight"), a.act, a.shared, b);
+        if (group)
+            zipProjection<512,4,4,16,4,3,4,false,512,128,true>(s, sharedDown.gpu, a.act, a.shared, a.x, 2048, b);
+        else
+            linear(s, sharedDown, a.act, a.shared, b);
         weighted<<<dim3(8, b), 256, 0, s>>>(a.routed, a.coeff, a.shared, a.sg, a.output);
     }
     void layer(int l, int b) {
