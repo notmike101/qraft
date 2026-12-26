@@ -52,3 +52,49 @@ python -c "from pathlib import Path; a=Path('results/local-ranks.txt').read_text
 ```
 
 For the source-ranked configuration use `--vocab 24576 --prompt-vocab --code-vocab --source-ranks benchmarks/python314.ids`. For v44, remove the two new options including the filename and restore `--vocab 65536`. Keep the [v4-slim settings](../benchmarks/v4-args.json) for the original fallback.
+
+## Two fresh starts at 150K
+
+[Replay options](../benchmarks/v45-args.json) · [Per-stream results](../benchmarks/coding150k.csv) · [Time by width](../benchmarks/v45-fixed-widths.csv) · [Prefill segments](../benchmarks/v45-prefill.csv) · [Hardware samples](../benchmarks/v45-host.txt) · [Round costs](../benchmarks/v45-cost.txt)
+
+The same executable used for the source-ranked screen started twice without a profiler. Each start evaluated all 150,000 tokens, generated an answer and reused the prompt five times, with 512 output positions reserved per answer. The six seeds stayed in order. The output ID and byte checks cover the entire reply, including tokens that were predicted and accepted in groups. The measured rate covers 4,250 first-to-last intervals across 4,262 visible tokens.
+
+| Metric | v44 | v45 |
+|---|---:|---:|
+| Pooled visible tok/s | 286.53 | **293.12** |
+| First answer per process, pooled tok/s | 262.88 | 274.85 |
+| Five prefix hits per process, pooled tok/s | 292.24 | 297.41 |
+| Lowest stream, tok/s | 261.50 | 274.22 |
+| Median of stream p95 gaps | 18.36 ms | 18.09 ms |
+| Mean prefill | 157.78 s | 156.67 s |
+| Mean request to first token, excluding load | 159.11 s | 157.95 s |
+| Verification rounds per process | 545 | 544 |
+| Proposals / accepted per process | 1,867 / 1,586 | 1,854 / 1,587 |
+| Draft time per round | 1.624 ms | 1.407 ms |
+| Target time per round | 11.726 ms | 11.656 ms |
+| Expert slots during generation | 8,824 | 8,939 |
+| Expert misses per process | 934 | 805 |
+| Requested expert data per process | 1,956.6 MB | 1,699.5 MB |
+| Requested KV data per process | 772.7 MB | 769.5 MB |
+| Minimum free CUDA memory at answer boundaries | 748 MiB | 692 MiB |
+
+Drafting accounted for about 238 ms of the 333 ms reduction in total streaming time. Expert requests shrank 13.14% by byte count. The verification schedule also changed. The timing data cannot isolate the effect of reducing PCIe traffic. The live placement gained 115 slots and had 56 MiB less free at stream boundaries.
+
+The smaller table let the allocator keep an extra layer on the GPU during prefill. The prompt sweep also borrows the idle draft buffer. With less space available there and no spare bank padding, the sweep shrank from 147 to 102 chunks of 256 tokens. Scheduled weight copies rose from 52 to 72 per start, or 25.30 to 35.03 GB. Prefill took 155.37 and 157.97 seconds, averaging 957.4 tokens/s. The 1.10-second improvement over v44 falls within the 2.60-second spread between starts. First-token times were 156.65 and 159.25 seconds. Loading took 8.93 and 8.89 seconds separately.
+
+The RTX 3090 ran at PCIe Gen3 ×8. Median GPU utilization was 100% for prefill and 98% for generation. Median generation clocks were 1,665 and 1,635 MHz. Host usage averaged about one logical CPU during generation, with at least 70 GiB of physical RAM available. The peak process WDDM samples were 22.37 GiB dedicated and 22.94 GiB shared. Shared usage includes intentional host backing. The samples cannot exclude every short migration.
+
+### How far from doubling?
+
+Run `python tools/budget45.py` to verify these figures against the published streams, widths and segment lengths. Budgets assume the observed number of rounds and count only first-to-last intervals. The first seed also pays for more initial expert loads.
+
+| Seed | v44 pooled | v45 A | v45 B | v45 pooled | Mean ms/round | Budget at 300 tok/s |
+|---|---:|---:|---:|---:|---:|---:|
+| 16 | 262.88 | 274.22 | 275.48 | 274.85 | 13.929 | 12.761 |
+| 17 | 272.23 | 278.80 | 277.86 | 278.33 | 12.549 | 11.643 |
+| 18 | 301.76 | 306.42 | 306.63 | 306.52 | 13.516 | 13.810 |
+| 19 | 290.61 | 291.98 | 288.11 | 290.03 | 12.672 | 12.251 |
+| 20 | 278.94 | 286.30 | 284.86 | 285.58 | 13.417 | 12.772 |
+| 21 | 348.43 | 357.66 | 356.62 | 357.14 | 14.769 | 17.582 |
+
+The two starts reached 293.53 and 292.71 tok/s. The pooled result is 91.99% above v4-slim and 2.30% above v44. Four of twelve streams reached 300 tok/s. The gate returned 2. To reach 305.351 pooled, the twelve replies need to finish streaming 580.83 ms sooner. The slowest stream needs 9.40% more throughput to reach 300. The original fixed answers still include an incorrect assertion for seed 17 and three failures on the fractional-input probe. Every answer retrieved the key, and each function passed the independent integer tests. The identical outputs preserve those successes and failures.

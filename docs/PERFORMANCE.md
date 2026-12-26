@@ -27,9 +27,10 @@ All stages below used the same 150,000-token coding fixture. A row represents a 
 | v41 | 278.40 | 157.57 s | [Q8 projection kernels for selected batch widths](Q8_ROWS.md) |
 | v42 | 281.88 | 156.87 s | [Shared keys in sparse index scoring](INDEX_PANEL.md) |
 | v43 | 286.07 | 156.41 s | [Batched FP32 router and shared down projection](EXPERT_PANELS.md) |
-| v44 | **286.53** | 157.78 s | [Concurrent resident and missing gates](COLD_GATES.md) |
+| v44 | 286.53 | 157.78 s | [Concurrent resident and missing gates](COLD_GATES.md) |
+| v45 | **293.12** | 156.67 s | [Select draft vocabulary rows by source frequency](SOURCE_RANKS.md) |
 
-The twelve replies took 27.84 seconds of streaming on v4-slim, 24.34 on v6, 16.35 on v30, 16.00 on v32, 15.73 on v33, 15.63 on v37, 15.56 on v38, 15.53 on v39, 15.30 on v40, 15.27 on v41, 15.08 on v42, 14.86 on v43 and 14.83 on v44. Faster verification accounts for much of the improvement after v6. The number of target rounds actually grew from 1,064 in v6 to 1,090 in v32. Time per verification fell from 19.55 ms to 12.78 ms.
+The twelve replies took 27.84 seconds of streaming on v4-slim, 24.34 on v6, 16.35 on v30, 16.00 on v32, 15.73 on v33, 15.63 on v37, 15.56 on v38, 15.53 on v39, 15.30 on v40, 15.27 on v41, 15.08 on v42, 14.86 on v43, 14.83 on v44 and 14.50 on v45. Faster verification accounts for much of the improvement after v6. The number of target rounds actually grew from 1,064 in v6 to 1,090 in v32. Time per verification fell from 19.55 ms to 12.78 ms.
 
 The step from v30 to v32 saved about 0.35 seconds across those twelve replies. Most of that change came from drafting, which fell from 1.894 to 1.638 ms per round. The prefill difference of 0.45 seconds falls within the 1.44-second spread of the two v32 trials.
 
@@ -93,6 +94,8 @@ The [v43 trace](EXPERT_PANELS.md#nsight-systems-and-pcie-overlap) showed 71% of 
 
 A [replay of recent expert use](INDEX_PANEL.md#which-expert-transfers-can-eviction-avoid) reduced requested expert bytes by 7.43% on the four-turn history. The same setting did not reduce the fixed workload. The first fixed answer has 706.76 MB of unavoidable fills with the current opening placement.
 
+The [v45 source ranking](SOURCE_RANKS.md) saved about 238 ms of drafting across the twelve replies. The smaller table changed expert placement, proposal widths and prompt sweep lengths. Generation requested 514 MB fewer expert bytes across both starts. Each fresh prefill scheduled 9.73 GB more weight copies. The [Nsight Compute warp comparison](PAIRED_WARPS.md) explains why splitting the gate and up projections was slower.
+
 The [v44 expert schedules](COLD_GATES.md) separated resident and missing gate products. At 150K, 95.5% of batched layer calls had no miss. The separate-copy version gained 0.39% in paired saved runs. Its 0.16% advantage in fresh-start qualification was smaller than the difference between starts. The fused version overlapped more work and ran slower in both saved comparisons.
 
 ## Correctness checks
@@ -108,4 +111,4 @@ The [four-turn v44 investigation](COLD_GATES.md#four-turn-coding-investigation) 
 
 ## Remaining bottleneck
 
-At 3.90 visible intervals per verification round, reaching 305.351 tok/s requires about 12.77 ms per complete round. The [v44 total](../benchmarks/v44-cost.txt) was 13.61 ms, including 11.73 ms of target verification. [Per-seed budgets](COLD_GATES.md#two-fresh-starts-at-150k) put the largest mean deficit at 1.77 ms per round on the first reply. The slowest case by output per round needs a tighter budget of 11.56 ms to sustain 300 tok/s. Further improvements need to reduce verification cost, increase committed output per round, or both. The 192K agent replay also exposes much heavier expert traffic, so a change that wins on the fixed prompt needs a separate agent measurement.
+At 3.906 visible intervals per verification round, reaching 305.351 tok/s requires about 12.79 ms per complete round. The [v45 total](../benchmarks/v45-cost.txt) was 13.33 ms, including 11.66 ms of target verification. The [per-seed budgets](SOURCE_RANKS.md#how-far-from-doubling) show a 1.17 ms mean shortfall on the first reply. Seed 17 needs the tightest budget, 11.64 ms per round. The long coding investigation has a different distribution of expert loads and verification widths.

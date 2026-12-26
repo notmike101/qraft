@@ -34,3 +34,4 @@ v41,278.397874,157.570679,Reuse Q8 activation vectors across rows in selected De
 v42,281.877674,156.873979,Share QSA index keys across prompt and verification queries.
 v43,286.071143,156.413693,Batch FP32 router scores and share Q8 down weights across verified positions.
 v44,286.532785,157.775976,Schedule resident gates concurrently with missing expert transfers.
+v45,293.118822,156.67284,"Select 24,576 draft rows using prompt tokens and a Python source ranking."

@@ -42,6 +42,7 @@ COLLECTION = [
     ("v42-live-qsa", "Shared sparse index keys", "v42-live-qsa.html"),
     ("v43-live-both", "Router and shared expert panels", "v43-live-both.html"),
     ("v44-live-split", "Concurrent resident and missing gates", "v44-live-split.html"),
+    ("v45-live-source", "24,576 source-ranked draft rows", "v45-live-source.html"),
 ]
 
 
@@ -62,7 +63,11 @@ def collect(limit):
             extended = tag in {"v18-live-width","v19-live-gate","v20-live-joint","v21-live-pair","v22-live-pages","v23-live-inter","v25-live-multi","v27-live-lanes","v28-live-bias"}
             # The shared head changes proposal precision and widths. Keep the
             # same exact ID and byte checks across policies below.
-            if tag in ("v32-live-window", "v33-live-reduce", "v37-live-norm", "v38-live-three",
+            # Changing draft rows changes the width and expert request sequence.
+            # The two starts must still agree, including their request counts.
+            if tag == "v45-live-source":
+                group = "source-ranking"
+            elif tag in ("v32-live-window", "v33-live-reduce", "v37-live-norm", "v38-live-three",
                        "v39-live-shift", "v40-live-tile", "v41-live-out", "v42-live-qsa", "v43-live-both",
                        "v44-live-split"):
                 group = "window"
