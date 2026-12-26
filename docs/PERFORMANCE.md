@@ -60,7 +60,11 @@ NVIDIA Nsight Systems captured four verification rounds for each configuration u
 
 Nsight Compute replayed two Q6 down projections. Each thread still used 96 registers. Theoretical occupancy was 41.67% and achieved occupancy was 37.19–37.94%. The draft score and value kernels reached 52.04% and 55.19%. The [warp reduction](../src/warp_finish.cuh) sped up these expert products without reducing the measured register count.
 
-### How much of a graph launch is tracing overhead?
+### Sharing scale conversion within a warp
+
+[Broadcasting expert coefficients](LANE_SCALES.md) matched all gate outputs. All 13 variants were slower at widths four, six and eight. Nsight Compute measured much more time waiting for the memory input/output instruction queue.
+
+## How much of a graph launch is tracing overhead?
 
 The v33 Systems capture showed long gaps around CUDA Graph launches. The [host timer](../src/launch_clock.h) measures the wall time inside each launch call. It buffers one record per round until the reply ends. These calls may overlap GPU work, so the durations cannot all be recovered by optimizing submission.
 

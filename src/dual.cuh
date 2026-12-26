@@ -130,6 +130,33 @@ template <int Type> struct PackedExpertTile {
         unsigned v = (lane & 8 ? minima : scales) >> (8 * (lane & 3));
         return (lane & 8 ? m : d) * float(v & 63);
     }
+    // A lane supplies a scale or minimum for one 32-element subgroup.
+    // Half * unsigned six-bit integer needs at most 17 significant bits.
+    __device__ __forceinline__ float laneScale(int lane) const {
+        unsigned scales = lane & 4 ? sc[1] : sc[0], minima = lane & 4 ? mn[1] : mn[0];
+        unsigned v = lane & 8 ? minima : scales;
+        unsigned z = __byte_perm(0x4b000000u, v, 0x3004u + (lane & 3));
+        float f = lane & 8 ? m : d;
+        return __fmaf_rn(f, __uint_as_float(z), -8388608.f * f);
+    }
+    template <int Mode> __device__ __forceinline__ float laneQuant(int j) const {
+        // Keep bits of the quant in place. The exponent sets the ULP
+        // so subtracting the base exactly recovers the unshifted code.
+        constexpr int bits = Type == Q4K ? 4 : 5;
+        constexpr int group = Mode == 24 ? 1 : Mode == 25 ? (Type == Q4K ? 5 : 4) :
+                              (Type == Q4K ? 4 : 3);
+        int shift = (j % group) * bits;
+        unsigned word = words >> (bits * (j / group) * group);
+        if constexpr (Type == Q5K) {
+            if (j >= 6) {
+                word = (words >> 30) | (high << 2);
+                shift = (j - 6) * 5;
+            }
+        }
+        unsigned base = 0x4b000000u - (unsigned(shift) << 23);
+        unsigned mask = ((1u << bits) - 1) << shift;
+        return __uint_as_float((word & mask) | base) - __uint_as_float(base);
+    }
     __device__ __forceinline__ float sharedWeight(float coeff, int j) const {
         float a = __shfl_sync(0xffffffff, coeff, j);
         float b = __shfl_sync(0xffffffff, coeff, j + 8);
@@ -148,7 +175,14 @@ __device__ __forceinline__ void dualProduct(B w, size_t stride, C x, F out, int 
     for (int k = 0; k < 2048; k += 256, w += bytes) {
         PackedExpertTile<Type> gate(w, lane), up(w + stride, lane);
         [[maybe_unused]] float gs = 0, us = 0;
-        if constexpr (Mode == 10 || Mode == 11) {
+        if constexpr (Mode == 26) {
+            gs = gate.laneScale(lane);
+            us = up.laneScale(lane);
+        } else if constexpr (Mode == 22) {
+            gs = lane < 16 ? gate.coefficient(lane) : up.coefficient(lane);
+        } else if constexpr (Mode >= 23 && Mode <= 27) {
+            gs = lane < 16 ? gate.laneScale(lane) : up.laneScale(lane);
+        } else if constexpr (Mode == 10 || Mode == 11) {
             // One coefficient per lane, split evenly between gate and up.
             gs = lane < 16 ? gate.coefficient(lane) : up.coefficient(lane);
         } else if constexpr (WarpScales) {
@@ -158,7 +192,13 @@ __device__ __forceinline__ void dualProduct(B w, size_t stride, C x, F out, int 
 #pragma unroll
         for (int j = 0; j < 8; j++) {
             float a, b;
-            if constexpr (Mode == 10 || Mode == 11) {
+            if constexpr (Mode >= 22 && Mode <= 27) {
+                float ag = __shfl_sync(0xffffffff, gs, j), bg = __shfl_sync(0xffffffff, gs, j + 8);
+                float au = __shfl_sync(0xffffffff, Mode == 26 ? us : gs, j + (Mode == 26 ? 0 : 16));
+                float bu = __shfl_sync(0xffffffff, Mode == 26 ? us : gs, j + (Mode == 26 ? 8 : 24));
+                a = ag * (Mode == 27 ? float(gate.quant(j)) : gate.template laneQuant<Mode>(j)) - bg;
+                b = au * (Mode == 27 ? float(up.quant(j)) : up.template laneQuant<Mode>(j)) - bu;
+            } else if constexpr (Mode == 10 || Mode == 11) {
                 float ag=__shfl_sync(0xffffffff,gs,j), bg=__shfl_sync(0xffffffff,gs,j+8);
                 float au=__shfl_sync(0xffffffff,gs,j+16), bu=__shfl_sync(0xffffffff,gs,j+24);
                 if constexpr(Mode == 10) {

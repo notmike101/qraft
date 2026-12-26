@@ -10,28 +10,28 @@ LAYERS = {12: 24, 13: 16}
 FILE = Path("benchmarks/v45-gates.csv")
 
 
-def export():
+def export(path_template="results/v45-pair-{}.log", dest=FILE):
     from gates19 import read
 
     header = ["run", "offset", "width", "type", "layers", "arm", "pass", "us_per_layer"]
     rows = []
     for tag in "ab":
-        path = Path(f"results/v45-pair-{tag}.log")
+        path = Path(path_template.format(tag))
         _, layers = read(path, 6)
         assert layers == LAYERS
         for line in path.read_text(encoding="utf-8-sig").splitlines():
             if line.startswith("tiles "):
                 values = dict(item.split("=") for item in line.split()[1:])
                 rows.append([tag, *(values[k] for k in ("offset", "b", "type", "layers", "arm", "pass", "us"))])
-    with FILE.open("w", newline="") as out:
+    with dest.open("w", newline="") as out:
         w = csv.writer(out, lineterminator="\n")
         w.writerow(header)
         w.writerows(rows)
 
 
-def report():
+def read_samples(source=FILE):
     data = defaultdict(dict)
-    with FILE.open() as f:
+    with source.open() as f:
         for r in csv.DictReader(f):
             key = (r["run"], int(r["offset"]), int(r["width"]), int(r["type"]), int(r["arm"]))
             i = int(r["pass"])
@@ -40,6 +40,11 @@ def report():
             assert i not in data[key] and 0 <= i < 8 and 0 < float(r["us_per_layer"]) < 10000
             data[key][i] = float(r["us_per_layer"])
     assert len(data) == 2 * 2 * 3 * 2 * 14 and all(len(v) == 8 for v in data.values())
+    return data
+
+
+def report():
+    data = read_samples()
     for tag in "ab":
         for q in LAYERS:
             def cost(arm):

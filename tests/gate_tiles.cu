@@ -130,6 +130,22 @@ template<int Type> void launchGate(int l,int b,int arm,cudaStream_t s) {
         tiledGate<Type,128,K,U,M,2,2,8,(Type==Q4K?2:0)><<<dim3(128,8*b+(b+1)/2),128,0,s>>>(ARGS); break
     constexpr int baseline = Type == Q4K ? 4 : 2;
     switch (arm) {
+#ifdef Q4_LANE_SCALE
+        TRY(0,8,baseline,17);
+        TRY(1,8,baseline,22);
+        TRY(2,8,baseline,23);
+        TRY(3,8,baseline,24);
+        TRY(4,8,baseline,25);
+        TRY(5,8,baseline,26);
+        TRY(6,8,baseline,27);
+        TRY(7,8,(Type==Q4K?2:4),22);
+        TRY(8,8,(Type==Q4K?2:4),23);
+        TRY(9,8,1,22);
+        TRY(10,8,1,23);
+        TRY(11,7,baseline,22);
+        TRY(12,7,baseline,23);
+        TRY(13,9,baseline,23);
+#else
         TRY(0,8,baseline,5);
 #ifdef Q4_PERM_GATE
         TRY(1,8,baseline,16);
@@ -159,6 +175,7 @@ template<int Type> void launchGate(int l,int b,int arm,cudaStream_t s) {
         TRY(11,8,8,13);
         TRY(12,7,baseline,13);
         TRY(13,9,baseline,13);
+#endif
 #endif
         default: throw std::runtime_error("invalid gate experiment");
     }
@@ -464,7 +481,7 @@ static void measureGates(int b,int offset,int profile) {
         }
         require(count>0,"expected both bank formats");
         constexpr int arms = 14;
-#if defined(Q4_PANEL_DOWN) || defined(Q4_PAIRED_GATE)
+#if defined(Q4_PANEL_DOWN) || defined(Q4_PAIRED_GATE) || defined(Q4_LANE_SCALE)
         if (profile >= 0 && std::getenv("Q4_PROFILE_ARM")) {
             profile = std::stoi(std::getenv("Q4_PROFILE_ARM"));
             require(profile >= 0 && profile < arms, "invalid replay arm");
