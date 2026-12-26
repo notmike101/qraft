@@ -4,7 +4,7 @@
 
 ## Inspect the saved measurements without a GPU
 
-[Fixed prompt](coding150k.csv) has 192 rows across sixteen builds. [Sessions](sessions.csv) has 68 turns across sixteen runs. Each fixed row records the seed, occupied and cached input, prefill and first-token times, visible count, stop state, duration and SHA-256 of the token IDs. Times with an `_ms` suffix use milliseconds. `free` is reported device memory in bytes. Empty fields were unavailable or inapplicable.
+[Fixed prompt](coding150k.csv) has 192 rows across sixteen builds. [Sessions](sessions.csv) has 72 turns across seventeen runs. Each fixed row records the seed, occupied and cached input, prefill and first-token times, visible count, stop state, duration and SHA-256 of the token IDs. Times with an `_ms` suffix use milliseconds. `free` is reported device memory in bytes. Empty fields were unavailable or inapplicable.
 
 Run this Python snippet at the repository root with the standard library. It recalculates throughput from durations and checks the reported output fingerprints against the baseline. It needs no CUDA installation.
 
@@ -42,9 +42,13 @@ The [v47 PLE experiment](../docs/PLE_ROWS.md) includes [isolated projections](v4
 
 The [v46 state and prefill study](../docs/STATE_BANKS.md) includes [saved-prefix streams](v46-saved.csv), [fresh widths](v46-fixed-widths.csv), [prompt segments](v46-prefill.csv), [storage layouts](v46-sweeps.csv), [round costs](v46-cost.txt) and [hardware readings](v46-host.txt). Run `python tools/check46.py`, `python tools/check46.py budget` and `python tools/sweep46.py` to verify these records without a GPU. Count repeated transfer totals once per process.
 
+The [v48 width breakdown](v48-session-widths.csv) compares both fixed starts with the v47 and v48 replays of the [74-file investigation](../docs/MIX_ROWS.md#four-turn-coding-investigation).
+
 The [v47 width breakdown](v47-session-widths.csv) covers the new starts and the [v46 and v47 investigation](../docs/PLE_ROWS.md#four-turn-coding-investigation). The [v46 width breakdown](v46-session-widths.csv) compares the two new starts and the same [four-turn investigation](../docs/STATE_BANKS.md#four-turn-coding-investigation) on v45 and v46. The [v45 width breakdown](v45-session-widths.csv) includes both fresh starts and the [four-turn investigation](../docs/SOURCE_RANKS.md#four-turn-coding-investigation) on v44 and v45. The [v44 width breakdown](v44-session-widths.csv) compares both fresh starts and the four-turn runs on v43 and v44. The [v43 width breakdown](v43-session-widths.csv) covers the two fresh starts and both v42 and v43 replays of the same 74-file history. The [v42 width breakdown](v42-session-widths.csv) compares verification costs on the v42 fixed runs and the same agent history on v41 and v42. The [v40 width breakdown](v40-session-widths.csv) includes the new fixed runs and compares the same four-turn investigation on v39 and v40. The [prior breakdown](v39-session-widths.csv) compares both v39 fixed starts with the four-turn cache investigations on v33 and v39. Sum the verification milliseconds for widths 4, 6 and 8 and divide by all verification milliseconds for each workload to measure how much time the wide gate can affect. The table excludes known input processing.
 
 ### Compare delivery within a reply
+
+Run `python tools/pace_report.py --v48` and open `results/v48-pacing.html` to compare v47 and v48 for all 16 replies. The [v48 intervals](v48-pacing.csv) use the same format as v47. Run `python tools/pacing48.py` for the text audit.
 
 Run `python tools/pace_report.py` from the repository root and open `results/v47-pacing.html`. The self-contained page compares v46 and v47 at each fixed seed and on each of the four agent turns. It needs no GPU, model files or server. Run `python tools/pacing47.py` for the text summary alone.
 

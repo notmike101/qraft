@@ -1,8 +1,10 @@
 """Build a self-contained reply pacing report using the public interval table."""
+import argparse
 from pathlib import Path
 from statistics import median
 
-from pacing47 import AGENT, BASE, FILE, LIVE, SPAN, read, report, windows
+import pacing47
+from pacing47 import SPAN, read, report, windows
 
 
 def panel(label, gaps):
@@ -57,21 +59,30 @@ def panel(label, gaps):
     </section>"""
 
 
-def generate():
-    data = read(FILE)
+def generate(v48=False):
+    if v48:
+        from pacing48 import AGENT, BASE, LIVE, combined
+        previous, current = "v47", "v48"
+        data = combined()
+    else:
+        from pacing47 import AGENT, BASE, LIVE
+        previous, current = "v46", "v47"
+        data = read(pacing47.FILE)
+    report(data, previous, current, BASE, LIVE, AGENT)
     panels, names = [], []
     for case, a, b in (("150K start A", BASE[0], LIVE[0]), ("150K start B", BASE[1], LIVE[1]),
                        ("Coding investigation", *AGENT)):
         for reply in range(4 if a in AGENT else 6):
             title = f"Turn {reply+1}" if a in AGENT else f"Seed {reply+16}"
             names.append(f"{case} · {title}")
-            for version, key in (("v47", b), ("v46", a)):
+            for version, key in ((current, b), (previous, a)):
                 sample, = [r for r in data if r["label"] == key and int(r["reply"]) == reply]
                 gaps = list(map(int, sample["gaps_100ns"].split()))
                 panels.append(panel(f"{version} · {len(gaps)+1} tokens", gaps))
     controls = "".join(f"<option>{v}</option>" for v in names)
-    output = Path("results/v47-pacing.html")
+    output = Path(f"results/{current}-pacing.html")
     output.parent.mkdir(exist_ok=True)
+    experiment = "changing residual gate tiles" if v48 else "batching the PLE projections"
     page = """<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Warpwren · Token pacing</title>
 <style>
@@ -85,7 +96,7 @@ section{background:white;margin:18px 0;padding:18px;border:1px solid #cddddd;bor
 strong{display:block;color:#006c70;font-size:21px;font-variant-numeric:tabular-nums}
 .scroll{overflow-x:auto}svg{width:100%;min-width:680px;margin-top:14px}text{fill:#385461;font:14px system-ui}
 </style><main><small>WARPWREN · RTX 3090</small><h1>How tokens arrive during a reply</h1>
-<p>Compare the same reply before and after batching the PLE projections. Rates exclude the first-token wait.
+<p>Compare the same reply before and after """ + experiment + """. Rates exclude the first-token wait.
 The dashed line marks 300 tok/s. Orange bars mark gaps longer than 20 ms.</p>
 <label>Reply <select id="reply">""" + controls + """</select></label>
 <p>Each point covers 64 intervals ending at the indicated token. The first point appears at token 65.
@@ -104,5 +115,6 @@ show();
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("enable assertions")
-    report()
-    generate()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--v48", action="store_true", help="Compare v47 and v48")
+    generate(parser.parse_args().v48)

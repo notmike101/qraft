@@ -160,3 +160,33 @@ Run `python tools/width48.py` to reproduce the table. In every scenario the firs
 [Host and GPU samples](../benchmarks/v48-host.txt) show PCIe Gen3 ×8 under load. Both starts reached median GPU utilization of 100% during prefill and 98% during generation. Generation used about one logical CPU core on average. The highest sampled GPU temperature was 78.59 °C. WDDM recorded peaks of 22.37 GiB dedicated and 23.03 GiB shared memory. Physical RAM available stayed above 69.94 GiB in the samples. Across both starts, generation requested 3.399 GB of expert data and 1.539 GB of KV data. The application byte counts stayed the same as v47. Device-wide receive samples also include other traffic.
 
 All independent integer checks passed. One assertion in the answer for seed 17 failed. Fractional interval probes failed for seeds 17, 19 and 20. These limitations also occur in the original outputs. The comparison establishes output parity on this input. Use the [v4-slim settings](../benchmarks/v4-args.json) with the ordinary CLI to reproduce the fallback.
+
+## Four-turn coding investigation
+
+The same binary processed 74 source files and 192,574 initial tokens in the frozen cache investigation. The final turn ended at 199,194 occupied tokens. All 4,515 visible IDs, rendered bytes, stopping conditions and task checks matched v47. The first answer reached its length cap with the same calculation error. The last three reached EOS. This test includes new tool results between turns.
+
+| Turn | Visible tokens | Occupied after reply | First token | Visible tok/s |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 1,536 | 194,110 | 211.11 s | 171.13 |
+| 2 | 612 | 195,328 | 1.60 s | 182.38 |
+| 3 | 1,185 | 197,260 | 1.82 s | 189.14 |
+| 4 | 1,182 | 199,194 | 1.83 s | 181.70 |
+
+Pooled visible throughput moved from 179.46 to **179.87 tok/s** (+0.23%). Each build has one session. Prefill took 209.71 s. Median follow-up first-token latency was 1.82 s, and the three follow-ups delivered 139.45 tok/s including those waits. The full process took 253.00 s for 17.85 tok/s including load and prefill.
+
+[Width counts](../benchmarks/v48-session-widths.csv) show how the workload changes. Widths four through eight accounted for 70.55% of fixed verification time and 23.88% of agent verification time. The agent session averaged 1.79 intervals per round, compared with 3.91 on the fixed prompt. Generation requested 21.995 GB of expert data and 3.419 GB of KV data. Minimum free GPU memory at reply boundaries was 812 MiB. The [session records](../benchmarks/sessions.csv) include the output hashes. Use `python tools/check48.py agent` with the local archives.
+
+## Delivery within each reply
+
+The [pacing report](../benchmarks/README.md#compare-delivery-within-a-reply) compares rolling windows of 64 visible intervals within a single reply. A larger average rate can coincide with a longer pause. In the agent investigation the longest gap grew by 2.95 ms even though the full four turns streamed in 57.89 ms less time.
+
+| Session | Pooled tok/s | Slowest window | Median window | Longest gap | Gaps over 20 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fixed v47 | 298.23 | 191.08 | 322.79 | 32.57 ms | 23 |
+| Fixed v48 | 299.05 | 191.37 | 323.12 | 34.66 ms | 24 |
+| Agent v47 | 179.46 | 107.72 | 181.97 | 47.69 ms | 35 |
+| Agent v48 | 179.87 | 105.17 | 182.54 | 50.64 ms | 34 |
+
+Run `python tools/pace_report.py --v48` to generate the self-contained comparison using the [v47 timestamps](../benchmarks/v47-pacing.csv) and [v48 intervals](../benchmarks/v48-pacing.csv). These windows overlap. The performance goal applies to the full streams.
+
+For a new four-turn run, use the v47 agent settings and append `-MixRows` in the PowerShell launcher or `--mix-rows` in the Python driver. Replay of the exact 74-file history requires the frozen local inputs.

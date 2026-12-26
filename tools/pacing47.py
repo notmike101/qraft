@@ -17,10 +17,10 @@ def read(path):
         return list(csv.DictReader(f))
 
 
-def export():
+def export(labels=None, path=FILE):
     from compare16 import process, signatures
     rows = []
-    for label in BASE + LIVE + AGENT:
+    for label in (BASE + LIVE + AGENT if labels is None else labels):
         folder, _ = process(label)
         for i, line in enumerate(signatures(folder, "visible_ms ")):
             # Preserve the recorded values exactly and reject lossy encoding.
@@ -29,7 +29,7 @@ def export():
             stamps = list(map(int, ticks))
             deltas = [b-a for a, b in zip(stamps, stamps[1:])]
             rows.append((label, i, " ".join(map(str, deltas))))
-    with FILE.open("w", newline="") as f:
+    with path.open("w", newline="") as f:
         w = csv.writer(f, lineterminator="\n")
         w.writerow(("label", "reply", "gaps_100ns"))
         w.writerows(rows)
@@ -44,15 +44,16 @@ def windows(gaps):
         yield 1e7 * SPAN / duration
 
 
-def report():
+def report(samples=None, previous="v46", current="v47", base=BASE, live=LIVE, agents=AGENT):
     fixed = read(B / "coding150k.csv")
     sessions = read(B / "sessions.csv")
-    samples = read(FILE)
+    if samples is None:
+        samples = read(FILE)
     assert len(samples) == 32
     print("case intervals pooled_tps worst_gap_ms gaps_gt20ms gaps_lt100us windows min p05 median pct_ge300")
-    for name, labels in (("v46", BASE), ("v47", LIVE), (AGENT[0], AGENT[:1]), (AGENT[1], AGENT[1:])):
+    for name, labels in ((previous, base), (current, live), (agents[0], agents[:1]), (agents[1], agents[1:])):
         all_gaps, rates = [], []
-        agent = name in AGENT
+        agent = name in agents
         for i, label in enumerate(labels):
             if agent:
                 ref = [r for r in sessions if r["session"] == name]

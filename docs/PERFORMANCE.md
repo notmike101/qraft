@@ -117,6 +117,8 @@ The [v44 expert schedules](COLD_GATES.md) separated resident and missing gate pr
 
 ## Generation in a growing session
 
+The [v48 investigation](MIX_ROWS.md#four-turn-coding-investigation) streamed at 179.87 tok/s. Including the follow-up waits reduced those requests to 139.45 tok/s. Across the whole process including load and prefill, the rate was 17.85 tok/s.
+
 The [v47 four-turn investigation](PLE_ROWS.md#four-turn-coding-investigation) reached 179.46 tok/s. Follow-ups including first-token waits reached 138.80 tok/s. A [rolling comparison](PLE_ROWS.md#delivery-within-each-reply) shows how bursts and pauses affect shorter stretches of output.
 
 The [v46 four-turn investigation](STATE_BANKS.md#four-turn-coding-investigation) pooled at 178.67 tok/s. All 4,515 visible tokens and cache requests matched v45. Prefill took 209.48 seconds and the median follow-up wait was 1.84 seconds.
