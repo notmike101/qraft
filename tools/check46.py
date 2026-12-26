@@ -116,6 +116,9 @@ if __name__ == "__main__":
         report()
     elif task == ["report"]:
         report()
+    elif task == ["budget"]:
+        from budget45 import report as budget
+        budget(("v45", "source"), ("v46", "banks"))
     elif task == ["fixed"]:
         validate(BASE + LIVE)
     elif task == ["agent"]:

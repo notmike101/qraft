@@ -9,12 +9,12 @@ def read(name):
         return list(csv.DictReader(f))
 
 
-def report():
+def report(previous=("v44", "split"), current=("v45", "source")):
     fixed = read("coding150k.csv")
-    prefill = read("v45-prefill.csv")
-    widths = read("v45-fixed-widths.csv")
+    prefill = read(current[0]+"-prefill.csv")
+    widths = read(current[0]+"-fixed-widths.csv")
     candidates = {}
-    for version, suffix in (("v44", "split"), ("v45", "source")):
+    for version, suffix in (previous, current):
         streams = [r for r in fixed if r["build"] == version]
         assert len(streams) == 12
         for start in "AB":
@@ -44,7 +44,8 @@ def report():
         print(version, "pooled", round(1000*n/ms, 4), "ms to save across both starts",
               round(ms - 1000*n/305.351, 3), "expert/KV bytes",
               *(sum(int(r[k]) for r in streams) for k in ("link_bytes", "kv_link_bytes")))
-    print("seed v44_tps v45_tps v45_ms_per_round budget_ms_per_round worst_gap_to_300_ms")
+    print(f"seed {previous[0]}_tps {current[0]}_tps {current[0]}_ms_per_round "
+          "budget_ms_per_round worst_gap_to_300_ms")
     for seed in range(16, 22):
         rates = []
         ref = None

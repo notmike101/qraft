@@ -56,3 +56,45 @@ python tools/trace46.py
 ```
 
 These commands use local saved processes and write new captures. The capture labels must be unused. Only the unprofiled runs contribute to reported token rates.
+
+## Two independent 150K starts
+
+The [v46 arguments](../benchmarks/v46-args.json) add only `--rotate-state` and `--future-kv` to [v45](../benchmarks/v45-args.json). Both unprofiled processes evaluated the same 150,000 prompt tokens with 512 output positions reserved. Each restored the complete prefix five times. All 4,262 visible IDs, rendered bytes and 12 EOS stops matched the frozen v4-slim outputs. The width counts, acceptances, rollback counts and cache requests also matched v45.
+
+| Metric | Start A | Start B |
+| --- | ---: | ---: |
+| Model load | 8.83 s | 8.96 s |
+| Fresh prefill | 153.38 s | 156.88 s |
+| Fresh first token, excluding load | 154.67 s | 158.16 s |
+| Median prefix-hit first token | 0.327 ms | 0.367 ms |
+| Six replies, pooled | 296.95 tok/s | 295.56 tok/s |
+| Five warm replies, pooled | 301.24 tok/s | 299.74 tok/s |
+| Minimum free GPU memory at reply boundaries | 692 MiB | 692 MiB |
+
+The [segments](../benchmarks/v46-prefill.csv) ended at positions 68,864, 119,296, 149,760 and 150,000. The [storage log](../benchmarks/v46-sweeps.csv) shows 176, 104 and 26 borrowed planes across the three sweeps. Each sweep scheduled 12 uploads. The 240-token tail used the regular path. Scheduled layer-weight uploads fell from 72 to 36, or 35.03 to 17.52 GB per start. Other transfers still occur. Both mean prefill and time to first token improved by about 1.54 seconds. The difference between the two new prefill times was larger than the mean improvement over v45.
+
+[GPU and host samples](../benchmarks/v46-host.txt) showed PCIe Gen3 ×8 under load, with median GPU utilization of 100% during prefill and 98% during generation in each run. The peak sampled temperature was 77.69 °C. Prefill used about 0.07 logical CPU cores on average, compared with 2.7–2.8 during loading. WDDM peak dedicated and shared process memory were 22.37 and 23.03 GiB. The engine intentionally backs experts and KV data in host memory. Shared usage alone cannot establish paging. Generation requested 3.399 GB of expert weights and 1.539 GB of KV rows across both starts. These counts exclude other PCIe traffic.
+
+### What is left to save
+
+The twelve replies took 14.346 seconds to stream, down from 14.499 on v45. That yields **296.255 tok/s** across 4,250 intervals, a 94.04% increase from v4-slim and 1.07% from v45. Warm replies pooled at 300.488 tok/s. Fresh replies pooled at 278.200 tok/s after the first token and 2.408 tok/s including the initial waits. Only four streams met 300 tok/s.
+
+| Seed | v45 pooled tok/s | v46 A | v46 B | v46 pooled tok/s | Mean ms/round | Budget at 300 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | 274.85 | 278.66 | 277.74 | 278.20 | 13.761 | 12.761 |
+| 17 | 278.33 | 280.45 | 280.45 | 280.45 | 12.454 | 11.643 |
+| 18 | 306.52 | 311.56 | 308.29 | 309.92 | 13.368 | 13.810 |
+| 19 | 290.03 | 294.52 | 294.97 | 294.75 | 12.469 | 12.251 |
+| 20 | 285.58 | 289.65 | 285.99 | 287.81 | 13.313 | 12.772 |
+| 21 | 357.14 | 362.14 | 360.87 | 361.50 | 14.591 | 17.582 |
+
+Reaching 305.351 pooled tok/s requires saving 427.33 ms over both starts. Reaching 300 in every stream is stricter. The slowest stream needs 8.01% higher throughput. Seed 17 needs up to 112.01 ms less time even though seed 16 had the lowest rate. A [round](../benchmarks/v46-cost.txt) averaged 13.185 ms, of which 11.562 ms went to target verification. The remaining work is concentrated in the target kernels, particularly expert and matrix products.
+
+The independent integer tests passed. The generated assertion failure on seed 17 and fractional-input failures on seeds 17, 19 and 20 remain. The outputs establish parity on this workload only. The original v4-slim settings are still available via the [replay instructions](../benchmarks/README.md#fixed-150k-experiment).
+
+```powershell
+python tools/check46.py budget
+python tools/sweep46.py
+```
+
+Both commands use checked-in records. With the original run files, `python tools/check46.py fixed` checks all four v45 and v46 processes, including the settings, token arrays, output bytes and exact work. The raw outputs, models and profiler captures stay local.

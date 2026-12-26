@@ -50,6 +50,8 @@ With `--score-panel`, the [index kernel](../src/index_panel.cuh) reuses pooled k
 
 The v32 fixed experiment processes prompt chunks of 256 positions and groups work into layer sweeps. [CPU packers](../src/host_pack.h) arrange quantized weights for the GPU. Temporary allocations can be borrowed during prefill and returned before the draft runs. [Relocation](../src/relocate.cuh) then changes the placement of the experts and prompt pages.
 
+With `--future-kv`, [the sweep planner](../src/prefill_chunks.h) borrows cache space from attention layers that will run at the end of the sweep. The engine drains the earliest residuals first, before the corresponding future KV positions can be written. Each new sweep starts beyond the occupied prefix and recalculates its safe capacity. The final partial chunk runs through the ordinary path.
+
 The recorded 150K run started with 18,476,358,848 bytes of device weights and 21,390,950,400 bytes of pinned weights. These values describe allocations at a phase boundary, not the total amount of unique model data. The prompt KV backing used 2,457,600,000 pinned bytes. The expert cache contained 8,824 slots in that run. Capacity depends on available memory and context.
 
 Each layer ranks 256 experts and chooses the top eight. A shared expert contributes separately. Cache protection influences which weights remain available. A missed expert still runs. When a transfer is necessary, the engine can load down-projection weights while the GPU works on gate and up projections.
@@ -63,6 +65,8 @@ With [concurrent fills](COLD_GATES.md), the router records which experts were ab
 The [speculative harness](../tests/spec150.cu) captures mixed attention inputs at five target layers, 20, 24, 28, 32 and 36. [DFlash2](../src/dflash.cuh) proposes a continuation. [The width policy](../src/verify_policy.h) chooses how many positions to verify in one target pass. Width eight means one pending input plus seven proposals. At width one the target advances without requiring an accepted draft.
 
 Only the target sampler consumes the live random draws. A proposal can be emitted when it matches the target draw. At the first disagreement, the sampler emits its own token, invalidates the rejected suffix and restores the state for committed inputs. Keeping a recurrent checkpoint matters because resetting the attention position alone cannot restore convolution and DeltaNet history.
+
+The [rotating state option](STATE_BANKS.md) keeps the committed DeltaNet matrix intact while a batch writes into the existing rollback buffer. A successful commit swaps their roles. After a partial rejection, replay reads the original matrix and replaces the tentative result. Scalar verification always updates the committed matrix in place. The engine keeps copying the smaller recurrent tails and publishes the full committed state before reusing the rollback buffer for other work.
 
 [Draft matrix tiles](../src/draft_mma.cuh) use BF16 Tensor Core operations. [Draft attention](../src/draft_window.cuh) uses TF32-rounded operands with FP32 accumulation and normalization in v32. That can change the proposals. The target still uses its own full vocabulary and original weight formats. The [recorded parity checks](PERFORMANCE.md#correctness-checks) cover specific prompts and seeds.
 
