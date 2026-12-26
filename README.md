@@ -14,6 +14,8 @@ On the measured system, v42 streamed **281.88 visible tokens/s** on a fixed 150,
 
 ### Current experiments
 
+The [v43 expert experiment](docs/EXPERT_PANELS.md) reuses weights across positions in the FP32 router and shared expert. With eight positions, the isolated router took 39% less time. The down projection took 11% less time in Q5_K layers and 10% less in Q6_K layers. The engine still executes all eight routed experts and the shared expert.
+
 The [v42 sparse attention experiment](docs/INDEX_PANEL.md) lets neighboring queries share index keys. This reduced scoring time by 26% to 45% for batches of two to eight positions at 150K. All ten sparse layers still score every eligible block. The RTX 3090 ran the same 150K task with unchanged output.
 
 The [v33 reduction tests](docs/REDUCTIONS.md) cover two opt-in changes to routed Q4 experts and batched Q8 projections. Both preserve the existing CUDA paths when disabled. On the same day, a fresh v32 control reached 270.19 tok/s, within the range of the two v33 starts. The measured kernel savings have yet to yield a clear end-to-end advantage over that control.

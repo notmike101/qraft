@@ -8,6 +8,8 @@
 #include <cmath>
 #include "grouped.cuh"
 #include "decode.cuh"
+#include "route_panel.cuh"
+#include "panel_down.cuh"
 #include "relocate.cuh"
 #include "mixer.cuh"
 #include "verify_hc.cuh"
@@ -513,6 +515,7 @@ struct Engine {
     bool laneUp = false, laneDown = false;
     bool interleaveGate = false, multiRow = false;
     bool rowQ8 = false, scorePanel = false;
+    bool panelDownEnabled = false, routePanelEnabled = false;
     bool tileNorm = false, groupThree = false, shiftGate = false, tileOutput = false;
     bool laneMixer = false, biasGate = false, signedOutput = false, finishDown = false;
     void packSignedOutput() {
@@ -1315,6 +1318,9 @@ struct Engine {
                     compactDot<<<dim3(129, b), 64, 0, s>>>(get(n + "ffn_gate_inp.weight").gpu,
                                                            get(n + "ffn_gate_inp_shexp.weight").gpu, a.input,
                                                            a.router, a.sg);
+                else if (routePanelEnabled)
+                    launchRoutePanel(s, get(n + "ffn_gate_inp.weight").gpu, get(n + "ffn_gate_inp_shexp.weight").gpu,
+                                     a.input, a.router, a.sg, b);
                 else
                     routerDot<<<dim3(129, b), 64, 0, s>>>(get(n + "ffn_gate_inp.weight").gpu,
                                                           get(n + "ffn_gate_inp_shexp.weight").gpu, a.input,
@@ -1575,7 +1581,9 @@ struct Engine {
                     if (multiRow) {
                         require(codes && quadRoutes && !laneDown && !sharedGroup, "multi-row layout");
                         dim3 grid(128, 9 * b);
-                        if (groupThree && b == 3) {
+                        if (panelDownEnabled) {
+                            launchPanelDown(s, bank, down, a.x, a.routed, a.shared, a.chosen, peers, b);
+                        } else if (groupThree && b == 3) {
                             if (bank.down == 720896)
                                 rowDown<Q5K,128,7,2,5,4,0,2,4,1><<<grid,128,0,s>>>(
                                     bank,down,a.x,a.routed,a.shared,a.chosen,peers,8*b);

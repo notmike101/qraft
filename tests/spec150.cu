@@ -90,6 +90,7 @@ int main(int argc, char **argv) try {
     bool windowKV = false, skipUncertain = false;
     bool six = false, splitFill = false, workLoan = false, byteGate = false, joint = false;
     bool signedDown = false, signedHeadFlag = false, tileOutput = false, rowQ8 = false, scorePanel = false;
+    bool routePanels = false, downPanels = false;
     bool finishDown = false, tensorWindow = false;
     bool finishGate = false, finishPanel = false, rowAging = false;
     bool draftTiles = false, multiRow = false, shareHead = false, laneMixer = false, biasGate = false;
@@ -111,6 +112,14 @@ int main(int argc, char **argv) try {
     for (int i = 1; i < argc; i++) {
         string s = argv[i];
         // Keep the main option chain below MSVC's nested block limit.
+        if (s == "--route-panel") {
+            routePanels = true;
+            continue;
+        }
+        if (s == "--panel-down") {
+            downPanels = true;
+            continue;
+        }
         if (s == "--score-panel") {
             scorePanel = true;
             continue;
@@ -444,6 +453,14 @@ int main(int argc, char **argv) try {
     require(!shiftGate || finishGate, "shifted gate needs the packed gate reduction");
     require(!tileOutput || signedHeadFlag, "tiled output needs the signed vocabulary layout");
     require(!rowQ8 || (panels && joint && finishPanel), "row Q8 requires packed joint panels");
+    require(!downPanels || (multiRow && groupThree && finishDown), "down panels require grouped multi-row experts");
+    require(!routePanels || router, "route panels require the batched router");
+    e.routePanelEnabled = routePanels;
+    e.panelDownEnabled = downPanels;
+    if (routePanels)
+        fprintf(stderr, "route_panel=1\n");
+    if (downPanels)
+        fprintf(stderr, "panel_down=1\n");
     e.scorePanel = scorePanel;
     if (scorePanel)
         fprintf(stderr, "score_panel=1\n");

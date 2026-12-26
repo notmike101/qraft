@@ -1,0 +1,71 @@
+Nsight Compute 2026.2.1, RTX 3090. One launch per arm from route_panel (8) and panel_down or panel_tune (6).
+
+v43-route  batch 8
+routerDot(const unsigned char *, const unsigned char *, const float *, float *, float *) (129, 8, 1)x(64, 1, 1), Context 1, Stream 13, Device 0, CC 8.6
+DRAM Throughput                   %        18.59
+Duration                         us        12.80
+Compute (SM) Throughput           %        32.69
+Local Memory Spilling Requests                                 0
+Shared Memory Spilling Requests                                0
+Memory Throughput                           Gbyte/s       172.27
+L1/TEX Hit Rate                                   %        37.16
+L2 Hit Rate                                       %        89.72
+Warp Cycles Per Issued Instruction             cycle        54.56
+Registers Per Thread             register/thread              37
+Achieved Occupancy                        %        46.14
+
+v43-pair  batch 8
+void routePanel<2, 64, 1, 0>(const unsigned char *, const unsigned char *, const float *, float *, float *, int) (129, 4, 1)x(64, 1, 1), Context 1, Stream 13, Device 0, CC 8.6
+DRAM Throughput                   %        27.64
+Duration                         us         8.51
+Compute (SM) Throughput           %        39.30
+Local Memory Spilling Requests                                 0
+Shared Memory Spilling Requests                                0
+Memory Throughput                           Gbyte/s       256.17
+L1/TEX Hit Rate                                   %        61.88
+L2 Hit Rate                                       %        77.88
+Warp Cycles Per Issued Instruction             cycle        22.35
+Registers Per Thread             register/thread              40
+Achieved Occupancy                        %        24.14
+
+v43-base  batch 6
+void rowDown<13, 128, 7, 2, 5, 4, 0, 2, 4, 0>(Bank, const unsigned char *, const float *, float *, float *, const int *, const int *, int) (128, 54, 1)x(128, 1, 1), Context 1, Stream 21, Device 0, CC 8.6
+DRAM Throughput                   %        59.70
+Duration                         us        54.11
+Compute (SM) Throughput           %        62.61
+Local Memory Spilling Requests                                 0
+Shared Memory Spilling Requests                                0
+Memory Throughput                           Gbyte/s       555.07
+L1/TEX Hit Rate                                   %        67.56
+L2 Hit Rate                                       %        40.61
+Warp Cycles Per Issued Instruction             cycle         9.59
+Registers Per Thread             register/thread              72
+Achieved Occupancy                        %        51.76
+
+v43-shared  batch 6
+void panelDown<13, 7, 5, 2, 0, 4, 0>(Bank, const unsigned char *, const float *, float *, float *, const int *, const int *, int) (128, 51, 1)x(128, 1, 1), Context 1, Stream 21, Device 0, CC 8.6
+DRAM Throughput                   %        66.11
+Duration                         us        49.15
+Compute (SM) Throughput           %        66.31
+Local Memory Spilling Requests                                 0
+Shared Memory Spilling Requests                                0
+Memory Throughput                           Gbyte/s       614.56
+L1/TEX Hit Rate                                   %        62.59
+L2 Hit Rate                                       %        30.57
+Warp Cycles Per Issued Instruction             cycle         9.17
+Registers Per Thread             register/thread              72
+Achieved Occupancy                        %        52.30
+
+v43-final  batch 6
+void panelDown<13, 7, 17, 2, 0, 4, 0>(Bank, const unsigned char *, const float *, float *, float *, const int *, const int *, int) (128, 51, 1)x(128, 1, 1), Context 1, Stream 21, Device 0, CC 8.6
+DRAM Throughput                   %        70.83
+Duration                         us        47.39
+Compute (SM) Throughput           %        65.79
+Local Memory Spilling Requests                                 0
+Shared Memory Spilling Requests                                0
+Memory Throughput                           Gbyte/s       658.56
+L1/TEX Hit Rate                                   %        61.78
+L2 Hit Rate                                       %        32.64
+Warp Cycles Per Issued Instruction             cycle         9.08
+Registers Per Thread             register/thread              72
+Achieved Occupancy                        %        52.48

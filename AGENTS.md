@@ -62,6 +62,8 @@ For Q8 projection work, check the input and output matrices separately. Keep act
 
 For sparse attention changes, compare the entire score buffer, including masked slots, at the 512-block threshold and the upper context boundary. Test an odd verification width and a partial prompt chunk. [Index scoring](docs/INDEX_PANEL.md) documents the CUDA test and profiler commands. Use `python tools/check42.py` to inspect the published timings.
 
+For expert kernels, time Q5_K and Q6_K layers separately at each affected width. Include the shared expert output in byte comparisons and check all 257 FP32 router scores before selection. For independent switches, run both single changes and the combination in opposite orders with the same binary. [Router and down projections](docs/EXPERT_PANELS.md) explains the tests. Run `python tools/check43.py` for the offline screen.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

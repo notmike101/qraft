@@ -12,6 +12,9 @@
 #include "down_variants.cuh"
 #ifdef Q4_ROW_BENCH
 #include "../src/row_down.cuh"
+#ifdef Q4_PANEL_DOWN
+#include "../src/panel_down.cuh"
+#endif
 #endif
 constexpr int inputWidth=9216, outputWidth=9*2048, typeA=Q5K,typeB=Q6K;
 #else
@@ -215,6 +218,50 @@ template<int Type> void launchGate(int l,int b,int arm,cudaStream_t s) {
         TRY(12,128,5,2,1,0);
         TRY(13,128,6,2,1,0);
     }
+#elif defined(Q4_PANEL_DOWN)
+    #define ARGS h.bank,h.gate,p->input,p->result,p->result+b*8*2048,p->slots,p->peers,8*b
+    #define TRY(ID,G,O,U,K,M,T) case ID: \
+        panelDown<Type,K,(Type==Q5K ? M : 14),G,O,U,T> \
+            <<<dim3(128,8*b+(b+G-1)/G),128,0,s>>>(ARGS); break
+    constexpr int Blocks = Type==Q5K ? 7 : 5;
+    switch (arm) {
+    case 0:
+        if (b==3)
+            rowDown<Type,128,Blocks,2,(Type==Q5K ? 5 : 14),4,0,2,4,1><<<dim3(128,9*b),128,0,s>>>(ARGS);
+        else
+            rowDown<Type,128,Blocks,2,(Type==Q5K ? 5 : 14),4,0,2><<<dim3(128,9*b),128,0,s>>>(ARGS);
+        break;
+#ifdef Q4_PANEL_TUNE
+    // Triple mode 2 checks whether a leader has three or four real routes.
+    TRY(1,2,0,4,Blocks,5,0);
+    TRY(2,2,1,4,Blocks,5,0);
+    TRY(3,4,2,4,Blocks,5,0);
+    TRY(4,2,0,4,Blocks,17,0);
+    TRY(5,2,0,4,Blocks,17,2);
+    TRY(6,4,0,4,Blocks,17,0);
+    TRY(7,4,1,4,Blocks,17,0);
+    TRY(8,4,1,2,Blocks,17,0);
+    TRY(9,4,1,4,Blocks,17,2);
+    TRY(10,4,2,4,Blocks,17,2);
+    TRY(11,4,0,2,Blocks,17,0);
+    TRY(12,2,0,2,Blocks,17,0);
+    TRY(13,2,1,4,Blocks,17,2);
+#else
+    TRY(1,1,0,4,Blocks,5,0);
+    TRY(2,1,2,4,Blocks,5,0);
+    TRY(3,2,0,4,Blocks,5,0);
+    TRY(4,2,1,4,Blocks,5,0);
+    TRY(5,2,2,4,Blocks,5,0);
+    TRY(6,2,2,2,Blocks,5,0);
+    TRY(7,4,2,4,Blocks,5,0);
+    TRY(8,4,2,2,Blocks,5,0);
+    TRY(9,2,2,4,Blocks,17,2);
+    TRY(10,2,2,4,Blocks,17,0);
+    TRY(11,2,2,4,6,17,0);
+    TRY(12,2,2,4,8,17,0);
+    TRY(13,4,2,4,6,17,0);
+#endif
+    }
 #elif defined(Q4_FINISH)
     #define ARGS h.bank,h.gate,p->input,p->result,p->result+b*8*2048,p->slots,p->peers,8*b
     #define TRY(ID,K,U,F,Q) case ID: rowDown<Type,128,K,U,(Type==Q5K?5:14),4,0,F,Q><<<dim3(128,9*b),128,0,s>>>(ARGS);break
@@ -390,6 +437,12 @@ static void measureGates(int b,int offset,int profile) {
         }
         require(count>0,"expected both bank formats");
         constexpr int arms = 14;
+#ifdef Q4_PANEL_DOWN
+        if (profile >= 0 && std::getenv("Q4_PROFILE_ARM")) {
+            profile = std::stoi(std::getenv("Q4_PROFILE_ARM"));
+            require(profile >= 0 && profile < arms, "invalid down panel arm");
+        }
+#endif
         cudaGraphExec_t exec[arms] = {};
 #ifdef Q4_PLANAR
         bool encoded=false;

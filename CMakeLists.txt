@@ -214,3 +214,14 @@ target_compile_options(row_panel PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 
 add_executable(index_panel EXCLUDE_FROM_ALL tests/index_panel.cu)
 target_compile_options(index_panel PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+
+add_executable(panel_down EXCLUDE_FROM_ALL tests/gate_tiles.cu)
+target_compile_definitions(panel_down PRIVATE Q4_DOWN_TILES Q4_ROW_BENCH Q4_PANEL_DOWN)
+target_compile_options(panel_down PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+
+add_executable(route_panel EXCLUDE_FROM_ALL tests/route_panel.cu)
+target_compile_options(route_panel PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+
+add_executable(panel_tune EXCLUDE_FROM_ALL tests/gate_tiles.cu)
+target_compile_definitions(panel_tune PRIVATE Q4_DOWN_TILES Q4_ROW_BENCH Q4_PANEL_DOWN Q4_PANEL_TUNE)
+target_compile_options(panel_tune PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)

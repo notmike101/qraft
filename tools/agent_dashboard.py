@@ -193,6 +193,10 @@ def card(run, index=None, turns=None):
         modes.append("Row-wise Q8 projections")
     if report.get("score_panel"):
         modes.append("QSA index panels")
+    if report.get("route_panel"):
+        modes.append("Batched router scores")
+    if report.get("panel_down"):
+        modes.append("Shared expert down projections")
     if report.get("row_aging"):
         modes.append("Age experts per processed row")
     if report.get("route_trace"):

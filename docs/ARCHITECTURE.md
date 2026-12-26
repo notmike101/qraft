@@ -54,6 +54,8 @@ The recorded 150K run started with 18,476,358,848 bytes of device weights and 21
 
 Each layer ranks 256 experts and chooses the top eight. A shared expert contributes separately. Cache protection influences which weights remain available. A missed expert still runs. When a transfer is necessary, the engine can load down-projection weights while the GPU works on gate and up projections.
 
+During verification, `--route-panel` lets neighboring positions reuse [FP32 router weights](../src/route_panel.cuh). With six or eight positions, each warp computes two scores for the same row. The top-eight selection still sees all 256 scores per position. The shared gate has its own score. With `--panel-down`, the [down projection](../src/panel_down.cuh) reuses each shared expert weight across two or four positions and keeps routed outputs in their original slots. Both changes apply after prompt evaluation. See the [kernel measurements](EXPERT_PANELS.md).
+
 ## 4. Verify a proposed continuation
 
 The [speculative harness](../tests/spec150.cu) captures mixed attention inputs at five target layers, 20, 24, 28, 32 and 36. [DFlash2](../src/dflash.cuh) proposes a continuation. [The width policy](../src/verify_policy.h) chooses how many positions to verify in one target pass. Width eight means one pending input plus seven proposals. At width one the target advances without requiring an accepted draft.
