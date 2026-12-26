@@ -71,11 +71,15 @@ def validate(labels, agent=False):
 
 
 def export():
+    validate(["v49-linear", "v50-check", *SAVED])
+    export_saved(CSV, SAVED)
+
+
+def export_saved(path, saved):
     from compare16 import process, signatures
     from trace49 import clocks
-    validate(["v49-linear", "v50-check", *SAVED])
     data = []
-    for label in SAVED:
+    for label in saved:
         root, meta = process(label)
         clock = clocks(label)
         with (root / "timings.csv").open() as f:
@@ -83,36 +87,40 @@ def export():
                 h = hashlib.sha256(" ".join(ids.split()[1:]).encode()).hexdigest()
                 data.append(dict(label=label, **row, sm_mhz=clock[5], output_ids_sha256=h,
                                  executable_sha256=meta["sha256"]))
-    with CSV.open("w", newline="") as f:
+    with path.open("w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=list(data[0]), lineterminator="\n")
         writer.writeheader()
         writer.writerows(data)
 
 
-def report():
-    with CSV.open() as f:
+def report_saved(path, saved, arms, reference):
+    with path.open() as f:
         rows = list(csv.DictReader(f))
     with (B / "coding150k.csv").open() as f:
-        ref = [r for r in csv.DictReader(f) if r["build"] == "v49" and r["start"] == "A"]
-    assert len(ref) == 6 and len(rows) == 6 * len(SAVED) and len({r["executable_sha256"] for r in rows}) == 1
+        ref = [r for r in csv.DictReader(f) if r["build"] == reference and r["start"] == "A"]
+    assert len(ref) == 6 and len(rows) == 6 * len(saved) and len({r["executable_sha256"] for r in rows}) == 1
     phases = ("draft_ms", "verify_ms", "sample_ms", "rollback_ms", "commit_ms")
     for i, r in enumerate(rows):
         j = i % 6
-        assert r["label"] == SAVED[i // 6] and int(r["seed"]) == 16 + j
+        assert r["label"] == saved[i // 6] and int(r["seed"]) == 16 + j
         assert all(r[k] == rows[j][k] for k in FIELDS + ["bank_steps", "kv_misses", "fallbacks"])
         assert all(r[k] == ref[j][k] for k in FIELDS[:6] + ["output_ids_sha256", "kv_link_bytes"])
         assert int(r["free"]) >= 640 * 2**20 and int(r["fallbacks"]) == 0
         assert abs(float(r["gen_tps"])*float(r["visible_ms"])/1000 - (int(r["visible"])-1)) < .001
     print("label pooled_tps minimum sm_MHz", *phases, "draft+commit_ms")
-    for label in SAVED + list(ARMS):
+    for label in saved + list(arms):
         group = [r for r in rows if r["label"] == label or r["label"][4:].rstrip("2") == label]
-        n = 1 if label in SAVED else 2
+        n = 1 if label in saved else 2
         assert len(group) == 6*n and sum(int(r["rounds"]) for r in group) == 518*n
         costs = [sum(float(r[k])*int(r["rounds"]) for r in group)/(518*n) for k in phases]
         print(label, round(2125000*n/sum(float(r["visible_ms"]) for r in group), 3),
               round(min(float(r["gen_tps"]) for r in group), 3),
               sum(float(r["sm_mhz"]) for r in group)/len(group),
               *(round(x, 4) for x in costs), round(costs[0]+costs[4], 4))
+
+
+def report():
+    report_saved(CSV, SAVED, ARMS, "v49")
 
 
 if __name__ == "__main__":

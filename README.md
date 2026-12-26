@@ -14,6 +14,8 @@ On the measured system, v50 streamed **304.46 visible tokens/s** on a fixed 150,
 
 ### Current experiments
 
+The [v51 DeltaNet experiment](docs/DIRECT_JOURNAL.md) writes input projections directly into the rollback buffer. With the same 150K prefix restored, turning it on raised the pooled rate from 306.95 to 311.86 tok/s. Nsight Systems showed 60 fewer device copies per multi-token round.
+
 The [v50 experiment](docs/QUEUED_REPLAY.md) allows earlier draft submission during target rollback and scores four draft candidates together on the CPU. Across eight restored-prefix runs, enabling both changes raised the pooled rate from 308.80 to 310.16 tok/s. The [separate gate test](docs/LANE_SCALES.md) found that sharing coefficient calculations across GPU lanes slowed every measured shape.
 
 [Tracing expert demand](docs/QUEUED_REPLAY.md#how-much-delay-tracks-expert-transfers) linked long pauses to missing weights. On the first reply, 634 MB of the 796 MB requested came from experts missing at startup. In a replay, protecting fewer experts left the number of transfers unchanged.

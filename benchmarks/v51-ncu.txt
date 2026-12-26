@@ -1,0 +1,24 @@
+blockcost sha256 3559b4d648f310e023d9376c4759442ddcd6bf9068a1c6e343ccdad4fabd110f
+exact width=1 logits=5959680
+exact width=2 logits=5959680
+exact width=3 logits=5959680
+exact width=4 logits=5959680
+exact width=6 logits=5959680
+exact width=8 logits=5959680
+prepareJournal grid 64 6 1 block 128 1 1, SM86, 15 passes
+SM Frequency Ghz 1.67
+DRAM Throughput % 9.94
+Duration us 4.83
+Compute (SM) Throughput % 10.38
+Local Memory Spilling Requests 0
+L1/TEX Hit Rate % 56.12
+L2 Hit Rate % 77.92
+Warp Cycles Per Issued Instruction cycle 25.01
+Registers Per Thread register/thread 26
+Waves Per SM 0.39
+Achieved Occupancy % 33.15
+dram__bytes_read.sum Kbyte 444.416000
+dram__bytes_write.sum byte 0
+l1tex__t_sectors_pipe_lsu_mem_global_op_ld.sum sector 122976.000000
+l1tex__t_sectors_pipe_lsu_mem_local_op_ld.sum sector 0
+smsp__inst_executed.sum inst 153336.000000
