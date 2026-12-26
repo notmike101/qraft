@@ -148,6 +148,61 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v63 grouped Q8 projections
+
+[Results and limitations](../docs/Q8_TILES.md) · [Engine source](https://github.com/notmike101/qraft/commit/1e0e3c5edbbfc0e62baa9f827e0d80c05de46d65) · [Frozen performance goals](../docs/PERFORMANCE_GOAL.md)
+
+Recalculate the published measurements on a CPU with Python assertions enabled.
+
+```powershell
+python tools/tiles63.py
+python tools/trials63.py
+python tools/session63.py
+```
+
+The [prompt timings](v63-residual.csv) and [one- and two-position timings](v63-input.csv) include every variant. The [paired summary](v63-tiles.csv) groups by seed and launch order. [Nsight Compute](v63-compute.csv) reports individual kernels including layout conversion. See the [process timeline](v63-attempts.csv) and [excluded start](v63-exclusions.csv) for the failed headroom check and its repeat. Use the [unprofiled trials](v63-trials.csv), [verification widths](v63-rounds.csv), [tool waits](v63-waits.csv), [prefill progress](v63-chunks.csv) and [hardware](v63-hardware.csv) for user-facing rates. The [sweeps](v63-sweeps.csv), [launch shapes](v63-shapes.csv), [Q8 products](v63-products.csv), [target rounds](v63-targets.csv), [exclusive time](v63-verification.csv) and [draw checks](v63-audit.csv) come from separate Systems traces.
+
+For a local comparison use an x64 developer shell, the [local model files](#model-files) and the private frozen four-turn history. Initialize only the `$common` and `$opts` variables from [v58](#v58-prefill-investigation) in a new shell. In `$opts`, remove the saved prompt path following `--fresh` as shown there. Use unused labels on each repeat. Run one process at a time on an otherwise idle GPU with at least 23,000 MiB free before launch.
+
+```powershell
+cmake -S . -B build/q8tiles63 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/q8tiles63 --parallel 2 --target spec150 residual_q8 input_q8 verify draw_policy host_workers selector_test
+ctest --test-dir build/q8tiles63 -R '^(verify|draw_policy|host_workers|selector_test)$' --output-on-failure
+$common.Candidate = 'build/q8tiles63/spec150.exe'
+$common.HistoryLabel = 'agent57-cache-packed'
+$common.ProtectedExperts = 0
+$common.ShapeQ8 = $true
+$common.WideQ4 = $true
+$common.DrawWeight = 0.5
+$common.ZipQ8 = $true
+$common.ZipDown = $true
+$common.TailSkip = $true
+$env:QWEN_EXE = (Resolve-Path $common.Candidate).Path
+$keep = [array]::IndexOf($opts, '--expert-keep') + 1
+if ($keep -lt 1 -or $opts[$keep] -ne '96') { throw 'unexpected expert policy' }
+$opts[$keep] = '0'
+$opts += @('--shape-q8','--wide-q4','--draw-weight','0.5','--zip-q8','--zip-down','--tail-skip')
+.\tools\bench-agent.ps1 @common -Tag newtiles63 -ResidualQ8 -NarrowQ8
+.\tools\bench-agent.ps1 @common -Tag newbase63
+python tools/spec150.py newbase63 @opts
+python tools/spec150.py newtiles63 @opts --residual-q8 --narrow-q8
+python tools/spec150.py newtiles63b @opts --residual-q8 --narrow-q8
+python tools/spec150.py newbase63b @opts
+.\tools\bench-agent.ps1 @common -Tag newbase63b
+.\tools\bench-agent.ps1 @common -Tag newtiles63b -ResidualQ8 -NarrowQ8
+```
+
+For the isolated CUDA tests, run each executable with each seed from 63 through 66. The optional tensor key or input family and arm select a short GPU profiler range. Use the counters in [zip60.py](../tools/zip60.py) with `--profile-from-start off`. For example, the shared product and single-position attention probes use the following commands.
+
+```powershell
+.\build\q8tiles63\residual_q8.exe 63
+.\build\q8tiles63\input_q8.exe 63
+ncu.bat --profile-from-start off --launch-count 3 .\build\q8tiles63\residual_q8.exe 63 blk.0.ffn_up_shexp.weight 14
+ncu.bat --profile-from-start off --launch-count 2 .\build\q8tiles63\input_q8.exe 63 qsa1 17
+```
+
+On the original workstation, the `export` subcommands read private trial records or profiler files and regenerate the committed tables. `python tools/session63.py capture` requires the verified original executable, private review and unused capture paths. Its export compares the v62 and v63 diagnostics. To study a new build, record its fingerprint, update the run labels and use fresh paths for both the binaries and the evidence.
+
 ## v62 draft coverage and target-only rounds
 
 Read the [draft study](../docs/DRAFT_SKIPS.md) for definitions and paired measurements. Run the public checks from the root with Python assertions enabled. These commands use the committed CSV files only.

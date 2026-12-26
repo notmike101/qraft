@@ -20,6 +20,12 @@ Recalculate the [published](../benchmarks/coding150k.csv) [time budgets](../benc
 - Follow-up speed counts all 2,979 visible tokens on turns two through four. Divide by summed request-start to last-token time, including processing tool results and waiting for the first token. The budget is **14.895 s**, down from 20.722 s. Follow-up time overlaps generation time.
 - Keep the 150K exercise and the realistic conversations separate. Show the minimum, median, spread and individual rates, fresh and warm TTFT, p50/p95 token gaps, slowest 64-interval window and full-process rate. Exclude hidden work and rejected drafts from visible output counts.
 
+## v63 checkpoint
+
+The [Q8 projection study](Q8_TILES.md) shortened fresh prefill by 0.95 s at 150K and 3.44 s at 192,574 tokens against matched controls. The remaining gaps are 45.34 s and 57.23 s. The four-turn review streamed at 192.18 tok/s, with 148.67 tok/s including follow-up waits. Fixed generation pooled 313.65 tok/s and two replies fell below 300. A control stopped at the memory guard and the repeat completed. Keep the switches experimental and v57 available.
+
+At 2,429 rounds, the next 225 tok/s checkpoint requires saving 3.42 s. Reaching 300 requires 8.44 s. The changed width-one inputs saved only 0.046 s of exclusive time in [the trace](../benchmarks/v63-verification.csv). Compare reductions in total expert gate and down time with better draft coverage per target call. For prefill, prioritize the 50.07 s of large attention projections, 67.80 s of routed expert products and the cost of staging. Only 0.67 s of host-to-device transfers fell outside active kernels during the four measured sweeps. Preserve every input, output, headroom and quality check in the next paired run.
+
 ## v62 checkpoint
 
 The [paired skip study](DRAFT_SKIPS.md) measured 147.43 s and 195.20 s for the two fresh prompts, 192.25 tok/s on the agent review and 148.49 tok/s on follow-ups. The same candidate delivered 311.54 tok/s on fixed replies with a 294.85 minimum. Keep v57 as the qualified reference. All combined targets remain open.

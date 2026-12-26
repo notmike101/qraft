@@ -14,6 +14,8 @@ On the measured system, v57 streamed **316.32 visible tokens/s** on a fixed 150,
 
 ### Next performance goal
 
+The [v63 Q8 projection tests](docs/Q8_TILES.md) shortened fresh prefill in both run orders. Against the same executable with the switches off, the 150K prompt went from **146.29 to 145.34 seconds** and the 74-file review from **195.67 to 192.23 seconds**. The review streamed at 192.18 tok/s versus 192.31 in the control. Fixed replies pooled 313.65 tok/s and two of twelve fell below 300. One control stopped on the 640 MiB memory guard and was repeated in full. Both switches remain off by default. [v57](docs/PACKED_ACTIVATIONS.md) remains the qualified reference.
+
 The [v62 draft experiments](docs/DRAFT_SKIPS.md) improved visible generation on the 74-file review from **189.48 to 192.25 tok/s** in two matched pairs. Follow-ups including first-token waits rose from 147.20 to 148.49 tok/s. The experimental scheduler skipped 504 draft passes per conversation while preserving every output ID. Fresh prefill averaged **147.43 s at 150K** and **195.20 s at 192,574 tokens**. The new switch acts only after prefill. Fixed replies averaged 311.54 tok/s, with two below 300. **v57 remains the qualified reference.**
 
 The [v61 expert projection tests](docs/ROUTED_DOWN.md) cut fresh prefill from **150.26 to 147.09 seconds** at 150K across two pairs in opposite orders. The 74-file review opened in **191.66 seconds**, down from 199.26 in one matched pair. It streamed at **190.22 tok/s** with 147.48 tok/s across follow-ups including waits. The fixed test reached 313.84 tok/s pooled and missed the 300 tok/s floor twice. The new path remains opt-in. These comparisons use one executable with demand-based expert retention on both sides.

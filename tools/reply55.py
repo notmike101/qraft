@@ -115,7 +115,8 @@ def target_rounds(ranges, calls, kernels):
                    launch_ns=launch[1]-launch[0], first_ns=start-a, span_ns=stop-start, busy_ns=union(nodes),
                    copy_ns=elapsed["copyPlanes"], gate_overlap_ns=overlap, fill_ns=elapsed["fill"],
                    gate_ns=union(resident), down_ns=elapsed["jointDown"]+elapsed["panelDown"],
-                   input_ns=elapsed["jointPanel"]+elapsed["gdnInput"]+elapsed["qkvProjection"],
+                   input_ns=(elapsed["jointPanel"]+elapsed["gdnInput"]+elapsed["qkvProjection"]+
+                             elapsed["narrowInput"]+elapsed["subwarpInput"]),
                    branch_ns=elapsed["laneHC"]+elapsed["teamDown"])
     assert cursor == len(target)
 

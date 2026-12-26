@@ -122,6 +122,8 @@ For [routed down projections](docs/ROUTED_DOWN.md), include activation and both 
 
 For [draft coverage and skip decisions](docs/DRAFT_SKIPS.md), use `python tools/replay62.py`, `python tools/trials62.py` and `python tools/session62.py`. Use `python tools/affine62.py` to check both routed gate lists in the separate prefill experiment. Keep `--audit-choices` data private and separate from timed runs. Replay width and acceptance on the actual live anchors. A `-2` draw record means a target-only step with one committed row. Check the feature hash, target mass and ordered publication of that row before trusting a skip. Compare both switch settings with the same binary in both orders.
 
+For [grouped prompt and single-position Q8 projections](docs/Q8_TILES.md), run `python tools/tiles63.py`, `python tools/trials63.py` and `python tools/session63.py`. Test the 260-float residual pitch and the shared expert scratch lifetime. Check width one and two independently. Distinguish overlapping kernels from exclusive time in the full trace. Keep failed starts and headroom checks in the record. Windows can reuse a process ID, so verify start and end times too.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.
