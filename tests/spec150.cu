@@ -83,7 +83,7 @@ struct TargetSampler {
 int main(int argc, char **argv) try {
     VerifyPolicy policy;
     int vocab = 65536;
-    bool launchClock = false, tileNorm = false;
+    bool launchClock = false, tileNorm = false, groupThree = false;
     bool profile = false, adaptive = false, split = false, vectorHead = false, phase = false, rank = false;
     string promptText, auditPath, drawPath, session;
     int Prefix = 150000, Reserve = 512, suffix = 512;
@@ -110,6 +110,15 @@ int main(int argc, char **argv) try {
     bool hostLoad = false, hostCheck = false, wideSweep = false, loan = false;
     for (int i = 1; i < argc; i++) {
         string s = argv[i];
+        // Keep the main option chain below MSVC's nested block limit.
+        if (s == "--group-three") {
+            groupThree = true;
+            continue;
+        }
+        if (s == "--tile-norm") {
+            tileNorm = true;
+            continue;
+        }
         if (s == "--vocab" && i + 1 < argc)
             vocab = std::stoi(argv[++i]);
         else if (s == "--width-ms" && i + 1 < argc)
@@ -257,8 +266,6 @@ int main(int argc, char **argv) try {
             adaptive = true;
         else if (s == "--split-attn")
             split = true;
-        else if (s == "--tile-norm")
-            tileNorm = true;
         else if (s == "--launch-clock")
             launchClock = true;
         else if (s == "--profile")
@@ -416,6 +423,11 @@ int main(int argc, char **argv) try {
     e.finishPanel = finishPanel;
     require(!tileNorm || laneMixer, "tiled normalization requires lane mixer");
     e.tileNorm = tileNorm;
+    require(!groupThree || (masks && finishGate && finishDown && phase),
+            "three-position groups require masked routing, gate and down reductions, and relocation");
+    e.groupThree = groupThree;
+    if (groupThree)
+        fprintf(stderr, "group_three=1\n");
     if (tileNorm)
         fprintf(stderr, "tile_norm=1\n");
     if(finishGate || finishPanel)

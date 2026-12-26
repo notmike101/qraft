@@ -144,18 +144,22 @@ __device__ __forceinline__ void dualProduct(B w, size_t stride, C x, F out, int 
     if constexpr (Finish != 0) {
         static_assert(!WriteVec);
         constexpr bool joint = Finish == 2 || (Finish == 3 && Count == 1);
-        constexpr int strideOut = (joint ? 16 : 32) / Count;
+        // Three positions need four reduction slots, but only three
+        // activation loads and multiply chains per weight.
+        constexpr int Width = Count == 3 ? 4 : Count;
+        constexpr int strideOut = (joint ? 16 : 32) / Width;
         float a,b;
         if constexpr (joint) {
-            float sums[2*Count];
+            float sums[2*Width] = {};
 #pragma unroll
             for(int i=0;i<Count;i++) {
                 sums[i]=g[i];
-                sums[Count+i]=u[i];
+                sums[Width+i]=u[i];
             }
-            a=finishTile<2*Count>(sums,lane);
+            a=finishTile<2*Width>(sums,lane);
             b=__shfl_xor_sync(0xffffffff,a,16);
         } else {
+            static_assert(Count == Width);
             a=finishTile<Count>(g,lane);
             b=finishTile<Count>(u,lane);
         }
@@ -207,7 +211,7 @@ __global__ void dualRoutes(Bank bank, B g, B u, C x, F out, const int *ids, cons
 // For the conventional packed layout use the selected CTA register budget.
 // Retain the original scalar, pair and quad reduction order.
 template<int Type,int Threads,int Blocks,int Unroll,int Mode,int Group=1,int Order=0,int SharedUnroll=4,
-         int Finish=0>
+         int Finish=0, int Triple=0>
 __global__ void __launch_bounds__(Threads,Blocks) tiledGate(Bank bank, B g, B u, C x, F out,
                                                               const int *ids, const int *peer, int routes) {
     int slot = sharedSlot<Group,Order>(routes), row = blockIdx.x * (Threads / 32) + threadIdx.x / 32;
@@ -238,6 +242,8 @@ __global__ void __launch_bounds__(Threads,Blocks) tiledGate(Bank bank, B g, B u,
         dualProduct<Type,1,false,false,false,Unroll,Mode,Finish>(w,stride,x,out,row,slot,mate);
     else if (mate < 256)
         dualProduct<Type,2,false,false,false,Unroll,Mode,Finish>(w,stride,x,out,row,slot,mate);
+    else if (Triple == 1 || (Triple == 2 && ((mate >> 8) & 255) == (mate >> 16)))
+        dualProduct<Type,3,false,false,false,Unroll,Mode,Finish>(w,stride,x,out,row,slot,mate);
     else
         dualProduct<Type,4,false,false,false,Unroll,Mode,Finish>(w,stride,x,out,row,slot,mate);
 }

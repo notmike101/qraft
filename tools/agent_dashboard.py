@@ -183,6 +183,8 @@ def card(run, index=None, turns=None):
         modes.append("Warp reductions for joint Q8 projections")
     if report.get("tile_norm"):
         modes.append("Tiled residual normalization")
+    if report.get("group_three"):
+        modes.append("Three-position expert groups")
     if report.get("row_aging"):
         modes.append("Age experts per processed row")
     if report.get("route_trace"):

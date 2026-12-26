@@ -510,7 +510,7 @@ struct Engine {
     bool overlapDown = false, byteGate = false;
     bool laneUp = false, laneDown = false;
     bool interleaveGate = false, multiRow = false;
-    bool tileNorm = false;
+    bool tileNorm = false, groupThree = false;
     bool laneMixer = false, biasGate = false, signedOutput = false, finishDown = false;
     void packSignedOutput() {
         require(decoding && !signedOutput && headLayout && vectorHead && verifyOutput, "signed head transition");
@@ -1328,17 +1328,20 @@ struct Engine {
                         if (batchRoute) {
                             require(!vectorExperts && verifyDown, "block routing needs paired down");
                             auto peer = reinterpret_cast<int *>(a.up);
+                            // With three positions a selected expert occurs at most three times.
+                            // The quad descriptor already names its third position twice.
+                            const bool largerGroups = b >= 4 || (groupThree && b == 3);
                             if (rowAging) {
                                 // Age by processed rows. Credit each fetched or resident expert
                                 // once per group. A scalar lookup already has those semantics.
                                 const float retention = float(std::pow(.999, b));
-                                if (b >= 4)
+                                if (largerGroups)
                                     lookupBank<true, true, true, true, true><<<1, 256, 0, s>>>(
                                         d, a.chosen, retention, b * 8, peer, a.router, a.coeff, audit);
                                 else
                                     lookupBank<true, false, true, true, true><<<1, 256, 0, s>>>(
                                         d, a.chosen, retention, b * 8, peer, a.router, a.coeff, audit);
-                            } else if (maskRoutes && quadRoutes && b >= 4)
+                            } else if (maskRoutes && quadRoutes && largerGroups)
                                 lookupBank<true, true, true, true><<<1, 256, 0, s>>>(
                                     d, a.chosen, decay, b * 8, peer, a.router, a.coeff, audit);
                             else if (maskRoutes)
@@ -1414,7 +1417,14 @@ struct Engine {
                         if (byteGate) {
                             require(!laneUp && !laneDown && !warpScales && !sharedGroup && quadRoutes,
                                     "byte gate requires conventional packed routes");
-                            if (finishGate && biasGate && bank.gate == 589824) {
+                            if (groupThree && b == 3) {
+                                if (bank.gate == 589824)
+                                    tiledGate<Q4K,128,8,4,5,1,0,4,2,1>
+                                        <<<grid,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen,peers,8*b);
+                                else
+                                    tiledGate<Q5K,128,8,2,5,1,0,4,0,1>
+                                        <<<grid,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen,peers,8*b);
+                            } else if (finishGate && biasGate && bank.gate == 589824) {
                                 if (b >= 4)
                                     tiledGate<Q4K,128,8,4,5,2,2,8,2>
                                         <<<dim3(128,8*b+(b+1)/2),128,0,s>>>(bank,g,u,a.input,a.x,a.chosen,peers,8*b);
@@ -1533,7 +1543,14 @@ struct Engine {
                     if (multiRow) {
                         require(codes && quadRoutes && !laneDown && !sharedGroup, "multi-row layout");
                         dim3 grid(128, 9 * b);
-                        if (finishDown && bank.down == 720896)
+                        if (groupThree && b == 3) {
+                            if (bank.down == 720896)
+                                rowDown<Q5K,128,7,2,5,4,0,2,4,1><<<grid,128,0,s>>>(
+                                    bank,down,a.x,a.routed,a.shared,a.chosen,peers,8*b);
+                            else
+                                rowDown<Q6K,128,5,2,14,4,0,2,4,1><<<grid,128,0,s>>>(
+                                    bank,down,a.x,a.routed,a.shared,a.chosen,peers,8*b);
+                        } else if (finishDown && bank.down == 720896)
                             rowDown<Q5K,128,7,2,5,4,0,2><<<grid,128,0,s>>>(
                                 bank,down,a.x,a.routed,a.shared,a.chosen,peers,8*b);
                         else if (finishDown)

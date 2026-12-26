@@ -62,10 +62,10 @@ __device__ __forceinline__ void downRows(B w,C input,F routed,int slot,int mate,
         }
     }
     if constexpr(Finish==2 || (Finish==3 && Count>1)) {
-        constexpr int N=Rows*Count, D=32/N;
-        float partial[N];
+        constexpr int N=Rows*(Count == 3 ? 4 : Count), D=32/N;
+        float partial[N] = {};
 #pragma unroll
-        for(int i=0;i<N;i++) partial[i]=z[i%Rows][i/Rows];
+        for(int i=0;i<Rows*Count;i++) partial[i]=z[i%Rows][i/Rows];
         float value=finishTile<N>(partial,lane);
         int column=(lane/D)%Rows, token=lane/(D*Rows);
 #pragma unroll
@@ -95,7 +95,7 @@ __device__ __forceinline__ void downRows(B w,C input,F routed,int slot,int mate,
 }
 
 // Select how many contiguous row CTAs to visit before changing expert.
-template<int Type,int Threads,int Blocks,int U,int Mode,int Rows,int Stripe,int Finish=0,int QuadRows=Rows>
+template<int Type,int Threads,int Blocks,int U,int Mode,int Rows,int Stripe,int Finish=0,int QuadRows=Rows,int Triple=0>
 __global__ void __launch_bounds__(Threads,Blocks) rowDown(
         Bank bank,B shared,C x,F routed,F dense,const int *ids,const int *peer,int routes) {
     static_assert(65536 % (Threads * Rows) == 0);
@@ -121,6 +121,8 @@ __global__ void __launch_bounds__(Threads,Blocks) rowDown(
     B w=bank.base+bank.offset(2,bank.slots)+size_t(ids[slot])*bank.down;
     if(mate==slot) downRows<Type,1,U,Mode,Rows,Finish>(w,x,routed,slot,mate,row);
     else if(mate<256) downRows<Type,2,U,Mode,Rows,Finish>(w,x,routed,slot,mate,row);
+    else if (Triple == 1 || (Triple == 2 && ((mate >> 8) & 255) == (mate >> 16)))
+        downRows<Type,3,U,Mode,Rows,Finish>(w,x,routed,slot,mate,row);
     else {
         static_assert(Rows%QuadRows==0);
 #pragma unroll 1
