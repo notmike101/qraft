@@ -174,6 +174,11 @@ __device__ __forceinline__ void dualProduct(B w, size_t stride, C x, F out, int 
 #pragma unroll Unroll
     for (int k = 0; k < 2048; k += 256, w += bytes) {
         PackedExpertTile<Type> gate(w, lane), up(w + stride, lane);
+#ifdef Q4_FORCE_INPUT
+        // Isolated vector_gate replay. Keep the four adjacent lane values
+        // live together instead of relying on load fusion across the dot.
+        [[maybe_unused]] float4 chunk[Count];
+#endif
         [[maybe_unused]] float gs = 0, us = 0;
         if constexpr (Mode == 26) {
             gs = gate.laneScale(lane);
@@ -214,7 +219,19 @@ __device__ __forceinline__ void dualProduct(B w, size_t stride, C x, F out, int 
             }
 #pragma unroll
             for (int i = 0; i < Count; i++) {
-                float value = routeValue<ReadVec>(x + (ids[i] / 8) * 2048, k, j, lane);
+                float value;
+#ifdef Q4_FORCE_INPUT
+                if constexpr (ReadVec) {
+                    auto &v = chunk[i];
+                    if (j % 4 == 0) {
+                        C src = x + (ids[i] / 8) * 2048 + k + j * 32 + lane * 4;
+                        asm volatile("ld.global.v4.f32 {%0,%1,%2,%3}, [%4];"
+                                     : "=f"(v.x), "=f"(v.y), "=f"(v.z), "=f"(v.w) : "l"(src) : "memory");
+                    }
+                    value = j%4 == 0 ? v.x : j%4 == 1 ? v.y : j%4 == 2 ? v.z : v.w;
+                } else
+#endif
+                    value = routeValue<ReadVec>(x + (ids[i] / 8) * 2048, k, j, lane);
                 g[i] += a * value;
                 u[i] += b * value;
             }
@@ -292,16 +309,17 @@ __global__ void dualRoutes(Bank bank, B g, B u, C x, F out, const int *ids, cons
 // For the conventional packed layout use the selected CTA register budget.
 // Retain the original scalar, pair and quad reduction order.
 template<int Type,int Threads,int Blocks,int Unroll,int Mode,int Group=1,int Order=0,int SharedUnroll=4,
-         int Finish=0, int Triple=0>
+         int Finish=0, int Triple=0, bool PackedInput=false, bool PairsOnly=false>
 __global__ void __launch_bounds__(Threads,Blocks) tiledGate(Bank bank, B g, B u, C x, F out,
                                                               const int *ids, const int *peer, int routes) {
+    static_assert(!PackedInput || Group > 1);
     int slot = sharedSlot<Group,Order>(routes), row = blockIdx.x * (Threads / 32) + threadIdx.x / 32;
     if (slot >= routes) {
         if constexpr (Group > 1) {
             int first = (slot - routes) * Group, tokens = routes / 8;
             float a[Group] = {}, b[Group] = {};
-            sharedBatchDot<2048,512,2048,Group,SharedUnroll>(g,x,row,first,tokens,a);
-            sharedBatchDot<2048,512,2048,Group,SharedUnroll>(u,x,row,first,tokens,b);
+            sharedBatchDot<2048,512,2048,Group,SharedUnroll,PackedInput>(g,x,row,first,tokens,a);
+            sharedBatchDot<2048,512,2048,Group,SharedUnroll,PackedInput>(u,x,row,first,tokens,b);
 #pragma unroll
             for (int i=0; i<Group; ++i)
                 if (!(threadIdx.x & 31) && first+i < tokens)
@@ -320,13 +338,13 @@ __global__ void __launch_bounds__(Threads,Blocks) tiledGate(Bank bank, B g, B u,
     B w = bank.base + size_t(ids[slot]) * bank.gate;
     size_t stride = bank.offset(1, bank.slots);
     if (mate == slot)
-        dualProduct<Type,1,false,false,false,Unroll,Mode,Finish>(w,stride,x,out,row,slot,mate);
-    else if (mate < 256)
-        dualProduct<Type,2,false,false,false,Unroll,Mode,Finish>(w,stride,x,out,row,slot,mate);
+        dualProduct<Type,1,false,PackedInput,false,Unroll,Mode,Finish>(w,stride,x,out,row,slot,mate);
+    else if (PairsOnly || mate < 256)
+        dualProduct<Type,2,false,PackedInput,false,Unroll,Mode,Finish>(w,stride,x,out,row,slot,mate);
     else if (Triple == 1 || (Triple == 2 && ((mate >> 8) & 255) == (mate >> 16)))
-        dualProduct<Type,3,false,false,false,Unroll,Mode,Finish>(w,stride,x,out,row,slot,mate);
+        dualProduct<Type,3,false,PackedInput,false,Unroll,Mode,Finish>(w,stride,x,out,row,slot,mate);
     else
-        dualProduct<Type,4,false,false,false,Unroll,Mode,Finish>(w,stride,x,out,row,slot,mate);
+        dualProduct<Type,4,false,PackedInput,false,Unroll,Mode,Finish>(w,stride,x,out,row,slot,mate);
 }
 
 

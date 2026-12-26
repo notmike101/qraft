@@ -150,8 +150,9 @@ int main(int argc, char **argv) try {
     bool laneUp = option == "--lane-up" || option == "--lane-both";
     bool laneDown = option == "--lane-down" || option == "--lane-both";
     bool singleOverlap = option == "--single-overlap";
-    const bool directJournal = option == "--direct-journal" || option == "--queued-journal";
-    const bool queueReplay = (option == "--queue-replay" || option == "--queued-journal") && rollback;
+    const bool shortGate = option == "--short-gate";
+    const bool directJournal = shortGate || option == "--direct-journal" || option == "--queued-journal";
+    const bool queueReplay = (shortGate || option == "--queue-replay" || option == "--queued-journal") && rollback;
     const bool mixBatch = directJournal || queueReplay || option == "--mix-rows";
     const bool pleBatch = mixBatch || option == "--ple-rows";
     const bool rotateState = pleBatch || option == "--rotate-state";
@@ -354,6 +355,7 @@ int main(int argc, char **argv) try {
             e.tileNorm=tileNorm;
             e.groupThree=groupThree;
             e.shiftGate=shiftGate;
+            e.shortGate=shortGate;
             e.tileOutput=tileOutput;
             e.rowQ8=rowQ8;
             e.scorePanel=scorePanel;
@@ -371,7 +373,11 @@ int main(int argc, char **argv) try {
         Arena records;
         records.alloc(sizeof(GateRows)*40);
         recorded = reinterpret_cast<GateRows *>(records.data);
-#ifdef Q4_SINGLE_TILES
+#ifdef Q4_SHORT_GATE
+        require(expertPanels && !coldGates, "short replay requires --expert-panels");
+        for (int offset : {24, 96}) for (int b : {1,2,3}) {
+            if (profile && b != 3) continue;
+#elif defined(Q4_SINGLE_TILES)
         for (int offset : {24, 96, 168}) for (int b : {1}) {
 #else
         for (int offset : {24, 96}) for (int b : {2,3,4,6,8}) {

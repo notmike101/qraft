@@ -93,7 +93,7 @@ int main(int argc, char **argv) try {
     bool routePanels = false, downPanels = false;
     bool rotateState = false, futureKV = false, pleBatch = false, mixBatch = false;
     bool codeVocab = false;
-    bool primeGraphs = false, lateWarmup = false;
+    bool primeGraphs = false, lateWarmup = false, shortGate = false;
     bool directJournal = false, laneSelector = false, checkSelector = false, queueReplay = false;
     string rankPath;
     int coldGates = 0;
@@ -187,6 +187,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--tile-head") {
             tileOutput = true;
+            continue;
+        }
+        if (s == "--short-gate") {
+            shortGate = true;
             continue;
         }
         if (s == "--shift-gate") {
@@ -521,6 +525,7 @@ int main(int argc, char **argv) try {
     e.tileNorm = tileNorm;
     require(!groupThree || (masks && finishGate && finishDown && phase),
             "three-position groups require masked routing, gate and down reductions, and relocation");
+    require(!shortGate || (shiftGate && groupThree), "short gates need grouped and shifted verification");
     require(!shiftGate || finishGate, "shifted gate needs the packed gate reduction");
     require(!tileOutput || signedHeadFlag, "tiled output needs the signed vocabulary layout");
     require(!rowQ8 || (panels && joint && finishPanel), "row Q8 requires packed joint panels");
@@ -545,6 +550,9 @@ int main(int argc, char **argv) try {
     e.tileOutput = tileOutput;
     if (tileOutput)
         fprintf(stderr, "tile_head=1\n");
+    e.shortGate = shortGate;
+    if (shortGate)
+        fprintf(stderr, "short_gate=1\n");
     e.shiftGate = shiftGate;
     if (shiftGate)
         fprintf(stderr, "shift_gate=1\n");

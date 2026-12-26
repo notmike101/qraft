@@ -595,7 +595,7 @@ struct Engine {
     bool rowQ8 = false, scorePanel = false;
     bool panelDownEnabled = false, routePanelEnabled = false;
     int coldGates = 0;
-    bool tileNorm = false, groupThree = false, shiftGate = false, tileOutput = false;
+    bool tileNorm = false, groupThree = false, shiftGate = false, shortGate = false, tileOutput = false;
     bool laneMixer = false, biasGate = false, signedOutput = false, finishDown = false;
     void packSignedOutput() {
         require(decoding && !signedOutput && headLayout && vectorHead && verifyOutput, "signed head transition");
@@ -1577,7 +1577,24 @@ struct Engine {
                         if (byteGate) {
                             require(!laneUp && !laneDown && !warpScales && !sharedGroup && quadRoutes,
                                     "byte gate requires conventional packed routes");
-                            if (groupThree && b == 3) {
+                            if (shortGate && b <= 3) {
+                                // Peer descriptors refer to at most b distinct positions.
+                                // For Q4_K the first grid row handles the entire shared expert.
+                                if (bank.gate == 589824) {
+                                    dim3 compact(128, 8*b+1);
+                                    if (b == 2)
+                                        tiledGate<Q4K,128,8,4,17,2,1,8,2,0,false,true>
+                                            <<<compact,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen,peers,8*b);
+                                    else
+                                        tiledGate<Q4K,128,8,4,17,3,1,8,2,1>
+                                            <<<compact,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen,peers,8*b);
+                                } else if (b == 2)
+                                    tiledGate<Q5K,128,8,8,17,1,0,8,0,0,false,true>
+                                        <<<grid,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen,peers,8*b);
+                                else
+                                    tiledGate<Q5K,128,8,8,17,1,0,8,0,1>
+                                        <<<grid,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen,peers,8*b);
+                            } else if (groupThree && b == 3) {
                                 if (bank.gate == 589824)
                                     tiledGate<Q4K,128,8,4,5,1,0,4,2,1>
                                         <<<grid,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen,peers,8*b);
@@ -1794,7 +1811,11 @@ struct Engine {
             }
             if (combined && b == 1) {
                 if (singleGateEnabled && bankLayout && codes && !pooled) {
-                    if (biasGate && bank.gate == 589824)
+                    if (shortGate && bank.gate == 589824)
+                        singleGate<Q4K,128,8,4,20><<<1152,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen);
+                    else if (shortGate)
+                        singleGate<Q5K,128,8,8,18><<<1152,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen);
+                    else if (biasGate && bank.gate == 589824)
                         singleGate<Q4K,128,8,4,5><<<1152,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen);
                     else if (biasGate)
                         singleGate<Q5K,128,8,8,5><<<1152,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen);

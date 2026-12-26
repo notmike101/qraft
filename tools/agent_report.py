@@ -131,6 +131,7 @@ def summary(name, *, persist=True):
                   mix_rows="--mix-rows" in meta["args"],
                   queue_replay="--queue-replay" in meta["args"],
                   prime_graphs="--prime-graphs" in meta["args"],
+                  short_gate="--short-gate" in meta["args"],
                   direct_journal="--direct-journal" in meta["args"],
                   lane_selector="--lane-selector" in meta["args"],
                   code_vocab="--code-vocab" in meta["args"],

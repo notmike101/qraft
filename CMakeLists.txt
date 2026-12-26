@@ -197,6 +197,15 @@ target_compile_options(finish_panel PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo
 
 add_executable(token_ranks EXCLUDE_FROM_ALL tests/token_ranks.cpp)
 
+add_executable(short_gate EXCLUDE_FROM_ALL tests/gate_tiles.cu)
+target_compile_definitions(short_gate PRIVATE Q4_SHORT_GATE)
+target_compile_options(short_gate PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+add_executable(vector_gate EXCLUDE_FROM_ALL tests/gate_tiles.cu)
+target_compile_definitions(vector_gate PRIVATE Q4_WIDE_GATE Q4_INPUT_GATE Q4_FORCE_INPUT)
+target_compile_options(vector_gate PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+add_executable(input_gate EXCLUDE_FROM_ALL tests/gate_tiles.cu)
+target_compile_definitions(input_gate PRIVATE Q4_WIDE_GATE Q4_INPUT_GATE)
+target_compile_options(input_gate PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 add_executable(lane_scale EXCLUDE_FROM_ALL tests/gate_tiles.cu)
 target_compile_definitions(lane_scale PRIVATE Q4_WIDE_GATE Q4_LANE_SCALE)
 target_compile_options(lane_scale PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)

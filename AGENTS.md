@@ -84,6 +84,8 @@ When changing the DeltaNet journal, keep raw inputs available through partial re
 
 For graph setup changes, measure request start to last visible token as well as first-token latency and generation. Compare first visits and repeated shapes. Use a graph-level Nsight Systems trace to check host capture and instantiation against the GPU page moves. A callback timer can include stream waits. See [graph setup](docs/GRAPH_SETUP.md).
 
+For expert activation layouts, measure the gate with packing included and with inputs prepared ahead of time. Check the compiled loads and Nsight Compute global load sectors alongside DRAM bytes. When specializing for fewer positions, replay scalar, paired and three-position inputs and verify the shared expert too. The number of positions limits how often a single expert can appear in a batch.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

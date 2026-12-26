@@ -203,6 +203,8 @@ def card(run, index=None, turns=None):
         modes.append("Target replay queued during drafting")
     if report.get("lane_selector"):
         modes.append("SIMD draft scoring")
+    if report.get("short_gate"):
+        modes.append("Specialized gate kernels for one to three positions")
     if report.get("prime_graphs"):
         modes.append("CUDA graphs prepared during expert placement")
     if report.get("direct_journal"):

@@ -18,7 +18,7 @@ __device__ __forceinline__ int sharedSlot(int routes) {
 
 // Keep the same activation-first product and lane-local addition order as
 // packedDot. Clamp reads in a partial tile and suppress duplicate writes.
-template<int N,int M,int Pitch,int Group,int Unroll>
+template<int N,int M,int Pitch,int Group,int Unroll,bool PackedInput=false>
 __device__ __forceinline__ void sharedBatchDot(B w,C x,int row,int first,int tokens,float (&sum)[Group]) {
     int lane = threadIdx.x & 31;
     const auto q = reinterpret_cast<const char4 *>(w + row * N);
@@ -26,7 +26,7 @@ __device__ __forceinline__ void sharedBatchDot(B w,C x,int row,int first,int tok
     C input[Group];
 #pragma unroll
     for (int t=0; t<Group; ++t)
-        input[t] = x + min(first+t,tokens-1) * Pitch + lane;
+        input[t] = x + min(first+t,tokens-1) * Pitch + (PackedInput ? 4*lane : lane);
 #pragma unroll Unroll
     for (int j=0; j<N/128; ++j) {
         char4 v = q[j * 32 + lane];
@@ -34,6 +34,14 @@ __device__ __forceinline__ void sharedBatchDot(B w,C x,int row,int first,int tok
 #pragma unroll
         for (int t=0; t<Group; ++t) {
             C a = input[t] + 128*j;
+            if constexpr (PackedInput) {
+                auto f = *reinterpret_cast<const float4 *>(a);
+                sum[t] += f.x * __half2float(__ushort_as_half(d.x & 65535)) * v.x;
+                sum[t] += f.y * __half2float(__ushort_as_half(d.x >> 16)) * v.y;
+                sum[t] += f.z * __half2float(__ushort_as_half(d.y & 65535)) * v.z;
+                sum[t] += f.w * __half2float(__ushort_as_half(d.y >> 16)) * v.w;
+                continue;
+            }
             sum[t] += a[0] * __half2float(__ushort_as_half(d.x & 65535)) * v.x;
             sum[t] += a[32] * __half2float(__ushort_as_half(d.x >> 16)) * v.y;
             sum[t] += a[64] * __half2float(__ushort_as_half(d.y & 65535)) * v.z;

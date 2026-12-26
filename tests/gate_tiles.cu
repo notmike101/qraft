@@ -25,6 +25,9 @@ constexpr int inputWidth=2048, outputWidth=9216, typeA=Q4K,typeB=Q5K;
 #endif
 struct GateRows {
     float input[8 * inputWidth], expected[8 * outputWidth], result[8 * outputWidth];
+#ifdef Q4_INPUT_GATE
+    alignas(16) float packed[8 * inputWidth];
+#endif
     int slots[64], peers[64];
 };
 struct CapturedGate {
@@ -59,7 +62,10 @@ static void recordGate(int layer, cudaStream_t s, Bank bank, B g, B u, C input, 
     if (peers) CHECK(cudaMemcpyAsync(p->peers,peers,b*8*4,cudaMemcpyDeviceToDevice,s));
     CHECK(cudaMemcpyAsync(p->expected,expected,b*9216*4,cudaMemcpyDeviceToDevice,s));
 }
-#ifdef Q4_SINGLE_TILES
+#ifdef Q4_SHORT_GATE
+#define Q4_SCALAR_CAPTURE recordGate
+#define Q4_TEST_GATE_CAPTURE recordGate
+#elif defined(Q4_SINGLE_TILES)
 #define Q4_SCALAR_CAPTURE recordGate
 #else
 #define Q4_TEST_GATE_CAPTURE recordGate
@@ -76,7 +82,85 @@ static void recordGate(int layer, cudaStream_t s, Bank bank, B g, B u, C input, 
 template<int Type> void launchGate(int l,int b,int arm,cudaStream_t s) {
     auto p = recorded + l;
     auto h = layers[l];
-#ifdef Q4_PAIRED_GATE
+#ifdef Q4_SHORT_GATE
+    constexpr int scalar = Type == Q4K ? 4 : 8;
+    constexpr int wide = Type == Q4K ? 4 : 2;
+    constexpr int finish = Type == Q4K ? 2 : 0;
+    #define ARGS h.bank,h.gate,h.up,p->input,p->result,p->slots
+    if (b == 1) {
+        #define TRY(ID,K,U,M) case ID: singleGate<Type,128,K,U,M><<<1152,128,0,s>>>(ARGS);break
+        switch (arm) {
+            TRY(0,8,scalar,5);
+            TRY(1,8,scalar,17);
+            TRY(2,8,1,17);
+            TRY(3,8,2,17);
+            TRY(4,8,(Type==Q4K?8:4),17);
+            TRY(5,7,scalar,17);
+            TRY(6,9,scalar,17);
+            TRY(7,10,scalar,17);
+            TRY(8,6,scalar,17);
+            TRY(9,8,scalar,16);
+            TRY(10,8,scalar,18);
+            TRY(11,8,scalar,20);
+            TRY(12,8,scalar,21);
+            TRY(13,8,scalar,12);
+        }
+        #undef TRY
+        return;
+    }
+    // A distinct expert occurs at most once per position. For two positions
+    // only the singleton and pair branches are reachable.
+    #define DOT(K,U,M,G,O,F,T,P) \
+        tiledGate<Type,128,K,U,M,G,O,8,F,T,false,P> \
+            <<<dim3(128,8*b+(b+G-1)/G),128,0,s>>>(ARGS,p->peers,8*b)
+    #define SHORT(ID,K,U,M,G,O,F) case ID: \
+        if (b==2) DOT(K,U,M,G,O,F,0,true); else DOT(K,U,M,G,O,F,1,false); break
+    switch (arm) {
+        case 0:
+            if (b==2) tiledGate<Type,128,8,wide,5,1,0,4,finish>
+                <<<dim3(128,9*b),128,0,s>>>(ARGS,p->peers,8*b);
+            else tiledGate<Type,128,8,wide,5,1,0,4,finish,1>
+                <<<dim3(128,9*b),128,0,s>>>(ARGS,p->peers,8*b);
+            break;
+        SHORT(1,8,wide,17,1,0,finish);
+        SHORT(2,8,1,17,1,0,finish);
+        SHORT(3,8,(Type==Q4K?2:4),17,1,0,finish);
+        SHORT(4,8,8,17,1,0,finish);
+        SHORT(5,8,wide,17,2,2,finish);
+        SHORT(6,8,wide,17,2,0,finish);
+        SHORT(7,8,wide,17,2,1,finish);
+        SHORT(8,8,wide,17,3,1,finish);
+        SHORT(9,8,wide,17,3,2,finish);
+        SHORT(10,7,wide,17,1,0,finish);
+        SHORT(11,9,wide,17,1,0,finish);
+        SHORT(12,8,wide,17,1,0,(Type==Q4K?0:2));
+        SHORT(13,8,wide,5,1,0,finish);
+    }
+    #undef SHORT
+    #undef DOT
+    #undef ARGS
+#elif defined(Q4_INPUT_GATE)
+    // Arms 1..6 omit packing to isolate the gate. Their matching arms 7..12
+    // include packing inside the timed graph. Arm 13 also skips duplicate rows.
+    constexpr int unroll = Type == Q4K ? 4 : 2;
+    if (arm >= 7)
+        packInputs<<<dim3(4,b),128,0,s>>>(p->input,reinterpret_cast<float4 *>(p->packed),2048,2048);
+    #define INPUT_CASE(ID, K, U, TRIPLE) case ID: \
+        tiledGate<Type,128,K,U,17,2,2,8,(Type==Q4K?2:0),TRIPLE,(ID!=0)> \
+            <<<dim3(128,8*b+(b+1)/2),128,0,s>>>(h.bank,h.gate,h.up,ID?p->packed:p->input, \
+                                                 p->result,p->slots,p->peers,8*b); break
+    switch (arm) {
+        INPUT_CASE(0,8,unroll,0);
+        case 7: INPUT_CASE(1,8,unroll,0);
+        case 8: INPUT_CASE(2,8,(Type==Q4K?2:4),0);
+        case 9: INPUT_CASE(3,8,1,0);
+        case 10: INPUT_CASE(4,7,unroll,0);
+        case 11: INPUT_CASE(5,9,unroll,0);
+        case 12: INPUT_CASE(6,8,8,0);
+        INPUT_CASE(13,8,unroll,2);
+    }
+    #undef INPUT_CASE
+#elif defined(Q4_PAIRED_GATE)
     #define ARGS h.bank,h.gate,h.up,p->input,p->result,p->slots,p->peers,8*b
     #define TRY(ID,T,K,U,J,A) case ID: \
         pairedGate<Type,T,K,U,J,A><<<dim3(32768/T,8*b+(b+1)/2),T,0,s>>>(ARGS); break
@@ -473,6 +557,11 @@ static void measureGates(int b,int offset,int profile) {
     CHECK(cudaEventCreate(&start));
     CHECK(cudaEventCreate(&stop));
     auto copy = std::make_unique<GateRows[]>(40);
+#ifdef Q4_INPUT_GATE
+    for (int l=0;l<40;l++)
+        packInputs<<<dim3(4,b),128,0,s>>>(recorded[l].input,reinterpret_cast<float4 *>(recorded[l].packed),
+                                           2048,2048);
+#endif
     for (int type : {typeA,typeB}) {
         int count = 0;
         for (auto h : layers) {
@@ -481,7 +570,7 @@ static void measureGates(int b,int offset,int profile) {
         }
         require(count>0,"expected both bank formats");
         constexpr int arms = 14;
-#if defined(Q4_PANEL_DOWN) || defined(Q4_PAIRED_GATE) || defined(Q4_LANE_SCALE)
+#if defined(Q4_PANEL_DOWN) || defined(Q4_PAIRED_GATE) || defined(Q4_LANE_SCALE) || defined(Q4_INPUT_GATE) || defined(Q4_SHORT_GATE)
         if (profile >= 0 && std::getenv("Q4_PROFILE_ARM")) {
             profile = std::stoi(std::getenv("Q4_PROFILE_ARM"));
             require(profile >= 0 && profile < arms, "invalid replay arm");
