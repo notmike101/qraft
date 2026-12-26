@@ -54,3 +54,44 @@ Late warmup produced the highest streaming rate but delayed the first token by 4
 The [visible token timestamps](../benchmarks/v52-latency.csv) show how the two delays interact. With early warmup, token two arrived at 1,233.06 ms on average versus 1,233.77 ms in the control. Token 64 arrived at 1,504.43 versus 1,528.83 ms. The first-token delay was visible, but the shorter pause to token two had already made up for it in this sample.
 
 Run `python tools/check52.py` for the checked-in comparison. With all local runs, `python tools/check52.py saved` also checks the raw scores diagnostic, prompt, schedule and responses, then rebuilds the tables.
+
+## Two fresh 150K starts
+
+The [v52 arguments](../benchmarks/v52-args.json) add only `--prime-graphs` to [v51](../benchmarks/v51-args.json). Each unprofiled start evaluated the 150,000-token prompt once and then reused the complete prefix five times. Every request retained 512 output positions, UD-Q4_K_XL weights, the same sampling settings and full target vocabulary.
+
+The [twelve replies](../benchmarks/coding150k.csv) pooled at **309.472 tok/s**, 102.70% above v4-slim. Streaming time fell from 13.800 s on v51 to 13.733 s on v52. The two opening replies saved 94.92 ms in total, offset by 27.98 ms of additional time across the ten warm replies. Seven of twelve reached 300 tok/s. The change remains optional.
+
+| Measurement | v51 | v52 | How to read it |
+| --- | ---: | ---: | --- |
+| Fresh generation | 286.85 | 297.53 | tok/s across two replies |
+| Warm generation | 312.97 | 312.19 | tok/s across ten replies |
+| First token | 156.734 s | 157.692 s | Mean including prefill |
+| Prefill | 155.440 s | 156.392 s | Mean excluding load |
+| First reply complete | 158.055 s | 158.966 s | Mean including prefill |
+| First reply after prefill | 2,614.51 ms | 2,574.09 ms | Includes decode setup and first-token wait |
+| Entire process | 176.45 s | 177.39 s | Mean including load and six requests |
+
+The [fresh comparison](../benchmarks/v52-fresh.csv) shows where the benefit landed. Once prefill ended, the opening response finished 40.42 ms sooner on average. The observed 0.95 s increase in prefill outweighed that saving. The new work starts after prefill, which varied by 1.58 s between v52 starts. These samples establish no prefill or whole-process speedup. Including the first-token wait, the two fresh requests delivered 2.39 tok/s and all twelve delivered 12.95 tok/s.
+
+### Remaining time by seed
+
+| Seed | v51 pooled tok/s | A tok/s | B tok/s | v52 pooled tok/s | ms/round | Budget at 300 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | 286.85 | 298.24 | 296.83 | 297.53 | 13.551 | 13.440 |
+| 17 | 290.15 | 286.27 | 290.31 | 288.28 | 12.571 | 12.080 |
+| 18 | 321.80 | 323.79 | 322.05 | 322.92 | 13.142 | 14.146 |
+| 19 | 313.89 | 309.77 | 312.15 | 310.95 | 13.190 | 13.671 |
+| 20 | 300.06 | 300.82 | 299.44 | 300.13 | 13.476 | 13.481 |
+| 21 | 372.85 | 373.88 | 373.19 | 373.54 | 14.403 | 17.933 |
+
+Across five misses the time needed to reach the floor fell from 225.49 to 153.87 ms. Seed 16 needs 7.44 ms in A and 13.49 ms in B. Seed 17 needs 77.04 and 53.63 ms, about 85% of the remaining deficit. Seed 20 needs 2.26 ms in B. Building graphs earlier cannot solve the warm cases.
+
+The [target](../benchmarks/v52-cost.txt) consumed 11.704 ms of a 13.256 ms mean round. Seed 17 accepted 350 of 431 proposals in 133 rounds. Its 482 visible intervals allow only 12.080 ms per round. Holding all other costs and decisions fixed, the worst stream needs a 5.20% reduction across all verification widths or a 13.90% reduction if only width eight changes. Run `python tools/width48.py --v52` against the [per-seed measurements](../benchmarks/v52-seed-widths.csv) to reproduce the calculation.
+
+### Correctness and resources
+
+Both processes matched the v51 input, all 4,262 visible token IDs and rendered bytes, twelve EOS stops, [width schedules](../benchmarks/v52-fixed-widths.csv), rollbacks and cache requests. Each verified 518 rounds and accepted 1,613 of 1,918 proposals. The recorded outputs keep the existing assertion failure on seed 17 and fractional-input failures on seeds 17, 19 and 20. The baseline remains available using [v4-slim settings](../benchmarks/v4-args.json).
+
+The two [prefill logs](../benchmarks/v52-prefill.csv) show 155.60 and 157.18 s after loads of 9.16 and 8.82 s. [Host and GPU samples](../benchmarks/v52-host.txt) show 100% median utilization during prefill and 98% during generation. Generation used about 0.95 logical CPU cores on average, with median SM clocks of 1,642.5 and 1,650 MHz. WDDM sampled 22.37 GiB dedicated and 23.031 GiB shared at peak in both processes. Each had at least 694 MiB free at reply boundaries, above the 640 MiB requirement.
+
+Each start requested 1.729 GB across 819 expert misses and 0.785 GB across 95,864 KV misses. The link remained PCIe Gen3 ×8. Device-wide sampled receive medians during generation were 338 and 353 MiB/s. These short samples do not establish a bandwidth reduction. The engine requested exactly the same bytes as v51.
