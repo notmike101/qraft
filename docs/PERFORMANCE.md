@@ -133,6 +133,8 @@ The [v44 expert schedules](COLD_GATES.md) separated resident and missing gate pr
 
 ## Generation in a growing session
 
+The [v52 investigation](GRAPH_SETUP.md#four-turn-agent-session) generated the same 4,515 tokens at 184.56 tok/s. The process took 252.84 s including 209.69 s of prefill. Generation rose 0.25% in one comparison with v51. The first turn still reached its output limit and made an arithmetic error.
+
 The [v51 investigation](DIRECT_JOURNAL.md#four-turn-coding-investigation) generated 4,515 tokens at 184.10 tok/s, up 0.72% from v50. The full process took 253.09 s, 0.62 s longer than v50. The single comparison establishes no end-to-end improvement.
 
 The [v50 investigation](QUEUED_REPLAY.md#four-turn-coding-investigation) averaged 182.77 tok/s for generation, 141.13 tok/s for follow-ups including first-token waits and 17.88 tok/s over the full process.

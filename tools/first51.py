@@ -13,7 +13,7 @@ OUT = B / "v51-first.csv"
 WIDTHS = (1, 6, 3, 2, 8, 4)
 
 
-def inspect(tag, arm="v51-journal"):
+def inspect(tag, arm="v51-journal", replies=1):
     from compare16 import process, signatures
     path = Path("profiles") / tag
     folder, meta = process(arm)
@@ -21,7 +21,7 @@ def inspect(tag, arm="v51-journal"):
     binary = Path(stamp["Path"])
     assert hashlib.sha256(binary.read_bytes()).hexdigest() == stamp["Hash"].lower() == meta["sha256"]
     assert json.loads(path.with_suffix(".args").read_text(encoding="utf-8-sig")) == [
-        *meta["args"][1:], "--launch-clock", "--runs", "1"]
+        *meta["args"][1:], "--launch-clock", "--runs", str(replies)]
     db = sqlite3.connect(path.with_suffix(".sqlite").resolve().as_uri()+"?mode=ro", uri=True)
     try:
         cmd, = db.execute("SELECT value FROM META_DATA_CAPTURE WHERE name='PROCESS_0:COMMAND'").fetchone()
@@ -30,13 +30,15 @@ def inspect(tag, arm="v51-journal"):
         raw, = db.execute("""SELECT s.value FROM ProcessStreams p JOIN StringIds s ON s.id=p.contentId
             WHERE s.value LIKE '%generated_ids %'""").fetchone()
         log = raw.splitlines()
-        assert signatures(folder, "generated_ids ")[0] in log
+        assert replies in (1, 2)
+        assert [s for s in log if s.startswith("generated_ids ")] == signatures(folder, "generated_ids ")[:replies]
         schedule = [list(map(float, s.split()[1:])) for s in log if s.startswith("launch_us ")]
-        assert len(schedule) == 94
+        assert len(schedule) == (94 if replies == 1 else 227)
         api = list(db.execute("""SELECT s.value, r.start, r.end FROM CUPTI_ACTIVITY_KIND_RUNTIME r
             JOIN StringIds s ON s.id=r.nameId ORDER BY r.start"""))
         assert db.execute("SELECT count(*) FROM CUPTI_ACTIVITY_KIND_KERNEL").fetchone()[0] > 0
-        assert db.execute("SELECT count(*) FROM CUPTI_ACTIVITY_KIND_GRAPH_TRACE").fetchone()[0] == 304
+        count = sum(sum(int(x) for x in row[3::2]) for row in schedule)
+        assert db.execute("SELECT count(*) FROM CUPTI_ACTIVITY_KIND_GRAPH_TRACE").fetchone()[0] == count
     finally:
         db.close()
     return schedule, api

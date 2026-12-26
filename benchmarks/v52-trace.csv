@@ -1,0 +1,4 @@
+label,device_event_trace,moves,last_move_ns,setup_ns,graph_build_ns,build_during_moves_ns,setup_during_moves_ns,longest_lookup_ns,longest_kernel_api_ns,next_kernel_api_ns,longest_upload_ns,uploads,graph_launches,gap_to_first_draft_ns,sha256
+v52-control,auto,36,74649240,0,40897092,0,0,0,0,0,0,0,304,3443127,abed1bee625a52421c77773bacc5afc5b0278f54f2c1cd1f112ed26d61fe8f31
+v52-prime-late,auto,36,74636338,301501713,39949854,0,243914028,245075133,2565817,343156,403737,7,304,58524165,abed1bee625a52421c77773bacc5afc5b0278f54f2c1cd1f112ed26d61fe8f31
+v52-prime-early,false,36,77250212,267628309,189442284,183211551,247120184,1383,83506688,67053014,74625090,7,304,21369774,abed1bee625a52421c77773bacc5afc5b0278f54f2c1cd1f112ed26d61fe8f31

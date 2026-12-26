@@ -95,3 +95,47 @@ Both processes matched the v51 input, all 4,262 visible token IDs and rendered b
 The two [prefill logs](../benchmarks/v52-prefill.csv) show 155.60 and 157.18 s after loads of 9.16 and 8.82 s. [Host and GPU samples](../benchmarks/v52-host.txt) show 100% median utilization during prefill and 98% during generation. Generation used about 0.95 logical CPU cores on average, with median SM clocks of 1,642.5 and 1,650 MHz. WDDM sampled 22.37 GiB dedicated and 23.031 GiB shared at peak in both processes. Each had at least 694 MiB free at reply boundaries, above the 640 MiB requirement.
 
 Each start requested 1.729 GB across 819 expert misses and 0.785 GB across 95,864 KV misses. The link remained PCIe Gen3 ×8. Device-wide sampled receive medians during generation were 338 and 353 MiB/s. These short samples do not establish a bandwidth reduction. The engine requested exactly the same bytes as v51.
+
+## Four-turn agent session
+
+The [coding investigation](../benchmarks/sessions.csv) used the same 74-file starting history and grew from 192,574 to 199,194 tokens. All 4,515 generated IDs, text bytes, stops and task checks matched v51. The first reply still reached its 1,536-token limit and contained an arithmetic mistake. The run kept 814 MiB or more free at turn boundaries.
+
+| Measurement | v51 | v52 |
+| --- | ---: | ---: |
+| Generation | 184.10 tok/s | 184.56 tok/s |
+| Streaming | 24.503 s | 24.442 s |
+| Prefill | 209.76 s | 209.69 s |
+| Entire process | 253.09 s | 252.84 s |
+| Longest visible gap | 53.44 ms | 31.56 ms |
+
+The 0.25% generation gain comes from one comparison. Total throughput was 17.86 tok/s including model loading and prefill. Follow-ups delivered 141.93 tok/s including response waits, with a median first-token time of 1.83 s. The workload requested 22.326 GB of experts and 3.454 GB of KV data, unchanged from v51.
+
+The [session widths](../benchmarks/v52-session-widths.csv) show 1,694 of 2,420 rounds at widths one and two. Widths four and above took 24.87% of verification time, compared with 71.25% in the fixed study. The session averaged 1.86 visible intervals per round versus 4.10 on the fixed task. Run `python tools/pace_report.py --v52` to compare all sixteen replies using the [saved intervals](../benchmarks/v52-pacing.csv).
+
+
+## What Nsight Systems recorded
+
+Each [first-reply capture](../benchmarks/v52-trace.csv) restored the prefix and generated the same 380 tokens in 94 rounds. The [trace reader](../tools/trace52.py) checks the binary hash, arguments, token IDs, width schedule, 304 graph launches and 36 page moves. It isolates the draft graph and six target graphs from the graphs used for publication and rollback. Graph construction here spans the beginning of capture to the end of instantiation. Durations are elapsed time on the calling thread and include waits.
+
+| Diagnostic, ms | Control | Late warmup | Early warmup |
+| --- | ---: | ---: | ---: |
+| Setup callback | — | 301.50 | 267.63 |
+| Callback during page moves | — | 243.91 | 247.12 |
+| Graph construction | 40.90 | 39.95 | 189.44 |
+| Construction during page moves | 0.00 | 0.00 | 183.21 |
+| Last page move end to first draft range | 3.44 | 58.52 | 21.37 |
+
+Late warmup spent 245.08 ms in one `cuKernelGetFunction` call. Actual graph construction began after the moves had finished. Early warmup did put graph construction inside the placement window. Two `cudaLaunchKernel` calls took 83.51 and 67.05 ms during capture. A separate `cudaGraphUpload` call took 74.63 ms. Counting the entire 247.12 ms of overlap as saved work would include those waits.
+
+The [unprofiled gaps](../benchmarks/v52-first.csv) provide an independent check. Across the first visit to each of six widths, the visible gaps summed to 93.66 and 93.65 ms in the two fresh v52 starts, down from [143.94 and 139.13 ms](../benchmarks/v51-first.csv) in v51. Later visits had similar sums of within-width medians, about 74 ms in both builds.
+
+The first early-warmup report stalled in the Nsight Systems 2026.1.3 importer on Windows. A separate capture with CUDA event completion tracing disabled retained CUDA runtime calls, device kernels, graph activity and NVTX ranges. The other two captures used automatic event tracing. These traces explain execution order. Use the unprofiled measurements above for speed comparisons.
+
+From the repository root with the local restored sessions and their binaries available, use unique output labels for each capture. The export script expects the labels below. Without those archives, run `python tools/trace52.py` to summarize the published tables.
+
+```powershell
+.\tools\profile51.ps1 -Arm v52-control -Label v52-control-first
+.\tools\profile51.ps1 -Arm v52-prime-late -Label v52-prime-late-first
+.\tools\profile51.ps1 -Arm v52-prime-early -Label v52-prime-early-lite -NoDeviceEvents
+python tools/trace52.py export
+```

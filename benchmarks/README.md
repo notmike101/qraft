@@ -4,7 +4,7 @@
 
 ## Inspect the saved measurements without a GPU
 
-[Fixed prompt](coding150k.csv) has 240 rows across twenty configurations. [Sessions](sessions.csv) has 84 turns across twenty runs. Each fixed row records the seed, occupied and cached input, prefill and first-token times, visible count, stop state, duration and SHA-256 of the token IDs. Times with an `_ms` suffix use milliseconds. `free` is reported device memory in bytes. Empty fields were unavailable or inapplicable.
+[Fixed prompt](coding150k.csv) has 240 rows across twenty configurations. [Sessions](sessions.csv) has 88 turns across twenty-one runs. Each fixed row records the seed, occupied and cached input, prefill and first-token times, visible count, stop state, duration and SHA-256 of the token IDs. Times with an `_ms` suffix use milliseconds. `free` is reported device memory in bytes. Empty fields were unavailable or inapplicable.
 
 Run this Python snippet at the repository root with the standard library. It recalculates throughput from durations and checks the reported output fingerprints against the baseline. It needs no CUDA installation.
 
@@ -59,6 +59,8 @@ The [v48 width breakdown](v48-session-widths.csv) compares both fixed starts wit
 The [v47 width breakdown](v47-session-widths.csv) covers the new starts and the [v46 and v47 investigation](../docs/PLE_ROWS.md#four-turn-coding-investigation). The [v46 width breakdown](v46-session-widths.csv) compares the two new starts and the same [four-turn investigation](../docs/STATE_BANKS.md#four-turn-coding-investigation) on v45 and v46. The [v45 width breakdown](v45-session-widths.csv) includes both fresh starts and the [four-turn investigation](../docs/SOURCE_RANKS.md#four-turn-coding-investigation) on v44 and v45. The [v44 width breakdown](v44-session-widths.csv) compares both fresh starts and the four-turn runs on v43 and v44. The [v43 width breakdown](v43-session-widths.csv) covers the two fresh starts and both v42 and v43 replays of the same 74-file history. The [v42 width breakdown](v42-session-widths.csv) compares verification costs on the v42 fixed runs and the same agent history on v41 and v42. The [v40 width breakdown](v40-session-widths.csv) includes the new fixed runs and compares the same four-turn investigation on v39 and v40. The [prior breakdown](v39-session-widths.csv) compares both v39 fixed starts with the four-turn cache investigations on v33 and v39. Sum the verification milliseconds for widths 4, 6 and 8 and divide by all verification milliseconds for each workload to measure how much time the wide gate can affect. The table excludes known input processing.
 
 ### Compare delivery within a reply
+
+Run `python tools/pace_report.py --v52` to build `results/v52-pacing.html` from [v51](v51-pacing.csv) and [v52](v52-pacing.csv). The [width counts](v52-session-widths.csv) compare the fixed study with a four-turn investigation. See the [graph setup study](../docs/GRAPH_SETUP.md) for the time to first token, completion times and Nsight traces.
 
 Use `python tools/pace_report.py --v51` to build `results/v51-pacing.html` from [v50](v50-pacing.csv) and [v51](v51-pacing.csv). Select any fixed reply or turn of the coding investigation. The [width counts](v51-session-widths.csv) show how often each path ran. Run `python tools/first51.py` to compare [first uses](v51-first.csv) with later gaps and inspect the separate [graph construction measurements](v51-construction.csv).
 
