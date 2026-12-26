@@ -109,3 +109,54 @@ foreach ($kernel in 'laneHC','blockMix') {
     ncu.bat --profile-from-start off --kernel-name-base function --kernel-name $kernel --launch-skip 4 --launch-count 1 --metrics dram__bytes_read.sum,dram__bytes_write.sum,smsp__inst_executed.sum,l1tex__t_sectors_pipe_lsu_mem_global_op_ld.sum,l1tex__t_sectors_pipe_lsu_mem_local_op_ld.sum --section SpeedOfLight --section LaunchStats --section Occupancy --section WarpStateStats --section MemoryWorkloadAnalysis --export "profiles/v48-$kernel" build/batch47/blockcost.exe --ple-rows-profile
 }
 ```
+
+## Two fresh starts
+
+Both unprofiled processes used the [v48 settings](../benchmarks/v48-args.json). The only new switch relative to v47 was `--mix-rows`. Each process started from the original 150,000-token input, reserved 512 output positions and ran one fresh reply followed by five prefix hits. All twelve replies matched the v4-slim visible IDs, rendered bytes and EOS stops. The target still scored all 248,320 rows. Verification widths, expert requests and KV requests matched v47.
+
+| Measurement | A | B |
+| --- | ---: | ---: |
+| [Fresh prefill](../benchmarks/v48-prefill.csv) | 154.11 s | 156.78 s |
+| Fresh first token excluding load | 155.39 s | 158.07 s |
+| Median prefix-hit first token | 0.360 ms | 0.368 ms |
+| Pooled over six replies | 299.33 tok/s | 298.76 tok/s |
+| Pooled over five warm replies | 304.02 tok/s | 303.27 tok/s |
+| Minimum free GPU memory at reply boundaries | 692 MiB | 692 MiB |
+
+Pooled visible generation reached **299.049 tok/s** over 4,250 intervals in 14.212 s. That is 95.87% above v4-slim and +0.27% relative to v47. The change in total streaming time was -38.82 ms. Including first-token waits, throughput was 2.40 tok/s across the two fresh requests and 13.01 tok/s across all twelve. The switch only changes generation. Mean prefill of 155.44 s uses the same sweep plan as v47.
+
+### Remaining time by seed
+
+| Seed | v47 pooled tok/s | v48 A | v48 B | v48 pooled tok/s | Mean ms/round | Budget at 300 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | 279.59 | 279.47 | 279.63 | 279.55 | 13.694 | 12.761 |
+| 17 | 281.85 | 283.02 | 282.99 | 283.00 | 12.342 | 11.643 |
+| 18 | 314.11 | 314.14 | 314.05 | 314.09 | 13.190 | 13.810 |
+| 19 | 293.37 | 298.01 | 295.63 | 296.82 | 12.383 | 12.251 |
+| 20 | 291.74 | 291.87 | 291.96 | 291.91 | 13.126 | 12.772 |
+| 21 | 363.83 | 365.81 | 362.59 | 364.19 | 14.483 | 17.582 |
+
+The pooled goal of 305.351 tok/s requires saving 293.32 ms across both starts. Only 4 of 12 replies reached 300 tok/s. The slowest needs 7.34% more throughput. See the [round costs](../benchmarks/v48-cost.txt) and [width counts](../benchmarks/v48-fixed-widths.csv). Run `python tools/check48.py budget` to recompute the deficits or `python tools/check48.py fixed` to verify local logs.
+
+### Where verification needs to get faster
+
+The [per-reply width table](../benchmarks/v48-seed-widths.csv) separates the time spent checking each batch size within every stream. A pooled improvement can leave a slow reply unchanged. Adding up each positive deficit against 300 tok/s gives **465.25 ms** to save in those replies alone. Seeds 16 and 17 account for 377.79 ms of that total. This assumes other replies stay unchanged.
+
+The following estimates hold the proposals, width choices, cache behavior and all other phases fixed. Each row assumes a uniform percentage reduction in the **entire target verification time** at only the specified widths. Kernel-level gains apply to a fraction of that time. The width counters include terminal work through EOS, while visible intervals end at the last visible token. These are planning estimates.
+
+| Widths improved | Reduction for pooled goal | Reduction for both goals |
+| --- | ---: | ---: |
+| All | 2.36% | 7.93% |
+| 2 only | 26.02% | 96.66% |
+| 1, 2, 3 and 6 | 5.11% | 18.20% |
+| 4, 6 and 8 | 3.35% | 11.32% |
+| 8 only | 6.06% | 20.84% |
+| All except scalar | 2.64% | 9.35% |
+
+Run `python tools/width48.py` to reproduce the table. In every scenario the first reply of start A sets the higher requirement. That reply spent 445 ms verifying eight positions at a time, compared with 96 ms verifying pairs. Even a 15% reduction in all pair verification would save just 14 ms of its 93 ms deficit. The measured 15% gain affected only the up projection inside that pair path.
+
+### Hardware and output checks
+
+[Host and GPU samples](../benchmarks/v48-host.txt) show PCIe Gen3 ×8 under load. Both starts reached median GPU utilization of 100% during prefill and 98% during generation. Generation used about one logical CPU core on average. The highest sampled GPU temperature was 78.59 °C. WDDM recorded peaks of 22.37 GiB dedicated and 23.03 GiB shared memory. Physical RAM available stayed above 69.94 GiB in the samples. Across both starts, generation requested 3.399 GB of expert data and 1.539 GB of KV data. The application byte counts stayed the same as v47. Device-wide receive samples also include other traffic.
+
+All independent integer checks passed. One assertion in the answer for seed 17 failed. Fractional interval probes failed for seeds 17, 19 and 20. These limitations also occur in the original outputs. The comparison establishes output parity on this input. Use the [v4-slim settings](../benchmarks/v4-args.json) with the ordinary CLI to reproduce the fallback.
