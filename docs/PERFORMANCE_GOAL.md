@@ -20,6 +20,10 @@ Recalculate the [published](../benchmarks/coding150k.csv) [time budgets](../benc
 - Follow-up speed counts all 2,979 visible tokens on turns two through four. Divide by summed request-start to last-token time, including processing tool results and waiting for the first token. The budget is **14.895 s**, down from 20.722 s. Follow-up time overlaps generation time.
 - Keep the 150K exercise and the realistic conversations separate. Show the minimum, median, spread and individual rates, fresh and warm TTFT, p50/p95 token gaps, slowest 64-interval window and full-process rate. Exclude hidden work and rejected drafts from visible output counts.
 
+## v66 checkpoint
+
+[Grouped recurrence](RECURRENT_PREFILL.md) brought mean fresh prefill to **133.136 and 178.100 seconds**. It lowered TTFT and total wall time in each pair. The review streamed at 191.921 tok/s and follow-ups reached 148.289 with waits. The next candidate needs to save 33.14 and 43.10 seconds of prefill and 8.47 seconds of review streaming. Fixed replies reached 313.390 tok/s pooled with two below 300 and a low of 298.878. The free-VRAM floor remained 664 MiB. Keep the qualified baseline in place.
+
 ## v65 checkpoint
 
 [Two-chunk prompt experts](EXPERT_WINDOWS.md) cut fresh prefill to **135.012 and 182.355 seconds**, with lower TTFT and full wall time in all four pairs. The remaining cuts are **35.01 and 47.36 seconds**. Agent generation reached 191.388 tok/s and wait-inclusive follow-ups 148.154. The candidate averaged 23.570 streaming seconds. Its 20.659 seconds of target evaluation alone exceed the 300 tok/s budget by 5.622 s. At the same yield each round needs to cost at most 6.19 ms.

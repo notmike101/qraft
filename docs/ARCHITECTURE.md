@@ -52,6 +52,10 @@ With `--pair-routes`, [grouped expert dispatch](../src/engine.cuh) stages router
 
 With `--route-window` the [two-chunk path](EXPERT_WINDOWS.md) also keeps selected inputs live across two consecutive 256-position attention or DeltaNet updates in layers 2–39. The router and feed-forward block then see 512 positions, including the shared expert. The two residuals and their injection coefficients stay separate. This uses a different graph key from the single-chunk path. After attention finishes, its partial buffer provides a 46 MiB gate panel and the rest of the combined expert workspace. Single chunks still handle layers 0–1, any odd last chunk and the final prompt tail. Neither switch changes decoding.
 
+### Experimental recurrent updates
+
+[`--group-delta`](RECURRENT_PREFILL.md) lets a 16-lane group update two adjacent Gated DeltaNet state rows in a head. [The kernel](../src/delta_group.cuh) shares queries, keys and gate parameters between the rows and performs the original XOR-16 addition locally. Both rows retain separate FP32 state. Prompt batches of 256 and 240 are eligible. The branch excludes speculative journals and decode, including the known tool tokens. Replaying a graph always uses the configuration selected at startup.
+
 ## 3. Move from prefill to decode
 
 The v32 fixed experiment processes prompt chunks of 256 positions and groups work into layer sweeps. [CPU packers](../src/host_pack.h) arrange quantized weights for the GPU. Temporary allocations can be borrowed during prefill and returned before the draft runs. [Relocation](../src/relocate.cuh) then changes the placement of the experts and prompt pages.

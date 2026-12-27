@@ -148,6 +148,52 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v66 recurrent prefill
+
+See the [two-row update study](../docs/RECURRENT_PREFILL.md), [engine changes](https://github.com/notmike101/qraft/commit/c9116e95565c83f755e8adee4305809d0bbc61f6) and [goals](../docs/PERFORMANCE_GOAL.md). To check the public data with Python on a CPU, run these from the checkout root.
+
+```powershell
+python tools/trials66.py
+python tools/session66.py
+python tools/heads66.py
+```
+
+- [Independent starts](v66-attempts.csv), [turns](v66-trials.csv), [chunk times](v66-chunks.csv), [widths](v66-rounds.csv), [tool inputs](v66-waits.csv) and [hardware](v66-hardware.csv) record the unprofiled comparison. The logs and original history stay on the workstation.
+- A separate Nsight Systems capture supplies [artifact hashes](v66-checks.csv), [sampler differences](v66-audit.csv), [launches](v66-shapes.csv), [sweep timing](v66-sweeps.csv), [individual target steps](v66-targets.csv) and [verification overlap](v66-verification.csv).
+- [Eight-head timings](v66-heads.csv), [paired changes](v66-heads-summary.csv) and [Nsight Compute counters](v66-heads-compute.csv) use a standalone executable. They measure the 32 complete splits only.
+
+Use an x64 developer shell and an idle RTX 3090 with at least 23,000 MiB free before each process. Set `$common` and `$opts` using the setup assignments through [v65](#v65-two-chunk-expert-groups), including `--pair-routes`. Skip the earlier launches and substitute the new executable. Use the same local model, draft, frozen histories, tool results and fixed prompt with unused labels. The engine processes the entire prompt at each independent start.
+
+```powershell
+cmake -S . -B build/delta66 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/delta66 --parallel 2 --target spec150 delta_group verify draw_policy host_workers selector_test
+ctest --test-dir build/delta66 -R '^(verify|draw_policy|host_workers|selector_test)$' --output-on-failure
+.\build\delta66\delta_group.exe 66
+$common.Candidate = 'build/delta66/spec150.exe'
+$common.RouteWindow = $true
+$env:QWEN_EXE = (Resolve-Path $common.Candidate).Path
+$opts += '--route-window'
+python tools/spec150.py new-base66 @opts
+python tools/spec150.py new-group66 @opts --group-delta
+.\tools\bench-agent.ps1 @common -Tag newgroup66 -GroupDelta
+.\tools\bench-agent.ps1 @common -Tag newbase66
+.\tools\bench-agent.ps1 @common -Tag newbase66b
+.\tools\bench-agent.ps1 @common -Tag newgroup66b -GroupDelta
+python tools/spec150.py new-group66b @opts --group-delta
+python tools/spec150.py new-base66b @opts
+```
+
+The `capture` and `export` modes of `tools/session66.py` expect the recorded v66 binary hash, local v65 reference, profiler installation and unique capture paths. Never overwrite a previous run. The sparse experiment uses a separate build. Run one comparison at a time.
+
+```powershell
+cmake -S . -B build/heads66 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/heads66 --parallel 2 --target full_heads
+foreach ($seed in 66..69) { .\build\heads66\full_heads.exe $seed }
+$metrics = python -c "import sys; sys.path.insert(0,'tools'); import shared65; print(','.join(shared65.COUNTS.values()))"
+foreach ($arm in 6,10) { ncu.bat --profile-from-start off --launch-count 2 --metrics $metrics .\build\heads66\full_heads.exe 66 256 $arm }
+ncu.bat --profile-from-start off --launch-count 2 --metrics $metrics .\build\heads66\full_heads.exe 66 2 10
+```
+
 ## v65 two-chunk expert groups
 
 See the [end-to-end comparison](../docs/EXPERT_WINDOWS.md), [native code](https://github.com/notmike101/qraft/commit/c629ace5ae841b8609cf50619c33bd38ad7abe07) and [qualification gates](../docs/PERFORMANCE_GOAL.md). These checks use published files and Python with assertions enabled.

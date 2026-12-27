@@ -130,6 +130,8 @@ Use the [prioritized roadmap](docs/OPTIMIZATION_ROADMAP.md) when choosing follow
 
 For [two-chunk expert dispatch](docs/EXPERT_WINDOWS.md), run `python tools/trials65.py`, `python tools/session65.py` and `python tools/yield65.py`. Keep both recurrent updates in order, preserve the 256-token tail path and use separate CUDA graph keys. Validate the gate and down panels with `route_window` and `window_down`. Compare the full ranked routes and draft audit on a diagnostic run. Inspect the minimum free memory after graph capture. Use `python tools/shared65.py`, `python tools/delta65.py` and `python tools/lookup65.py` for the isolated projection, recurrent and history experiments. Future answers may only score already chosen proposals. Never use profiler or replay times as live generation rates.
 
+For [grouped recurrence](docs/RECURRENT_PREFILL.md), run `python tools/trials66.py`, `python tools/session66.py` and `python tools/heads66.py`. Keep `--group-delta` confined to 256- and 240-position prompt updates without a speculative journal. Test every output and the carried state across chunks with `delta_group`. Confirm that verification still uses the existing banks. The `full_heads` experiment measures complete attention splits only. Check early positions and partial splits for any engine change.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.
