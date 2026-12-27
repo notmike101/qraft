@@ -126,7 +126,7 @@ int main(int argc, char **argv) try {
     bool profile = false, adaptive = false, split = false, vectorHead = false, phase = false, rank = false;
     string promptText, promptTrace, auditPath, drawPath, choicePath, pagePath, session;
     int Prefix = 150000, Reserve = 512, suffix = 512;
-    bool pairRoutes = false;
+    bool pairRoutes = false, routeWindow = false;
     bool residualQ8 = false, narrowQ8 = false;
     bool tailSkip = false, wideQ4 = false, zipQ8 = false, zipDown = false;
     bool shapeQ8 = false, packMix = false, packOutput = false, warpCombine = false;
@@ -171,6 +171,10 @@ int main(int argc, char **argv) try {
         if (s == "--lane-selector" || s == "--check-selector") {
             laneSelector = true;
             checkSelector |= s == "--check-selector";
+            continue;
+        }
+        if (s == "--route-window") {
+            routeWindow = true;
             continue;
         }
         if (s == "--pair-routes") {
@@ -751,6 +755,11 @@ int main(int argc, char **argv) try {
     require(!wideQ4 || promptExperts, "wide Q4 needs packed prompt experts");
     require(!zipDown || (promptExperts && signedDown), "zipped down needs packed prompt experts and signed Q6");
     require(!pairRoutes || (wideQ4 && zipDown), "paired routes need --wide-q4 and --zip-down");
+    require(!routeWindow || (pairRoutes && residualQ8 && futureKV && phase && hostPack && chunk == 256),
+            "route window needs --pair-routes --residual-q8 --future-kv and packed phase scratch");
+    e.routeWindow = routeWindow;
+    if (routeWindow)
+        fprintf(stderr, "route_window=1\n");
     e.pairRoutes = pairRoutes;
     if (pairRoutes)
         fprintf(stderr, "pair_routes=1\n");

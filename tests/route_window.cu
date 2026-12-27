@@ -6,29 +6,14 @@
 #include <random>
 
 namespace {
-constexpr int windowLength = 192574, windowRows = 2*(512+96), extra = windowRows-LongDownRows;
+constexpr int windowLength = 192574, windowRows = WindowLongRows;
 constexpr int capacity = (windowRows+256)*2048*4, output = 512*8*512, guard = 32;
 
 template<int T>
 void combined(Groups *g, B gate, B up, C x, F panel, F first, F second) {
-    // Long groups occupy rows 0..1215. Keep the tail address relative to
-    // the original 704-row boundary by shifting the short panel pointer.
-    auto *staging = reinterpret_cast<float4 *>(panel);
-    F tail = panel + extra*2048*4;
-    stageGate<true,false><<<dim3(8,windowRows),256>>>(g,x,staging);
-    if constexpr (T == Q5K)
-        stageGateRows<false,true>(nullptr,g,x,tail);
-    for (int i=0; i<2; ++i) {
-        B w = i ? up : gate;
-        F y = i ? second : first;
-        if constexpr (T == Q4K) {
-            projectGateRows<Q4K>(nullptr,g,w,x,panel,y,512);
-        } else {
-            routedTile<T,4,3,true,16,true,true><<<dim3(32,608),128>>>(g,w,panel,y);
-            routedTile<T,4,4,false,8,true,true><<<dim3(32,608),128>>>(g,w,panel,y);
-            routedTile<T,8,4,false,4,true><<<dim3(16,256),128>>>(g,w,tail,y);
-        }
-    }
+    stageGateWindow(nullptr,g,x,panel,T==Q5K);
+    projectGateRows<T>(nullptr,g,gate,x,panel,first,512);
+    projectGateRows<T>(nullptr,g,up,x,panel,second,512);
 }
 
 template<int T>

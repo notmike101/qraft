@@ -6,6 +6,8 @@
 // at least 13 rows remain, including at offset zero in a partial expert.
 constexpr int GateStageRows = LongDownRows + 256;
 constexpr int GateStageFloats = GateStageRows * 2048 * 4;
+constexpr int WindowGateFloats = (WindowLongRows + 256) * 2048 * 4;
+constexpr int WindowTailOffset = (WindowLongRows - LongDownRows) * 2048 * 4;
 
 template<bool Long, bool Short>
 __global__ void stageGate(const Groups *g, C x, float4 *dst) {
@@ -33,6 +35,12 @@ inline void stageGateRows(cudaStream_t s, const Groups *g, C x, F tmp) {
     stageGate<Long,Short><<<dim3(8,groups),256,0,s>>>(g,x,reinterpret_cast<float4 *>(tmp));
 }
 
+inline void stageGateWindow(cudaStream_t s, const Groups *g, C x, F tmp, bool tails) {
+    stageGate<true,false><<<dim3(8,WindowLongRows),256,0,s>>>(g,x,reinterpret_cast<float4 *>(tmp));
+    if (tails)
+        stageGateRows<false,true>(s,g,x,tmp+WindowTailOffset);
+}
+
 // The projection scratch is shared between gate and up. The packed route
 // order is unchanged, so the down projection can reuse the very same lists.
 template<int T>
@@ -46,6 +54,7 @@ inline void projectGateRows(cudaStream_t s, const Groups *g, B w, C x, C panel, 
     } else {
         routedTile<T,4,3,true,16,true,true><<<dim3(32,b+96),128,0,s>>>(g,w,panel,y);
         routedTile<T,4,4,false,8,true,true><<<dim3(32,b+96),128,0,s>>>(g,w,panel,y);
-        routedTile<T,8,4,false,4,true><<<dim3(16,256),128,0,s>>>(g,w,panel,y);
+        C tail = b == 512 ? panel + WindowTailOffset : panel;
+        routedTile<T,8,4,false,4,true><<<dim3(16,256),128,0,s>>>(g,w,tail,y);
     }
 }

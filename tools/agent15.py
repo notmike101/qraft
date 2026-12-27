@@ -263,6 +263,7 @@ def main():
     p.add_argument("--residual-q8", action="store_true")
     p.add_argument("--narrow-q8", action="store_true")
     p.add_argument("--pair-routes", action="store_true")
+    p.add_argument("--route-window", action="store_true")
     p.add_argument("--zip-down", action="store_true")
     p.add_argument("--wide-q4", action="store_true")
     p.add_argument("--draw-weight", type=float)
@@ -359,6 +360,8 @@ def main():
         opts.append("--narrow-q8")
     if a.pair_routes:
         opts.append("--pair-routes")
+    if a.route_window:
+        opts.append("--route-window")
     if a.draw_trace:
         opts.extend(["--audit-draws",str(Path("results")/(a.name+"-draws.csv"))])
     if a.route_trace:

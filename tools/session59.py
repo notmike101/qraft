@@ -48,11 +48,11 @@ def capture():
     record(SOURCE,SHA,BINARY,BASE,__file__,options())
 
 
-def record(label,sha,binary,base,script,args):
+def record(label,sha,binary,base,script,args,source_exe=None):
     assert NSYS.is_file() and not binary.exists() and not list(base.parent.glob(base.name+".*"))
     # The verifier receives only three "next" handshakes on stdin. Tool responses
     # are read at the appropriate turn from the unmodified matched transcript.
-    source = Path(process(label)[1]["args"][0])
+    source = source_exe if source_exe is not None else Path(process(label)[1]["args"][0])
     shutil.copy2(source,binary)
     assert digest(binary.read_bytes())==sha
     base.with_suffix(".args").write_text(json.dumps(args))

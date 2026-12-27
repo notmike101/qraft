@@ -1509,12 +1509,14 @@ struct Engine {
         projectOutput(out, dst, a.output, b);
     }
     bool zipDown = false;
-    bool pairRoutes = false;
+    bool pairRoutes = false, routeWindow = false;
     C stageExpertInputs(const string &n, int b) {
         // Attention and combine are finished on s. Borrow only the first 30 MiB
-        // of their partial output workspace. Decode has its own smaller strip.
+        // of their partial output workspace in normal batches or 46 MiB for
+        // a 512-position window. Decode has its own smaller strip.
         if (!pairRoutes || decoding || !groupedMode || !prefill.splitTiles || !prefill.promptExperts ||
-            !model.hostPacked || (b != 256 && b != 240) || size_t(chunk)*16*chunks*258 < GateStageFloats)
+            !model.hostPacked || (b != 256 && b != 240 && !(routeWindow && b == 512)) ||
+            size_t(chunk)*16*chunks*258 < (b == 512 ? WindowGateFloats : GateStageFloats))
             return nullptr;
         const auto &gate = get(n + "ffn_gate_exps.weight");
         const auto &up = get(n + "ffn_up_exps.weight");
@@ -1522,7 +1524,9 @@ struct Engine {
             gate.cols != 2048 || up.cols != 2048 || gate.rows != 512 || up.rows != 512 ||
             gate.planes != 256 || up.planes != 256)
             return nullptr;
-        if (gate.type == Q4K)
+        if (b == 512)
+            stageGateWindow(s,groups,work->input,partial,gate.type == Q5K);
+        else if (gate.type == Q4K)
             stageGateRows<true,false>(s,groups,work->input,partial);
         else
             stageGateRows<true,true>(s,groups,work->input,partial);
@@ -1536,7 +1540,8 @@ struct Engine {
                 "packed prefill needs split expert matrices");
         // The recurrent or attention projection in work->x is dead by the FFN.
         // Keep the original in-place activation for every non-zipped path.
-        const bool zipped = down && zipDown && !decoding && (b == 256 || b == 240) && groupedMode &&
+        const bool zipped = down && zipDown && !decoding && groupedMode &&
+                            (b == 256 || b == 240 || (b == 512 && routeWindow)) &&
                             prefill.splitTiles && prefill.promptExperts && model.hostPacked &&
                             a.cols == 512 && a.rows == 2048 &&
                             (a.type == Q5K || (a.type == Q6K && model.hostSix && model.signedSix));
@@ -2070,6 +2075,7 @@ struct Engine {
             return;
         }
         C panel = stageExpertInputs(n,b);
+        require(!routeWindow || b != 512 || panel, "unsupported window gate layout");
         expert(n + "ffn_gate_exps.weight", b, a.input, a.act, nullptr, panel);
         expert(n + "ffn_up_exps.weight", b, a.input, a.up, nullptr, panel);
         expert(n + "ffn_down_exps.weight", b, a.act, a.routed, a.up);
@@ -2077,7 +2083,8 @@ struct Engine {
         const auto &sharedGate = get(n + "ffn_gate_shexp.weight");
         const auto &sharedUp = get(n + "ffn_up_shexp.weight");
         const auto &sharedDown = get(n + "ffn_down_shexp.weight");
-        const bool group = groupedPrompt(b) && canJoin(sharedGate, 512) && canJoin(sharedUp, 512) &&
+        const bool group = (groupedPrompt(b) || (b == 512 && routeWindow && !decoding)) &&
+            canJoin(sharedGate, 512) && canJoin(sharedUp, 512) &&
             sharedDown.type == Q8 && sharedDown.cols == 512 && sharedDown.rows == 2048 && sharedDown.planes == 1;
         // The routed product is still live. Its input scratch x is free on s.
         if (group) {
@@ -2097,14 +2104,10 @@ struct Engine {
             linear(s, sharedDown, a.act, a.shared, b);
         weighted<<<dim3(8, b), 256, 0, s>>>(a.routed, a.coeff, a.shared, a.sg, a.output);
     }
-    void layer(int l, int b) {
-        if (laneMixer)
-            require(decoding && (b == 1 || blockWidth(b)), "unsupported lane mixer width");
-        auto n = "blk." + std::to_string(l) + ".";
+    void layerInput(const string &n, int l, int b, bool defer) {
         auto &a = *work;
         if (l == 1)
             ple(b);
-        bool defer = wide && decoding && (b == 1 || (blockHc && verifyOutput && blockWidth(b)));
         hc(n + "hc_attn_", b, false, defer && l >= 2);
         if (features && mixedTaps && l >= 20 && l <= 36 && l % 4 == 0)
             traceMixed<<<dim3(8, b), 256, 0, s>>>(tokens, a.input, (l - 20) / 4, features, featureOrigin,
@@ -2116,12 +2119,77 @@ struct Engine {
         if (!defer)
             inject<<<dim3(32, b), 256, 0, s>>>(a.res, a.output, a.lo);
         hc(n + "hc_ffn_", b, false, defer, true);
+    }
+    void layer(int l, int b) {
+        if (laneMixer)
+            require(decoding && (b == 1 || blockWidth(b)), "unsupported lane mixer width");
+        auto n = "blk." + std::to_string(l) + ".";
+        auto &a = *work;
+        bool defer = wide && decoding && (b == 1 || (blockHc && verifyOutput && blockWidth(b)));
+        layerInput(n,l,b,defer);
         moe(n, b);
         if (!defer || l == 0 || l == 39)
             inject<<<dim3(32, b), 256, 0, s>>>(a.res, a.output, a.lo);
         if (features && !mixedTaps && l >= 19 && l <= 35 && l % 4 == 3)
             traceFeatures<<<dim3(8, b), 256, 0, s>>>(tokens, a.res, a.output, a.lo, defer, (l - 19) / 4,
                                                      features);
+    }
+    // Attention still consumes two ordered 256-token chunks. Only the
+    // independent experts see a 512-position batch, after both updates.
+    void windowLayer(int l) {
+        constexpr int b = 256, batch = 2*b;
+        auto n = "blk." + std::to_string(l) + ".";
+        require(l >= 2 && l < 40 && work == &scratch && !decoding && !laneMixer &&
+                    !alternateMixer && !journal && chunk == b && chunks == 33,
+                "unexpected prefill window state");
+        Input *saved = tokens;
+        // Outside the FFN the upper half of routed[] is free. The Q8
+        // transpose for HC down at most fills the first 8192 floats per
+        // position. shared[] contains both input records for all layers.
+        F res[2] = {scratch.res, scratch.routed + b*8192};
+        auto records = reinterpret_cast<Input *>(scratch.shared);
+        static_assert(2*sizeof(Input) <= 2048*sizeof(float));
+        static_assert(2*260 <= 4096 && 2*2048 == 4096);
+        Scratch halfWork = scratch;
+        for (int i = 0; i < 2; ++i) {
+            tokens = records + b*i;
+            halfWork.res = res[i];
+            halfWork.input = scratch.up + i*b*2048;
+            halfWork.lo = scratch.act + i*b*260;
+            work = &halfWork;
+            layerInput(n,l,b,false);
+        }
+        // Attention no longer reads partial on this stream. Retain the
+        // original 12 MiB x allocation for 512-position down activation.
+        static_assert((WindowLongRows + 256)*512*4 <= 12288*b);
+        Arena loan;
+        loan.data = reinterpret_cast<Byte *>(partial);
+        loan.size = size_t(b)*16*chunks*258*sizeof(float);
+        loan.borrowed = true;
+        loan.get<float>(WindowGateFloats);
+        Scratch ff{};
+        ff.x = scratch.x;
+        ff.input = scratch.up;
+        ff.router = loan.get<float>(batch*256);
+        ff.coeff = loan.get<float>(batch*8);
+        ff.chosen = loan.get<int>(batch*8);
+        ff.up = loan.get<float>(batch*4096);
+        ff.act = loan.get<float>(batch*4096);
+        ff.routed = loan.get<float>(batch*16384);
+        ff.output = loan.get<float>(batch*2048);
+        ff.sg = loan.get<float>(batch);
+        ff.shared = loan.get<float>(batch*2048);
+        work = &ff;
+        tokens = records;
+        moe(n,batch);
+        for (int i = 0; i < 2; ++i) {
+            F val = ff.output + i*b*2048, lo = scratch.act + i*b*260;
+            inject<<<dim3(32,b),256,0,s>>>(res[i],val,lo);
+            if (features && !mixedTaps && l >= 19 && l <= 35 && l % 4 == 3)
+                traceFeatures<<<dim3(8,b),256,0,s>>>(records+i*b,res[i],val,lo,false,(l-19)/4,features);
+        }
+        tokens = saved;
+        work = &scratch;
     }
     // Advance the mapped layers over a strip of prompt chunks. The temporary
     // residuals use the existing stage allocation, and the first resident bank
@@ -2219,10 +2287,27 @@ struct Engine {
             }
             sweptLayer = l;
             for (int j = 0; j < count; j++) {
-                CHECK(cudaMemcpyAsync(tokens, all + j * b, b * sizeof(Input), cudaMemcpyDeviceToDevice, s));
+                // The first two layers expand token/PLE inputs. Keep their
+                // original sequencing, and use the original path for odd tails.
+                bool pair = routeWindow && l >= 2 && j + 1 < count;
+                if (pair)
+                    require(b == 256 && width == 8192 && groupedMode && prefill.splitTiles && pairRoutes &&
+                                model.hostPacked && residualQ8 && zipDown && work == &scratch,
+                            "unsupported expert window");
+                Input *dst = pair ? reinterpret_cast<Input *>(scratch.shared) : tokens;
+                size_t bytes = size_t(b) * width * sizeof(float);
+                CHECK(cudaMemcpyAsync(dst, all + j*b, (pair ? 2 : 1)*b*sizeof(Input), cudaMemcpyDeviceToDevice, s));
                 if (l > 0)
-                    CHECK(cudaMemcpyAsync(work->res, residual(j), b * width * 4, cudaMemcpyDeviceToDevice, s));
+                    CHECK(cudaMemcpyAsync(work->res, residual(j), bytes, cudaMemcpyDeviceToDevice, s));
+                F second = scratch.routed + b*8192;
+                if (pair)
+                    CHECK(cudaMemcpyAsync(second, residual(j+1), bytes, cudaMemcpyDeviceToDevice, s));
                 auto step = [&]() {
+                    if (pair) {
+                        for (int i = l; i < (l == stop ? 40 : l+1); ++i)
+                            windowLayer(i);
+                        return;
+                    }
                     if (l == 0)
                         expand<<<dim3(8, b), 256, 0, s>>>(tokens, work->res, work->ngram, nullptr);
                     if (l == 1)
@@ -2234,7 +2319,7 @@ struct Engine {
                             layer(i, b);
                 };
                 if (graph) {
-                    auto &exec = graphs[10000 + l];
+                    auto &exec = graphs[(pair ? 11000 : 10000) + l];
                     if (!exec) {
                         cudaGraph_t g;
                         CHECK(cudaStreamBeginCapture(s, cudaStreamCaptureModeThreadLocal));
@@ -2246,8 +2331,13 @@ struct Engine {
                     CHECK(cudaGraphLaunch(exec, s));
                 } else
                     step();
-                if (l < stop)
-                    CHECK(cudaMemcpyAsync(residual(j), work->res, b * width * 4, cudaMemcpyDeviceToDevice, s));
+                if (l < stop) {
+                    CHECK(cudaMemcpyAsync(residual(j), work->res, bytes, cudaMemcpyDeviceToDevice, s));
+                    if (pair)
+                        CHECK(cudaMemcpyAsync(residual(j+1), second, bytes, cudaMemcpyDeviceToDevice, s));
+                }
+                if (pair)
+                    ++j;
             }
         }
         sweptLayer = -1;
