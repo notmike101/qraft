@@ -14,8 +14,8 @@ SHAPES = (("zippedPrompt",4,16,192),("zippedPrompt",4,16,128),("zippedPrompt",4,
           ("deltaGroup",256,1,1),("routedTile",32,1120,1),("matrixExpert",64,1120,1))
 
 
-def periods(data):
-    for name,agent,on in RUNS:
+def periods(data,runs=RUNS):
+    for name,agent,on in runs:
         group = [r for r in data if r["label"]==name and r["phase"]=="prefill"]
         start,end = [float(r["seconds"]) for r in (group[0],group[-1])]
         assert end-start>60
@@ -29,15 +29,15 @@ def periods(data):
                        thermal=sum(int(r["sw_thermal"]) for r in selected))
 
 
-def shapes():
+def shapes(base=BASE,shapes=SHAPES):
     # Match grid dimensions and short name. The sample is taken
     # from one profiled CUDA run, with no alignment to other processes.
-    uri = BASE.with_suffix(".sqlite").resolve().as_uri()+"?mode=ro"
+    uri = base.with_suffix(".sqlite").resolve().as_uri()+"?mode=ro"
     with closing(sqlite3.connect(uri,uri=True)) as db:
         start,end = db.execute("""SELECT min(start),max(end) FROM NVTX_EVENTS
                   WHERE text='prefill layer sweep'""").fetchone()
         for zone,center in (("early",start+5e9),("middle",(start+end)/2),("late",end-5e9)):
-            bins = {key:[] for key in SHAPES}
+            bins = {key:[] for key in shapes}
             for *shape,duration in db.execute("""SELECT s.value,k.gridX,k.gridY,k.gridZ,k.end-k.start
                     FROM CUPTI_ACTIVITY_KIND_KERNEL k JOIN StringIds s ON s.id=k.shortName
                     WHERE k.start>=? AND k.end<=?""",(center-5e9,center+5e9)):
@@ -56,15 +56,15 @@ PROJECTIONS = {(2048,12288):30,(2048,8192):10,(4096,2048):40,(256,8192):80,
                (8192,260):80,(2048,512):80,(512,2048):40}
 
 
-def products():
+def products(base=BASE,version=69):
     # Short names and grids conflate different K sizes. Recover them from
     # each launch signature. Count only live columns of the padded 260 case.
-    uri = BASE.with_suffix(".sqlite").resolve().as_uri()+"?mode=ro"
+    uri = base.with_suffix(".sqlite").resolve().as_uri()+"?mode=ro"
     with closing(sqlite3.connect(uri,uri=True)) as db:
         scans = list(db.execute("""SELECT start,end FROM NVTX_EVENTS
                   WHERE text='prefill layer sweep' ORDER BY start"""))
         assert len(scans)==4
-        for (a,b),span in zip(scans,read(B/"v69-sweeps.csv"),strict=True):
+        for (a,b),span in zip(scans,read(B/f"v{version}-sweeps.csv"),strict=True):
             bins = {key:[0,0,0] for key in PROJECTIONS}
             for name,x,y,z,calls,ns in db.execute("""SELECT s.value,k.gridX,k.gridY,k.gridZ,
                     count(*),sum(k.end-k.start) FROM CUPTI_ACTIVITY_KIND_KERNEL k
@@ -81,10 +81,10 @@ def products():
                            rows=rows,products=rows*k*m,elapsed_ns=ns)
 
 
-def check_products():
-    data = read(B/"v69-products.csv")
-    prior = [r for r in read(B/"v69-shapes.csv") if r["kernel"]=="zippedPrompt"]
-    scans = read(B/"v69-sweeps.csv")
+def check_products(version=69):
+    data = read(B/f"v{version}-products.csv")
+    prior = [r for r in read(B/f"v{version}-shapes.csv") if r["kernel"]=="zippedPrompt"]
+    scans = read(B/f"v{version}-sweeps.csv")
     assert len(data)==len(scans)*len(PROJECTIONS)
     for span in scans:
         batch = [r for r in data if r["start_token"]==span["start_token"]]
@@ -102,18 +102,18 @@ def check_products():
               round(sum(int(r["elapsed_ns"]) for r in group)/1e9,3))
 
 
-def check():
-    check_products()
-    check_clocks(69,RUNS,"four_chunks")
-    windows=read(B/"v69-thermal.csv")
-    for r,old in zip(periods(read(B/"v69-clocks.csv")),windows,strict=True):
+def check(version=69,runs=RUNS,flag="four_chunks",shapes=SHAPES):
+    check_products(version)
+    check_clocks(version,runs,flag)
+    windows=read(B/f"v{version}-thermal.csv")
+    for r,old in zip(periods(read(B/f"v{version}-clocks.csv"),runs),windows,strict=True):
         assert {k:str(v) for k,v in r.items()}==old
-    costs=read(B/"v69-periods.csv")
+    costs=read(B/f"v{version}-periods.csv")
     for zone in ("early","middle","late"):
         subset = [r for r in windows if r["phase"]==zone]
         measured = [r for r in costs if r["phase"]==zone]
-        assert len(subset)==len(RUNS)
-        assert [(r["kernel"],int(r["x"]),int(r["y"]),int(r["z"])) for r in measured]==list(SHAPES)
+        assert len(subset)==len(runs)
+        assert [(r["kernel"],int(r["x"]),int(r["y"]),int(r["z"])) for r in measured]==list(shapes)
         assert all(int(r["calls"])>0 and 0<int(r["p10_ns"])<=float(r["median_ns"])<=int(r["p90_ns"])
                    for r in measured)
         print(zone,"clock, C, W, samples reporting SW thermal, samples",

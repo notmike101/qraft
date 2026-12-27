@@ -1,0 +1,9 @@
+label,workers,four_chunks,fused_panel,host_overlap,vram_mib,ram_mib
+agent71-cache-fused71,8,1,1,1,640,16384
+agent69-cache-base71,8,1,0,1,640,16384
+v71-base71r,8,1,0,1,640,16384
+v71-fused71,8,1,1,1,640,16384
+v71-fused71b,8,1,1,1,640,16384
+v71-base71b,8,1,0,1,640,16384
+agent69-cache-base71b,8,1,0,1,640,16384
+agent71-cache-fused71b,8,1,1,1,640,16384
