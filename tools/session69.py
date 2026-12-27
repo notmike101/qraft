@@ -70,7 +70,7 @@ def export():
         save("verification",exclusive_time(db,nodes))
 
 
-def check(version=69, previous=68, binary=BINARY, fused=False):
+def check(version=69, previous=68, binary=BINARY, fused=False, schedule=plan, batch=1024):
     identity = {r["item"]:r for r in read(B/f"v{version}-checks.csv")}
     assert identity["engine"]["sha256"]==binary
     for r in read(B/f"v{previous}-checks.csv"):
@@ -78,7 +78,7 @@ def check(version=69, previous=68, binary=BINARY, fused=False):
             assert identity[r["item"]]==r
     assert read(B/f"v{version}-audit.csv")==read(B/f"v{previous}-audit.csv")
     data = read(B/f"v{version}-sweeps.csv")
-    expected = plan(True)
+    expected = schedule(True)
     stops = expected.ends[:-2]
     assert len(data)==4
     for row,begin,end in zip(data,[0]+stops[:-1],stops,strict=True):
@@ -96,12 +96,12 @@ def check(version=69, previous=68, binary=BINARY, fused=False):
             if fused:
                 # Each window emits exactly one pair grid, one single
                 # grid and one tail grid, plus one compact list.
-                assert calls["compact",1]==calls["panelProjection",560]==expected.windows
+                assert calls["compact",1]==calls["panelProjection",(batch+96)//2]==expected.windows
                 assert calls["panelProjection",256]==2*expected.windows
-                assert not calls["routedTile",1120] and not calls["activateDown",2496]
+                assert not calls["routedTile",batch+96] and not calls["activateDown",2*(batch+96)+256]
             else:
                 assert calls["routedTile",1120]==4*expected.windows
-            assert calls["matrixExpert",1120]==expected.windows
+            assert calls["matrixExpert",batch+96]==expected.windows
             assert not calls["routedTile",608]
         print(v,"sweeps s, kernel union s, H2D GB, outside s, D2D GB",
               [round(sum(int(r[k]) for r in spans)/1e9,4) for k in

@@ -87,7 +87,7 @@ def verify_trace(db,label,sha,binary,base,script,args,*,schedule=None):
     output = (root/"out.txt").read_text(encoding="utf-8")
     assert output in contents
     for key in ("generated_ids ","cached=","widths_123468 ","agent_done=","expert_cache ","bank_steps=",
-                "kv_misses=","future_sweep ","sweep_space=","four_windows="):
+                "kv_misses=","future_sweep ","sweep_space=","four_windows=","six_windows="):
         expected = signatures(root,key)
         if schedule:
             expected = schedule.logs.get(key,expected)

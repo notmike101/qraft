@@ -34,7 +34,7 @@ def family(symbol):
     return "other"
 
 
-def partition(db,start,end):
+def partition(db,start,end,classify=family):
     names = {}
     totals = defaultdict(Counter)
     points = []
@@ -42,7 +42,7 @@ def partition(db,start,end):
                                  WHERE start>=? AND end<=?""",(start,end)):
         if key not in names:
             name, = db.execute("SELECT value FROM StringIds WHERE id=?",(key,)).fetchone()
-            names[key] = family(name)
+            names[key] = classify(name)
         tag = names[key]
         totals[tag].update(calls=1,summed_ns=b-a)
         points.extend(((a,1,tag),(b,-1,tag)))
@@ -83,8 +83,8 @@ def partition(db,start,end):
     return totals
 
 
-def compute():
-    for version,base in VERSIONS.items():
+def compute(versions=VERSIONS,classify=family):
+    for version,base in versions.items():
         uri = base.with_suffix(".sqlite").resolve().as_uri()+"?mode=ro"
         spans = read(B/f"v{version}-sweeps.csv")
         with closing(sqlite3.connect(uri,uri=True)) as db:
@@ -92,15 +92,15 @@ def compute():
                                         WHERE text='prefill layer sweep' ORDER BY start"""))
             for (start,end),span in zip(windows,spans,strict=True):
                 assert end-start==int(span["span_ns"])
-                for name,row in sorted(partition(db,start,end).items()):
+                for name,row in sorted(partition(db,start,end,classify).items()):
                     yield dict(version=version,start_token=span["start_token"],family=name,
                                **{field:row[field] for field in FIELDS})
 
 
-def check():
-    records = read(B/"v71-timeline.csv")
+def check(versions=VERSIONS,report=71):
+    records = read(B/f"v{report}-timeline.csv")
     expected = set()
-    for version in VERSIONS:
+    for version in versions:
         data = [r for r in records if int(r["version"])==version]
         overall = defaultdict(Counter)
         for span in read(B/f"v{version}-sweeps.csv"):

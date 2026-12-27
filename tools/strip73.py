@@ -23,9 +23,9 @@ def save(name, rows):
         writer.writerows(rows)
 
 
-def identity(path):
+def identity(path,binary=BINARY):
     meta = json.loads(path.with_suffix(".hash").read_bytes())
-    assert digest(Path(meta["Path"]).read_bytes())==meta["Hash"].lower()==BINARY
+    assert digest(Path(meta["Path"]).read_bytes())==meta["Hash"].lower()==binary
 
 
 def samples():
@@ -83,10 +83,10 @@ def launches():
                 yield parts,window,i,key
 
 
-def counters():
+def counters(version=73,binary=BINARY):
     for bits in (4,5):
-        base = Path(f"profiles/v73-strip-{bits}")
-        identity(base)
+        base = Path(f"profiles/v{version}-strip-{bits}")
+        identity(base,binary)
         assert json.loads(base.with_suffix(".args").read_bytes())==["73",str(bits)]
         units,*rows = read(Path(str(base)+"-raw.csv"))
         assert units["gpu__time_duration.sum"]=="ns" and len({r["Process ID"] for r in rows})==1
