@@ -142,6 +142,10 @@ For [four-chunk expert windows](docs/FOUR_CHUNKS.md), keep the attention and rec
 
 Keep [the wheel mirror investigation](benchmarks/README.md#wheel-mirror-incident) out of tuning. Freeze the source files before the first reply. Regenerate each of the five tool results from the preceding reply, then check all six answers with `python tools/mirror70.py`. Use `python tests/wheels_case_test.py` for the tool adapter and `python tools/reference70.py` to check the separate v57 outputs. Never run generated code to grade proposed edits.
 
+For the [v71 fused panel](docs/FUSED_PANEL.md), keep a four-chunk control on the same binary. Use `fusion_window` to check the three list boundaries and every active panel and down value. Test the compact and activation changes alone and together. Include the cost of the extra Q4_K tail staging. Check both permanent and swept weight addresses. Run `python tools/fusion71.py` and `python tools/span71.py` for the probes. Keep wider Q8 position spans in tests.
+
+Use `draft_mma --engine-shapes` for [stock Tensor Core profiling](docs/TENSOR_RATE.md). Separate live draft ranges from diagnostic proposal replay. Run `python tools/tensor71.py` for the offline checks. For changes to [graph lifetime](docs/PREFILL_GRAPHS.md), synchronize after prompt evaluation and checkpoint copies. Keep destruction time inside prefill. Compare immediate free bytes with the lowest reply-boundary reading. Run `python tools/retire72.py` for the fixed pilot. Preserve all failed guard checks and repeat from an empty state with a fresh label.
+
 For the [paired-load experiments](docs/PAIRED_LOADS.md) use the standalone `pair_words` and `joint_window` targets. Run `python tools/basalt70.py` to check the timings and original instruction fingerprints. Use the same executable with `-Q8Pairs` off and on, keep `-ZipQ8` enabled and hold all other options fixed. Leave probe-only repacking and joint output layouts out of production dispatch.
 
 ## Repository operations

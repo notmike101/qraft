@@ -148,6 +148,26 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v72 prefill graph lifetime
+
+[Source for this experiment](https://github.com/notmike101/qraft/commit/4f8ecb49d1e289e4cb61e801bea142fad6285b1e) · [Decision](../docs/PREFILL_GRAPHS.md) · [Process order](v72-attempts.csv) · [Timing and free VRAM](v72-trials.csv)
+
+Use the [v71 setup](#v71-activated-expert-panels) with the same v69 fixed arguments, 26,624-row draft and full target vocabulary. Use a separate build directory for the new executable. Keep both four-chunk scheduling and fusion on. These names illustrate the two orders. As usual, replace the labels for new runs. Each process starts fresh and runs seeds 16 through 21. Run one at a time.
+
+```powershell
+cmake -S . -B build/replay72 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/replay72 --parallel 2 --target spec150
+$env:QWEN_EXE = (Resolve-Path build/replay72/spec150.exe).Path
+$env:QRAFT_CLOCK_LOG = '1'
+$opts = @(Get-Content benchmarks/v69-fixed.args) + '--four-chunks' + '--fused-panel'
+python tools/spec150.py newretire72 @opts --retire-prefill
+python tools/spec150.py newkeep72 @opts
+python tools/spec150.py newkeep72b @opts
+python tools/spec150.py newretire72b @opts --retire-prefill
+```
+
+Run `python tools/retire72.py` to audit the published rows, [clock samples](v72-clocks.csv), [event summaries](v72-clock-summary.csv), [hardware](v72-hardware.csv), [width costs](v72-rounds.csv) and [chunk boundaries](v72-chunks.csv). Compare the two free-memory readings at destruction with the later free memory at **every** reply. The [capacity](v72-capacity.csv) and [route count](v72-six.csv) screen uses the archived full review router trace. Run `python tools/window72.py` to check that arithmetic without the private trace.
+
 ## v71 activated expert panels
 
 [CUDA implementation](https://github.com/notmike101/qraft/commit/ede65efb7a0d7d1de87bb3acc85d6ce50043d56a) · [Study](../docs/FUSED_PANEL.md) · [All measured requests](v71-trials.csv) · [Start times](v71-attempts.csv) · [Settings](v71-settings.csv)

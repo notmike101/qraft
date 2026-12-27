@@ -20,6 +20,14 @@ Recalculate the [published](../benchmarks/coding150k.csv) [time budgets](../benc
 - Follow-up speed counts all 2,979 visible tokens on turns two through four. Divide by summed request-start to last-token time, including processing tool results and waiting for the first token. The budget is **14.895 s**, down from 20.722 s. Follow-up time overlaps generation time.
 - Keep the 150K exercise and the realistic conversations separate. Show the minimum, median, spread and individual rates, fresh and warm TTFT, p50/p95 token gaps, slowest 64-interval window and full-process rate. Exclude hidden work and rejected drafts from visible output counts.
 
+## v71 and v72 checkpoint
+
+[Writing the activated panel directly](FUSED_PANEL.md) reduced exclusive gate work by 0.925 seconds across the four profiled review sweeps. The unprofiled review fell from 172.714 to 169.255 seconds in two matched pairs. Full process time fell from 214.721 to 211.345 seconds. The fused runs had higher GPU clocks. At 150K prefill grew from 130.198 to 130.743 seconds with lower clocks. Nine wider Q8 kernels lost their end-to-end projection comparisons after packing and tails.
+
+Review generation reached 192.203 tok/s with 148.777 on follow-ups. Fixed generation reached 314.213 tok/s, with two replies below 300. The [second-choice simulation](FUSED_PANEL.md#would-a-second-draft-choice-help) saved rounds but added an estimated 591 ms. [Stock Tensor Core profiling](TENSOR_RATE.md) found 1.544 seconds of BF16 work inside live draft ranges. Verification alone took 20.575 seconds against 15.037 seconds available for the whole generation target.
+
+One fixed control [stopped at the VRAM guard](../benchmarks/v71-exclusions.csv). Its complete rerun and all other completed starts cleared the guard. The [graph lifetime test](PREFILL_GRAPHS.md) raised minimum free memory at fixed reply boundaries by 44 MiB twice. It missed the generation gates at 315.895 pooled and 299.933 worst. No change to the minimum is under consideration. Keep v57 and v4-slim as the qualified reference and fallback.
+
 ## v70 checkpoint
 
 [Paired Q8 reads](PAIRED_LOADS.md) won on isolated 2,048-input projections. The six-run wheel mirror comparison saw a 1.56 s regression and a 0.24 s improvement relative to the standard four-chunk dispatch. The mean prefill cost increased by 0.66 s. The Q8 switch stays off. The new incident is independent of the frozen fixed, review and near-capacity qualification tests. It counts toward none of those gates.

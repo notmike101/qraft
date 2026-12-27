@@ -1,0 +1,7 @@
+case,plan,permanent,counts,sweeps,groups,singles,spare_bytes
+fixed,four,91,269 195 121,3,5510,190,
+fixed,six_external,85,269 189 125 2,4,3610,570,
+fixed,six_delayed,88,269 192 124,3,3648,342,425472
+agent,four,91,269 245 170 67,4,7068,266,
+agent,six_external,85,269 239 169 74,4,4674,494,
+agent,six_delayed,88,269 242 170 70,4,4674,494,425472
