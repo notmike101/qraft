@@ -148,6 +148,7 @@ def summary(name, *, persist=True):
                   pair_routes="--pair-routes" in meta["args"],
                   route_window="--route-window" in meta["args"],
                   group_delta="--group-delta" in meta["args"],
+                  eight_heads="--eight-heads" in meta["args"],
                   zip_down="--zip-down" in meta["args"],
                   zip_q8="--zip-q8" in meta["args"],
                   shape_q8="--shape-q8" in meta["args"],

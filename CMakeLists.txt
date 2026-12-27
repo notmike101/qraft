@@ -35,6 +35,9 @@ add_executable(experts EXCLUDE_FROM_ALL tests/experts.cu)
 target_compile_options(experts PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 add_executable(relocate EXCLUDE_FROM_ALL tests/relocate.cu)
 add_executable(batches EXCLUDE_FROM_ALL tests/batches.cu)
+add_executable(edge_attention EXCLUDE_FROM_ALL tests/edge_attention.cu)
+target_compile_options(edge_attention PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+
 add_executable(full_heads EXCLUDE_FROM_ALL tests/full_heads.cu)
 target_compile_options(full_heads PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 

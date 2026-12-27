@@ -25,6 +25,10 @@ PAIRS = trials62.Series(66,RUNS,BINARY,trials65.BINARY,source,("--group-delta",)
                         (*trials65.PAIRS.inherited,"--route-window"))
 
 
+def validate(name,agent,enabled):
+    return trials62.validate(name,agent,enabled,PAIRS)
+
+
 if __name__=="__main__":
     if not __debug__:
         raise SystemExit("enable assertions")

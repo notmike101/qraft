@@ -126,7 +126,7 @@ int main(int argc, char **argv) try {
     bool profile = false, adaptive = false, split = false, vectorHead = false, phase = false, rank = false;
     string promptText, promptTrace, auditPath, drawPath, choicePath, pagePath, session;
     int Prefix = 150000, Reserve = 512, suffix = 512;
-    bool pairRoutes = false, routeWindow = false, groupDelta = false;
+    bool pairRoutes = false, routeWindow = false, groupDelta = false, eightHeads = false;
     bool residualQ8 = false, narrowQ8 = false;
     bool tailSkip = false, wideQ4 = false, zipQ8 = false, zipDown = false;
     bool shapeQ8 = false, packMix = false, packOutput = false, warpCombine = false;
@@ -171,6 +171,10 @@ int main(int argc, char **argv) try {
         if (s == "--lane-selector" || s == "--check-selector") {
             laneSelector = true;
             checkSelector |= s == "--check-selector";
+            continue;
+        }
+        if (s == "--eight-heads") {
+            eightHeads = true;
             continue;
         }
         if (s == "--group-delta") {
@@ -784,6 +788,10 @@ int main(int argc, char **argv) try {
     e.quadRoutes = quad;
     e.vectorExperts = vectorExperts;
     e.relocate = phase;
+    require(!eightHeads || fastAttention, "eight query heads need --fast-attn");
+    e.eightHeads = eightHeads;
+    if (eightHeads)
+        fprintf(stderr, "eight_heads=1\n");
     e.fastAttention = fastAttention;
     e.hcVectors = hcVec;
     e.blockSelect = e.bankMode = e.fusedHc = e.fusedExperts = e.wide = e.directKernels = e.tileKV = true;

@@ -1,5 +1,6 @@
 #pragma once
 #include "scatter.cuh"
+#include "eight_heads.cuh"
 // For a complete sparse split each warp owns eight keys and four query
 // heads. Scatter the 32 independent dots without changing the XOR tree.
 // The four rows of one selected KV block are always consecutive.
@@ -106,7 +107,15 @@ __global__ void attendTile(const Input *in, C q, Cache c, const int *ids, F part
     if (start >= end)
         return;
     C query = q + t * 8192 + h * 512;
-    if constexpr (Fast) {
+    if constexpr (Fast == 4) {
+        // The last incomplete split and the dense prefix still use
+        // the original per-row source() and softmax computation below.
+        static_assert(H == 8);
+        if (n > 2051 && start < 2048) {
+            qsa_heads::fullBlock<16, false, true>(q, c.kv, ids, partial, chunks);
+            return;
+        }
+    } else if constexpr (Fast) {
         static_assert(H == 4);
         if (n > 2051 && start < 2048) {
             fullSplit<(Fast & 1) != 0, Unroll, (Fast & 2) != 0>(
