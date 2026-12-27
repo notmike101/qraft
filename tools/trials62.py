@@ -43,6 +43,12 @@ class Series:
     writer: Callable[[str,list],None]
     inherited: tuple = ()
     schedule: Callable = None
+    reference_version: int = None
+    control_schedule: Callable = None
+
+    @property
+    def previous(self):
+        return self.reference_version or self.version-1
 
     @property
     def changes_policy(self):
@@ -90,7 +96,8 @@ def validate(name, agent, enabled, series=SKIPS):
             assert report[key]==enabled
     assert signatures(root,"tail_skip=")==(["tail_skip=1"] if tail else [])
     compare([prior,name],agent=agent,ignore=series.flags,draft_rows={prior:26624,name:26624})
-    planned = series.schedule(agent).logs if enabled and series.schedule else {}
+    schedule = series.schedule if enabled else series.control_schedule
+    planned = schedule(agent).logs if schedule else {}
     for key in ("shape_q8=", "zip_q8=", "zip_down=", "draw_weight=", "wide_q4=", "future_sweep ",
                 "draft_shadow=", "sweep_space=", "expert_cache ", "cached=", "four_windows="):
         assert signatures(root,key)==planned.get(key,signatures(old,key)), key
@@ -169,7 +176,7 @@ def check(series=SKIPS):
     rows,events,samples,chunks,waits = [read(B/f"v{series.version}-{suffix}.csv") for suffix in
         ("trials","rounds","hardware","chunks","waits")]
     plans = read(B/"v62-tails.csv")
-    prior_rows = read(B/f"v{series.version-1}-trials.csv")
+    prior_rows = read(B/f"v{series.previous}-trials.csv")
     assert len(rows)==sum(4 if agent else 6 for _,agent,_ in series.runs)
     assert len(set(r["pid"] for r in rows))==len(series.runs)
     assert len(samples)==len(series.runs)*2 and len(waits)==3*sum(a for _,a,_ in series.runs)
@@ -226,8 +233,9 @@ def check(series=SKIPS):
                      r["policy"]==("guard" if tail else "control") and r["chain"]=="1"]
             print(name,i,"predicted/actual skips and rounds",plan["skips"],row["skips"],plan["rounds"],row["rounds"])
         ends = [68864,132352,176128,192256,192384,192574] if agent else [68864,119552,149760,150000]
-        if enabled and series.schedule:
-            ends = series.schedule(agent).ends
+        schedule = series.schedule if enabled else series.control_schedule
+        if schedule:
+            ends = schedule(agent).ends
         assert [int(c["pos"]) for c in group(chunks)]==ends
         times = [0]+[float(c["time"]) for c in group(chunks)]+[float(data[0]["prefill_ms"])/1000]
         assert all(x<y for x,y in zip(times,times[1:]))

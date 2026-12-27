@@ -70,7 +70,7 @@ def check(series=PAIRS, failed=()):
         assert first["pid"]==item["pid"] and abs(float(first["process_s"])-wall)<.00001
     for table,fields in [("rounds",("run","width","rounds","accepted")),
                          ("waits",("evaluated","known_rows")),("chunks",("pos",))]:
-        old = read(B/f"v{v-1}-{table}.csv")
+        old = read(B/f"v{series.previous}-{table}.csv")
         current = read(B/f"v{v}-{table}.csv")
         def select(items, label):
             return [tuple(r[k] for k in fields) for r in items if r["label"]==label]

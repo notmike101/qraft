@@ -70,14 +70,14 @@ def export():
         save("verification",exclusive_time(db,nodes))
 
 
-def check():
-    identity = {r["item"]:r for r in read(B/"v69-checks.csv")}
-    assert identity["engine"]["sha256"]==BINARY
-    for r in read(B/"v68-checks.csv"):
+def check(version=69, previous=68, binary=BINARY, fused=False):
+    identity = {r["item"]:r for r in read(B/f"v{version}-checks.csv")}
+    assert identity["engine"]["sha256"]==binary
+    for r in read(B/f"v{previous}-checks.csv"):
         if r["item"]!="engine":
             assert identity[r["item"]]==r
-    assert read(B/"v69-audit.csv")==read(B/"v68-audit.csv")
-    data = read(B/"v69-sweeps.csv")
+    assert read(B/f"v{version}-audit.csv")==read(B/f"v{previous}-audit.csv")
+    data = read(B/f"v{version}-sweeps.csv")
     expected = plan(True)
     stops = expected.ends[:-2]
     assert len(data)==4
@@ -85,28 +85,34 @@ def check():
         assert int(row["start_token"])==begin and int(row["chunks"])*256==end-begin
         assert 0<int(row["busy_ns"])<=int(row["span_ns"])
         assert int(row["h2d_overlap_ns"])+int(row["h2d_outside_ns"])==int(row["h2d_ns"])
-    for v in (68,69):
+    for v in (previous,version):
         spans = read(B/f"v{v}-sweeps.csv")
         shape = read(B/f"v{v}-shapes.csv")
         costs, calls = Counter(),Counter()
         for r in shape:
             costs[r["kernel"]]+=int(r["elapsed_ns"])
             calls[r["kernel"],int(r["grid_y"])]+=int(r["calls"])
-        if v==69:
-            # Two long kernels for each of gate/up. One regular down launch.
-            assert calls["routedTile",1120]==4*expected.windows
+        if v==version:
+            if fused:
+                # Each window emits exactly one pair grid, one single
+                # grid and one tail grid, plus one compact list.
+                assert calls["compact",1]==calls["panelProjection",560]==expected.windows
+                assert calls["panelProjection",256]==2*expected.windows
+                assert not calls["routedTile",1120] and not calls["activateDown",2496]
+            else:
+                assert calls["routedTile",1120]==4*expected.windows
             assert calls["matrixExpert",1120]==expected.windows
             assert not calls["routedTile",608]
         print(v,"sweeps s, kernel union s, H2D GB, outside s, D2D GB",
               [round(sum(int(r[k]) for r in spans)/1e9,4) for k in
                ("span_ns","busy_ns","h2d_bytes","h2d_outside_ns","d2d_bytes")])
         print(v,"summed s",[(key,round(costs[key]/1e9,4)) for key in
-              ("routedTile","matrixExpert","stageGate","activateDown","zippedPrompt","deltaGroup","attendTile")])
-    targets = read(B/"v69-targets.csv")
+              ("compact","panelProjection","routedTile","matrixExpert","stageGate","activateDown","zippedPrompt","deltaGroup","attendTile")])
+    targets = read(B/f"v{version}-targets.csv")
     assert len(targets)==2429
-    for a,b in zip(targets,read(B/"v68-targets.csv"),strict=True):
+    for a,b in zip(targets,read(B/f"v{previous}-targets.csv"),strict=True):
         assert all(a[k]==b[k] for k in ("turn","step","width","nodes"))
-    kernels = read(B/"v69-verification.csv")
+    kernels = read(B/f"v{version}-verification.csv")
     for width in WIDTHS:
         parts = [r for r in kernels if int(r["width"])==width]
         rounds = [r for r in targets if int(r["width"])==width]
