@@ -15,7 +15,9 @@
 #endif
 
 namespace {
-#ifdef PROMPT_SPAN
+#ifdef PROMPT_GRID
+constexpr int arms = 10, copies = 4, passes = 10;
+#elif defined(PROMPT_SPAN)
 constexpr int arms = prompt_span::arms, copies = 4, passes = 10;
 #elif defined(PAIR_WORDS)
 constexpr int arms = pair_words::arms, copies = 4, passes = 10;
@@ -70,7 +72,25 @@ void compare(Tensor t, const string &key, int batch, int seed, int profile) {
     prefill.staticQ8 = prefill.shapeQ8 = prefill.batchQ8 = true;
     auto run = [&](int arm, int plane) {
         t.gpu = planes[plane];
-#ifdef PROMPT_SPAN
+#ifdef PROMPT_GRID
+        // Arms 0-7 differ only in grid geometry. Keep the same column,
+        // row and reduction tile. The last two change warps per block
+        // while preserving 64 rows per stripe.
+        switch (arm) {
+#define GRID(I,S) case I: zipProjection<N,4,4,16,4,3,S>(nullptr,t.gpu,x,y,panel,m,batch); break
+            GRID(0,4);
+            GRID(1,1);
+            GRID(2,2);
+            GRID(3,8);
+            GRID(4,16);
+            GRID(5,32);
+            GRID(6,64);
+            GRID(7,128);
+#undef GRID
+            case 8: zipProjection<N,4,4,16,4,6,8,false,N,64>(nullptr,t.gpu,x,y,panel,m,batch); break;
+            case 9: zipProjection<N,4,4,16,4,1,2,false,N,256>(nullptr,t.gpu,x,y,panel,m,batch); break;
+        }
+#elif defined(PROMPT_SPAN)
         prompt_span::run<N>(arm,t.gpu,x,y,panel,m,batch);
 #elif defined(PAIR_WORDS)
         pair_words::run<N>(arm,t.gpu,paired[plane],x,y,panel,m,batch);
