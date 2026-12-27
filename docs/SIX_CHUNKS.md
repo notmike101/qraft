@@ -63,3 +63,20 @@ The three largest dense projection shapes together cost 49.42 summed GPU seconds
 | Output | −0.374% | −0.438% | +13.746% | +14.150% |
 
 For 256 positions all widths from eight to 128 stripes regressed in median time. Single-stripe gains were at most 0.359% across both lengths. [Nsight Compute](../benchmarks/v75-compute.csv) found 168 registers per thread in both Gated DeltaNet kernels. Their projection times were 1,078.88 and 1,079.01 µs. FMA activity was 70.46% and 70.48% of sustained peak, with 5.30% and 5.31% of active warp cycles waiting on the long scoreboard. The grid change did little to the instruction mix. **Keep the current launch geometry.** These tests provide no evidence for changing the engine or for a speedup in a full request.
+
+## Why a faster prefill does little for streaming
+
+[Verification accounting](../benchmarks/v74-narrow.csv) covers the Gated DeltaNet and attention inputs and the full target vocabulary projection. For each round, count one read of each packed weight, including its block metadata. Divide by the **summed** kernel time, since using exclusive time for an overlapped kernel would inflate the implied bandwidth. This measures logical reuse. It cannot measure physical DRAM or PCIe traffic. The source shapes are in [the input dispatch](../src/engine.cuh), [joint projection](../src/panel.cuh) and [vocabulary study](TILED_HEAD.md).
+
+| Width | Rounds | Input µs per round | Vocabulary µs per round | Input plus vocabulary µs per evaluated row |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 944 | 1,225 | 470 | 1,695 |
+| 2 | 889 | 1,281 | 479 | 880 |
+| 3 | 241 | 1,294 | 541 | 612 |
+| 4 | 143 | 1,401 | 615 | 504 |
+| 6 | 136 | 1,507 | 823 | 388 |
+| 8 | 76 | 1,899 | 944 | 355 |
+
+At width one, the Gated DeltaNet input alone implies 831 GB/s of logical weight traffic. The output head implies 888 GB/s. Width two processes another row for just 65 µs more summed time across these projections. That saving only matters if the row is useful. An additional proposal can also require more routing, expert loads, state, sampling and draft work.
+
+Widths one and two account for 2.610 TB of logical weights across these projections. The summed cost was 3.1634 s in v71 and 3.1647 s in v74. In the v74 trace only 2.7639 s ran without another verification kernel active. For example, the width-one attention input had 240.8 ms of kernel time but just 0.36 ms alone. Even halving the duration of the exclusive portions would save only 1.38 s if all other intervals stayed fixed. A useful next experiment must account for **how often** the target visits these weights per committed token. Compare the draft cost and whole verification times before extending a round.
