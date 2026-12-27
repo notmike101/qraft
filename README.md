@@ -14,6 +14,10 @@ On the measured system, v57 streamed **316.32 visible tokens/s** on a fixed 150,
 
 ### Next performance goal
 
+[Overlapping CPU preparation with GPU transfers](docs/HOST_OVERLAP.md) averaged **132.80 seconds at 150K** and **177.82 seconds on the 74-file review**. The two review sessions finished 1.53 and 1.90 seconds sooner than matched four-head controls. The fixed result varied by order. The review streamed at **191.98 tok/s**, with **148.57 tok/s** on follow-ups including waits. Fixed replies pooled 313.51 tok/s with two below 300. These remain experiments. Use [the resource settings](benchmarks/README.md#v68-host-packing-and-transfer-overlap) to choose a worker count or raise minimum free RAM and VRAM.
+
+[Clock measurements on this 3090](docs/DEVICE_CLOCKS.md) found P2 in every sampled prefill window. Only six of 2,420 samples reported idle, while 2,403 reported software thermal slowdown. After [six tool pauses](docs/DEVICE_CLOCKS.md#returning-from-tool-waits) of 2–30 seconds, follow-up TTFT averaged 1.629 s against 1.672 s on the ordinary runs. The driver profile, power and thermal controls were unchanged.
+
 [Sharing sparse attention reads across eight heads](docs/EIGHT_HEADS.md) saved 0.51 seconds of 150K prefill. The review got slower in one order and faster in the other, with a mean difference of only **0.02 seconds over the whole session**. One fixed control stopped at the 640 MiB headroom check. The [trial record](benchmarks/README.md#v67-eight-head-sparse-attention) includes the failure and the complete repeat. Keep the four-head implementation for the next comparison.
 
 [Grouping two recurrent state rows](docs/RECURRENT_PREFILL.md) cut mean prefill from **135.58 to 133.14 seconds** at 150K and from **182.48 to 178.10 seconds** on the 74-file review. The review finished 4.62 seconds sooner on average. Agent streaming reached **191.92 tok/s** and follow-ups including waits reached **148.29 tok/s**. Fixed generation slipped to 313.39 tok/s. Two replies missed the 300 tok/s floor, so `--group-delta` stays experimental. All [eight independent starts](benchmarks/README.md#v66-recurrent-prefill) matched the reference output.

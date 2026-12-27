@@ -1,4 +1,5 @@
 """Launch exactly one local CLI, sample its WDDM process counters and GPU clocks."""
+import csv
 import ctypes as c,subprocess as sp,time,json,hashlib,sys,pathlib,statistics,os,datetime
 from ctypes import wintypes as w
 P=pathlib.Path
@@ -28,6 +29,17 @@ class Counter:
             return sum(values) if values else None
         return [read(h) for h in self.cs]
 def smi(*args):return sp.check_output(['nvidia-smi',*args],text=True)
+def numeric_samples(folder):
+    sample_file = folder/'clocklog.csv'
+    columns = 9
+    # Keep the complete read-only samples and the original numeric
+    # format for existing scripts. One monitor in either configuration.
+    with sample_file.open(newline="") as source, (folder/"gpu.csv").open("w",newline="") as dest:
+        writer = csv.writer(dest)
+        for row in csv.reader(source):
+            if len(row) >= columns:
+                writer.writerow(row[:columns])
+
 def run(name,opts,on_poll=None):
     folder=P('results')/name
     folder.mkdir()
@@ -42,7 +54,6 @@ def run(name,opts,on_poll=None):
     from host_samples import HostSamples
     fields='timestamp,memory.used,utilization.gpu,temperature.gpu,power.draw,clocks.sm,clocks.mem,pcie.link.gen.current,pcie.link.width.current'
     events = os.getenv("QRAFT_CLOCK_LOG") == "1"
-    columns = len(fields.split(","))
     if events:
         fields += (",pstate,clocks_event_reasons.gpu_idle,clocks_event_reasons.sw_power_cap"
                    ",clocks_event_reasons.sw_thermal_slowdown,clocks_event_reasons.hw_thermal_slowdown"
@@ -81,13 +92,7 @@ def run(name,opts,on_poll=None):
             samples.close()
     (folder/'identity.json').write_text(json.dumps(info,indent=2))
     if events:
-        # Keep the complete read-only samples and the original numeric
-        # format for existing scripts. One monitor in either configuration.
-        with sample_file.open(newline="") as source, (folder/"gpu.csv").open("w",newline="") as dest:
-            writer = csv.writer(dest)
-            for row in csv.reader(source):
-                if len(row) >= columns:
-                    writer.writerow(row[:columns])
+        numeric_samples(folder)
     (folder/'after.txt').write_text(smi())
     print(info)
     for line in (folder/'log.txt').read_text().splitlines():

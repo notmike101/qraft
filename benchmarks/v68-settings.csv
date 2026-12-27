@@ -1,0 +1,9 @@
+label,workers,host_overlap,vram_mib,ram_mib
+v68-base68,8,0,640,16384
+v68-overlap68,8,1,640,16384
+agent68-cache-overlap68,8,1,640,16384
+agent66-cache-base68,8,0,640,16384
+agent66-cache-base68b,8,0,640,16384
+agent68-cache-overlap68b,8,1,640,16384
+v68-overlap68b,8,1,640,16384
+v68-base68b,8,0,640,16384

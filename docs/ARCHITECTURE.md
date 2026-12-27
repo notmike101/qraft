@@ -58,6 +58,8 @@ With `--route-window` the [two-chunk path](EXPERT_WINDOWS.md) also keeps selecte
 
 [`--eight-heads`](EIGHT_HEADS.md) is an optional extension of `--fast-attn` for the verifier. [One block per group of eight query heads](../src/eight_heads.cuh) processes each complete sparse split of 64 positions. It shares KV reads, keeps each head's reduction separate and writes the existing 258-float partial record. The dense prefix and final one to three positions use the [general path](../src/attention_tile.cuh). The switch applies before graph capture and leaves page selection and the final combine operation unchanged.
 
+[`--host-overlap`](HOST_OVERLAP.md) assigns every expert address in the original order. It then packs resident planes first and allows PCIe transfers to drain while CPU workers pack the host-only layers. Each transferred range is immutable after packing. During prefill the first bank copy can run beside CPU input gathering. The compute stream always waits for both transfers. [HostBudget](../src/host_budget.h) controls minimum available memory. The layer planner can move whole layers to host backing when the device reserve increases. Every selected expert still executes. The ordinary CLI keeps its original order and limits.
+
 ## 3. Move from prefill to decode
 
 The v32 fixed experiment processes prompt chunks of 256 positions and groups work into layer sweeps. [CPU packers](../src/host_pack.h) arrange quantized weights for the GPU. Temporary allocations can be borrowed during prefill and returned before the draft runs. [Relocation](../src/relocate.cuh) then changes the placement of the experts and prompt pages.

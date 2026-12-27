@@ -148,6 +148,60 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v68 host packing and transfer overlap
+
+[Implementation](https://github.com/notmike101/qraft/commit/c68715fa2716d9e86da3bd8ece03385aec1a9988) · [Results and controls](../docs/HOST_OVERLAP.md) · [Performance targets](../docs/PERFORMANCE_GOAL.md)
+
+The standalone verifier supports these optional resource settings. Sizes are whole MiB. Memory settings are minimum free capacity checked at specific points. They do not reserve physical memory from other applications.
+
+| Native flag | Agent PowerShell parameter | Default in this comparison | Meaning |
+| --- | --- | ---: | --- |
+| `--host-workers` | `-HostWorkers` | 8 | Use 1–20 worker threads for loading, CPU layout conversion and prompt row gathering. |
+| `--min-free-vram-mib` | `-MinFreeVramMiB` | 640 | Minimum CUDA memory remaining after setup, after the first verification round of each reply and at reply end. Larger values also affect layer placement and padding. |
+| `--min-free-ram-mib` | `-MinFreeRamMiB` | 16,384 | Leave this much physical RAM above expert backing and KV requirements when sizing host storage. Check free RAM again after setup and each reply. |
+| `--host-overlap` | `-HostOverlap` | Off | Submit resident planes first and begin the first expert bank transfer before CPU input gathering. Requires parallel host packing and a fresh future-KV sweep. |
+
+Keep the existing pre-launch requirement of an idle GPU with at least 23,000 MiB free. Stronger limits can change capacity and performance or reject a run. Check the logs before comparing settings. The frozen comparison keeps the CPU team, memory floors, context, weights and all decode options identical.
+
+Recheck the tracked tables offline with assertions enabled.
+
+```powershell
+python tools/stage68.py
+python tools/session68.py
+python tools/trials68.py
+python tools/clocks68.py
+python tools/gaps68.py
+python tools/resume68.py
+```
+
+[Loader trials](v68-stage.csv) cover worker counts and placement orders. [Profiler setup](v68-setup.csv) and [copy timing](v68-overlap.csv) are independent of these unprofiled runs. The full diagnostic also records [file hashes](v68-checks.csv), [draws](v68-audit.csv), [sweeps](v68-sweeps.csv), [shapes](v68-shapes.csv), [target steps](v68-targets.csv) and [verification](v68-verification.csv). The integrated trials track [starts](v68-attempts.csv), [limits](v68-settings.csv), [replies](v68-trials.csv), [chunk timing](v68-chunks.csv), [widths](v68-rounds.csv), [follow-up waits](v68-waits.csv) and [resources](v68-hardware.csv). Keep raw inputs and output histories on the workstation.
+
+Use an x64 developer shell. Apply the setup assignments through [v67](#v67-eight-head-sparse-attention) for `$common` and `$opts` including `--group-delta`, skipping all prior launches. Use fresh labels. Run the GPU checks, loading probes and model processes one at a time.
+
+```powershell
+cmake -S . -B build/host68 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/host68 --parallel 2 --target spec150 host_stage host_budget verify draw_policy host_workers selector_test sparse
+ctest --test-dir build/host68 -R '^(verify|host_budget|host_workers|selector_test|draw_policy|sparse)$' --output-on-failure
+.\build\host68\host_stage.exe 8 13 0
+.\build\host68\host_stage.exe 8 13 1
+$common.Candidate = 'build/host68/spec150.exe'
+$env:QWEN_EXE = (Resolve-Path $common.Candidate).Path
+$env:QRAFT_CLOCK_LOG = '1'
+python tools/spec150.py new-base68 @opts
+python tools/spec150.py new-overlap68 @opts --host-overlap
+.\tools\bench-agent.ps1 @common -Tag newoverlap68 -HostOverlap
+.\tools\bench-agent.ps1 @common -Tag newbase68
+.\tools\bench-agent.ps1 @common -Tag newbase68b
+.\tools\bench-agent.ps1 @common -Tag newoverlap68b -HostOverlap
+python tools/spec150.py new-overlap68b @opts --host-overlap
+python tools/spec150.py new-base68b @opts
+Remove-Item Env:QRAFT_CLOCK_LOG
+```
+
+The two `host_stage` examples use eight workers, 13 host layers and both load orders. For the complete order see `PLAN` in [the probe checker](../tools/stage68.py). Timing stops before the independent layout and device readback check. The probe omits generation, tokenizer, prompt, draft and graph storage. The archive export commands are tied to the original local binaries and captures.
+
+[Clock and idle investigation](../docs/DEVICE_CLOCKS.md) covers the [500 ms samples](v68-clocks.csv), [phase summaries](v68-clock-summary.csv), [submission and copy times](v68-uploads.csv), [gaps between activities](v68-gaps.csv), [delayed tool windows](v68-pauses.csv) and [resumed replies](v68-resumes.csv). The optional clock logger requires support for NVIDIA clock event counters. Leave the environment variable unset on a device without these counters. Use a fresh shell for the example so the cleanup affects only this run. Deliberate tool delays are always outside the standard timing comparison.
+
 ## v67 eight-head sparse attention
 
 See the [engine change](https://github.com/notmike101/qraft/commit/6b1f7241f4e2f6f9960872a440dd537618d5397c) and [review measurements](../docs/EIGHT_HEADS.md). Recheck the tracked files offline with assertions enabled.

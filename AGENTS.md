@@ -134,6 +134,10 @@ For [grouped recurrence](docs/RECURRENT_PREFILL.md), run `python tools/trials66.
 
 For [eight-head sparse attention](docs/EIGHT_HEADS.md), run `python tools/edges67.py`, `python tools/session67.py` and `python tools/trials67.py`. Use `edge_attention` for the production splits and combine modes. Include the dense transition, incomplete last block, a three-position verification batch and 262,144 positions. Check the selected blocks and page fills independently of the attention output values. Compare sustained runs after checking the actual register footprint and occupancy. Preserve the four-head control.
 
+For [host scheduling](docs/HOST_OVERLAP.md), compare the same worker count and minimum memory settings in both arms. The loader probe `host_stage` checks the entire backing store and reads all resident expert planes back after timing. Run `python tools/stage68.py`, `python tools/session68.py` and `python tools/trials68.py` for the public records. The `host_budget` CPU test verifies floors and every possible layer split. Preserve at least 640 MiB free on device and 16 GiB of available physical RAM beyond host storage requirements.
+
+For [clock and idle analysis](docs/DEVICE_CLOCKS.md), set `QRAFT_CLOCK_LOG=1` only for the measurement process. Separate NVIDIA's performance state, idle flag, clock limits and counter differences. Check `python tools/clocks68.py`, `python tools/gaps68.py` and `python tools/resume68.py`. Tool-delay probes are independent diagnostics. Keep both the full wall time and the time from the actual input signal to first token. Never use a busy loop or a driver change to hide an idle delay in a benchmark.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.
