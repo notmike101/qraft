@@ -148,6 +148,8 @@ Use `draft_mma --engine-shapes` for [stock Tensor Core profiling](docs/TENSOR_RA
 
 For the [six-chunk probe](benchmarks/README.md#v73-delayed-expert-tails), compare equal 3,072-position strips, including list construction, tail staging and down. Check every ranked output and both orders. Use `python tools/window72.py` for capacity and `python tools/strip73.py` for recorded measurements. A probe alone cannot establish a full-review improvement.
 
+For [six-chunk integration](docs/SIX_CHUNKS.md), use the same binary with fused four-chunk and six-chunk windows. Keep graph retirement on in both arms. Verify the delayed input lifetime and the 425,472-byte scratch remainder. Include single chunks when comparing stage times. Run `python tools/session74.py`, `python tools/account74.py`, `python tools/narrow74.py`, `python tools/isa74.py`, `python tools/counters74.py` and `python tools/trials74.py`. The v75 `prompt_grid` probe uses the three large Q8 shapes at both prompt lengths. Use `python tools/grid75.py` to check all nine variants against their control.
+
 For the [paired-load experiments](docs/PAIRED_LOADS.md) use the standalone `pair_words` and `joint_window` targets. Run `python tools/basalt70.py` to check the timings and original instruction fingerprints. Use the same executable with `-Q8Pairs` off and on, keep `-ZipQ8` enabled and hold all other options fixed. Leave probe-only repacking and joint output layouts out of production dispatch.
 
 ## Repository operations

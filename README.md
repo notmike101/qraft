@@ -18,7 +18,7 @@ On the measured system, v57 streamed **316.32 visible tokens/s** on a fixed 150,
 
 [Releasing 23 prefill graphs](docs/PREFILL_GRAPHS.md) raised the minimum free VRAM observed at 150K reply boundaries from **652 to 696 MiB** in both orders. The fixed-only trial pooled **315.895 tok/s** and one reply measured **299.933 tok/s**. Both missed the speed requirements. The 640 MiB guard is unchanged.
 
-[Six-chunk expert dispatch](docs/PREFILL_GRAPHS.md#four-and-six-chunks-on-equal-input) reduced median stage time by **3.42% on Q4_K and 3.56% on Q5_K** in a standalone CUDA test. It won 154 of 160 paired comparisons, with a 25.56% regression in the worst pair. Its effect on full requests is still unknown.
+[Six-chunk expert dispatch](docs/SIX_CHUNKS.md) averaged **128.86 seconds at 150K** and **167.54 seconds on the 192,574-token review**. In two opposite-order comparisons with the same fused four-chunk build, prefill improved by 0.70 and 2.66 seconds on average, respectively. The review also had about 1% higher GPU clocks. It streamed at **192.84 tok/s** with **149.05 tok/s** on follow-ups including waits. Fixed generation pooled **313.63 tok/s** with one reply below 300. This experiment preserves the output checks and stays opt-in. [The Q8 grid study](docs/SIX_CHUNKS.md#v75-q8-launch-geometry) found little improvement from changing launch order.
 
 [Stock RTX 3090 profiling](docs/TENSOR_RATE.md) found no BF16 or TF32 launches from the measured families in the four prefill sweeps. BF16 kernels in live draft ranges took 1.54 seconds per review. The largest draft weight matrix used 94.93% of sustained peak DRAM throughput in an isolated Nsight Compute test.
 

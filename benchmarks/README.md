@@ -148,6 +148,43 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v74 six-chunk expert dispatch
+
+[Study and memory layout](../docs/SIX_CHUNKS.md) · [Implementation](https://github.com/notmike101/qraft/commit/788a53f0d8c3c0d21833be639d68b660c824a965) · [Order](v74-attempts.csv) · [Per-request records](v74-trials.csv) · [Graph lifetime](v74-settings.csv)
+
+Use Developer PowerShell, the [v69 frozen inputs and `$common` options](#v69-four-chunk-expert-dispatch), and the same two shards and DFlash2 checkpoint. Run one standalone process at a time. Keep the six fixed seeds, all four review turns, eight host workers and memory floors in both arms. Each label below starts with empty state. Choose new labels if reusing a machine. The study ran the review pair, both fixed pairs in opposite orders and the reversed review pair.
+
+```powershell
+cmake -S . -B build/replay74 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/replay74 --parallel 2 --target spec150 group_span prompt_grid
+$common.Candidate = 'build/replay74/spec150.exe'
+$common.FourChunks = $true
+$common.FusedPanel = $true
+$common.RetirePrefill = $true
+$env:QWEN_EXE = (Resolve-Path $common.Candidate).Path
+$env:QRAFT_CLOCK_LOG = '1'
+$opts = @(Get-Content benchmarks/v69-fixed.args) + '--four-chunks' + '--fused-panel' + '--retire-prefill'
+.\tools\bench-agent.ps1 @common -Tag newsix74 -SixChunks
+.\tools\bench-agent.ps1 @common -Tag newfour74
+python tools/spec150.py newfour74 @opts
+python tools/spec150.py newsix74 @opts --six-chunks
+python tools/spec150.py newsix74b @opts --six-chunks
+python tools/spec150.py newfour74b @opts
+.\tools\bench-agent.ps1 @common -Tag newfour74b
+.\tools\bench-agent.ps1 @common -Tag newsix74b -SixChunks
+```
+
+- [Widths](v74-rounds.csv), [prompt progress](v74-chunks.csv), [first-token waits](v74-waits.csv), [resource samples](v74-hardware.csv), [clock readings](v74-clocks.csv), [summaries](v74-clock-summary.csv), [thermal windows](v74-thermal.csv) and [sampled board energy](v74-power.csv) come from the unprofiled processes. Run `python tools/trials74.py` to check them.
+- For the separate Nsight Systems capture, [engine, route and draw fingerprints](v74-checks.csv), [draw comparisons](v74-audit.csv), [sweeps](v74-sweeps.csv), [grids](v74-shapes.csv), [targets](v74-targets.csv) and [kernel times](v74-verification.csv) use the same inputs and outputs. Run `python tools/session74.py`. Run `python tools/narrow74.py` for [logical weight bandwidth](v74-narrow.csv) and `python tools/account74.py` for [disjoint durations](v74-timeline.csv), [ten-second samples](v74-periods.csv) and [dense shapes](v74-products.csv).
+- Rebuild `group_span` with the new engine and use the [strip profile commands](#v73-delayed-expert-tails). Run Compute Sanitizer with `--tool memcheck` on each format separately. Run `python tools/isa74.py` for [instruction checks](v74-instructions.csv) and `python tools/counters74.py` for [Nsight Compute counters](v74-compute.csv).
+- The checks without arguments run from the published tables. The scripts' `capture` and `export` modes require the original local archives, exact binary fingerprints and available tooling. Keep profiler and unprofiled processes separate.
+
+## v75 Q8 grid geometry
+
+[Results](../docs/SIX_CHUNKS.md#v75-q8-launch-geometry) · [CUDA event samples](v75-grid.csv) · [Paired changes](v75-summary.csv) · [Nsight Compute](v75-compute.csv)
+
+Use the `prompt_grid` target from the preceding build. It is an isolated experiment. Run `.\build\replay74\prompt_grid.exe 70`, then repeat with seeds 71, 72 and 73. For each of `blk.0.attn_qkv_gate.weight`, `blk.3.attn_q.weight` and `blk.0.ssm_out.weight`, profile arguments `71 <tensor> 2` with `--profile-from-start off --clock-control none` and [the projection counters](../tools/zip60.py). Run `python tools/grid75.py` for the CPU audit.
+
 ## v73 delayed expert tails
 
 [Design and measurements](../docs/PREFILL_GRAPHS.md#can-six-chunks-fit-without-another-transfer-sweep) · [Equal-length strips](v73-strip.csv) · [Paired medians](v73-strip-summary.csv) · [Code identities](v73-projections.csv) · [Nsight Compute counters](v73-compute.csv)

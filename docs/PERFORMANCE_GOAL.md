@@ -20,9 +20,15 @@ Recalculate the [published](../benchmarks/coding150k.csv) [time budgets](../benc
 - Follow-up speed counts all 2,979 visible tokens on turns two through four. Divide by summed request-start to last-token time, including processing tool results and waiting for the first token. The budget is **14.895 s**, down from 20.722 s. Follow-up time overlaps generation time.
 - Keep the 150K exercise and the realistic conversations separate. Show the minimum, median, spread and individual rates, fresh and warm TTFT, p50/p95 token gaps, slowest 64-interval window and full-process rate. Exclude hidden work and rejected drafts from visible output counts.
 
+## v74 and v75 checkpoint
+
+[Six chunks per routed group](SIX_CHUNKS.md#full-requests) reached 128.864 s and 167.535 s in two fresh starts per workload. The same-binary four-chunk controls averaged 129.568 s and 170.199 s. Both used fused activation and released the prefill graphs. Cold TTFT and wall time improved on both workloads. The six-chunk review streamed at 192.837 tok/s with 149.051 tok/s on follow-ups including waits. Fixed generation pooled 313.628 tok/s with one of twelve below 300. All [40 replies](../benchmarks/v74-trials.csv) matched their references. The minimum observed free VRAM was 680 MiB. Retain v57.
+
+[Counting all routed stages](SIX_CHUNKS.md#where-the-time-went) identified a 1.185 s reduction in exclusive expert work. SM clocks were also about 1% higher in the unprofiled six-chunk review pairs. The three large Q8 shapes still consumed 49.42 summed GPU seconds. [Nine launch variants](SIX_CHUNKS.md#v75-q8-launch-geometry) failed to produce a material gain in isolated tests.
+
 ## v73 checkpoint
 
-[Delayed expert tails](PREFILL_GRAPHS.md#four-and-six-chunks-on-equal-input) fit 1,536 positions in the existing scratch allocation in a standalone test. The six-chunk grids reduced median time for the measured stages by 3.42% on Q4_K and 3.56% on Q5_K against fused four-chunk controls. All ranked outputs matched across 160 schedules. The worst timing regression was 25.56%. The [raw records](../benchmarks/v73-strip.csv) contain no fresh-request or agent speed claim. Full engine integration and qualification remain open.
+[Delayed expert tails](PREFILL_GRAPHS.md#four-and-six-chunks-on-equal-input) fit 1,536 positions in the existing scratch allocation in a standalone test. The six-chunk grids reduced median time for the measured stages by 3.42% on Q4_K and 3.56% on Q5_K against fused four-chunk controls. All ranked outputs matched across 160 schedules. The worst timing regression was 25.56%. The [raw records](../benchmarks/v73-strip.csv) contain no fresh-request or agent speed claim. The [full-request comparison](SIX_CHUNKS.md) followed in v74.
 
 ## v71 and v72 checkpoint
 

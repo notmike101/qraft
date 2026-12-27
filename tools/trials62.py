@@ -45,6 +45,7 @@ class Series:
     schedule: Callable = None
     reference_version: int = None
     control_schedule: Callable = None
+    common: tuple = ()
 
     @property
     def previous(self):
@@ -78,15 +79,20 @@ def validate(name, agent, enabled, series=SKIPS):
         assert report["expert_capacity"]==8243 and report["turns"][-1]["occupied"]==199194
         for before,after in zip(read(old/"turns.csv"),read(root/"turns.csv"),strict=True):
             assert all(before[k]==after[k] for k in "turn task passed input added cached occupied visible eos".split())
-    if enabled:
+    if enabled or series.common:
         base = "--zip-down" if series.changes_policy else "--tail-skip"
         at = expected.index(series.inherited[-1] if series.inherited else base)+1
-        expected[at:at] = series.flags
+        expected[at:at] = (*series.common,*(series.flags if enabled else ()))
     assert expected==meta["args"][1:]
     assert expected[expected.index("--expert-keep")+1]=="0"
     for flag in series.inherited:
         key = flag[2:].replace("-","_")
         assert expected.count(flag)==1 and signatures(root,key+"=")==signatures(old,key+"=")==[key+"=1"]
+        if agent:
+            assert report[key]
+    for flag in series.common:
+        key = flag[2:].replace("-","_")
+        assert expected.count(flag)==1 and signatures(root,key+"=")==[key+"=1"]
         if agent:
             assert report[key]
     for flag in series.flags:
@@ -95,11 +101,11 @@ def validate(name, agent, enabled, series=SKIPS):
         if agent:
             assert report[key]==enabled
     assert signatures(root,"tail_skip=")==(["tail_skip=1"] if tail else [])
-    compare([prior,name],agent=agent,ignore=series.flags,draft_rows={prior:26624,name:26624})
+    compare([prior,name],agent=agent,ignore=(*series.flags,*series.common),draft_rows={prior:26624,name:26624})
     schedule = series.schedule if enabled else series.control_schedule
     planned = schedule(agent).logs if schedule else {}
     for key in ("shape_q8=", "zip_q8=", "zip_down=", "draw_weight=", "wide_q4=", "future_sweep ",
-                "draft_shadow=", "sweep_space=", "expert_cache ", "cached=", "four_windows="):
+                "draft_shadow=", "sweep_space=", "expert_cache ", "cached=", "four_windows=", "six_windows="):
         assert signatures(root,key)==planned.get(key,signatures(old,key)), key
     if not agent or not enabled or not series.changes_policy:
         for key in ("bank_steps=", "kv_misses=", "widths_123468 "):
@@ -135,7 +141,7 @@ def validate(name, agent, enabled, series=SKIPS):
         row.update(zip_q8=1,zip_down=1,protected=0,tail_skip=int(tail),
                    skips=int(skips[i]["count"]) if tail else 0,
                    skipped_ms=float(skips[i]["elapsed_ms"]) if tail else 0)
-        row.update({flag[2:].replace("-","_"):1 for flag in series.inherited})
+        row.update({flag[2:].replace("-","_"):1 for flag in (*series.inherited,*series.common)})
         row.update({flag[2:].replace("-","_"):int(enabled) for flag in series.flags})
     if agent:
         assert report["bypassed"]==sum(r["skips"] for r in rows)
@@ -193,7 +199,7 @@ def check(series=SKIPS):
         for i,(row,ref,current) in enumerate(zip(data,old,same,strict=True)):
             assert row["binary_sha256"]==series.binary and int(row["tail_skip"])==tail
             assert all(int(row[flag[2:].replace("-","_")])==enabled for flag in series.flags)
-            assert all(int(row[flag[2:].replace("-","_")])==1 for flag in series.inherited)
+            assert all(int(row[flag[2:].replace("-","_")])==1 for flag in (*series.inherited,*series.common))
             if not series.changes_policy:
                 assert all(row[k]==ref[k] for k in (*STABLE,"skips","fallbacks"))
             assert all(int(row[k])==1 for k in ("wide_q4","shape_q8","zip_q8","zip_down"))

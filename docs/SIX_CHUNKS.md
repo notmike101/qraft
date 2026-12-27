@@ -80,3 +80,32 @@ For 256 positions all widths from eight to 128 stripes regressed in median time.
 At width one, the Gated DeltaNet input alone implies 831 GB/s of logical weight traffic. The output head implies 888 GB/s. Width two processes another row for just 65 µs more summed time across these projections. That saving only matters if the row is useful. An additional proposal can also require more routing, expert loads, state, sampling and draft work.
 
 Widths one and two account for 2.610 TB of logical weights across these projections. The summed cost was 3.1634 s in v71 and 3.1647 s in v74. In the v74 trace only 2.7639 s ran without another verification kernel active. For example, the width-one attention input had 240.8 ms of kernel time but just 0.36 ms alone. Even halving the duration of the exclusive portions would save only 1.38 s if all other intervals stayed fixed. A useful next experiment must account for **how often** the target visits these weights per committed token. Compare the draft cost and whole verification times before extending a round.
+
+## Full requests
+
+[All eight independent starts](../benchmarks/v74-attempts.csv) ran in the order below. Each process evaluated the whole opening once, with no restored state, then generated its remaining replies using the existing state. [Request timings and hashes](../benchmarks/v74-trials.csv) retain the original precision. The model column measures the model loader within setup. TTFT starts at the request, while process wall includes setup and all replies. Follow-ups include their first-token waits. Rates use visible token intervals pooled over elapsed streaming time.
+
+| Run | Model s | Setup s | Tokenize ms | Prefill s | Cold TTFT s | Process s | Pooled tok/s | Slowest | Follow-ups tok/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| agent74-cache-six74 | 6.219 | 7.726 | 105.655 | 164.868 | 166.292 | 206.833 | 193.379 | 182.64 | 149.324 |
+| agent74-cache-four74 | 6.256 | 7.789 | 99.270 | 167.544 | 168.973 | 209.864 | 192.587 | 181.12 | 149.381 |
+| v74-four74 | 6.368 | 9.315 | 26.411 | 128.661 | 129.982 | 150.003 | 314.380 | 298.81 | — |
+| v74-six74 | 6.088 | 9.067 | 25.007 | 128.656 | 129.962 | 149.667 | 313.615 | 299.27 | — |
+| v74-six74b | 6.273 | 9.638 | 24.964 | 129.071 | 130.385 | 150.571 | 313.642 | 300.23 | — |
+| v74-four74b | 6.316 | 9.289 | 24.128 | 130.475 | 131.796 | 151.677 | 313.755 | 298.47 | — |
+| agent74-cache-four74b | 6.206 | 7.684 | 96.917 | 172.855 | 174.278 | 215.099 | 192.521 | 181.29 | 148.938 |
+| agent74-cache-six74b | 6.156 | 7.716 | 104.392 | 170.202 | 171.620 | 212.395 | 192.299 | 181.50 | 148.778 |
+
+At 150K the change saved **0.006 and 1.404 s** of prefill. Mean prefill moved from 129.568 to 128.864 s, TTFT from 130.889 to 130.174 s and process wall from 150.840 to 150.119 s. Streaming dropped from 314.067 to 313.628 tok/s. The 12 six-chunk replies ranged from 299.270 to 366.187 tok/s with a median of 310.514. One fell below 300, versus two in the control. Warm TTFT had a median of 0.414 ms and maximum of 0.578 ms with six chunks.
+
+In the review the paired savings were **2.676 and 2.652 s**. Mean prefill moved from 170.199 to 167.535 s, cold TTFT from 171.626 to 168.956 s and process wall from 212.481 to 209.614 s. Streaming moved from 192.554 to 192.837 tok/s. The eight candidate turns ranged from 181.501 to 206.142 tok/s with a median of 195.072. [Follow-ups](../benchmarks/v74-waits.csv) moved from 149.159 to 149.051 tok/s, with six-chunk median TTFT 1.736 s and maximum 1.755 s. The longer prefill group does not improve follow-up processing.
+
+All arms matched their reference on prompt history, generated IDs, rendered bytes, seeds, task checks, EOS and stopping positions. Each review retained all 4,515 visible tokens through 199,194 occupied positions. [Per-width records](../benchmarks/v74-rounds.csv) cover 2,429 rounds, 3,012 proposals, 2,085 accepted and 615 rollbacks per review, with 18.774 GB of expert fills and 3.649 GB of KV demand. The corresponding fixed counts were 507, 1,944, 1,624 and 160 with 1.744 and 0.517 GB. Warm hits did not rerun prefill.
+
+## Clocks and decision
+
+[The observed prefill windows](../benchmarks/v74-power.csv) had mean GPU utilization of 99.74–100%. [The driver](../benchmarks/v74-clock-summary.csv) indicated software thermal slowdown on 2,294 of 2,310 prefill samples, hardware thermal slowdown on one and idle on five. Mean SM clocks were 1.05% and 0.95% higher in the six-chunk review runs. The integrated clock counts were 0.54% and 1.15% lower. In the fixed pairs mean SM clocks changed by −0.63% and +0.53%, with clock counts down 0.72% and 0.35%. These integrations cover only the intervals between the sampled polls. They cannot isolate the cause of the full wall-time difference. The host had at least 66.78 GiB available in the [recorded samples](../benchmarks/v74-hardware.csv).
+
+[Graph retirement](../benchmarks/v74-settings.csv) remained inside prefill and took 4.98–7.08 ms. The minimum free VRAM at reply boundaries fell from 696 to 680 MiB at 150K and from 826 to 808 MiB on the review. All completed with the unchanged 640 MiB guard.
+
+**Retain as an experiment.** The shorter cold opening repeated in both orders, with a near-tie at 150K in the first pair. At these means another 28.86 and 32.54 seconds must come off prefill. Fixed throughput, the slowest fixed reply, agent generation and follow-ups all missed their gates. The near-capacity qualification and independent task set stay reserved for a candidate that clears these earlier gates. [Replay the measurements](../benchmarks/README.md#v74-six-chunk-expert-dispatch).
