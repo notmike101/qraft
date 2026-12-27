@@ -138,6 +138,12 @@ For [host scheduling](docs/HOST_OVERLAP.md), compare the same worker count and m
 
 For [clock and idle analysis](docs/DEVICE_CLOCKS.md), set `QRAFT_CLOCK_LOG=1` only for the measurement process. Separate NVIDIA's performance state, idle flag, clock limits and counter differences. Check `python tools/clocks68.py`, `python tools/gaps68.py` and `python tools/resume68.py`. Tool-delay probes are independent diagnostics. Keep both the full wall time and the time from the actual input signal to first token. Never use a busy loop or a driver change to hide an idle delay in a benchmark.
 
+For [four-chunk expert windows](docs/FOUR_CHUNKS.md), keep the attention and recurrent updates ordered within every group. Check the sweep budget, final partial groups, all ranks and integer IDs. The offline gate and down probes are `warp_gate`, `super_window` and `large_down`. Run `python tools/window69.py`, `python tools/session69.py`, `python tools/trials69.py`, `python tools/thermal69.py` and `python tools/calibration69.py` for the published comparisons. Offline replay estimates do not qualify a new draft policy.
+
+Keep [the wheel mirror investigation](benchmarks/README.md#wheel-mirror-incident) out of tuning. Freeze the source files before the first reply. Regenerate each of the five tool results from the preceding reply, then check all six answers with `python tools/mirror70.py`. Use `python tests/wheels_case_test.py` for the tool adapter and `python tools/reference70.py` to check the separate v57 outputs. Never run generated code to grade proposed edits.
+
+For the [paired-load experiments](docs/PAIRED_LOADS.md) use the standalone `pair_words` and `joint_window` targets. Run `python tools/basalt70.py` to check the timings and original instruction fingerprints. Use the same executable with `-Q8Pairs` off and on, keep `-ZipQ8` enabled and hold all other options fixed. Leave probe-only repacking and joint output layouts out of production dispatch.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

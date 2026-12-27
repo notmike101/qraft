@@ -20,6 +20,14 @@ Recalculate the [published](../benchmarks/coding150k.csv) [time budgets](../benc
 - Follow-up speed counts all 2,979 visible tokens on turns two through four. Divide by summed request-start to last-token time, including processing tool results and waiting for the first token. The budget is **14.895 s**, down from 20.722 s. Follow-up time overlaps generation time.
 - Keep the 150K exercise and the realistic conversations separate. Show the minimum, median, spread and individual rates, fresh and warm TTFT, p50/p95 token gaps, slowest 64-interval window and full-process rate. Exclude hidden work and rejected drafts from visible output counts.
 
+## v70 checkpoint
+
+[Paired Q8 reads](PAIRED_LOADS.md) won on isolated 2,048-input projections. The six-run wheel mirror comparison saw a 1.56 s regression and a 0.24 s improvement relative to the standard four-chunk dispatch. The mean prefill cost increased by 0.66 s. The Q8 switch stays off. The new incident is independent of the frozen fixed, review and near-capacity qualification tests. It counts toward none of those gates.
+
+## v69 checkpoint
+
+[Four-chunk expert dispatch](FOUR_CHUNKS.md) reached **131.773 seconds at 150K** and **172.802 seconds on the 74-file review**. Both orders improved fresh TTFT and total wall time. The measured review rate was 191.777 tok/s, with 148.251 including follow-up waits. Fixed replies pooled 313.024 tok/s, with a minimum of 297.611 and three below 300. These misses block promotion. [Five offline speculation alternatives](FOUR_CHUNKS.md#why-a-higher-acceptance-count-can-cost-time) found no change large enough to warrant switching the live policy.
+
 ## v68 checkpoint
 
 [Host overlap](HOST_OVERLAP.md) reached **132.802 seconds at 150K** and **177.815 seconds on the 74-file review**. The review finished 1.71 seconds earlier on average in two matched pairs. The 150K difference reversed between orders. Streaming reached 191.977 tok/s on review, 148.573 including follow-up waits, and 313.507 on fixed. The worst fixed reply reached 294.387 tok/s. Two of twelve missed the floor. Keep the current qualification. The [telemetry study](DEVICE_CLOCKS.md) distinguishes thermal limiting from idle and measures the impact of deliberate tool pauses outside the main comparison.

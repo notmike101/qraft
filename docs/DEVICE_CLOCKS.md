@@ -57,6 +57,10 @@ The controls are the same turns from both unmodified v68 overlap sessions. The d
 
 During the pauses, the idle flag was active in 160 of 166 samples. Every sample stayed in P2, with the memory clock at 9,701 MHz. The mean time to first token after tool input was **1,629 ms** across the six delayed turns and **1,672 ms** across the six controls. All six delayed turns came in below the corresponding control mean. These results show no user-visible penalty from those pauses here. They do not establish a benefit from waiting. Cooling during a pause could offset a brief wake-up cost. The 500 ms sampling interval cannot resolve sub-millisecond transitions or measure the first kernel's launch latency.
 
+## Repeating the measurement with four chunks
+
+[The next study](FOUR_CHUNKS.md#clock-limits-and-headroom) found just three idle flags across 2,392 fresh prefill samples. The driver reported software thermal limits in 2,376 samples, with a 100% median GPU utilization. The median SM clock across per-process ten-second windows fell from 1,380 to 1,297.5 MHz. In a separate trace, the largest fixed-shape projection slowed from 1.205 to 1.346 ms. Those two measurements motivate comparing the cost of the same work over a sustained run. The P-state remained P2 throughout the monitored prefill windows.
+
 ## Decision
 
 Leave the driver profile, clocks, power, fan policy and thermal protections unchanged. Keep the GPU free to idle while tools run. Prioritize the remaining GPU work and investigate sustained thermal limiting separately. A profile or cooling comparison would need matched trials and output validation before attributing a throughput difference. If a shorter request shows a delay, trace submission through the first kernel alongside the resumed TTFT.
