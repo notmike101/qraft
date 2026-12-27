@@ -148,6 +148,57 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v71 activated expert panels
+
+[CUDA implementation](https://github.com/notmike101/qraft/commit/ede65efb7a0d7d1de87bb3acc85d6ce50043d56a) · [Study](../docs/FUSED_PANEL.md) · [All measured requests](v71-trials.csv) · [Start times](v71-attempts.csv) · [Settings](v71-settings.csv)
+
+Use a four-chunk control for both workloads. Keep `--q8-pairs` and `--eight-heads` off. The candidate adds `--fused-panel`. It needs `--four-chunks` and all its prerequisites. Leave the eight host workers and the 640 MiB device and 16 GiB host minimums unchanged. All checked-in tables can be audited on a CPU with Python assertions enabled.
+
+```powershell
+python tools/fusion71.py
+python tools/span71.py
+python tools/session71.py
+python tools/timeline71.py
+python tools/trials71.py
+python tools/thermal71.py
+python tools/sibling71.py
+```
+
+- [Paired CUDA samples](v71-fusion.csv), [aggregates](v71-fusion-summary.csv), [Nsight Compute](v71-compute.csv) and [instruction hashes](v71-instructions.csv) cover the activation experiment. The probe reads local `results/v64-route.bin` from the [paired route experiment](#v64-paired-expert-routes). Use seeds 71 and 72. A pass of −1 indicates correctness checks only. The profile arguments are `71 4 3` and `71 5 3`.
+- [Q8 samples](v71-span.csv), [aggregates](v71-span-summary.csv) and [counters](v71-span-compute.csv) cover longer position spans. Use seeds 70–73. The profile arguments are `71 blk.0.attn_qkv_gate.weight 4`.
+- [Trace identities](v71-checks.csv), [target draws](v71-audit.csv), [prompt sweeps](v71-sweeps.csv), [grids](v71-shapes.csv), [disjoint intervals](v71-timeline.csv), [Q8 products](v71-products.csv), [target ranges](v71-targets.csv) and [verification time](v71-verification.csv) use a separate Nsight Systems capture and its archived control.
+- The unprofiled processes have [width costs](v71-rounds.csv), [prompt checkpoints](v71-chunks.csv), [resource use](v71-hardware.csv), [waits](v71-waits.csv), [clock samples](v71-clocks.csv) and [summaries](v71-clock-summary.csv). Compare the [unprofiled clock windows](v71-thermal.csv) and [profiled kernels](v71-periods.csv) separately. The [integrated clock and board energy samples](v71-power.csv) include only the time between polls during prefill.
+- The [start order](v71-attempts.csv) includes a [stopped control and its fresh retry](v71-exclusions.csv). Retain failed starts. Never decrease the guard to finish a run.
+- The [second-candidate replay](v71-sibling.csv) uses frozen offline draft choices. Its [cost estimates](v71-sibling-cost.csv) apply measured widths from v69 and v71 to those choices.
+
+To run new measurements, use Developer PowerShell and the [v69 instructions](#v69-four-chunk-expert-dispatch) for the frozen inputs and the `$common` hashtable. Use fresh labels on every invocation and wait for each process to exit. Run one pair of each case and repeat with the order reversed. The commands below give one order. Rebuild in a new directory to preserve existing binary archives. The analysis scripts' `export` modes target the original local evidence.
+
+```powershell
+cmake -S . -B build/replay71 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/replay71 --parallel 2 --target spec150 fusion_window prompt_span
+$common.Candidate = 'build/replay71/spec150.exe'
+$common.FourChunks = $true
+$env:QWEN_EXE = (Resolve-Path $common.Candidate).Path
+$env:QRAFT_CLOCK_LOG = '1'
+$opts = @(Get-Content benchmarks/v69-fixed.args) + '--four-chunks'
+.\tools\bench-agent.ps1 @common -Tag newpanel71 -FusedPanel
+.\tools\bench-agent.ps1 @common -Tag newbase71
+python tools/spec150.py newfixedbase71 @opts
+python tools/spec150.py newfixedpanel71 @opts --fused-panel
+```
+
+### Tensor Core rate on the stock driver
+
+The [scope and interpretation](../docs/TENSOR_RATE.md) distinguish the model's main prefill from DFlash2. Run `python tools/tensor71.py` to audit the [static instruction mix](v71-math.csv), [live draft windows](v71-tensor-time.csv) and [profiled shapes](v71-tensor-compute.csv). The latter came from an independent probe. It uses seeded inputs and the actual grid sizes. The captured verifier and probe hashes are in the script. Use a clean Release tree and Nsight Compute on the stock driver. This example collects only the three main counters on a free GPU.
+
+```powershell
+cmake --build build/replay71 --parallel 2 --target draft_mma
+$metrics = 'gpu__time_duration.sum,sm__pipe_tensor_cycles_active.avg.pct_of_peak_sustained_elapsed,dram__throughput.avg.pct_of_peak_sustained_elapsed'
+ncu.bat --clock-control none --kernel-name-base function --kernel-name draftTile --metrics $metrics --export profiles/new-tensor build/replay71/draft_mma.exe --engine-shapes
+```
+
+To collect the other columns, add the metrics named in `COUNTERS` in [zip60.py](../tools/zip60.py). Compare counters by shape and block size. Session totals require the NVTX draft ranges. Including diagnostic replay work would inflate the live cost.
+
 ## v70 Q8 loads and paired expert outputs
 
 [Independent experiments](../docs/PAIRED_LOADS.md) based on work in Basalt and Basalt-Ampere. These targets run isolated CUDA probes. The verifier offers an opt-in projection switch for one arm. The ordinary CLI and verifier defaults retain their previous behavior. Check [all Q8 records](v70-words.csv), [Q8 comparisons](v70-words-summary.csv), [all expert records](v70-joint.csv), [expert comparisons](v70-joint-summary.csv) and [Nsight Compute counters](v70-compute.csv) using `python tools/basalt70.py`.

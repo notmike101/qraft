@@ -1,0 +1,37 @@
+phase,ranges,kernel,x,threads,calls,summed_ns
+prefill layer sweep,4,draftTile,0,0,0,0
+prefill layer sweep,4,windowDots,0,0,0,0
+prefill layer sweep,4,windowValues,0,0,0,0
+prefill layer sweep,4,cuBLAS_BF16,0,0,0,0
+target verify,2429,draftTile,0,0,0,0
+target verify,2429,windowDots,0,0,0,0
+target verify,2429,windowValues,0,0,0,0
+target verify,2429,cuBLAS_BF16,16,128,10,776964
+target verify,2429,cuBLAS_BF16,32,128,18,1085924
+draft,1919,draftTile,32,512,19190,80961684
+draft,1919,draftTile,128,256,19190,233443251
+draft,1919,draftTile,128,512,9595,310725038
+draft,1919,draftTile,384,128,19190,581419412
+draft,1919,draftTile,1664,64,1919,237758585
+draft,1919,windowDots,33,128,9595,140422054
+draft,1919,windowValues,8,512,9595,126312470
+draft,1919,cuBLAS_BF16,16,128,182,14092178
+draft,1919,cuBLAS_BF16,32,128,1402,86091336
+draft restore,1,draftTile,0,0,0,0
+draft restore,1,windowDots,0,0,0,0
+draft restore,1,windowValues,0,0,0,0
+draft restore,1,cuBLAS_BF16,0,0,0,0
+known input,3,draftTile,0,0,0,0
+known input,3,windowDots,0,0,0,0
+known input,3,windowValues,0,0,0,0
+known input,3,cuBLAS_BF16,0,0,0,0
+outside,0,draftTile,32,512,45160,179913465
+outside,0,draftTile,128,256,45160,537118401
+outside,0,draftTile,128,512,22580,709964182
+outside,0,draftTile,384,128,45160,1359847655
+outside,0,draftTile,1664,64,4516,557736564
+outside,0,windowDots,33,128,22580,297962843
+outside,0,windowValues,8,512,22580,264830190
+outside,0,cuBLAS_BF16,4,128,40,1139618
+outside,0,cuBLAS_BF16,16,128,60,4683442
+outside,0,cuBLAS_BF16,32,128,757,46694408
