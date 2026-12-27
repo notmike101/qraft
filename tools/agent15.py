@@ -123,7 +123,11 @@ def prepare(root, case, smoke):
     from cursor_case import scenario as cursor
     from retry_case import scenario as retry
     from pytest_case import scenario as ci_incident
-    intro, groups, question = {"pytest":lambda:ci_incident(smoke),"retry":retry,"cursor":cursor,"archive":archive,"invoices":invoices,"release":scenario,"report":engine,"async":lambda:service(root),"cache":cache_review}[case]()
+    from wheels_case import scenario as wheel_incident
+    scenarios = {"wheels":lambda:wheel_incident(smoke),"pytest":lambda:ci_incident(smoke),
+                 "retry":retry,"cursor":cursor,"archive":archive,"invoices":invoices,
+                 "release":scenario,"report":engine,"async":lambda:service(root),"cache":cache_review}
+    intro, groups, question = scenarios[case]()
     save(root/"turn-0.txt", intro)
     save(root/"case.txt",case)
     entries, seen = [], set()
@@ -131,7 +135,7 @@ def prepare(root, case, smoke):
         groups=[("Check the glob matcher.",[Path(sysconfig.get_path("stdlib"))/"glob.py"])]
     elif smoke and case=="invoices":
         groups=[("Inspect how CSV fields become dictionaries.",[Path(sysconfig.get_path("stdlib"))/"csv.py"])]
-    elif smoke and case != "pytest":
+    elif smoke and case not in ("pytest","wheels"):
         groups = [("Inspect the expert cache.",[Path("src/residency.cuh")])] if case=="cache" else [("Inspect the launcher and host instrumentation.", [Path("tools/bench.py"),Path("tools/host_samples.py")])]
     for i, (reason, paths) in enumerate(groups):
         files, names = [], []
@@ -141,8 +145,9 @@ def prepare(root, case, smoke):
             if sha in seen:
                 continue
             seen.add(sha)
-            if case == "pytest":
-                anchors = [i for i,part in enumerate(path.parts) if part in ("_pytest","pluggy")]
+            if case in ("pytest","wheels"):
+                packages = ("pip",) if case=="wheels" else ("_pytest","pluggy")
+                anchors = [j for j,part in enumerate(path.parts) if part in packages]
                 name = Path(*path.parts[anchors[-1]:]).as_posix()
             else:
                 name = path.as_posix() if not path.is_absolute() else "Lib/"+path.relative_to(sysconfig.get_path("stdlib")).as_posix()
@@ -186,7 +191,7 @@ def reuse(root, source, case):
 class Session:
     def __init__(self, root, case):
         self.root, self.case = root, case
-        self.count = 6 if case in ("cursor","retry","ledger","rollout") else 4
+        self.count = 6 if case in ("cursor","retry","ledger","rollout","wheels") else 4
         self.offset = 0
         self.checks = []
 
@@ -227,7 +232,7 @@ def main():
     if not __debug__:
         raise RuntimeError("Run with assertions enabled")
     p = argparse.ArgumentParser()
-    p.add_argument("case", choices=["report","async","cache","release","invoices","reopen","archive","cursor","retry","transfers","ledger","rollout","hot","pytest"])
+    p.add_argument("case", choices=["report","async","cache","release","invoices","reopen","archive","cursor","retry","transfers","ledger","rollout","hot","pytest","wheels"])
     p.add_argument("name")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--smoke",action="store_true")
@@ -265,6 +270,7 @@ def main():
     p.add_argument("--pair-routes", action="store_true")
     p.add_argument("--route-window", action="store_true")
     p.add_argument("--four-chunks", action="store_true")
+    p.add_argument("--q8-pairs", action="store_true")
     p.add_argument("--group-delta", action="store_true")
     p.add_argument("--eight-heads", action="store_true")
     p.add_argument("--host-overlap", action="store_true")
@@ -323,6 +329,8 @@ def main():
     for label, value, minimum in (("vram", a.min_free_vram_mib, 640), ("ram", a.min_free_ram_mib, 16384)):
         if value is not None and not minimum <= value <= 1048576:
             p.error(f"--min-free-{label}-mib must be in [{minimum},1048576]")
+    if a.q8_pairs and not a.zip_q8:
+        p.error("--q8-pairs needs --zip-q8")
     if a.host_overlap and not a.future_kv:
         p.error("--host-overlap needs --future-kv")
     flags=FLAGS.copy()
@@ -351,7 +359,7 @@ def main():
     if a.case=="archive":
         # Stored separately from the prompt so older runs can still be audited.
         save(root/"preview-v2.txt","Show schema errors and the in-memory file preview.")
-    interactive = a.case in ("cursor","retry","ledger","rollout")
+    interactive = a.case in ("cursor","retry","ledger","rollout","wheels")
     opts = ["--agent-session",str(root),"--runs", "6" if interactive else "4",
             "--max-new", "768" if interactive else "1536"]
     for flag in ("group_draft","known_input","warp_scales","window_kv","host_six","split_fill","draft_workspace","byte_gate","joint_panels","static_q8","single_gate","single_overlap","page_filter","interleave_gate","prompt_experts","multi_row","lane_mixer","bias_gate","draft_tiles","signed_down","signed_head","finish_down","tensor_window","finish_gate","finish_panel","tile_norm","group_three","shift_gate","tile_head","row_q8","score_panel","route_panel","panel_down","cold_gate","cold_separate","rotate_state","future_kv","ple_rows","mix_rows","queue_replay","lane_selector","direct_journal","prime_graphs","short_gate","vector_gate","split_pages","shape_q8","pack_mix","pack_output","warp_combine","row_aging","share_head","skip_uncertain"):
@@ -385,6 +393,8 @@ def main():
         opts.append("--host-overlap")
     if a.four_chunks:
         opts.append("--four-chunks")
+    if a.q8_pairs:
+        opts.append("--q8-pairs")
     if a.min_free_vram_mib is not None:
         opts.extend(["--min-free-vram-mib", str(a.min_free_vram_mib)])
     if a.min_free_ram_mib is not None:

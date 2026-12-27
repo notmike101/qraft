@@ -38,7 +38,7 @@ def standard(args, ignore=()):
     return kept
 
 
-def compare(labels, agent=False, ignore=(), *, draft_rows=None):
+def compare(labels, agent=False, ignore=(), *, draft_rows=None, agent_turns=4):
     ref = None
     for label in labels:
         folder,meta = process(label)
@@ -65,7 +65,7 @@ def compare(labels, agent=False, ignore=(), *, draft_rows=None):
         else:
             with (folder/"timings.csv").open() as f:
                 rows = list(csv.DictReader(f))
-        assert len(rows) == (4 if agent else 6)
+        assert len(rows) == (agent_turns if agent else 6)
         assert all(int(r["seed"]) == 16+i and int(r["free"]) >= 640*2**20
                    for i,r in enumerate(rows))
         extra = None

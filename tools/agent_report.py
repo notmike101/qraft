@@ -43,7 +43,7 @@ def summary(name, *, persist=True):
     frontier = prev = 0
     kv = values("kv_misses=")
     has_window = "--window-kv" in meta["args"]
-    expected_runs = 6 if (inputs/"case.txt").is_file() and (inputs/"case.txt").read_text() in ("cursor","retry","rollout","ledger") else 4
+    expected_runs = 6 if (inputs/"case.txt").is_file() and (inputs/"case.txt").read_text() in ("cursor","retry","rollout","ledger","wheels") else 4
     assert int(meta["args"][meta["args"].index("--runs")+1])==expected_runs
     skip_rows = values("skip_draft=")
     assert len(skip_rows)==(expected_runs if "--skip-uncertain" in meta["args"] else 0)
@@ -148,6 +148,7 @@ def summary(name, *, persist=True):
                   pair_routes="--pair-routes" in meta["args"],
                   route_window="--route-window" in meta["args"],
                   four_chunks="--four-chunks" in meta["args"],
+                  q8_pairs="--q8-pairs" in meta["args"],
                   group_delta="--group-delta" in meta["args"],
                   eight_heads="--eight-heads" in meta["args"],
                   host_overlap="--host-overlap" in meta["args"],

@@ -1,6 +1,6 @@
 # Run locally from any directory with one model process at a time.
 param(
-    [ValidateSet('report','async','cache','release','invoices','reopen','archive','cursor','retry','transfers','rollout','ledger','hot','pytest','workday','all')][string]$Case='all',
+    [ValidateSet('report','async','cache','release','invoices','reopen','archive','cursor','retry','transfers','rollout','ledger','hot','pytest','wheels','workday','all')][string]$Case='all',
     [ValidatePattern('^[a-zA-Z0-9_-]+$')][string]$Tag=(Get-Date -Format yyyyMMdd-HHmmss),
     [switch]$Build,
     [switch]$Pages,
@@ -60,6 +60,7 @@ param(
     [switch]$PairRoutes,
     [switch]$RouteWindow,
     [switch]$FourChunks,
+    [switch]$Q8Pairs,
     [switch]$GroupDelta,
     [switch]$EightHeads,
     [switch]$HostOverlap,
@@ -91,6 +92,8 @@ Set-Location "$PSScriptRoot\.."
 if ($Case -eq 'workday' -and !($DraftTiles -or $BiasGate -or $MultiRow -or $LaneMixer -or $ShareHead -or $Pages -or $SignedDown -or $SignedHead -or $Smoke)) {
     $SignedDown = $SignedHead = $true
 }
+if ($Q8Pairs -and !$ZipQ8) { throw '-Q8Pairs requires -ZipQ8' }
+if ($Q8Pairs -and !$Build -and !$Candidate) { $Candidate = 'build/loads70/spec150.exe' }
 if ($FourChunks -and !$RouteWindow) { throw '-FourChunks requires -RouteWindow' }
 if ($FourChunks -and !$Build -and !$Candidate) { $Candidate = 'build/route69/spec150.exe' }
 $needsBudget = $HostOverlap -or $MinFreeVramMiB -or $MinFreeRamMiB
@@ -204,12 +207,12 @@ if ($Pages) {
     }
 }
 # A first count freezes only the unseen sources. Measured replays need that label.
-if ($Case -eq 'pytest' -and $Count -and !$HistoryLabel) { $Frozen = $false }
-if ($Case -eq 'pytest' -and $Frozen -and !$HistoryLabel) { throw 'Specify -HistoryLabel for the held-out pytest case' }
+if ($Case -in 'pytest','wheels' -and $Count -and !$HistoryLabel) { $Frozen = $false }
+if ($Case -in 'pytest','wheels' -and $Frozen -and !$HistoryLabel) { throw 'Specify -HistoryLabel for this held-out case' }
 if ($Smoke -and $Frozen) { throw 'Use one history source' }
 if ($Smoke -and $WindowKV) {throw 'Paging requires at least 150000 input tokens'}
 if ($SplitFill -and !$HostSix) {throw 'Use -HostSix with -SplitFill'}
-$variant = if ($FourChunks) { 'agent69' } elseif ($needsBudget) { 'agent68' } elseif ($EightHeads) { 'agent67' } elseif ($GroupDelta) { 'agent66' } elseif ($RouteWindow) { 'agent65' } elseif ($PairRoutes) { 'agent64' } elseif ($ResidualQ8 -or $NarrowQ8) { 'agent63' } elseif ($TailSkip) { 'agent62' } elseif ($ZipDown) { 'agent61' } elseif ($ZipQ8) { 'agent60' } elseif ($WideQ4 -or $DrawWeight) { 'agent59' } elseif ($ShapeQ8) { 'agent58' } elseif ($PackMix -or $PackOutput -or $WarpCombine) { 'agent57' } elseif ($SplitPages) { 'agent54' } elseif ($ShortGate -or $VectorGate) { 'agent53' } elseif ($PrimeGraphs) { 'agent52' } elseif ($DirectJournal) { 'agent51' } elseif ($QueueReplay -or $LaneSelector) { 'agent50' } elseif ($MixRows) { 'agent48' } elseif ($PleRows) { 'agent47' } elseif ($RotateState -or $FutureKV) { 'agent46' } elseif ($CodeVocab -or $SourceRanks) { 'agent45' } elseif ($ColdGate -or $ColdSeparate) { 'agent44' } elseif ($RoutePanel -or $PanelDown) { 'agent43' } elseif ($ScorePanel) { 'agent42' } elseif ($RowQ8) { 'agent41' } elseif ($TileHead) { 'agent40' } elseif ($ShiftGate) { 'agent39' } elseif ($GroupThree) { 'agent38' } elseif ($TileNorm) { 'agent37' } elseif ($RowAging) { 'agent34' } elseif ($FinishGate -or $FinishPanel) { 'agent33' } elseif ($FinishDown -or $TensorWindow) { 'agent32' } elseif ($SignedDown -or $SignedHead) { 'agent30' } elseif ($DraftTiles) { 'agent29' } elseif ($BiasGate) { 'agent28' } elseif ($LaneMixer) { 'agent27' } elseif ($ShareHead) { 'agent26' } elseif ($MultiRow) { 'agent25' } elseif ($SkipUncertain) { 'agent24' } elseif ($InterleaveGate -or $PromptExperts) { 'agent23' } elseif ($PageFilter) { 'agent22' } elseif ($SingleGate -or $SingleOverlap) { 'agent21' } elseif ($StaticQ8) { 'agent20tiles' } elseif ($JointPanels) { 'agent20' } elseif ($ByteGate) { 'agent19' } elseif ($DraftWorkspace -or $WidthMs -or $MarginalRate) { 'agent18' } elseif ($HostSix) { 'agent17' } elseif ($GroupDraft -or $KnownInput -or $WindowKV) { 'agent16' } else { 'agent15' }
+$variant = if ($Q8Pairs) { 'agent70' } elseif ($FourChunks) { 'agent69' } elseif ($needsBudget) { 'agent68' } elseif ($EightHeads) { 'agent67' } elseif ($GroupDelta) { 'agent66' } elseif ($RouteWindow) { 'agent65' } elseif ($PairRoutes) { 'agent64' } elseif ($ResidualQ8 -or $NarrowQ8) { 'agent63' } elseif ($TailSkip) { 'agent62' } elseif ($ZipDown) { 'agent61' } elseif ($ZipQ8) { 'agent60' } elseif ($WideQ4 -or $DrawWeight) { 'agent59' } elseif ($ShapeQ8) { 'agent58' } elseif ($PackMix -or $PackOutput -or $WarpCombine) { 'agent57' } elseif ($SplitPages) { 'agent54' } elseif ($ShortGate -or $VectorGate) { 'agent53' } elseif ($PrimeGraphs) { 'agent52' } elseif ($DirectJournal) { 'agent51' } elseif ($QueueReplay -or $LaneSelector) { 'agent50' } elseif ($MixRows) { 'agent48' } elseif ($PleRows) { 'agent47' } elseif ($RotateState -or $FutureKV) { 'agent46' } elseif ($CodeVocab -or $SourceRanks) { 'agent45' } elseif ($ColdGate -or $ColdSeparate) { 'agent44' } elseif ($RoutePanel -or $PanelDown) { 'agent43' } elseif ($ScorePanel) { 'agent42' } elseif ($RowQ8) { 'agent41' } elseif ($TileHead) { 'agent40' } elseif ($ShiftGate) { 'agent39' } elseif ($GroupThree) { 'agent38' } elseif ($TileNorm) { 'agent37' } elseif ($RowAging) { 'agent34' } elseif ($FinishGate -or $FinishPanel) { 'agent33' } elseif ($FinishDown -or $TensorWindow) { 'agent32' } elseif ($SignedDown -or $SignedHead) { 'agent30' } elseif ($DraftTiles) { 'agent29' } elseif ($BiasGate) { 'agent28' } elseif ($LaneMixer) { 'agent27' } elseif ($ShareHead) { 'agent26' } elseif ($MultiRow) { 'agent25' } elseif ($SkipUncertain) { 'agent24' } elseif ($InterleaveGate -or $PromptExperts) { 'agent23' } elseif ($PageFilter) { 'agent22' } elseif ($SingleGate -or $SingleOverlap) { 'agent21' } elseif ($StaticQ8) { 'agent20tiles' } elseif ($JointPanels) { 'agent20' } elseif ($ByteGate) { 'agent19' } elseif ($DraftWorkspace -or $WidthMs -or $MarginalRate) { 'agent18' } elseif ($HostSix) { 'agent17' } elseif ($GroupDraft -or $KnownInput -or $WindowKV) { 'agent16' } else { 'agent15' }
 if ($Build -and $Candidate) {throw 'Choose -Build or provide an existing -Candidate executable'}
 if (!$Candidate) { $Candidate = "build/$variant/spec150.exe" }
 if ($Build) {
@@ -297,6 +300,7 @@ foreach ($job in $cases) {
     if ($PairRoutes) { $opts += '--pair-routes' }
     if ($RouteWindow) { $opts += '--route-window' }
     if ($FourChunks) { $opts += '--four-chunks' }
+    if ($Q8Pairs) { $opts += '--q8-pairs' }
     if ($GroupDelta) { $opts += '--group-delta' }
     if ($EightHeads) { $opts += '--eight-heads' }
     if ($HostOverlap) { $opts += '--host-overlap' }
@@ -331,7 +335,7 @@ foreach ($job in $cases) {
     $runs += $run
 }
 if (!$Count) {
-    $dashboard = if ($Case -eq 'pytest') { "$variant-$Case-$Tag.html" } else { "$variant-$Tag.html" }
+    $dashboard = if ($Case -in 'pytest','wheels') { "$variant-$Case-$Tag.html" } else { "$variant-$Tag.html" }
     python tools/agent_dashboard.py --output $dashboard @runs
     if ($LASTEXITCODE) {throw 'Report validation failed'}
     Write-Output (Join-Path $PWD "results/$dashboard")
