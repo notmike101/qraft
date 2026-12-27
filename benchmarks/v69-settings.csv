@@ -1,0 +1,9 @@
+label,workers,four_chunks,host_overlap,vram_mib,ram_mib
+agent69-cache-four69,8,1,1,640,16384
+agent68-cache-base69,8,0,1,640,16384
+v69-base69,8,0,1,640,16384
+v69-four69,8,1,1,640,16384
+v69-four69b,8,1,1,640,16384
+v69-base69b,8,0,1,640,16384
+agent68-cache-base69b,8,0,1,640,16384
+agent69-cache-four69b,8,1,1,640,16384

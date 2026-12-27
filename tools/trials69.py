@@ -28,8 +28,9 @@ PAIRS = trials62.Series(69,RUNS,BINARY,trials68.BINARY,source,("--four-chunks",)
 
 
 def settings():
-    from opening58 import process, signatures
+    from opening58 import B, process, signatures
     import json
+    fixed = (B/"v69-fixed.args").read_text().splitlines()
     for name,agent,on in RUNS:
         root,meta = process(name)
         args = meta["args"]
@@ -37,6 +38,10 @@ def settings():
         assert workers==8 and "--min-free-vram-mib" not in args and "--min-free-ram-mib" not in args
         assert signatures(root,"min_free_vram_mib=")==["min_free_vram_mib=640 min_free_ram_mib=16384"]
         assert signatures(root,"host_workers=")[0].startswith(f"host_workers={workers} host_load=1 ")
+        if not agent:
+            launch = args[1:]
+            del launch[launch.index("--fresh")+1]
+            assert launch==fixed+(["--four-chunks"] if on else [])
         if agent:
             report=json.loads((root/"agent.json").read_bytes())
             assert report["host_workers"]==workers and report["host_overlap"] and report["four_chunks"]==on

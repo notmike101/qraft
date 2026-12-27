@@ -14,9 +14,9 @@ EVENTS = ("idle", "power", "sw_thermal", "hw_thermal", "brake")
 COUNTERS = EVENTS[1:]
 
 
-def samples():
-    requests = read(B/"v68-trials.csv")
-    for name,_,_ in RUNS:
+def samples(version=68, runs=RUNS):
+    requests = read(B/f"v{version}-trials.csv")
+    for name,_,_ in runs:
         root,meta = process(name)
         first = next(r for r in requests if r["label"]==name)
         begin = datetime.fromisoformat(meta["started"])
@@ -53,8 +53,8 @@ def samples():
                            **{k+"_us":x-y for k,x,y in zip(COUNTERS,total,base,strict=True)})
 
 
-def summarize(rows):
-    for name,agent,on in RUNS:
+def summarize(rows, runs=RUNS, option="host_overlap"):
+    for name,agent,on in runs:
         group = [r for r in rows if r["label"]==name]
         for a,b in zip(group,group[1:]):
             assert float(a["seconds"])<float(b["seconds"])
@@ -68,7 +68,7 @@ def summarize(rows):
             span = float(data[-1]["seconds"])-float(data[0]["seconds"])
             delta = {k+"_us":int(data[-1][k+"_us"])-int(data[0][k+"_us"]) for k in COUNTERS}
             sm = values("sm_mhz")
-            yield dict(label=name,case="agent" if agent else "fixed",host_overlap=int(on),
+            yield dict(label=name,case="agent" if agent else "fixed",**{option:int(on)},
                        phase=phase,samples=len(data),span_s=round(span,6),
                        states="|".join(sorted({r["pstate"] for r in data})),
                        sm_min=int(min(sm)),sm_median=median(sm),sm_max=int(max(sm)),
@@ -77,12 +77,12 @@ def summarize(rows):
                        **{k:int(sum(values(k))) for k in EVENTS},**delta)
 
 
-def check():
-    rows = read(B/"v68-clocks.csv")
-    stats = read(B/"v68-clock-summary.csv")
-    hardware = read(B/"v68-hardware.csv")
-    assert set(r["label"] for r in rows)=={r[0] for r in RUNS}
-    for detail,published in zip(summarize(rows),stats,strict=True):
+def check(version=68, runs=RUNS, option="host_overlap"):
+    rows = read(B/f"v{version}-clocks.csv")
+    stats = read(B/f"v{version}-clock-summary.csv")
+    hardware = read(B/f"v{version}-hardware.csv")
+    assert set(r["label"] for r in rows)=={r[0] for r in runs}
+    for detail,published in zip(summarize(rows,runs,option),stats,strict=True):
         assert {k:str(v) for k,v in detail.items()}==published
         ref, = [r for r in hardware if (r["label"],r["phase"])==(detail["label"],detail["phase"])]
         assert detail["samples"]==int(ref["gpu_samples"])
