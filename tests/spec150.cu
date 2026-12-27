@@ -126,6 +126,7 @@ int main(int argc, char **argv) try {
     bool profile = false, adaptive = false, split = false, vectorHead = false, phase = false, rank = false;
     string promptText, promptTrace, auditPath, drawPath, choicePath, pagePath, session;
     int Prefix = 150000, Reserve = 512, suffix = 512;
+    bool retirePrefill = false;
     bool pairRoutes = false, routeWindow = false, fourChunks = false, groupDelta = false, eightHeads = false;
     bool residualQ8 = false, narrowQ8 = false;
     bool tailSkip = false, wideQ4 = false, zipQ8 = false, zipDown = false, q8Pairs = false, fusedPanel = false;
@@ -200,6 +201,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--q8-pairs") {
             q8Pairs = true;
+            continue;
+        }
+        if (s == "--retire-prefill") {
+            retirePrefill = true;
             continue;
         }
         if (s == "--fused-panel") {
@@ -816,6 +821,9 @@ int main(int argc, char **argv) try {
     if (groupDelta)
         fprintf(stderr, "group_delta=1\n");
     require(!fourChunks || routeWindow, "four chunks require --route-window");
+    require(!retirePrefill || (fresh && e.graph), "retire prefill needs fresh CUDA graphs");
+    if (retirePrefill)
+        fprintf(stderr, "retire_prefill=1\n");
     require(!fusedPanel || fourChunks, "fused panel requires --four-chunks");
     e.fusedPanel = fusedPanel;
     if (fusedPanel)
@@ -1064,6 +1072,25 @@ int main(int argc, char **argv) try {
             if (!agent)
                 cp.save(ids, Prefix);
             e.sync();
+            if (retirePrefill) {
+                // Empty only the target's graph table after all prompt work
+                // and checkpoint copies finish. The first verifier graph has
+                // not been created yet. Draft and model state are separate.
+                require(!r && !e.decoding && !e.journal && !e.graphs.empty(),
+                        "unexpected prefill graph lifetime");
+                double begin = now();
+                size_t before,after;
+                CHECK(cudaMemGetInfo(&before,&total));
+                size_t count = e.graphs.size();
+                for (auto &kv : e.graphs) {
+                    CHECK(cudaGraphExecDestroy(kv.second));
+                    kv.second = nullptr;
+                }
+                e.graphs.clear();
+                CHECK(cudaMemGetInfo(&after,&total));
+                fprintf(stderr, "retire_prefill count=%zu before=%zu after=%zu ms=%.6f\n",
+                        count,before,after,1000*(now()-begin));
+            }
             fprintf(stderr, "prefill_ms=%.6f\n", 1000 * (now() - request));
             if (e.promptRoutes) {
                 e.promptRoutes = nullptr;
