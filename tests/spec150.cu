@@ -126,7 +126,7 @@ int main(int argc, char **argv) try {
     bool profile = false, adaptive = false, split = false, vectorHead = false, phase = false, rank = false;
     string promptText, promptTrace, auditPath, drawPath, choicePath, pagePath, session;
     int Prefix = 150000, Reserve = 512, suffix = 512;
-    bool retirePrefill = false;
+    bool retirePrefill = false, sixChunks = false;
     bool pairRoutes = false, routeWindow = false, fourChunks = false, groupDelta = false, eightHeads = false;
     bool residualQ8 = false, narrowQ8 = false;
     bool tailSkip = false, wideQ4 = false, zipQ8 = false, zipDown = false, q8Pairs = false, fusedPanel = false;
@@ -201,6 +201,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--q8-pairs") {
             q8Pairs = true;
+            continue;
+        }
+        if (s == "--six-chunks") {
+            sixChunks = true;
             continue;
         }
         if (s == "--retire-prefill") {
@@ -828,6 +832,10 @@ int main(int argc, char **argv) try {
     e.fusedPanel = fusedPanel;
     if (fusedPanel)
         fprintf(stderr, "fused_panel=1\n");
+    require(!sixChunks || fusedPanel, "six chunks require --fused-panel");
+    e.sixChunks = sixChunks;
+    if (sixChunks)
+        fprintf(stderr, "six_chunks=1\n");
     e.fourChunks = fourChunks;
     if (fourChunks)
         fprintf(stderr, "four_chunks=1\n");
@@ -1060,6 +1068,8 @@ int main(int argc, char **argv) try {
                     e.sweepPayload);
             if (e.fourChunks)
                 fprintf(stderr, "four_windows=%zu\n", e.fourWindows);
+            if (e.sixChunks)
+                fprintf(stderr, "six_windows=%zu\n", e.sixWindows);
             if (loan) {
                 Range range("draft restore");
                 e.sync();

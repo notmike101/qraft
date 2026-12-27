@@ -3,6 +3,7 @@
 // point at the start of each width-16 or width-8 projection in that list.
 namespace fusion_window {
 using G = FourGroups;
+using Six = RouteGroups<1536>;
 template<class List> struct PanelSchedule {
     static constexpr int maxPair = List::longRows/4, maxSingle = 256;
     int pairs, singles;
@@ -59,6 +60,17 @@ void regular(cudaStream_t s, const List *g, const PanelSchedule<List> *idx, B ga
         <<<dim3(extent/4,wide),128,0,s>>>(g,idx,gate,up,panel,y);
     panelProjection<T,rows,8,T==Q4K ? 2 : 4,false,1,Fuse,Sort>
         <<<dim3(extent/rows,single),128,0,s>>>(g,idx,gate,up,panel,y);
+}
+
+// Only the regular tiles have been staged on entry. Reuse the range
+// [22, 30) MiB of the 102 MiB panel once all regular reads have finished.
+template<int T>
+void delayed(cudaStream_t s, const Six *g, const PanelSchedule<Six> *idx, B gate, B up, C x, F panel, F y) {
+    static_assert(LongDownRows+256 <= Six::longRows);
+    regular<T,true,true>(s,g,idx,gate,up,panel,y);
+    stageGateRows<false,true>(s,g,x,panel);
+    panelProjection<T,8,4,4,false,1,true,false>
+        <<<dim3(32,256),128,0,s>>>(g,idx,gate,up,panel,y);
 }
 
 template<int T, bool Fuse, bool Sort>

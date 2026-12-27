@@ -56,11 +56,7 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0) {
         fusion_window::compact<<<1,32>>>(list,index);
         stageGateWindow(nullptr,list,input,base,!delayed);
         if constexpr (delayed) {
-            fusion_window::regular<T,true,true>(nullptr,list,index,a.gate,a.up,base,act);
-            // These 8 MiB now occupy a dead slice of the 102 MiB input.
-            stageGateRows<false,true>(nullptr,list,input,base);
-            fusion_window::panelProjection<T,8,4,4,false,1,true,false>
-                <<<dim3(32,256),128>>>(list,index,a.gate,a.up,base,act);
+            fusion_window::delayed<T>(nullptr,list,index,a.gate,a.up,input,base,act);
         } else
             fusion_window::project<T,true,true>(nullptr,list,index,a.gate,a.up,input,base,act);
         if (record) {
