@@ -148,6 +148,7 @@ def summary(name, *, persist=True):
                   pair_routes="--pair-routes" in meta["args"],
                   route_window="--route-window" in meta["args"],
                   four_chunks="--four-chunks" in meta["args"],
+                  fused_panel="--fused-panel" in meta["args"],
                   q8_pairs="--q8-pairs" in meta["args"],
                   group_delta="--group-delta" in meta["args"],
                   eight_heads="--eight-heads" in meta["args"],

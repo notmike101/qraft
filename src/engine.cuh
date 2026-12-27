@@ -8,6 +8,7 @@
 #include <cmath>
 #include "grouped.cuh"
 #include "route_pair.cuh"
+#include "fusion_window.cuh"
 #include "delta_group.cuh"
 #include "decode.cuh"
 #include "route_panel.cuh"
@@ -1550,7 +1551,7 @@ struct Engine {
         projectOutput(out, dst, a.output, b);
     }
     bool zipDown = false;
-    bool pairRoutes = false, routeWindow = false, fourChunks = false;
+    bool pairRoutes = false, routeWindow = false, fourChunks = false, fusedPanel = false;
     FourGroups *fourGroups = nullptr; // borrowed from attention scratch only inside windowLayer
     size_t fourWindows = 0;
     bool windowBatch(int b) const {
@@ -1573,7 +1574,13 @@ struct Engine {
         if (b == 1024) {
             require(fourGroups && size_t(chunk)*16*chunks*258 >= (FourGroups::longRows+256)*2048*4,
                     "four-chunk activation storage");
-            stageGateWindow(s,fourGroups,work->input,partial,gate.type == Q5K);
+            if (fusedPanel) {
+                // The shared expert first needs act after the routed down product.
+                static_assert(sizeof(fusion_window::Index) <= 1024*4096*sizeof(float));
+                fusion_window::compact<<<1,32,0,s>>>(
+                    fourGroups,reinterpret_cast<fusion_window::Index *>(work->act));
+            }
+            stageGateWindow(s,fourGroups,work->input,partial,fusedPanel || gate.type == Q5K);
         } else if (b == 512)
             stageGateWindow(s,groups,work->input,partial,gate.type == Q5K);
         else if (gate.type == Q4K)
@@ -1582,8 +1589,9 @@ struct Engine {
             stageGateRows<true,true>(s,groups,work->input,partial);
         return partial;
     }
-    void expert(const string &name, int b, F x, F y, C up = nullptr, C panel = nullptr) {
-        const bool down = up != nullptr;
+    void expert(const string &name, int b, F x, F y, C up = nullptr, C panel = nullptr,
+                bool activated = false) {
+        const bool down = activated || up != nullptr;
         Tensor a = get(name);
         int layer = std::stoi(name.substr(4));
         require(!model.hostPacked || (groupedMode && b >= 64 && prefill.splitTiles && !decoding),
@@ -1595,6 +1603,8 @@ struct Engine {
                             prefill.splitTiles && prefill.promptExperts && model.hostPacked &&
                             a.cols == 512 && a.rows == 2048 &&
                             (a.type == Q5K || (a.type == Q6K && model.hostSix && model.signedSix));
+        if (activated)
+            require(fusedPanel && fourGroups && zipped && x == work->x, "expected activated panel");
         if (down && !zipped)
             swiglu<<<16 * b, 256, 0, s>>>(x, up);
         auto groupedProduct = [&] {
@@ -1605,6 +1615,11 @@ struct Engine {
                     if (a.type == Q4K)
                         return projectGateRows<Q4K>(s,fourGroups,a.gpu,x,panel,y,b);
                     return projectGateRows<Q5K>(s,fourGroups,a.gpu,x,panel,y,b);
+                }
+                if (activated) {
+                    if (a.type == Q5K)
+                        return launchActivatedDown<Q5K>(s,fourGroups,a.gpu,x,y,b);
+                    return launchActivatedDown<Q6K>(s,fourGroups,a.gpu,x,y,b);
                 }
                 if (a.type == Q5K)
                     return launchZippedDown<Q5K>(s,fourGroups,a.gpu,x,up,work->x,y,b);
@@ -1650,6 +1665,30 @@ struct Engine {
             groupedProduct();
         else
             linear(s, a, x, y, b, work->chosen, down);
+    }
+    void activateExperts(const string &n, C panel) {
+        // stageExpertInputs checked both projection shapes and their common
+        // packed format. They must be resident together for this dispatch.
+        auto &a = *work;
+        const auto &gate = get(n + "ffn_gate_exps.weight");
+        const auto &up = get(n + "ffn_up_exps.weight");
+        const auto &down = get(n + "ffn_down_exps.weight");
+        int layer = std::stoi(n.substr(4));
+        require(!decoding && fourGroups && panel && zipDown && down.cols == 512 &&
+                    down.rows == 2048 && down.planes == 256 &&
+                    (down.type == Q5K || (down.type == Q6K && model.hostSix && model.signedSix)),
+                "unsupported fused panel");
+        B first = gate.gpu, second = up.gpu;
+        if (sweptLayer == layer) {
+            first = sweptBase;
+            second = sweptBase + model.banks[layer].offset(1,256);
+        } else
+            require(layer >= model.hostLayers, "missing fused expert bank");
+        auto *idx = reinterpret_cast<const fusion_window::Index *>(a.act);
+        if (gate.type == Q4K)
+            fusion_window::project<Q4K,true,true>(s,fourGroups,idx,first,second,a.input,panel,a.x);
+        else
+            fusion_window::project<Q5K,true,true>(s,fourGroups,idx,first,second,a.input,panel,a.x);
     }
     void moe(const string &n, int b) {
         auto &a = *work;
@@ -2144,9 +2183,14 @@ struct Engine {
         }
         C panel = stageExpertInputs(n,b);
         require(!windowBatch(b) || panel, "unsupported window gate layout");
-        expert(n + "ffn_gate_exps.weight", b, a.input, a.act, nullptr, panel);
-        expert(n + "ffn_up_exps.weight", b, a.input, a.up, nullptr, panel);
-        expert(n + "ffn_down_exps.weight", b, a.act, a.routed, a.up);
+        if (fourGroups && fusedPanel) {
+            activateExperts(n,panel);
+            expert(n + "ffn_down_exps.weight", b, a.x, a.routed, nullptr, nullptr, true);
+        } else {
+            expert(n + "ffn_gate_exps.weight", b, a.input, a.act, nullptr, panel);
+            expert(n + "ffn_up_exps.weight", b, a.input, a.up, nullptr, panel);
+            expert(n + "ffn_down_exps.weight", b, a.act, a.routed, a.up);
+        }
         linear(s, get(n + "ffn_gate_inp_shexp.weight"), a.input, a.sg, b);
         const auto &sharedGate = get(n + "ffn_gate_shexp.weight");
         const auto &sharedUp = get(n + "ffn_up_shexp.weight");
@@ -2248,6 +2292,12 @@ struct Engine {
             constexpr int activation = (FourGroups::longRows + 256)*512*4;
             static_assert(batch*16384 + activation >= 4*activation);
             ff.routed = loan.get<float>(batch*16384);
+            // Fusion writes x while still reading the entire 78 MiB panel.
+            // Move the future shared up buffer ahead of x, placing x at
+            // 80 MiB instead of 64 MiB without increasing the allocation.
+            static_assert(batch*(16384+4096) >= 4*activation);
+            if (fusedPanel)
+                ff.up = loan.get<float>(batch*4096);
             ff.x = loan.get<float>(activation);
             fourGroups = loan.get<FourGroups>(1);
         } else {
@@ -2258,7 +2308,8 @@ struct Engine {
         ff.router = loan.get<float>(batch*256);
         ff.coeff = loan.get<float>(batch*8);
         ff.chosen = loan.get<int>(batch*8);
-        ff.up = loan.get<float>(batch*4096);
+        if (!four || !fusedPanel)
+            ff.up = loan.get<float>(batch*4096);
         ff.act = loan.get<float>(batch*4096);
         if constexpr (!four)
             ff.routed = loan.get<float>(batch*16384);

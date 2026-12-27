@@ -2,9 +2,15 @@
 // Use the same XOR tree for four-route tails, regular tiles or two adjacent
 // regular tiles from one expert. The default path reads eight raw inputs.
 template<int Type, int Rows, bool Bias, int Width, bool Zipped, bool Pair,
-         int Threads, int Unroll, bool Cooperative, bool Joint, class G>
+         int Threads, int Unroll, bool Cooperative, bool Joint, bool Fused = false,
+         bool Indexed = false, class G>
 __device__ __forceinline__ void routedProduct(const G *groups, B weights, C x, F y, int groupX,
-                                               B up = nullptr, F out = nullptr) {
+                                               B up = nullptr, F out = nullptr, int index = 0) {
+    static_assert(!Fused || (Joint && Rows * Width <= 64));
+    // Preserve the original unsigned CUDA index for the legacy grids.
+    // The compact lists store signed indices in the same type as Tile.
+    using IndexType = std::conditional_t<Indexed || Fused,int,unsigned>;
+    const IndexType tileIndex = Indexed ? IndexType(index) : IndexType(blockIdx.y);
     static_assert(!Joint || (!Cooperative && Rows >= 4 && Zipped));
     constexpr int channels = Joint ? Rows/2 : Rows;
     static_assert(Type == Q4K || Type == Q5K);
@@ -16,14 +22,14 @@ __device__ __forceinline__ void routedProduct(const G *groups, B weights, C x, F
     constexpr bool tail = Width == 4;
     constexpr int blockBytes = Type == Q4K ? 144 : 176, bytes = 8 * blockBytes;
     int lane = threadIdx.x % 32;
-    if (blockIdx.y >= (tail ? groups->shortCount : groups->used))
+    if (!Indexed && tileIndex >= (tail ? groups->shortCount : groups->used))
         return;
-    Tile tile = groups->list[tail ? G::last - blockIdx.y : blockIdx.y];
+    Tile tile = groups->list[tail ? G::last - tileIndex : tileIndex];
     if constexpr (Pair) {
         // scheduleTails places an expert's regular tiles in a contiguous range.
         // Only the last tile of an odd-length range uses the width-eight path.
         int remaining = groups->count[tile.expert] - tile.offset;
-        if (tile.offset % 16 || ((remaining >= 13) != (Width == 16)))
+        if (!Indexed && (tile.offset % 16 || ((remaining >= 13) != (Width == 16))))
             return;
         tile.size = min(remaining, Width);
     }
@@ -104,7 +110,7 @@ __device__ __forceinline__ void routedProduct(const G *groups, B weights, C x, F
             if constexpr (Zipped) {
 #pragma unroll
                 for (int i = 0; i < Width / 4; ++i) {
-                    int group = tail ? LongDownRows + blockIdx.y : 2 * blockIdx.y + i;
+                    int group = tail ? LongDownRows + tileIndex : 2 * tileIndex + i;
                     float4 v = reinterpret_cast<const float4 *>(x)[group*2048 + k*256 + j*32 + lane];
                     batch[4*i] = v.x;
                     batch[4*i+1] = v.y;
@@ -121,18 +127,47 @@ __device__ __forceinline__ void routedProduct(const G *groups, B weights, C x, F
             }
         }
     }
+    if constexpr (Fused) {
+        // Assign adjacent lanes to the four components read together by down.
+        // For a 32-dot warp the upper half supplies up to its gate partner.
+        constexpr int cells = Width*channels;
+        float gatePart[32];
+        [[maybe_unused]] float upPart[32];
 #pragma unroll
-    for (int base = 0; base < Width; base += 32 / Rows) {
-        float partial[32];
+        for (int j = 0; j < 32; ++j) {
+            int i = (j%cells)/(4*channels)*4 + j%4, col = j/4%channels;
+            if constexpr (cells == 32) {
+                gatePart[j] = sums[i][col];
+                upPart[j] = sums[i][channels+col];
+            } else
+                gatePart[j] = sums[i][col + (j/16)*channels];
+        }
+        float gate = reduceScatter<16>(gatePart,lane);
+        float value;
+        if constexpr (cells == 32)
+            value = reduceScatter<16>(upPart,lane);
+        else
+            value = __shfl_xor_sync(0xffffffff,gate,16);
+        if (lane < cells) {
+            int group = (tail ? G::longRows+tileIndex : 2*tileIndex) + lane/(4*channels);
+            int col = row + lane/4%channels;
+            // Down never publishes padded routes. Fill those components too.
+            y[(group*512+col)*4+lane%4] = silu(gate)*value;
+        }
+    } else {
 #pragma unroll
-        for (int j = 0; j < 32; ++j)
-            partial[j] = sums[base + j/Rows][j%Rows];
-        float z = reduceScatter<16>(partial, lane);
-        int i = base + lane / Rows;
-        if (i < tile.size) {
-            int slot = groups->rows[tile.expert][tile.offset + i];
-            F plane = Joint && lane%Rows >= channels ? out : y;
-            plane[slot*512 + row + lane%channels] = z;
+        for (int base = 0; base < Width; base += 32 / Rows) {
+            float partial[32];
+#pragma unroll
+            for (int j = 0; j < 32; ++j)
+                partial[j] = sums[base + j/Rows][j%Rows];
+            float z = reduceScatter<16>(partial, lane);
+            int i = base + lane / Rows;
+            if (i < tile.size) {
+                int slot = groups->rows[tile.expert][tile.offset + i];
+                F plane = Joint && lane%Rows >= channels ? out : y;
+                plane[slot*512 + row + lane%channels] = z;
+            }
         }
     }
 }

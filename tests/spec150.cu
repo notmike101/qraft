@@ -128,7 +128,7 @@ int main(int argc, char **argv) try {
     int Prefix = 150000, Reserve = 512, suffix = 512;
     bool pairRoutes = false, routeWindow = false, fourChunks = false, groupDelta = false, eightHeads = false;
     bool residualQ8 = false, narrowQ8 = false;
-    bool tailSkip = false, wideQ4 = false, zipQ8 = false, zipDown = false, q8Pairs = false;
+    bool tailSkip = false, wideQ4 = false, zipQ8 = false, zipDown = false, q8Pairs = false, fusedPanel = false;
     bool shapeQ8 = false, packMix = false, packOutput = false, warpCombine = false;
     bool windowKV = false, splitPages = false, skipUncertain = false;
     bool six = false, splitFill = false, workLoan = false, byteGate = false, joint = false;
@@ -200,6 +200,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--q8-pairs") {
             q8Pairs = true;
+            continue;
+        }
+        if (s == "--fused-panel") {
+            fusedPanel = true;
             continue;
         }
         if (s == "--four-chunks") {
@@ -812,6 +816,10 @@ int main(int argc, char **argv) try {
     if (groupDelta)
         fprintf(stderr, "group_delta=1\n");
     require(!fourChunks || routeWindow, "four chunks require --route-window");
+    require(!fusedPanel || fourChunks, "fused panel requires --four-chunks");
+    e.fusedPanel = fusedPanel;
+    if (fusedPanel)
+        fprintf(stderr, "fused_panel=1\n");
     e.fourChunks = fourChunks;
     if (fourChunks)
         fprintf(stderr, "four_chunks=1\n");

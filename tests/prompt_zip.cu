@@ -4,7 +4,9 @@
 #include "../src/zipped_prompt.cuh"
 #include <cuda_profiler_api.h>
 #include <random>
-#ifdef PAIR_WORDS
+#ifdef PROMPT_SPAN
+#include "prompt_span.cuh"
+#elif defined(PAIR_WORDS)
 #include "pair_words.cuh"
 #elif defined(SHARED_INPUT)
 #include "shared_input.cuh"
@@ -13,7 +15,9 @@
 #endif
 
 namespace {
-#ifdef PAIR_WORDS
+#ifdef PROMPT_SPAN
+constexpr int arms = prompt_span::arms, copies = 4, passes = 10;
+#elif defined(PAIR_WORDS)
 constexpr int arms = pair_words::arms, copies = 4, passes = 10;
 #elif defined(SHARED_INPUT)
 constexpr int arms = activation_test::arms, copies = 4, passes = 8;
@@ -66,7 +70,9 @@ void compare(Tensor t, const string &key, int batch, int seed, int profile) {
     prefill.staticQ8 = prefill.shapeQ8 = prefill.batchQ8 = true;
     auto run = [&](int arm, int plane) {
         t.gpu = planes[plane];
-#ifdef PAIR_WORDS
+#ifdef PROMPT_SPAN
+        prompt_span::run<N>(arm,t.gpu,x,y,panel,m,batch);
+#elif defined(PAIR_WORDS)
         pair_words::run<N>(arm,t.gpu,paired[plane],x,y,panel,m,batch);
 #elif defined(SHARED_INPUT)
         activation_test::run<N>(arm,t.gpu,x,y,panel,m,batch);

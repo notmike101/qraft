@@ -372,22 +372,26 @@ inline void launchSplit(cudaStream_t s, const G *groups, B w, C x, F y, int n, i
 // Use the same two scatter lists for the zipped activations and both products.
 // The caller has checked the packed layout, signed Q6 codes and scratch size.
 template <int Type, class G>
-inline void launchZippedDown(cudaStream_t s, const G *groups, B w, C gate, C up, F x, F y, int batch) {
+inline void launchActivatedDown(cudaStream_t s, const G *groups, B w, C x, F y, int batch) {
     static_assert(Type == Q5K || Type == Q6K);
     constexpr int pack = Type == Q5K ? 2 : 3, bytes = Type == Q5K ? 352 : 420;
     constexpr int rows = Type == Q5K ? 8 : 4, mode = Type == Q5K ? 2 : 5;
-    auto *dst = reinterpret_cast<float4 *>(x);
     C tail = x;
-    if (batch >= 512) {
-        activateDown<true,G::longRows><<<dim3(2, G::longRows + 256), 256, 0, s>>>(groups,gate,up,dst);
-        // The unchanged short kernel adds the normal LongDownRows offset.
+    if (batch >= 512)
         tail += (G::longRows - LongDownRows) * 512 * 4;
-    } else
-        activateDown<true><<<dim3(2, LongDownRows + 256), 256, 0, s>>>(groups,gate,up,dst);
     matrixExpert<Type, rows, Type == Q5K, 8, true, 1, false, false, pack, 512, mode, true>
         <<<dim3(512 / rows, batch + 96), 128, 0, s>>>(groups, w, x, y, 512, 2048, bytes, true);
     matrixExpert<Type, 8, Type == Q5K, 4, true, 1, true, false, pack, 512, mode, true>
         <<<dim3(64, 256), 128, 0, s>>>(groups, w, tail, y, 512, 2048, bytes, true);
+}
+template <int Type, class G>
+inline void launchZippedDown(cudaStream_t s, const G *groups, B w, C gate, C up, F x, F y, int batch) {
+    auto *dst = reinterpret_cast<float4 *>(x);
+    if (batch >= 512)
+        activateDown<true,G::longRows><<<dim3(2, G::longRows + 256), 256, 0, s>>>(groups,gate,up,dst);
+    else
+        activateDown<true><<<dim3(2, LongDownRows + 256), 256, 0, s>>>(groups,gate,up,dst);
+    launchActivatedDown<Type>(s,groups,w,x,y,batch);
 }
 #include "routed_tiles.cuh"
 inline void launchGrouped(cudaStream_t s, Groups *groups, const Tensor &a, C x, F y, int b, bool down,

@@ -270,6 +270,7 @@ def main():
     p.add_argument("--pair-routes", action="store_true")
     p.add_argument("--route-window", action="store_true")
     p.add_argument("--four-chunks", action="store_true")
+    p.add_argument("--fused-panel", action="store_true")
     p.add_argument("--q8-pairs", action="store_true")
     p.add_argument("--group-delta", action="store_true")
     p.add_argument("--eight-heads", action="store_true")
@@ -329,6 +330,8 @@ def main():
     for label, value, minimum in (("vram", a.min_free_vram_mib, 640), ("ram", a.min_free_ram_mib, 16384)):
         if value is not None and not minimum <= value <= 1048576:
             p.error(f"--min-free-{label}-mib must be in [{minimum},1048576]")
+    if a.fused_panel and not a.four_chunks:
+        p.error("--fused-panel needs --four-chunks")
     if a.q8_pairs and not a.zip_q8:
         p.error("--q8-pairs needs --zip-q8")
     if a.host_overlap and not a.future_kv:
@@ -393,6 +396,8 @@ def main():
         opts.append("--host-overlap")
     if a.four_chunks:
         opts.append("--four-chunks")
+    if a.fused_panel:
+        opts.append("--fused-panel")
     if a.q8_pairs:
         opts.append("--q8-pairs")
     if a.min_free_vram_mib is not None:
