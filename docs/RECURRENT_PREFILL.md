@@ -27,7 +27,7 @@ Both arms use the same executable with the [two-chunk configuration](EXPERT_WIND
 | Fixed generation | 316.322 | 314.842 | 313.390 | 316 tok/s |
 | Slowest fixed reply | 300.950 | 298.417 | 298.878 | 300 tok/s |
 
-The fixed exercise evaluates exactly 150,000 inputs before the first reply, reserves 512 more and reuses its own prefix only for the five subsequent replies. The coding exercise evaluates all 192,574 inputs and reaches 199,194 tokens after the four replies and three tool results. [Process order](../benchmarks/v66-attempts.csv) and [requests](../benchmarks/v66-trials.csv) include every start. Model load is part of setup. Tokenization and TTFT use the native request clock. Full process time includes setup and exit. Overlapping times must not be added.
+The fixed exercise evaluates exactly 150,000 inputs before the first reply, reserves 512 more and reuses its own prefix only for the five subsequent replies. The coding exercise evaluates all 192,574 inputs and reaches 199,194 tokens after the four replies and three tool results. [Process order](../benchmarks/v66-attempts.csv) and [requests](../benchmarks/v66-trials.csv) include every start. Setup includes initial tokenization and model load. The fresh request clock for TTFT starts after setup. On follow-ups the request clock includes reading and tokenizing tool feedback. Full process time includes setup and exit. Overlapping times must not be added.
 
 | Process in order | Model s | Setup s | Tokenize ms | Prefill s | TTFT s | Process s | Pooled tok/s | Worst turn | Follow-ups tok/s |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

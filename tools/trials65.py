@@ -1,5 +1,7 @@
 """Audit same-binary trials of the two-chunk prompt expert dispatch."""
 from datetime import datetime
+from pathlib import Path
+import json
 import sys
 
 from opening58 import B, process, read
@@ -31,25 +33,39 @@ def validate(name, agent, enabled):
     return trials62.validate(name,agent,enabled,PAIRS)
 
 
-def attempts(series=PAIRS):
-    start = None
-    for label,_,_ in series.runs:
-        _,meta = process(label)
-        when = datetime.fromisoformat(meta["started"])
-        start = start or when
+def attempts(series=PAIRS, failed=()):
+    entries = [(label,process(label)[1]) for label,_,_ in series.runs]
+    for r in failed:
+        meta = json.loads(Path("results",r["label"],"identity.json").read_bytes())
+        assert meta["code"] and meta["sha256"]==series.binary
+        entries.append((r["label"],meta))
+    starts = sorted((datetime.fromisoformat(meta["started"]),label,meta) for label,meta in entries)
+    start = starts[0][0]
+    for when,label,meta in starts:
         yield dict(label=label,pid=meta["pid"],start_s=(when-start).total_seconds(),
                    wall_s=round(meta["wall"],6),exit_code=meta["code"])
 
 
-def check(series=PAIRS):
+def check(series=PAIRS, failed=()):
     trials62.check(series)
     v = series.version
     rows = read(B/f"v{v}-trials.csv")
     previous = -1
-    for item,(name,_,_) in zip(read(B/f"v{v}-attempts.csv"),series.runs,strict=True):
+    sequence = read(B/f"v{v}-attempts.csv")
+    assert [a["label"] for a in sequence if int(a["exit_code"])]==[r["label"] for r in failed]
+    assert [a["label"] for a in sequence if not int(a["exit_code"])]==[name for name,_,_ in series.runs]
+    assert len({a["label"] for a in sequence})==len(sequence)
+    for i,item in enumerate(sequence):
+        name = item["label"]
         start,wall = float(item["start_s"]),float(item["wall_s"])
-        assert item["label"]==name and start>previous and wall>0 and int(item["exit_code"])==0
+        assert start>previous and wall>0
         previous = start+wall
+        if int(item["exit_code"]):
+            r = next(r for r in failed if r["label"]==name)
+            assert (r["exit_code"],r["pid"])==(item["exit_code"],item["pid"])
+            assert abs(float(r["wall_s"])-wall)<.00001
+            assert r["repeat"] in {a["label"] for a in sequence[i+1:] if not int(a["exit_code"])}
+            continue
         first = next(r for r in rows if r["label"]==name)
         assert first["pid"]==item["pid"] and abs(float(first["process_s"])-wall)<.00001
     for table,fields in [("rounds",("run","width","rounds","accepted")),

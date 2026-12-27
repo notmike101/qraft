@@ -148,6 +148,45 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v67 eight-head sparse attention
+
+See the [engine change](https://github.com/notmike101/qraft/commit/6b1f7241f4e2f6f9960872a440dd537618d5397c) and [review measurements](../docs/EIGHT_HEADS.md). Recheck the tracked files offline with assertions enabled.
+
+```powershell
+python tools/edges67.py
+python tools/session67.py
+python tools/trials67.py
+```
+
+The [edge cases](v67-edges.csv) compare each stored softmax maximum, denominator and partial weighted value plus the outputs for four combine modes. [Nsight Compute](v67-edge-compute.csv) records the two actual kernel specializations on generated inputs. Separate [Nsight Systems traces](v67-sweeps.csv) supply the [shapes](v67-shapes.csv), [target steps](v67-targets.csv), [kernel overlap](v67-verification.csv), [draw comparisons](v67-audit.csv) and [hashes](v67-checks.csv).
+
+The performance comparison uses [all starts](v67-attempts.csv), [incomplete runs](v67-exclusions.csv), [request timings](v67-trials.csv), [prompt progress](v67-chunks.csv), [verification widths](v67-rounds.csv), [tool feedback](v67-waits.csv) and [hardware samples](v67-hardware.csv). It excludes instrumentation. All four turns of the review use frozen tool inputs and the original stop rules.
+
+Use an x64 developer shell. Set up the local checkpoint, draft, prompts, tools, `$common` and `$opts` through [v66](#v66-recurrent-prefill) including `--route-window`. Skip the previous launches. Use unique labels and a single idle GPU with at least 23,000 MiB free before each start.
+
+```powershell
+cmake -S . -B build/split67 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/split67 --parallel 2 --target spec150 edge_attention sparse full_heads verify draw_policy host_workers selector_test
+ctest --test-dir build/split67 -R '^(verify|draw_policy|host_workers|selector_test|sparse)$' --output-on-failure
+.\build\split67\edge_attention.exe 67
+.\build\split67\edge_attention.exe 68
+compute-sanitizer --tool memcheck --error-exitcode 3 .\build\split67\edge_attention.exe 67 --boundaries
+$common.Candidate = 'build/split67/spec150.exe'
+$common.GroupDelta = $true
+$env:QWEN_EXE = (Resolve-Path $common.Candidate).Path
+$opts += '--group-delta'
+.\tools\bench-agent.ps1 @common -Tag newbase67
+.\tools\bench-agent.ps1 @common -Tag newheads67 -EightHeads
+python tools/spec150.py new-heads67 @opts --eight-heads
+python tools/spec150.py new-base67 @opts
+python tools/spec150.py new-base67b @opts
+python tools/spec150.py new-heads67b @opts --eight-heads
+.\tools\bench-agent.ps1 @common -Tag newheads67b -EightHeads
+.\tools\bench-agent.ps1 @common -Tag newbase67b
+```
+
+To isolate the attention counters, profile the final two launches with `ncu --profile-from-start off --launch-count 2` and append `256` or `2` to the seed on the edge test. The archive export and trace capture commands in the three Python tools require the pinned local files and binary hashes. Preserve each original run.
+
 ## v66 recurrent prefill
 
 See the [two-row update study](../docs/RECURRENT_PREFILL.md), [engine changes](https://github.com/notmike101/qraft/commit/c9116e95565c83f755e8adee4305809d0bbc61f6) and [goals](../docs/PERFORMANCE_GOAL.md). To check the public data with Python on a CPU, run these from the checkout root.

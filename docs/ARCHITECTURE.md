@@ -56,6 +56,8 @@ With `--route-window` the [two-chunk path](EXPERT_WINDOWS.md) also keeps selecte
 
 [`--group-delta`](RECURRENT_PREFILL.md) lets a 16-lane group update two adjacent Gated DeltaNet state rows in a head. [The kernel](../src/delta_group.cuh) shares queries, keys and gate parameters between the rows and performs the original XOR-16 addition locally. Both rows retain separate FP32 state. Prompt batches of 256 and 240 are eligible. The branch excludes speculative journals and decode, including the known tool tokens. Replaying a graph always uses the configuration selected at startup.
 
+[`--eight-heads`](EIGHT_HEADS.md) is an optional extension of `--fast-attn` for the verifier. [One block per group of eight query heads](../src/eight_heads.cuh) processes each complete sparse split of 64 positions. It shares KV reads, keeps each head's reduction separate and writes the existing 258-float partial record. The dense prefix and final one to three positions use the [general path](../src/attention_tile.cuh). The switch applies before graph capture and leaves page selection and the final combine operation unchanged.
+
 ## 3. Move from prefill to decode
 
 The v32 fixed experiment processes prompt chunks of 256 positions and groups work into layer sweeps. [CPU packers](../src/host_pack.h) arrange quantized weights for the GPU. Temporary allocations can be borrowed during prefill and returned before the draft runs. [Relocation](../src/relocate.cuh) then changes the placement of the experts and prompt pages.

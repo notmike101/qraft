@@ -132,6 +132,8 @@ For [two-chunk expert dispatch](docs/EXPERT_WINDOWS.md), run `python tools/trial
 
 For [grouped recurrence](docs/RECURRENT_PREFILL.md), run `python tools/trials66.py`, `python tools/session66.py` and `python tools/heads66.py`. Keep `--group-delta` confined to 256- and 240-position prompt updates without a speculative journal. Test every output and the carried state across chunks with `delta_group`. Confirm that verification still uses the existing banks. The `full_heads` experiment measures complete attention splits only. Check early positions and partial splits for any engine change.
 
+For [eight-head sparse attention](docs/EIGHT_HEADS.md), run `python tools/edges67.py`, `python tools/session67.py` and `python tools/trials67.py`. Use `edge_attention` for the production splits and combine modes. Include the dense transition, incomplete last block, a three-position verification batch and 262,144 positions. Check the selected blocks and page fills independently of the attention output values. Compare sustained runs after checking the actual register footprint and occupancy. Preserve the four-head control.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

@@ -20,6 +20,10 @@ Recalculate the [published](../benchmarks/coding150k.csv) [time budgets](../benc
 - Follow-up speed counts all 2,979 visible tokens on turns two through four. Divide by summed request-start to last-token time, including processing tool results and waiting for the first token. The budget is **14.895 s**, down from 20.722 s. Follow-up time overlaps generation time.
 - Keep the 150K exercise and the realistic conversations separate. Show the minimum, median, spread and individual rates, fresh and warm TTFT, p50/p95 token gaps, slowest 64-interval window and full-process rate. Exclude hidden work and rejected drafts from visible output counts.
 
+## v67 checkpoint
+
+[Eight-head sparse attention](EIGHT_HEADS.md) reached 132.870 and 176.691 seconds of fresh prefill, with 191.663 tok/s of review streaming and 148.245 including follow-up waits. The gain failed to repeat in full review sessions. Fixed replies pooled 314.375 tok/s with a minimum of 297.872. One additional four-head control stopped during verification after five complete replies. Keep the guard and the four-head path. The next hardware study measures CPU and PCIe work during both setup and prefill.
+
 ## v66 checkpoint
 
 [Grouped recurrence](RECURRENT_PREFILL.md) brought mean fresh prefill to **133.136 and 178.100 seconds**. It lowered TTFT and total wall time in each pair. The review streamed at 191.921 tok/s and follow-ups reached 148.289 with waits. The next candidate needs to save 33.14 and 43.10 seconds of prefill and 8.47 seconds of review streaming. Fixed replies reached 313.390 tok/s pooled with two below 300 and a low of 298.878. The free-VRAM floor remained 664 MiB. Keep the qualified baseline in place.
