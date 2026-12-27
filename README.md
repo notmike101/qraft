@@ -18,6 +18,8 @@ On the measured system, v57 streamed **316.32 visible tokens/s** on a fixed 150,
 
 [Releasing 23 prefill graphs](docs/PREFILL_GRAPHS.md) raised the minimum free VRAM observed at 150K reply boundaries from **652 to 696 MiB** in both orders. The fixed-only trial pooled **315.895 tok/s** and one reply measured **299.933 tok/s**. Both missed the speed requirements. The 640 MiB guard is unchanged.
 
+[Six-chunk expert dispatch](docs/PREFILL_GRAPHS.md#four-and-six-chunks-on-equal-input) reduced median stage time by **3.42% on Q4_K and 3.56% on Q5_K** in a standalone CUDA test. It won 154 of 160 paired comparisons, with a 25.56% regression in the worst pair. Its effect on full requests is still unknown.
+
 [Stock RTX 3090 profiling](docs/TENSOR_RATE.md) found no BF16 or TF32 launches from the measured families in the four prefill sweeps. BF16 kernels in live draft ranges took 1.54 seconds per review. The largest draft weight matrix used 94.93% of sustained peak DRAM throughput in an isolated Nsight Compute test.
 
 [Grouping four prompt chunks for expert dispatch](docs/FOUR_CHUNKS.md) averaged **131.77 seconds at 150K** and **172.80 seconds on the 74-file review**, 15.5% and 17.5% below the original v57 times. Against matched two-chunk controls, the four-chunk review saved 6.41 seconds of prefill and 6.44 seconds of full wall time. The review streamed at **191.78 tok/s**, with **148.25 tok/s** on follow-ups including waits. Fixed generation reached **313.02 tok/s**, with three replies below 300. The switch remains [experimental](benchmarks/README.md#v69-four-chunk-expert-dispatch).

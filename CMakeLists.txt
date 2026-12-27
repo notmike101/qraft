@@ -102,6 +102,8 @@ target_compile_options(window_down PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>
 add_executable(prompt_span EXCLUDE_FROM_ALL tests/prompt_zip.cu)
 target_compile_definitions(prompt_span PRIVATE PROMPT_SPAN)
 target_compile_options(prompt_span PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+add_executable(group_span EXCLUDE_FROM_ALL tests/group_span.cu)
+target_compile_options(group_span PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 add_executable(fusion_window EXCLUDE_FROM_ALL tests/fusion_window.cu)
 target_compile_options(fusion_window PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 add_executable(joint_window EXCLUDE_FROM_ALL tests/route_window.cu)

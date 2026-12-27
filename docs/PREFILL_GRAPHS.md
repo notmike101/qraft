@@ -39,3 +39,35 @@ Instead, reserve 102 MiB for regular inputs and write the 27.5 MiB activated out
 | Review | 269 / 245 / 170 / 67 | 269 / 239 / 169 / 74 | 269 / 242 / 170 / 70 |
 
 With those sweep boundaries, [replaying the route counts](../benchmarks/v72-six.csv) over the first 192,256 review positions gives 6.309 TB of logical gate and up weights with four chunks and 5.849 TB with six (−7.29%). Scheduled position slots including padding fall from 61,043,340 to 60,292,496. This is a count of tile reads including singleton chunks. It predicts neither DRAM traffic nor PCIe savings. Larger batches can introduce tail work and affect clocks, graph sizes and cache reuse. Test those costs before changing the engine.
+
+## Four and six chunks on equal input
+
+The [standalone CUDA experiment](../tests/group_span.cu) exercises the lifetime described above without changing inference dispatch. Each strip uses 3,072 positions. The control runs three four-chunk windows. The alternative runs two six-chunk windows. Both clear counts, distribute eight routes per token, build the tile and pair lists, stage inputs, evaluate gate and up, apply SiLU, and compute all eight ranked down outputs. The six-chunk case uses the first 102 MiB for regular inputs, stages short tails at offset 22 MiB after those reads finish, and reuses the first 96 MiB for down. It checks the exact spare space after reserving all live routing arrays.
+
+We held the real GGUF weights and archived router decisions constant, with identical seeded FP32 inputs. Each case checks **50,331,648** ranked FP32 values against the control, including rank order, before timing. The five additional stress schedules cover a single hot set, uniform traffic, then maximum tail, unpaired and paired list lengths. The two central-format cases also ran through Compute Sanitizer memcheck with zero errors. The [binary comparison](../benchmarks/v73-projections.csv) checks the instruction encodings for all seven four-chunk kernels against the v71 measurements, both in the probe and in the rebuilt verifier.
+
+### Isolated profiler results
+
+Each [Nsight Compute capture](../benchmarks/v73-compute.csv) covers one strip per arm at offset 130,816, with the same total number of input positions. The table sums the 30 control kernels and 20 six-chunk kernels separately. Neither the clear operations nor application scheduling are included in the kernel sums. Profiling used the default cache behavior across replay passes with clock control disabled.
+
+| Layer, gate/down | Chunks | Summed kernels ms | DRAM reads GB | DRAM writes GB | Instructions, billions |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2, Q4_K/Q5_K | 4 | 14.230 | 2.578 | 0.447 | 5.815 |
+| 2, Q4_K/Q5_K | 6 | 13.774 | 1.972 | 0.448 | 5.594 |
+| 25, Q5_K/Q6_K | 4 | 15.973 | 2.909 | 0.445 | 6.730 |
+| 25, Q5_K/Q6_K | 6 | 15.495 | 2.229 | 0.446 | 6.524 |
+
+The larger groups reduced measured DRAM reads by 23.5% and 23.4%, but summed kernel time fell by only 3.2% and 3.0%. The paired gate kernels still require 168 registers per thread. A local DRAM change says nothing about PCIe traffic between the GPU and host.
+
+### Paired CUDA events
+
+The [raw records](../benchmarks/v73-strip.csv) contain two seeds, eight layers and five real offsets, plus boundary tests with pass −1. After warm-up, ten passes alternated the order within each pair. Each observation averages three complete strips. First compare medians of five passes with the same seed, layer, offset and order, then report the distribution across those paired medians. Positive changes mean a slower six-chunk path.
+
+| Gate | Faster of 80 comparisons | Median change | Four first | Six first | Best to worst |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Q4_K | 79 | −3.42% | −3.28% | −3.58% | −10.80% to +3.45% |
+| Q5_K | 75 | −3.56% | −3.36% | −3.82% | −17.44% to +25.56% |
+
+The [paired rows](../benchmarks/v73-strip-summary.csv) retain all six regressions. The largest was layer 32 at 189,184 with seed 74 and four first. Its medians were 18.753 and 23.546 ms. The unusually large differences in both directions are unexplained. Summing all timed observations before comparing the two arms gives −2.82% for Q4_K and −3.78% for Q5_K. Raw times include count clearing and list work. Both comparisons exclude the rest of the network, the transition between sweeps and model setup.
+
+**Decision.** This justifies an opt-in engine experiment. In the [profiled review](FUSED_PANEL.md#where-the-full-trace-spent-time), the two affected stages account for about 45 seconds. A 3.5% reduction across all of them would be about 1.6 seconds before changes in sweep boundaries or other costs. This estimate does not close the 34-second gap. Verify the two residuals in scratch and four extra residuals, the last sweep, the graph cache keys and all four shared-product lifetimes before timing the engine. Check prompt routing, target IDs, bytes and generation costs for both orders. Do not add this isolated result to the v71 request numbers.

@@ -146,6 +146,8 @@ For the [v71 fused panel](docs/FUSED_PANEL.md), keep a four-chunk control on the
 
 Use `draft_mma --engine-shapes` for [stock Tensor Core profiling](docs/TENSOR_RATE.md). Separate live draft ranges from diagnostic proposal replay. Run `python tools/tensor71.py` for the offline checks. For changes to [graph lifetime](docs/PREFILL_GRAPHS.md), synchronize after prompt evaluation and checkpoint copies. Keep destruction time inside prefill. Compare immediate free bytes with the lowest reply-boundary reading. Run `python tools/retire72.py` for the fixed pilot. Preserve all failed guard checks and repeat from an empty state with a fresh label.
 
+For the [six-chunk probe](benchmarks/README.md#v73-delayed-expert-tails), compare equal 3,072-position strips, including list construction, tail staging and down. Check every ranked output and both orders. Use `python tools/window72.py` for capacity and `python tools/strip73.py` for recorded measurements. A probe alone cannot establish a full-review improvement.
+
 For the [paired-load experiments](docs/PAIRED_LOADS.md) use the standalone `pair_words` and `joint_window` targets. Run `python tools/basalt70.py` to check the timings and original instruction fingerprints. Use the same executable with `-Q8Pairs` off and on, keep `-ZipQ8` enabled and hold all other options fixed. Leave probe-only repacking and joint output layouts out of production dispatch.
 
 ## Repository operations

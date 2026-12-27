@@ -20,6 +20,10 @@ Recalculate the [published](../benchmarks/coding150k.csv) [time budgets](../benc
 - Follow-up speed counts all 2,979 visible tokens on turns two through four. Divide by summed request-start to last-token time, including processing tool results and waiting for the first token. The budget is **14.895 s**, down from 20.722 s. Follow-up time overlaps generation time.
 - Keep the 150K exercise and the realistic conversations separate. Show the minimum, median, spread and individual rates, fresh and warm TTFT, p50/p95 token gaps, slowest 64-interval window and full-process rate. Exclude hidden work and rejected drafts from visible output counts.
 
+## v73 checkpoint
+
+[Delayed expert tails](PREFILL_GRAPHS.md#four-and-six-chunks-on-equal-input) fit 1,536 positions in the existing scratch allocation in a standalone test. The six-chunk grids reduced median time for the measured stages by 3.42% on Q4_K and 3.56% on Q5_K against fused four-chunk controls. All ranked outputs matched across 160 schedules. The worst timing regression was 25.56%. The [raw records](../benchmarks/v73-strip.csv) contain no fresh-request or agent speed claim. Full engine integration and qualification remain open.
+
 ## v71 and v72 checkpoint
 
 [Writing the activated panel directly](FUSED_PANEL.md) reduced exclusive gate work by 0.925 seconds across the four profiled review sweeps. The unprofiled review fell from 172.714 to 169.255 seconds in two matched pairs. Full process time fell from 214.721 to 211.345 seconds. The fused runs had higher GPU clocks. At 150K prefill grew from 130.198 to 130.743 seconds with lower clocks. Nine wider Q8 kernels lost their end-to-end projection comparisons after packing and tails.

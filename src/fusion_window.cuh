@@ -3,15 +3,16 @@
 // point at the start of each width-16 or width-8 projection in that list.
 namespace fusion_window {
 using G = FourGroups;
-struct Index {
-    static constexpr int maxPair = G::longRows/4, maxSingle = 256;
+template<class List> struct PanelSchedule {
+    static constexpr int maxPair = List::longRows/4, maxSingle = 256;
     int pairs, singles;
     int pair[maxPair], single[maxSingle];
 };
+using Index = PanelSchedule<G>;
 
 // One warp preserves adjacency (and hence weight locality) across the
 // entire schedule. At most one unpaired regular tile per expert.
-__global__ void compact(const G *g, Index *out) {
+template<class List> __global__ void compact(const List *g, PanelSchedule<List> *out) {
     int lane = threadIdx.x, pairs = 0, singles = 0;
     unsigned lower = (1u<<lane)-1;
     for (int i=0; i<g->used; i+=32) {
@@ -35,9 +36,9 @@ __global__ void compact(const G *g, Index *out) {
     }
 }
 
-template<int T, int Rows, int Width, int Blocks, bool Bias, int Unroll, bool Fuse, bool Sort>
+template<int T, int Rows, int Width, int Blocks, bool Bias, int Unroll, bool Fuse, bool Sort, class List>
 __global__ void __launch_bounds__(128,Blocks)
-panelProjection(const G *g, const Index *schedule, B gate, B up, C panel, F y) {
+panelProjection(const List *g, const PanelSchedule<List> *schedule, B gate, B up, C panel, F y) {
     int idx = blockIdx.y;
     if constexpr (Sort) {
         static_assert(Width != 4);
@@ -49,15 +50,20 @@ panelProjection(const G *g, const Index *schedule, B gate, B up, C panel, F y) {
         g,gate,panel,y,blockIdx.x,up,nullptr,idx);
 }
 
-template<int T, bool Fuse, bool Sort>
-void project(cudaStream_t s, const G *g, const Index *idx, B gate, B up, C x, C panel, F y) {
-    constexpr int wide = Sort ? Index::maxPair : G::longRows/2;
-    constexpr int single = Sort ? Index::maxSingle : G::longRows/2;
+template<int T, bool Fuse, bool Sort, class List>
+void regular(cudaStream_t s, const List *g, const PanelSchedule<List> *idx, B gate, B up, C panel, F y) {
+    constexpr int wide = Sort ? PanelSchedule<List>::maxPair : List::longRows/2;
+    constexpr int single = Sort ? PanelSchedule<List>::maxSingle : List::longRows/2;
     constexpr int rows = T==Q4K ? 8 : 4, extent = Fuse ? 256 : 128;
     panelProjection<T,4,16,3,T==Q5K,T==Q4K ? 2 : 1,Fuse,Sort>
         <<<dim3(extent/4,wide),128,0,s>>>(g,idx,gate,up,panel,y);
     panelProjection<T,rows,8,T==Q4K ? 2 : 4,false,1,Fuse,Sort>
         <<<dim3(extent/rows,single),128,0,s>>>(g,idx,gate,up,panel,y);
+}
+
+template<int T, bool Fuse, bool Sort>
+void project(cudaStream_t s, const G *g, const Index *idx, B gate, B up, C x, C panel, F y) {
+    regular<T,Fuse,Sort>(s,g,idx,gate,up,panel,y);
     [[maybe_unused]] C tail = panel+(G::longRows-LongDownRows)*2048*4;
     if constexpr (Fuse)
         panelProjection<T,8,4,4,false,1,true,false>

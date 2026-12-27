@@ -148,6 +148,21 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v73 delayed expert tails
+
+[Design and measurements](../docs/PREFILL_GRAPHS.md#can-six-chunks-fit-without-another-transfer-sweep) · [Equal-length strips](v73-strip.csv) · [Paired medians](v73-strip-summary.csv) · [Code identities](v73-projections.csv) · [Nsight Compute counters](v73-compute.csv)
+
+The `group_span` target is an isolated CUDA test. It has no CLI inference switch. Use the checked two GGUF shards and the local `results/v64-route.bin` archive matching the [v71 route fingerprint](v71-checks.csv). Each seed compares three windows of 1,024 positions with two of 1,536. All use the same 3,072 input vectors and routes. The comparison records every pass. A negative pass denotes a correctness-only boundary test.
+
+```powershell
+cmake -S . -B build/replay73 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/replay73 --parallel 2 --target group_span fusion_window spec150
+.\build\replay73\group_span.exe 73
+.\build\replay73\group_span.exe 74
+```
+
+For the separate counter captures, pass `73 4` or `73 5` with Nsight Compute's `--profile-from-start off --clock-control none` and the [same metrics](../tools/zip60.py) as the v71 expert probe. Run `python tools/strip73.py` for the offline checks. The export reads the archived route trace, timing files, profiler output and CUDA binaries.
+
 ## v72 prefill graph lifetime
 
 [Source for this experiment](https://github.com/notmike101/qraft/commit/4f8ecb49d1e289e4cb61e801bea142fad6285b1e) · [Decision](../docs/PREFILL_GRAPHS.md) · [Process order](v72-attempts.csv) · [Timing and free VRAM](v72-trials.csv)
