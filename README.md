@@ -14,6 +14,8 @@ On the measured system, v57 streamed **316.32 visible tokens/s** on a fixed 150,
 
 ### Next performance goal
 
+[Shorter residual lifetimes in prefill](docs/SWEEP_LIFETIMES.md) reduced the review from four weight sweeps to three and saved **7.30 GB** of host-to-device traffic. The experimental v76 schedule averaged **127.30 seconds at 150K** and **166.18 seconds on the 192,574-token review**, 18.3% and 20.7% below the historical v57 times. Against the same build with the new planner disabled, it saved **0.46 and 1.68 seconds** respectively. GPU clocks also rose in both review pairs. The review streamed at **192.86 tok/s** with **149.19 tok/s** including follow-up waits. All 12 fixed replies cleared 300 tok/s but pooled speed fell from 316.49 to **315.18 tok/s**. The [measured gates](docs/PERFORMANCE_GOAL.md) remain open. Keep v57 as the qualified configuration.
+
 [Fusing routed gate and up with activation](docs/FUSED_PANEL.md) averaged **169.26 seconds** for the 192,574-token review. Two matched pairs saved 3.46 seconds of prefill and 3.38 seconds of total wall time on average, aided by higher clocks. At 150K the same change added 0.54 seconds, averaging **130.74 seconds**. The review streamed at **192.20 tok/s** with **148.78 tok/s** on follow-ups including waits. Fixed replies pooled **314.21 tok/s** with two below 300. This path remains opt-in. One fixed control stopped at the 640 MiB guard and was rerun from scratch.
 
 [Releasing 23 prefill graphs](docs/PREFILL_GRAPHS.md) raised the minimum free VRAM observed at 150K reply boundaries from **652 to 696 MiB** in both orders. The fixed-only trial pooled **315.895 tok/s** and one reply measured **299.933 tok/s**. Both missed the speed requirements. The 640 MiB guard is unchanged.

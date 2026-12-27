@@ -20,6 +20,12 @@ Recalculate the [published](../benchmarks/coding150k.csv) [time budgets](../benc
 - Follow-up speed counts all 2,979 visible tokens on turns two through four. Divide by summed request-start to last-token time, including processing tool results and waiting for the first token. The budget is **14.895 s**, down from 20.722 s. Follow-up time overlaps generation time.
 - Keep the 150K exercise and the realistic conversations separate. Show the minimum, median, spread and individual rates, fresh and warm TTFT, p50/p95 token gaps, slowest 64-interval window and full-process rate. Exclude hidden work and rejected drafts from visible output counts.
 
+## v76 checkpoint
+
+[Three review sweeps](SWEEP_LIFETIMES.md#independent-starts-and-full-sessions) saved 7.30 GB of explicit weight transfers. At 150K and 192,574 tokens, mean prefill reached 127.303 and 166.179 s. The same-binary control averaged 127.768 and 167.861 s. Both review sessions finished sooner, with higher clocks, while one fixed process took 0.266 s longer. Review generation reached 192.856 tok/s and follow-ups 149.188 tok/s. All 12 fixed replies cleared 300 tok/s, but pooling them gave 315.175 tok/s, down from the control's 316.489. Both retained the 640 MiB floor and matched the [recorded outputs](../benchmarks/v76-trials.csv).
+
+The [copy timeline](../benchmarks/v76-overlap.csv) shows more exposed transfer time in the first sweep despite the reduction in total bytes. A separate [MTP cost study](MTP_BUDGET.md) found that two-row verification by itself costs more than the review's two-token budget even without draft work. These are reasons to prioritize the main projection arithmetic and useful tokens per verification. Neither v76 arm passes all gates. No changes to qualified defaults.
+
 ## v74 and v75 checkpoint
 
 [Six chunks per routed group](SIX_CHUNKS.md#full-requests) reached 128.864 s and 167.535 s in two fresh starts per workload. The same-binary four-chunk controls averaged 129.568 s and 170.199 s. Both used fused activation and released the prefill graphs. Cold TTFT and wall time improved on both workloads. The six-chunk review streamed at 192.837 tok/s with 149.051 tok/s on follow-ups including waits. Fixed generation pooled 313.628 tok/s with one of twelve below 300. All [40 replies](../benchmarks/v74-trials.csv) matched their references. The minimum observed free VRAM was 680 MiB. Retain v57.

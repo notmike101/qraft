@@ -251,8 +251,11 @@ def check(series=SKIPS):
         for r in group(samples):
             assert r["driver"]=="621.47" and r["link"]=="3x8"
             assert int(r["before_free_mib"])>=23000 and 0<int(r["peak_device_mib"])<=24576
-            assert int(r["sweep_bytes"])==(29192355840 if agent else 17515413504)
-            assert int(r["sweep_copies"])==(60 if agent else 36)
+            # Each sweep loads the host layers and restores two banks.
+            sweeps = len(ends) - (2 if agent else 1)
+            copies = sweeps*(15 if agent else 12)
+            assert int(r["sweep_bytes"])==copies*486539264
+            assert int(r["sweep_copies"])==copies
         if agent:
             assert [int(r["known_rows"]) for r in group(waits)]==[600,744,744]
             for r,t in zip(group(waits),data[1:],strict=True):

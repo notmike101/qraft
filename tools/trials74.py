@@ -34,9 +34,10 @@ PAIRS = trials62.Series(74,RUNS,BINARY,trials71.BINARY,reference,("--six-chunks"
                         control_schedule=sweep69.plan,common=("--retire-prefill",))
 
 
-def settings():
+def settings(pairs=PAIRS):
     fixed = (B/"v69-fixed.args").read_text().splitlines()
-    for name,agent,on in RUNS:
+    flag = pairs.flags[0][2:].replace('-','_')
+    for name,agent,on in pairs.runs:
         root,meta = process(name)
         args = meta["args"]
         workers = int(args[args.index("--host-workers")+1])
@@ -50,49 +51,57 @@ def settings():
         else:
             launch = args[1:]
             del launch[launch.index("--fresh")+1]
-            assert launch==fixed+["--four-chunks","--fused-panel","--retire-prefill"]+list(PAIRS.flags if on else ())
+            extra = pairs.inherited[pairs.inherited.index("--four-chunks"):] + pairs.common
+            assert launch==fixed+list(extra)+list(pairs.flags if on else ())
         retired, = signatures(root,"retire_prefill ")
         event = dict(part.split("=") for part in retired.split()[1:])
-        planned = (plan if on else sweep69.plan)(agent)
+        planned = (pairs.schedule if on else pairs.control_schedule)(agent)
         assert signatures(root,"six_windows=")==planned.logs.get("six_windows=",[])
-        yield dict(label=name,workers=workers,six_chunks=int(on),vram_mib=640,ram_mib=16384,
+        yield dict(label=name,workers=workers,**{flag:int(on)},vram_mib=640,ram_mib=16384,
                    windows=planned.windows,**event)
 
 
-def check():
-    trials65.check(PAIRS)
-    thermal69.check(74,RUNS,"six_chunks",SHAPES)
-    thermal71.compare(74,RUNS,"six_chunks")
-    rows = read(B/"v74-trials.csv")
-    hw = read(B/"v74-hardware.csv")
-    for (name,agent,on),record in zip(RUNS,read(B/"v74-settings.csv"),strict=True):
+def check(pairs=PAIRS):
+    v,flag = pairs.version,pairs.flags[0][2:].replace("-","_")
+    trials65.check(pairs)
+    thermal69.check(v,pairs.runs,flag,SHAPES)
+    thermal71.compare(v,pairs.runs,flag)
+    rows = read(B/f"v{v}-trials.csv")
+    hw = read(B/f"v{v}-hardware.csv")
+    for (name,agent,on),record in zip(pairs.runs,read(B/f"v{v}-settings.csv"),strict=True):
         first = next(r for r in rows if r["label"]==name)
-        assert record["label"]==name and int(record["workers"])==8 and int(record["six_chunks"])==on
+        assert record["label"]==name and int(record["workers"])==8 and int(record[flag])==on
         assert (int(record["vram_mib"]),int(record["ram_mib"]))==(640,16384)
         assert min(int(r["min_available"]) for r in hw if r["label"]==name)>16384*2**20
-        assert int(record["windows"])==(plan if on else sweep69.plan)(agent).windows
+        assert int(record["windows"])==(pairs.schedule if on else pairs.control_schedule)(agent).windows
         assert int(record["count"])>0 and min(int(record[k]) for k in ("before","after"))>0
         assert 0<float(record["ms"])<float(first["prefill_ms"])
         print(name,"graphs, ms, min MiB",record["count"],record["ms"],
               min(int(r["free"]) for r in rows if r["label"]==name)/2**20)
 
 
-if __name__=="__main__":
+def main(pairs):
+    v,flag = pairs.version,pairs.flags[0][2:].replace("-","_")
+    runs,write = pairs.runs,pairs.writer
     if not __debug__:
         raise SystemExit("enable assertions")
     if sys.argv[1:]==["export"]:
-        save("attempts",list(trials65.attempts(PAIRS)))
-        save("settings",list(settings()))
-        trials62.export(PAIRS)
-        save("clocks",list(clocks68.samples(74,RUNS)))
-        data = read(B/"v74-clocks.csv")
-        save("clock-summary",list(clocks68.summarize(data,RUNS,"six_chunks")))
-        save("power",list(thermal71.windows(data,RUNS,"six_chunks")))
-        save("thermal",list(thermal69.periods(data,RUNS)))
+        write("attempts",list(trials65.attempts(pairs)))
+        write("settings",list(settings(pairs)))
+        trials62.export(pairs)
+        write("clocks",list(clocks68.samples(v,runs)))
+        data = read(B/f"v{v}-clocks.csv")
+        write("clock-summary",list(clocks68.summarize(data,runs,flag)))
+        write("power",list(thermal71.windows(data,runs,flag)))
+        write("thermal",list(thermal69.periods(data,runs)))
     elif len(sys.argv)==2:
-        item = next(run for run in RUNS if run[0]==sys.argv[1])
-        print(trials62.validate(*item,PAIRS)[0]["prefill_ms"])
+        item = next(run for run in runs if run[0]==sys.argv[1])
+        print(trials62.validate(*item,pairs)[0]["prefill_ms"])
         sys.exit()
     else:
         assert len(sys.argv)==1
-    check()
+    check(pairs)
+
+
+if __name__=="__main__":
+    main(PAIRS)

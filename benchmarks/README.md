@@ -148,6 +148,37 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v76 sweep lifetimes
+
+[Lifetime proof and results](../docs/SWEEP_LIFETIMES.md) · [Independent allocation screen](v76-capacity.csv) · [Starts](v76-attempts.csv) · [Full timings](v76-trials.csv) · [Graph retirement](v76-settings.csv)
+
+Use the [v74 setup](#v74-six-chunk-expert-dispatch) with its `$common` and `$opts` variables before any v74 timing commands. Keep `--six-chunks`, `--fused-panel`, `--four-chunks` and `--retire-prefill` on in every invocation. The only difference between arms is `--drain-sweep`. Run commands sequentially with fresh labels.
+
+```powershell
+cmake -S . -B build/replay76 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/replay76 --parallel 2 --target spec150 verify
+ctest --test-dir build/replay76 -R '^verify$' --output-on-failure
+$common.Candidate = 'build/replay76/spec150.exe'
+$common.SixChunks = $true
+$env:QWEN_EXE = (Resolve-Path $common.Candidate).Path
+$env:QRAFT_CLOCK_LOG = '1'
+$opts += '--six-chunks'
+.\tools\bench-agent.ps1 @common -Tag newdrain76 -DrainSweep
+.\tools\bench-agent.ps1 @common -Tag newkeep76
+python tools/spec150.py newkeep76 @opts
+python tools/spec150.py newdrain76 @opts --drain-sweep
+python tools/spec150.py newdrain76b @opts --drain-sweep
+python tools/spec150.py newkeep76b @opts
+.\tools\bench-agent.ps1 @common -Tag newkeep76b
+.\tools\bench-agent.ps1 @common -Tag newdrain76b -DrainSweep
+```
+
+- Run `python tools/sweep76.py` to reproduce the storage and lifetime calculation. The native `verify` test checks the planner from 0 through 1,024 remaining chunks, every possible split after the early layers and three permanent capacity settings.
+- Run `python tools/session76.py` to check the [trace fingerprints](v76-checks.csv), [draw differences](v76-audit.csv), [three sweeps](v76-sweeps.csv), [grids](v76-shapes.csv), [interval accounting](v76-timeline.csv), [time windows](v76-periods.csv), [Q8 projections](v76-products.csv), [target ranges](v76-targets.csv) and [verification](v76-verification.csv). The separate Nsight Systems capture uses the frozen v74 six-chunk input and the added switch. It checks explicit copy counts, bytes and route order. The [overlap table](v76-overlap.csv) separates each copy by ordinal, size and exposed time. Run `python tools/overlap76.py` and `python tools/isa76.py` for this check and the [instruction fingerprints](v76-instructions.csv).
+- Run `python tools/trials76.py` to audit [all target rounds](v76-rounds.csv), [sweep boundaries](v76-chunks.csv), [follow-up waits](v76-waits.csv), [resource use](v76-hardware.csv), [clock data](v76-clocks.csv), [clock summaries](v76-clock-summary.csv), [thermal readings](v76-thermal.csv) and [board energy](v76-power.csv). The no-argument audits use only published data. Recapturing and regenerating the tables requires the original private archives.
+
+The separate [MTP budget calculation](../docs/MTP_BUDGET.md) uses only the published round prices and single-row head timings. Run `python tools/mtp76.py` for the [60 cost estimates](v76-mtp.csv). No native MTP performance was measured.
+
 ## v74 six-chunk expert dispatch
 
 [Study and memory layout](../docs/SIX_CHUNKS.md) · [Implementation](https://github.com/notmike101/qraft/commit/788a53f0d8c3c0d21833be639d68b660c824a965) · [Order](v74-attempts.csv) · [Per-request records](v74-trials.csv) · [Graph lifetime](v74-settings.csv)
