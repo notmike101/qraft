@@ -535,19 +535,22 @@ struct Engine {
     bool futureKV = false;
     // Reserve a contiguous input range in the parked draft. The old input
     // arena then holds residuals. Neither buffer needs a new allocation.
-    static constexpr int parkedPlanes = 19;
+    bool drainSweep = false;
+    // Moving three more 8 MiB planes to input staging allows 312
+    // chunks. Subtract exactly those planes from the residual budget.
+    int parkedPlanes() const { return drainSweep ? 22 : 19; }
     SweepPlan futurePlan(int pos, int limit) const {
         constexpr int plane = 8192 * sizeof(float);
         static_assert(16 * kvfifo::rowBytes == plane);
         size_t bytes = size_t(plane) * chunk;
         require(!decoding && wideSweep && sweepExtra && hostWorkers && sweepInputs &&
-                    !sweepInputs->used && !sweepInputs->host && sweepExtraBytes >= parkedPlanes * bytes &&
+                    !sweepInputs->used && !sweepInputs->host && sweepExtraBytes >= parkedPlanes() * bytes &&
                     pos >= 0 && pos <= cap && model.hostLayers < 39, "invalid future KV sweep");
         int permanent = int(sweepSpace() / bytes + sweepExtraBytes / bytes + sweepInputs->size / bytes)
-                        - parkedPlanes;
-        int inputs = parkedPlanes * plane / sizeof(Input);
+                        - parkedPlanes();
+        int inputs = parkedPlanes() * plane / sizeof(Input);
         return cacheSweep(pos, cap, chunk, model.hostLayers + int(pipeline), permanent,
-                          std::min(limit, inputs));
+                          std::min(limit, inputs), drainSweep);
     }
     int sweepCapacity() const {
         if (futureKV)
@@ -2472,7 +2475,7 @@ struct Engine {
             }
             if (j < local)
                 return rows + j * elements;
-            return reinterpret_cast<F>(sweepExtra) + (j - local + (futureKV ? parkedPlanes : 0)) * elements;
+            return reinterpret_cast<F>(sweepExtra) + (j - local + (futureKV ? parkedPlanes() : 0)) * elements;
         };
         Input *all = futureKV ? reinterpret_cast<Input *>(sweepExtra)
                               : sweepInputs ? reinterpret_cast<Input *>(sweepInputs->data)

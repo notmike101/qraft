@@ -131,6 +131,44 @@ static void checkCacheSweep() {
         throw std::runtime_error("expected three sweeps");
 }
 
+static void checkDrainSweep() {
+    // Exercise each possible late KV split and every amount of space
+    // through 262K. The final stage reads the window before writing KV.
+    // Check row-level safety even for the stricter one-by-one ordering.
+    for (int stop = 0; stop <= 39; ++stop)
+        for (int base : {63, 85, 107})
+            for (int remaining = 0; remaining <= 1024; ++remaining) {
+                int cap = 262144, pos = cap - remaining * 256;
+                int limit = std::min(312, remaining);
+                auto plan = cacheSweep(pos, cap, 256, stop, base, limit, true);
+                auto old = cacheSweep(pos, cap, 256, stop, base, limit);
+                if (plan.count < old.count || plan.count > limit)
+                    throw std::runtime_error("drain sweep capacity");
+                int next[10] = {};
+                for (int j = 0; j < plan.borrowed(); ++j) {
+                    int l = plan.layer(j), row = plan.startRow(j, pos, 256);
+                    if (l < 0 || l >= 10 || 4 * l + 3 < stop || row < pos + (j + 1) * 256 ||
+                        row < next[l] || row + 4096 > cap)
+                        throw std::runtime_error("drain sweep live row overlap");
+                    next[l] = row + 4096;
+                }
+            }
+    auto check = [](int cap, int chunks, int stop, std::vector<int> expected) {
+        int pos = 0;
+        for (int n : expected) {
+            auto plan = cacheSweep(pos, cap, 256, stop, 85, std::min(312, chunks), true);
+            if (plan.count != n)
+                throw std::runtime_error("drain sweep length");
+            pos += n * 256;
+            chunks -= n;
+        }
+        if (chunks)
+            throw std::runtime_error("drain sweep incomplete");
+    };
+    check(150512, 585, 11, {312, 213, 60});
+    check(200960, 751, 14, {312, 288, 151});
+}
+
 static void checkPrefillPlan() {
     for (int remaining = 64; remaining <= 262144; ++remaining) {
         auto plan = prefillPlan(remaining, 256, true);
@@ -148,6 +186,7 @@ int main() {
     checkCodeRows();
     checkPrefillPlan();
     checkCacheSweep();
+    checkDrainSweep();
     auto test = [](std::vector<int> actual, int remaining, int accepted, bool eos, std::vector<int> expected) {
         int draws = 0;
         auto d = verify({5, 7}, remaining, [&](int i) {

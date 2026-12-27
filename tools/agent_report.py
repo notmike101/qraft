@@ -150,6 +150,7 @@ def summary(name, *, persist=True):
                   four_chunks="--four-chunks" in meta["args"],
                   fused_panel="--fused-panel" in meta["args"],
                   six_chunks="--six-chunks" in meta["args"],
+                  drain_sweep="--drain-sweep" in meta["args"],
                   retire_prefill="--retire-prefill" in meta["args"],
                   q8_pairs="--q8-pairs" in meta["args"],
                   group_delta="--group-delta" in meta["args"],
