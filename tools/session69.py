@@ -80,7 +80,7 @@ def check(version=69, previous=68, binary=BINARY, fused=False, schedule=plan, ba
     data = read(B/f"v{version}-sweeps.csv")
     expected = schedule(True)
     stops = expected.ends[:-2]
-    assert len(data)==4
+    assert len(data)==len(stops)
     for row,begin,end in zip(data,[0]+stops[:-1],stops,strict=True):
         assert int(row["start_token"])==begin and int(row["chunks"])*256==end-begin
         assert 0<int(row["busy_ns"])<=int(row["span_ns"])

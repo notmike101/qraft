@@ -32,11 +32,11 @@ def classify(symbol):
     return timeline71.family(symbol)
 
 
-def check():
-    timeline71.check(VERSIONS,74)
-    check_products(74)
-    results = read(B/"v74-timeline.csv")
-    for v,parts in ((71,4),(74,6)):
+def check(versions=VERSIONS,report=74,parts_by_version=((71,4),(74,6))):
+    timeline71.check(versions,report)
+    check_products(report)
+    results = read(B/f"v{report}-timeline.csv")
+    for v,parts in parts_by_version:
         data = [r for r in results if int(r["version"])==v]
         total = 0
         for span in read(B/f"v{v}-sweeps.csv"):

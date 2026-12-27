@@ -68,6 +68,8 @@ With `--route-window` the [two-chunk path](EXPERT_WINDOWS.md) also keeps selecte
 
 [`--six-chunks`](SIX_CHUNKS.md) extends `--fused-panel` to 1,536 positions. The [regular projections](../src/fusion_window.cuh) finish reading their 102 MiB panel before the final short tiles reuse the same storage. Down and the shared expert then reuse dead regions in order on the compute stream. Four extra residuals and all six feed-forward inputs reserve 44 MiB of staging. Each chunk still advances recurrent and attention state in order, with single dispatch for incomplete groups. The planner uses 88 permanent slots and distinct graph keys.
 
+[`--drain-sweep`](SWEEP_LIFETIMES.md) requires six-chunk mode. The final stage copies a window's residuals to scratch before executing any late attention layer. This allows the [planner](../src/prefill_chunks.h) to reserve a shorter gap before residuals in unused cache rows. It also moves three 8 MiB planes in the parked draft allocation from residual storage to input records. This changes the sweep lengths without changing the ordered KV frontier or device allocation. The draft feature region remains live.
+
 [`--q8-pairs`](PAIRED_LOADS.md) requires `--zip-q8`. For the two projections with 2,048 inputs and 12,288 or 8,192 outputs, [one warp](../src/paired_prompt.cuh) loads the codes and scales from two successive sets of 128 features before consuming them. The GPU representation of the weights stays identical. The experimental path applies to fresh chunks of 256 and 240 positions. The 4,096-input product, shared FFN, residuals and decode stay on their respective existing paths. Select the switch before capturing any prompt graph.
 
 ## 3. Move from prefill to decode

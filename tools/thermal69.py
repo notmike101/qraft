@@ -63,8 +63,9 @@ def products(base=BASE,version=69):
     with closing(sqlite3.connect(uri,uri=True)) as db:
         scans = list(db.execute("""SELECT start,end FROM NVTX_EVENTS
                   WHERE text='prefill layer sweep' ORDER BY start"""))
-        assert len(scans)==4
-        for (a,b),span in zip(scans,read(B/f"v{version}-sweeps.csv"),strict=True):
+        spans = read(B/f"v{version}-sweeps.csv")
+        assert scans and len(scans)==len(spans)
+        for (a,b),span in zip(scans,spans,strict=True):
             bins = {key:[0,0,0] for key in PROJECTIONS}
             for name,x,y,z,calls,ns in db.execute("""SELECT s.value,k.gridX,k.gridY,k.gridZ,
                     count(*),sum(k.end-k.start) FROM CUPTI_ACTIVITY_KIND_KERNEL k

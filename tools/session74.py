@@ -38,17 +38,18 @@ def capture():
     record(SOURCE,BINARY,EXE,BASE,__file__,options(),source_exe=NATIVE)
 
 
-def export():
-    rows = validate(SOURCE,True,True,PAIRS)
-    live,checks = audit(rows,PRIOR,DRAWS)
-    assert DRAWS.read_bytes()==PRIOR.read_bytes()
-    assert len(ROUTES.read_bytes())==192574*40*8 and ROUTES.read_bytes()==PRIOR_ROUTES.read_bytes()
-    save("audit",checks)
-    save("checks",[dict(item=key,sha256=digest(path.read_bytes()),size=path.stat().st_size) for key,path in
-                   (("engine",EXE),("routes",ROUTES),("draws",DRAWS))])
-    uri = BASE.with_suffix(".sqlite").resolve().as_uri()+"?mode=ro"
+def audit_session(source,pairs,prior_draws,prior_routes,sha,exe,base,script,args,schedule,write):
+    rows = validate(source,True,True,pairs)
+    draws,routes = base.with_suffix(".csv"),base.with_suffix(".bin")
+    live,checks = audit(rows,prior_draws,draws)
+    assert draws.read_bytes()==prior_draws.read_bytes()
+    assert routes.stat().st_size==192574*40*8 and routes.read_bytes()==prior_routes.read_bytes()
+    write("audit",checks)
+    write("checks",[dict(item=key,sha256=digest(path.read_bytes()),size=path.stat().st_size) for key,path in
+                    (("engine",exe),("routes",routes),("draws",draws))])
+    uri = base.with_suffix(".sqlite").resolve().as_uri()+"?mode=ro"
     with closing(sqlite3.connect(uri,uri=True)) as db:
-        log = verify_trace(db,SOURCE,BINARY,EXE,BASE,__file__,options(),schedule=plan(True))
+        log = verify_trace(db,source,sha,exe,base,script,args,schedule=schedule)
         assert "fused_panel=1" in log and "four_chunks=1" in log and "host_overlap=1" in log and "audit_prefill tokens=192574 bytes=61623680" in log
         assert "six_chunks=1" in log and "retire_prefill=1" in log and "retire_prefill count=" in log
         stops = [dict(item.split("=") for item in line.split()) for line in log.splitlines() if line.startswith("run=")]
@@ -57,11 +58,16 @@ def export():
                 assert int(fresh[key])==int(old[key])
             assert int(fresh["free"])>=640*2**20
         spans,shapes = sweeps(db,log)
-        save("sweeps",spans)
-        save("shapes",shapes)
+        write("sweeps",spans)
+        write("shapes",shapes)
         nodes = extract_targets(db,live,expected=2429)
-        save("targets",nodes)
-        save("verification",exclusive_time(db,nodes))
+        write("targets",nodes)
+        write("verification",exclusive_time(db,nodes))
+    return log
+
+
+def export():
+    audit_session(SOURCE,PAIRS,PRIOR,PRIOR_ROUTES,BINARY,EXE,BASE,__file__,options(),plan(True),save)
 
 
 def check():

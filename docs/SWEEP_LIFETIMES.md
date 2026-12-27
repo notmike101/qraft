@@ -28,3 +28,27 @@ The second change reserves 22 planes at the beginning of the parked draft arena 
 | 22 | One stripe | 312, 213, 60 | 312, 288, 151 | 38 |
 
 The 751 complete review chunks require the same 30,040 layer-chunk computations. The new plan runs 4,750 six-chunk expert groups and 1,540 singles, including 1,502 calls in layers 0–1. The original plan needed 4,674 groups and 1,996 singles. The last 318 positions still follow the normal tail path. At 150K the 585 complete chunks use 3,686 groups and 1,284 singles, followed by 240 positions. Each review sweep needs 15 weight transfers, including the last two that restore both banks. Three sweeps need 21,894,266,880 bytes, down from 29,192,355,840. The 150K plan still transfers 17,515,413,504 bytes.
+
+## What the GPU actually did
+
+[Disassembly checks](../benchmarks/v76-instructions.csv) found exactly the same machine code in all 480 CUDA entry points, totaling 457,440 static instructions per build. The experiment changes the schedule, memory lifetimes and amount of traffic. It calls the same GPU code.
+
+The [host planner change](https://github.com/notmike101/qraft/commit/2ba4d4e9646fe85b2589b4651c5734259ccc078f) is selectable with `--drain-sweep` in a fresh six-chunk run. The native `verify` test checks all 40 choices of the final stage's starting layer, three permanent slot counts and each possible number of remaining chunks through 1,024. It checks bounds, ordered reuse, layer ownership and a disjoint region for every borrowed plane. The loader, graph retirement and host memory floors remain in effect.
+
+[The new Nsight Systems run](../benchmarks/v76-sweeps.csv) confirmed three sweeps and 45 swept weight transfers, down from 60 in [the v74 trace](../benchmarks/v74-sweeps.csv). The four-turn replay matched [every route and all draw bytes](../benchmarks/v76-checks.csv), target IDs, output bytes, rollback counts and expert and KV counters. The 2,429 verification ranges retain their widths and graph node counts.
+
+| Review sweep ranges | v74 | v76 |
+| --- | ---: | ---: |
+| Explicit host-to-device copies, including inputs | 29.636 GB | 22.338 GB |
+| Device-to-device copies | 183.052 GB | 183.052 GB |
+| Host-to-device copy time | 4.599 s | 3.463 s |
+| Of which overlapped kernels | 3.874 s | 2.457 s |
+| Of which ran with no kernels active | 0.725 s | 1.005 s |
+| Exclusive grouped and individual routed stages | 47.683 s | 47.641 s |
+| Exclusive Q8 projections | 71.507 s | 71.851 s |
+| Union of kernel intervals | 161.930 s | 162.378 s |
+| Elapsed sweep time | 163.475 s | 164.265 s |
+
+Fewer host-to-device bytes saved 1.137 s of summed copy time, yet the [profiled sweep spans](../benchmarks/v76-timeline.csv) grew by 0.790 s. [Per-copy accounting](../benchmarks/v76-overlap.csv) intersects copies with the kernel timeline and then locates the host API calls active during uncovered intervals. It reproduces the complete exposed time independently for each sweep.
+
+The first sweep accounts for the inversion. The first bank and input transfer took 99 and 103 ms uncovered in the two traces. During the remaining 14 bank transfers, uncovered copy time grew from 312 to 683 ms. Of that time, 162 and 533 ms respectively coincided with the host in `cudaStreamBeginCapture`. Later sweeps had only 14–15 ms of uncovered time across these same 14 transfers. The before-and-after traces came from separate starts. Overlap with an API call does not prove that changing that call would recover the interval. The trace also includes CUDA graph node instrumentation. Only independently timed starts can show whether removing a sweep reduces request latency.
