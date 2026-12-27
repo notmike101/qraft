@@ -21,9 +21,9 @@ def save(name, rows):
         writer.writerows(rows)
 
 
-def data(case):
+def data(case,base=None):
     import numpy as np
-    base = ROOT/("v62-audit-"+case)
+    base = base or ROOT/("v62-audit-"+case)
     path = base/"proposals.bin"
     dt = np.dtype([("turn","<i4"),("pos","<i4"),("token","<i4"),("rank","<i4"),
                    ("top",[("value","<f4"),("id","<i4")],(7,16)),("hidden","<f4",(7,256)),
@@ -53,9 +53,9 @@ def data(case):
     return frames,audit,table,cap
 
 
-def replay(case,alt=None):
+def replay(case,alt=None,base=None):
     import numpy as np
-    base = ROOT/("v62-audit-"+case)
+    base = base or ROOT/("v62-audit-"+case)
     path = base/("proposals.bin" if alt is None else alt+".bin")
     first = base/("first.csv" if alt is None else alt+"-first.csv")
     pred = base/("pred.csv" if alt is None else alt+"-pred.csv")
@@ -70,10 +70,10 @@ def replay(case,alt=None):
     return head,raw
 
 
-def choices(case,alt=None):
+def choices(case,alt=None,base=None):
     import numpy as np
-    frames,audit,table,cap = data(case)
-    head,raw = replay(case,alt)
+    frames,audit,table,cap = data(case,base)
+    head,raw = replay(case,alt,base)
     assert np.array_equal(head[:,:2],audit[:,:2])
     if alt is None:
         assert np.allclose(raw[:,0,4::2],audit[:,5:12],atol=1.e-14,rtol=1.e-14)
@@ -195,11 +195,11 @@ def expanded(case,base,n):
                    lost=int((mask & original & ~active).sum()),**row)
 
 
-def tail_inputs(case, pack):
+def tail_inputs(case, pack, base=None):
     """Score old masked rows using only the new anchor. Charge actual v61 width times."""
     import numpy as np
     f, audit, _, cap, head, raw, hit, nxt = pack
-    path = ROOT/("v62-audit-"+case)/"reuse.csv"
+    path = (base or ROOT/("v62-audit-"+case))/"reuse.csv"
     if not path.exists():
         with path.open("xb") as out:
             subprocess.run([TOOL,path.parent/"proposals.bin","reuse"],stdout=out,check=True)

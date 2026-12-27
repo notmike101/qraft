@@ -106,6 +106,14 @@ target_compile_options(prompt_down PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>
 add_executable(residual_q8 EXCLUDE_FROM_ALL tests/prompt_zip.cu)
 target_compile_definitions(residual_q8 PRIVATE RESIDUAL_Q8)
 target_compile_options(residual_q8 PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+add_executable(history65 EXCLUDE_FROM_ALL tests/history65.cpp)
+
+add_executable(delta_group EXCLUDE_FROM_ALL tests/delta_group.cu)
+target_compile_options(delta_group PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+
+add_executable(shared_input EXCLUDE_FROM_ALL tests/prompt_zip.cu)
+target_compile_definitions(shared_input PRIVATE SHARED_INPUT)
+target_compile_options(shared_input PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 add_executable(prompt_zip EXCLUDE_FROM_ALL tests/prompt_zip.cu)
 target_compile_options(prompt_zip PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 add_executable(prompt_shapes EXCLUDE_FROM_ALL tests/prompt_shapes.cu)

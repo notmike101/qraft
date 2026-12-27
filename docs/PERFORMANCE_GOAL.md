@@ -20,6 +20,12 @@ Recalculate the [published](../benchmarks/coding150k.csv) [time budgets](../benc
 - Follow-up speed counts all 2,979 visible tokens on turns two through four. Divide by summed request-start to last-token time, including processing tool results and waiting for the first token. The budget is **14.895 s**, down from 20.722 s. Follow-up time overlaps generation time.
 - Keep the 150K exercise and the realistic conversations separate. Show the minimum, median, spread and individual rates, fresh and warm TTFT, p50/p95 token gaps, slowest 64-interval window and full-process rate. Exclude hidden work and rejected drafts from visible output counts.
 
+## v65 checkpoint
+
+[Two-chunk prompt experts](EXPERT_WINDOWS.md) cut fresh prefill to **135.012 and 182.355 seconds**, with lower TTFT and full wall time in all four pairs. The remaining cuts are **35.01 and 47.36 seconds**. Agent generation reached 191.388 tok/s and wait-inclusive follow-ups 148.154. The candidate averaged 23.570 streaming seconds. Its 20.659 seconds of target evaluation alone exceed the 300 tok/s budget by 5.622 s. At the same yield each round needs to cost at most 6.19 ms.
+
+The fixed result of 314.791 tok/s pooled with three replies below 300 fails both thresholds. The minimum was 299.772 tok/s. The 664 MiB minimum free at the reply checks leaves little room for an additional allocation. Keep v57 and v4-slim. Check the [backlog](OPTIMIZATION_ROADMAP.md) before changing the next candidate.
+
 ## v64 checkpoint
 
 [Pairing expert tiles](PAIRED_ROUTES.md) improved cold openings to 141.905 and 189.158 seconds across reversed process orders. Review streaming reached 192.077 tok/s, follow-ups 148.594 and fixed streaming 312.668 with a minimum of 293.898. These still miss the combined gates. Keep the qualified fallback. See the [prioritized backlog and Strix study](OPTIMIZATION_ROADMAP.md) for estimated effects, uncertainty, prerequisites, new held-out cases and conditions for later serving work.

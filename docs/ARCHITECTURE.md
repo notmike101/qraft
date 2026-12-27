@@ -50,6 +50,8 @@ With `--score-panel`, the [index kernel](../src/index_panel.cuh) reuses pooled k
 
 With `--pair-routes`, [grouped expert dispatch](../src/engine.cuh) stages router-selected activations in the completed attention partial buffer on the compute stream. Gate and up share that layout. Consecutive regular tiles for the same expert can [reuse a weight block](../src/route_pair.cuh) across up to 16 positions. Scatter still uses the original token and rank. The shared expert, down projection, recurrent steps, sampling and decode policy follow the existing paths. [Profiling and replay checks](PAIRED_ROUTES.md) cover 240- and 256-position input batches.
 
+With `--route-window` the [two-chunk path](EXPERT_WINDOWS.md) also keeps selected inputs live across two consecutive 256-position attention or DeltaNet updates in layers 2–39. The router and feed-forward block then see 512 positions, including the shared expert. The two residuals and their injection coefficients stay separate. This uses a different graph key from the single-chunk path. After attention finishes, its partial buffer provides a 46 MiB gate panel and the rest of the combined expert workspace. Single chunks still handle layers 0–1, any odd last chunk and the final prompt tail. Neither switch changes decoding.
+
 ## 3. Move from prefill to decode
 
 The v32 fixed experiment processes prompt chunks of 256 positions and groups work into layer sweeps. [CPU packers](../src/host_pack.h) arrange quantized weights for the GPU. Temporary allocations can be borrowed during prefill and returned before the draft runs. [Relocation](../src/relocate.cuh) then changes the placement of the experts and prompt pages.

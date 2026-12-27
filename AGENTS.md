@@ -128,6 +128,8 @@ For [paired expert routes](docs/PAIRED_ROUTES.md), run `python tools/route64.py`
 
 Use the [prioritized roadmap](docs/OPTIMIZATION_ROADMAP.md) when choosing follow-ups. Check the larger expert group with `python tools/window64.py` and GPU target `route_window`. Use `python tools/dialect64.py` to check published compiler comparisons. The pytest incident is held out from tuning. Keep its original source hashes, regenerate replies and feedback, and check the published runs with `python tools/incident64.py`. Run standalones only and preserve the qualified defaults.
 
+For [two-chunk expert dispatch](docs/EXPERT_WINDOWS.md), run `python tools/trials65.py`, `python tools/session65.py` and `python tools/yield65.py`. Keep both recurrent updates in order, preserve the 256-token tail path and use separate CUDA graph keys. Validate the gate and down panels with `route_window` and `window_down`. Compare the full ranked routes and draft audit on a diagnostic run. Inspect the minimum free memory after graph capture. Use `python tools/shared65.py`, `python tools/delta65.py` and `python tools/lookup65.py` for the isolated projection, recurrent and history experiments. Future answers may only score already chosen proposals. Never use profiler or replay times as live generation rates.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

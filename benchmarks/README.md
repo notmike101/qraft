@@ -148,6 +148,66 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v65 two-chunk expert groups
+
+See the [end-to-end comparison](../docs/EXPERT_WINDOWS.md), [native code](https://github.com/notmike101/qraft/commit/c629ace5ae841b8609cf50619c33bd38ad7abe07) and [qualification gates](../docs/PERFORMANCE_GOAL.md). These checks use published files and Python with assertions enabled.
+
+```powershell
+python tools/trials65.py
+python tools/session65.py
+python tools/yield65.py
+python tools/shared65.py
+python tools/delta65.py
+python tools/lookup65.py
+```
+
+- [Starts](v65-attempts.csv), [requests](v65-trials.csv), [prefill progress](v65-chunks.csv), [follow-up input](v65-waits.csv), [widths](v65-rounds.csv), [yield and cost](v65-yield.csv) and [hardware](v65-hardware.csv) cover independent unprofiled processes.
+- [Standalone gate results](v65-gate.csv), [down checks](v65-down.csv) and [hashes](v65-checks.csv) record the two-chunk calculation. A separate Nsight Systems session produced the [sampler audit](v65-audit.csv), [sweep timelines](v65-sweeps.csv), [launch shapes](v65-shapes.csv), [Q8 products](v65-products.csv), [target rounds](v65-targets.csv) and [exclusive time](v65-verification.csv). The native trace includes the prefill route logger.
+- The two independent kernel studies have [Q8 timings](v65-shared.csv), [paired summary](v65-shared-summary.csv) and [Compute counters](v65-shared-compute.csv), plus [recurrent timings](v65-delta.csv), [paired summary](v65-delta-summary.csv) and [Compute counters](v65-delta-compute.csv). These studies do not change the verifier.
+
+- The [offline history proposals](v65-lookup.csv) and their [modeled costs](v65-lookup-cost.csv) use the private v65 agent and v62 fixed proposal archives for outcome scoring. `python tools/lookup65.py export` also requires the v65 trial logs and `history65.exe` to tokenize the original four inputs on the CPU. `python tools/lookup65.py capture` recorded the review again with the v65 binary after the old audit failed to reproduce all decisions. Keep this separate from timings. It requires new local paths, an idle GPU and the recorded workload. The replay uses the [v62 CPU proposal scorer](../tests/proposal_replay.cpp). Public validation recomputes the costs alone. No proposal from a recorded future answer is available during inference.
+
+### Timing the requests
+
+For new runs, initialize `$common` and `$opts` using the variable assignments in [v58](#v58-prefill-investigation) and [v64](#v64-paired-expert-routes). Skip the earlier example launches. Replace the earlier executable paths and set `$env:QWEN_EXE` after building here. Keep `HistoryLabel='agent57-cache-packed'` and all other v64 settings, including removal of the old prompt path from `$opts`. The harness needs the original local fixed prompt and frozen agent history, model files, DFlash2 and workstation tools. Use fresh output labels. Check for a single idle GPU with 23,000 MiB free before each start.
+
+```powershell
+cmake -S . -B build/window65 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/window65 --parallel 2 --target spec150 route_window window_down verify draw_policy host_workers selector_test
+ctest --test-dir build/window65 -R '^(verify|draw_policy|host_workers|selector_test)$' --output-on-failure
+$common.Candidate = 'build/window65/spec150.exe'
+$common.PairRoutes = $true
+$env:QWEN_EXE = (Resolve-Path $common.Candidate).Path
+$opts += '--pair-routes'
+python tools/spec150.py new-window65 @opts --route-window
+python tools/spec150.py new-base65 @opts
+.\tools\bench-agent.ps1 @common -Tag newbase65
+.\tools\bench-agent.ps1 @common -Tag newwindow65 -RouteWindow
+.\tools\bench-agent.ps1 @common -Tag newwindow65b -RouteWindow
+.\tools\bench-agent.ps1 @common -Tag newbase65b
+python tools/spec150.py new-base65b @opts
+python tools/spec150.py new-window65b @opts --route-window
+```
+
+### Diagnostics
+
+For the historical v65 diagnostic, `python tools/session65.py capture` requires the recorded binary hash, the v64 trial archives and unused output paths. It launches a fresh agent process under Nsight Systems. `python tools/session65.py export` checks its SQL trace against the original workload and the earlier route and draw logs. `python tools/shared65.py products` uses the v64 and v65 SQLite databases to separate Q8 kernels that share launch dimensions. The `export` modes use local identifiers, file fingerprints and private traces. Choose distinct paths for new data and keep the original measurements intact.
+
+The first two GPU tests below require the local v64 ranked-route trace and the weights. The Q8 test uses real packed weights and generated FP32 input. The recurrence test uses generated input and a nonzero initial state. Run each workload separately in the x64 developer shell with the same idle checks. Save stdout, stderr and executable hashes under new labels.
+
+```powershell
+.\build\window65\route_window.exe 64
+.\build\window65\window_down.exe
+cmake -S . -B build/shared65 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/shared65 --parallel 2 --target shared_input delta_group history65
+foreach ($seed in 65..68) { .\build\shared65\shared_input.exe $seed }
+foreach ($seed in 65..68) { .\build\shared65\delta_group.exe $seed }
+$metrics = python -c "import sys; sys.path.insert(0,'tools'); import shared65; print(','.join(shared65.COUNTS.values()))"
+ncu.bat --profile-from-start off --launch-count 5 --metrics $metrics .\build\shared65\shared_input.exe 65 blk.0.attn_qkv_gate.weight 2
+ncu.bat --profile-from-start off --launch-count 4 --metrics $metrics .\build\shared65\shared_input.exe 65 blk.0.attn_qkv_gate.weight 7
+foreach ($arm in 10,15) { ncu.bat --profile-from-start off --launch-count 2 --metrics $metrics .\build\shared65\delta_group.exe 65 $arm }
+```
+
 ## v64 paired expert routes
 
 See [results and kernel design](../docs/PAIRED_ROUTES.md), [native source](https://github.com/notmike101/qraft/commit/242e2b5933b9dfd2d90ce8c2fefc14b010bab35f) and [qualification targets](../docs/PERFORMANCE_GOAL.md). Recalculate the public records on a CPU from the repository root with assertions enabled.

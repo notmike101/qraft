@@ -4,12 +4,16 @@
 #include "../src/zipped_prompt.cuh"
 #include <cuda_profiler_api.h>
 #include <random>
-#ifdef RESIDUAL_Q8
+#ifdef SHARED_INPUT
+#include "shared_input.cuh"
+#elif defined(RESIDUAL_Q8)
 #include "residual_arms.cuh"
 #endif
 
 namespace {
-#ifdef RESIDUAL_Q8
+#ifdef SHARED_INPUT
+constexpr int arms = activation_test::arms, copies = 4, passes = 8;
+#elif defined(RESIDUAL_Q8)
 constexpr int arms = 21, copies = 6, passes = 8;
 #else
 constexpr int arms = 14, copies = 4, passes = 8;
@@ -36,13 +40,20 @@ void compare(Tensor t, const string &key, int batch, int seed, int profile) {
             std::fill(input.begin()+j*Pitch+N, input.begin()+(j+1)*Pitch, NAN);
     F x = arena.get<float>(input.size());
     F y = arena.get<float>(got.size());
-    F panel = arena.get<float>(batch*N+32);
+#ifdef SHARED_INPUT
+    int elements = batch*N+N*m/32;
+#else
+    int elements = batch*N;
+#endif
+    F panel = arena.get<float>(elements+32);
     CHECK(cudaMemcpy(x, input.data(), input.size()*4, cudaMemcpyHostToDevice));
     prefill.packed = prefill.stripes = prefill.square = prefill.denseScatter = true;
     prefill.staticQ8 = prefill.shapeQ8 = prefill.batchQ8 = true;
     auto run = [&](int arm, int plane) {
         t.gpu = planes[plane];
-#ifdef RESIDUAL_Q8
+#ifdef SHARED_INPUT
+        activation_test::run<N>(arm,t.gpu,x,y,panel,m,batch);
+#elif defined(RESIDUAL_Q8)
         residualProbe<N,Pitch>(arm,t,x,y,panel,m,batch);
 #else
         switch (arm) {
@@ -69,11 +80,11 @@ void compare(Tensor t, const string &key, int batch, int seed, int profile) {
     for (int arm = 0; arm < arms; ++arm) {
         if (profile && arm && arm != profile) continue;
         CHECK(cudaMemset(y, 255, got.size()*4));
-        CHECK(cudaMemset(panel, 255, (batch*N+32)*4));
+        CHECK(cudaMemset(panel, 255, (elements+32)*4));
         run(arm, 0);
         CHECK(cudaMemcpy(got.data(), y, got.size()*4, cudaMemcpyDeviceToHost));
         unsigned guard[32];
-        CHECK(cudaMemcpy(guard, panel+batch*N, sizeof(guard), cudaMemcpyDeviceToHost));
+        CHECK(cudaMemcpy(guard, panel+elements, sizeof(guard), cudaMemcpyDeviceToHost));
         for (auto v : guard) require(v==~0u, "panel overrun");
         if (!arm) {
             for (int j=0; j<batch*m; ++j) require(std::isfinite(got[j]), "invalid reference");
