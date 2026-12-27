@@ -31,9 +31,9 @@ def validate(name, agent, enabled):
     return trials62.validate(name,agent,enabled,PAIRS)
 
 
-def attempts():
+def attempts(series=PAIRS):
     start = None
-    for label,_,_ in RUNS:
+    for label,_,_ in series.runs:
         _,meta = process(label)
         when = datetime.fromisoformat(meta["started"])
         start = start or when
@@ -41,11 +41,12 @@ def attempts():
                    wall_s=round(meta["wall"],6),exit_code=meta["code"])
 
 
-def check():
-    trials62.check(PAIRS)
-    rows = read(B/"v65-trials.csv")
+def check(series=PAIRS):
+    trials62.check(series)
+    v = series.version
+    rows = read(B/f"v{v}-trials.csv")
     previous = -1
-    for item,(name,_,_) in zip(read(B/"v65-attempts.csv"),RUNS,strict=True):
+    for item,(name,_,_) in zip(read(B/f"v{v}-attempts.csv"),series.runs,strict=True):
         start,wall = float(item["start_s"]),float(item["wall_s"])
         assert item["label"]==name and start>previous and wall>0 and int(item["exit_code"])==0
         previous = start+wall
@@ -53,12 +54,12 @@ def check():
         assert first["pid"]==item["pid"] and abs(float(first["process_s"])-wall)<.00001
     for table,fields in [("rounds",("run","width","rounds","accepted")),
                          ("waits",("evaluated","known_rows")),("chunks",("pos",))]:
-        old = read(B/f"v64-{table}.csv")
-        current = read(B/f"v65-{table}.csv")
+        old = read(B/f"v{v-1}-{table}.csv")
+        current = read(B/f"v{v}-{table}.csv")
         def select(items, label):
             return [tuple(r[k] for k in fields) for r in items if r["label"]==label]
-        for name,agent,_ in RUNS:
-            assert select(current,name)==select(old,source(agent))
+        for name,agent,_ in series.runs:
+            assert select(current,name)==select(old,series.source(agent))
 
 
 if __name__=="__main__":

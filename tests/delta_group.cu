@@ -1,14 +1,14 @@
 // Synthetic FP32 post-convolution inputs. Require the same output and
 // persistent recurrent state as the production update at each boundary.
 #include "../src/engine.cuh"
-#include "delta_group.cuh"
+#include "../src/delta_group.cuh"
 #include <cuda_profiler_api.h>
 #include <random>
 
 namespace {
 constexpr int arms = 21, steps = 4, guard = 32, memory = 4096*128;
 void launch(int arm, C x, C ba, F state, F out, int b) {
-    using recurrent_test::deltaGroup;
+    using recurrent::deltaGroup;
     switch (arm) {
     case 0: return delta<<<1024,128>>>(x,ba,state,out,b);
 #define TEST_GROUP(I,L,R,U,H) \

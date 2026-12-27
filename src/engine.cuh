@@ -8,6 +8,7 @@
 #include <cmath>
 #include "grouped.cuh"
 #include "route_pair.cuh"
+#include "delta_group.cuh"
 #include "decode.cuh"
 #include "route_panel.cuh"
 #include "panel_down.cuh"
@@ -383,6 +384,7 @@ struct Engine {
                               reinterpret_cast<const Byte *>(src) + offset, sizeof(Recurrent) - offset,
                               cudaMemcpyDeviceToDevice, s));
     }
+    bool groupDelta = false;
     void updateDelta(int layer, C x, C ba, F out, int count, bool speculative) {
         auto first = state->state[layer];
         if (rotateState && journal) {
@@ -391,6 +393,10 @@ struct Engine {
                 bankDelta<true><<<1024, 128, 0, s>>>(x, ba, first, second, out, count, &journal->active);
             else
                 bankDelta<false><<<1024, 128, 0, s>>>(x, ba, first, second, out, count, &journal->active);
+        } else if (groupDelta && !decoding && !journal && (count == 256 || count == 240)) {
+            // One 16-lane group owns two rows. Each group advances
+            // time in order and writes the primary state once per chunk.
+            recurrent::deltaGroup<16, 2, 4><<<256, 128, 0, s>>>(x, ba, first, out, count);
         } else {
             delta<<<1024, 128, 0, s>>>(x, ba, first, out, count);
         }

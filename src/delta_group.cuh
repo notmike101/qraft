@@ -1,9 +1,9 @@
 #pragma once
-#include "../src/linear.cuh"
+#include "linear.cuh"
 
 // A lane may own several of the original 32 partial sums. Reduce the
 // upper XOR strides locally and keep all four per-lane FMAs in order.
-namespace recurrent_test {
+namespace recurrent {
 template<int Lanes>
 __device__ __forceinline__ float sum(float (&v)[32/Lanes]) {
 #pragma unroll
