@@ -31,14 +31,14 @@ def source(kind,seed):
     yield from read(base.with_suffix(".csv"))
 
 
-def summaries(kind,table):
+def summaries(kind,table,seeds=SEEDS):
     warp = kind=="warp"
-    count = 10 if warp else 2
+    count = {'warp':10,'joint':7,'group':2}[kind]
     starts = (0,68864,132352,176128,191744 if warp else 191232)
     exact = (512 if warp else 1024)*8*512*2
     rows = iter(table)
     samples = defaultdict(list)
-    for seed in SEEDS:
+    for seed in seeds:
         for layer in LAYERS:
             bits = 4 if layer<24 else 5
             for start in starts:
@@ -48,7 +48,7 @@ def summaries(kind,table):
                     if reverse:
                         order.reverse()
                     for index in order:
-                        arm = (index+(p+1)//2+seed)%count if warp else index
+                        arm = (index+(p+1)//2+seed)%count if count>2 else index
                         r = next(rows)
                         assert [int(r[k]) for k in ("seed","layer","bits","start","pass","arm","exact")]==[
                             seed,layer,bits,start,p,arm,exact]
@@ -63,7 +63,7 @@ def summaries(kind,table):
                     control = samples[(*key[:-1],0)]
                     assert len(control)==len(values)==6
                     paired.append((median(control),median(values)))
-            assert len(paired)==80
+            assert len(paired)==40*len(seeds)
             diffs = [(b/a-1)*100 for a,b in paired]
             yield dict(probe=kind,bits=bits,arm=arm,pairs=len(paired),wins=sum(v<0 for v in diffs),
                        control_us=round(median(a for a,b in paired),4),

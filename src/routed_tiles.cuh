@@ -1,10 +1,12 @@
 #pragma once
 // Use the same XOR tree for four-route tails, regular tiles or two adjacent
 // regular tiles from one expert. The default path reads eight raw inputs.
-template<int Type, int Rows, int Blocks, bool Bias, int Width = 8, bool Zipped = false,
-         bool Pair = false, int Threads = 128, int Unroll = 1, bool Cooperative = false, class G = Groups>
-__global__ void __launch_bounds__(Threads, Blocks)
-routedTile(const G *groups, B weights, C x, F y) {
+template<int Type, int Rows, bool Bias, int Width, bool Zipped, bool Pair,
+         int Threads, int Unroll, bool Cooperative, bool Joint, class G>
+__device__ __forceinline__ void routedProduct(const G *groups, B weights, C x, F y, int groupX,
+                                               B up = nullptr, F out = nullptr) {
+    static_assert(!Joint || (!Cooperative && Rows >= 4 && Zipped));
+    constexpr int channels = Joint ? Rows/2 : Rows;
     static_assert(Type == Q4K || Type == Q5K);
     static_assert(Rows == 2 || Rows == 4 || Rows == 8);
     static_assert((Width == 4 || Width == 8 || Width == 16) && Rows * Width % 32 == 0);
@@ -25,7 +27,7 @@ routedTile(const G *groups, B weights, C x, F y) {
             return;
         tile.size = min(remaining, Width);
     }
-    int row = Rows * (Threads / 32 * blockIdx.x + threadIdx.x / 32);
+    int row = channels * (Threads / 32 * groupX + threadIdx.x / 32);
     [[maybe_unused]] int src[Width];
 #pragma unroll
     for (int i = 0; i < Width; ++i) {
@@ -55,7 +57,8 @@ routedTile(const G *groups, B weights, C x, F y) {
         [[maybe_unused]] unsigned scales[Rows][2], mins[Rows][2], q[Rows], high[Rows];
 #pragma unroll
         for (int r = 0; r < Rows; ++r) {
-            B p = weights + ((tile.expert * 512 + row + r) * bytes + k * blockBytes);
+            B bank = Joint && r >= channels ? up : weights;
+            B p = bank + ((tile.expert * 512 + row + r%channels) * bytes + k * blockBytes);
             if constexpr (!Cooperative) {
                 uint4 h = *reinterpret_cast<const uint4 *>(p);
                 d[r] = __half2float(__ushort_as_half(h.x & 65535));
@@ -128,7 +131,16 @@ routedTile(const G *groups, B weights, C x, F y) {
         int i = base + lane / Rows;
         if (i < tile.size) {
             int slot = groups->rows[tile.expert][tile.offset + i];
-            y[slot*512 + row + lane%Rows] = z;
+            F plane = Joint && lane%Rows >= channels ? out : y;
+            plane[slot*512 + row + lane%channels] = z;
         }
     }
+}
+
+template<int Type, int Rows, int Blocks, bool Bias, int Width = 8, bool Zipped = false,
+         bool Pair = false, int Threads = 128, int Unroll = 1, bool Cooperative = false, class G = Groups>
+__global__ void __launch_bounds__(Threads, Blocks)
+routedTile(const G *groups, B weights, C x, F y) {
+    routedProduct<Type,Rows,Bias,Width,Zipped,Pair,Threads,Unroll,Cooperative,false>(
+        groups,weights,x,y,blockIdx.x);
 }

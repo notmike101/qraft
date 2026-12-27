@@ -20,6 +20,7 @@
 #include "tile_head.cuh"
 #include "vector_q8.cuh"
 #include "zipped_prompt.cuh"
+#include "paired_prompt.cuh"
 #include "subwarp_q8.cuh"
 #include "host_workers.h"
 #include "host_budget.h"
@@ -1285,15 +1286,18 @@ struct Engine {
     // The previous layer's weighted sum has consumed routed[] on s. The next
     // FFN writes it only after these projections. Use at most 4096 of its
     // 16384 floats per position, with no extra resident allocation.
-    bool zipQ8 = false, residualQ8 = false, narrowQ8 = false;
+    bool zipQ8 = false, residualQ8 = false, narrowQ8 = false, q8Pairs = false;
     bool groupedPrompt(int b) const {
         return residualQ8 && !decoding && prefill.packed && (b == 256 || b == 240);
     }
     void attentionProjection(const Tensor &w, C input, F output, int b) {
         if (zipQ8 && !decoding && prefill.packed && (b == 256 || b == 240) &&
             w.type == Q8 && w.planes == 1) {
-            if (w.cols == 2048 && (w.rows == 12288 || w.rows == 8192))
+            if (w.cols == 2048 && (w.rows == 12288 || w.rows == 8192)) {
+                if (q8Pairs)
+                    return pair_words::project(s, w.gpu, input, output, work->routed, w.rows, b);
                 return zipProjection<2048, 4, 4, 16, 4, 3, 4>(s, w.gpu, input, output, work->routed, w.rows, b);
+            }
             if (w.cols == 4096 && w.rows == 2048)
                 return zipProjection<4096, 4, 4, 16, 4, 3, 4>(s, w.gpu, input, output, work->routed, w.rows, b);
         }

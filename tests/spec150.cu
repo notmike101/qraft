@@ -128,7 +128,7 @@ int main(int argc, char **argv) try {
     int Prefix = 150000, Reserve = 512, suffix = 512;
     bool pairRoutes = false, routeWindow = false, fourChunks = false, groupDelta = false, eightHeads = false;
     bool residualQ8 = false, narrowQ8 = false;
-    bool tailSkip = false, wideQ4 = false, zipQ8 = false, zipDown = false;
+    bool tailSkip = false, wideQ4 = false, zipQ8 = false, zipDown = false, q8Pairs = false;
     bool shapeQ8 = false, packMix = false, packOutput = false, warpCombine = false;
     bool windowKV = false, splitPages = false, skipUncertain = false;
     bool six = false, splitFill = false, workLoan = false, byteGate = false, joint = false;
@@ -196,6 +196,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--group-delta") {
             groupDelta = true;
+            continue;
+        }
+        if (s == "--q8-pairs") {
+            q8Pairs = true;
             continue;
         }
         if (s == "--four-chunks") {
@@ -787,6 +791,10 @@ int main(int argc, char **argv) try {
         fprintf(stderr, "residual_q8=1\n");
     if (narrowQ8)
         fprintf(stderr, "narrow_q8=1\n");
+    require(!q8Pairs || zipQ8, "paired Q8 reads need --zip-q8");
+    e.q8Pairs = q8Pairs;
+    if (q8Pairs)
+        fprintf(stderr, "q8_pairs=1\n");
     e.zipQ8 = zipQ8;
     if (zipQ8)
         fprintf(stderr, "zip_q8=1\n");

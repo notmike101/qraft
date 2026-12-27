@@ -4,14 +4,18 @@
 #include "../src/zipped_prompt.cuh"
 #include <cuda_profiler_api.h>
 #include <random>
-#ifdef SHARED_INPUT
+#ifdef PAIR_WORDS
+#include "pair_words.cuh"
+#elif defined(SHARED_INPUT)
 #include "shared_input.cuh"
 #elif defined(RESIDUAL_Q8)
 #include "residual_arms.cuh"
 #endif
 
 namespace {
-#ifdef SHARED_INPUT
+#ifdef PAIR_WORDS
+constexpr int arms = pair_words::arms, copies = 4, passes = 10;
+#elif defined(SHARED_INPUT)
 constexpr int arms = activation_test::arms, copies = 4, passes = 8;
 #elif defined(RESIDUAL_Q8)
 constexpr int arms = 21, copies = 6, passes = 8;
@@ -24,7 +28,11 @@ void compare(Tensor t, const string &key, int batch, int seed, int profile) {
     int m = t.rows;
     require(t.type==Q8 && t.cols==N && t.planes==1 && (m%512==0 || (N==8192 && m==260)) && batch%16==0, "zip shape");
     Arena arena;
+#ifdef PAIR_WORDS
+    arena.alloc(320 * MiB);
+#else
     arena.alloc(256 * MiB);
+#endif
     auto raw = arena.get<Byte>(t.bytes);
     CHECK(cudaMemcpy(raw, t.host, t.bytes, cudaMemcpyHostToDevice));
     Byte *planes[copies];
@@ -32,6 +40,13 @@ void compare(Tensor t, const string &key, int batch, int seed, int profile) {
         w = arena.get<Byte>(t.bytes);
         packQ8<<<N*m/1024,256>>>(raw, w, N*m/128);
     }
+#ifdef PAIR_WORDS
+    Byte *paired[copies];
+    for (int j=0; j<copies; ++j) {
+        paired[j] = arena.get<Byte>(t.bytes);
+        pair_words::repack<<<N*m/2048,256>>>(planes[j],paired[j],N*m/256);
+    }
+#endif
     vector<float> input(batch*Pitch), gold(batch*m+32), got(gold.size());
     std::mt19937 rng(seed+batch);
     for (float &x : input) x = (int(rng()%50001)-25000)/13713.f;
@@ -51,7 +66,9 @@ void compare(Tensor t, const string &key, int batch, int seed, int profile) {
     prefill.staticQ8 = prefill.shapeQ8 = prefill.batchQ8 = true;
     auto run = [&](int arm, int plane) {
         t.gpu = planes[plane];
-#ifdef SHARED_INPUT
+#ifdef PAIR_WORDS
+        pair_words::run<N>(arm,t.gpu,paired[plane],x,y,panel,m,batch);
+#elif defined(SHARED_INPUT)
         activation_test::run<N>(arm,t.gpu,x,y,panel,m,batch);
 #elif defined(RESIDUAL_Q8)
         residualProbe<N,Pitch>(arm,t,x,y,panel,m,batch);

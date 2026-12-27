@@ -4,7 +4,10 @@
 #include "../src/host_pack.h"
 #include <cuda_profiler_api.h>
 #include <random>
-#ifdef WARP_GATE
+#ifdef JOINT_WINDOW
+#include "joint_window.cuh"
+constexpr int trials = joint_window::arms;
+#elif defined(WARP_GATE)
 #include "warp_gate.cuh"
 constexpr int trials = warpArms;
 #else
@@ -49,7 +52,7 @@ void measure(Weights &model, int layer, const vector<Byte> &trace, int seed, boo
         packed[i] = dst;
     }
     auto g = a.get<Window>(1);
-#ifdef FOUR_CHUNKS
+#if defined(FOUR_CHUNKS) && !defined(JOINT_WINDOW)
     auto halfGroup = a.get<Groups>(1);
 #endif
     auto ids = a.get<int>(positions*8);
@@ -81,7 +84,7 @@ void measure(Weights &model, int layer, const vector<Byte> &trace, int seed, boo
         auto run = [&](int arm) {
             int b = trials==2 && arm==0 ? positions/2 : positions;
             for (int pos=0; pos<positions; pos+=b) {
-#ifdef FOUR_CHUNKS
+#if defined(FOUR_CHUNKS) && !defined(JOINT_WINDOW)
                 if (arm==0) {
                     CHECK(cudaMemsetAsync(halfGroup->count,0,sizeof(halfGroup->count)));
                     distribute<<<b/32,256>>>(halfGroup,ids+8*pos,b*8);
@@ -97,7 +100,12 @@ void measure(Weights &model, int layer, const vector<Byte> &trace, int seed, boo
                     launchSplit<T,true>(nullptr,g,raw[0],x,y,2048,512,stride,false,b);
                     launchSplit<T,true>(nullptr,g,raw[1],x,z,2048,512,stride,false,b);
                 }
-#ifdef WARP_GATE
+#ifdef JOINT_WINDOW
+                else if (!arm)
+                    combined<T>(g,packed[0],packed[1],x,panel,y,z);
+                else
+                    joint_window::run<T>(arm,g,packed[0],packed[1],x,panel,y,z);
+#elif defined(WARP_GATE)
                 else
                     compareWarp<T>(arm,g,packed[0],packed[1],x,panel,y,z);
 #else
