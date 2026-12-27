@@ -148,6 +148,14 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v77 Q8 reduction checkpoint
+
+[Raw CUDA event samples](v77-fold.csv) · [Probe](../tests/prompt_fold.cuh) · [Lane permutation](../src/folded_prompt.cuh) · [Offline check](../tools/fold77.py)
+
+This is a standalone experiment. The new layout flips position bits during input packing so that the first XOR reduction stages can exchange register values directly. Arm 0 uses the original dispatch. Arms 1–4 permute one through four bits, and 5–6 change tile or loop settings. Build the `prompt_fold` target and pass seeds 77 through 80 separately. The recorded run checked FP32 output bytes and guards before timing each shape. Each of the 4,480 samples includes packing and rotates four weight addresses. `python tools/fold77.py` checks the lane pairings and reports the median paired percent change against arm 0, with five passes per seed and order. Negative values mean a faster projection.
+
+Arm 3 reduced the isolated 256-input residual up projection time by 7.37% at 256 positions and 7.80% at 240. It regressed the large DeltaNet input projection by 1.66% and 1.49%. Arm 2 reduced the isolated shared down projection time by 5.11% at 1,536 positions. No end-to-end speedup has been established. The candidate kernels run only in the probe. The common accumulation code was extracted into `zipProducts`. Its instruction identity in the full verifier still needs checking against v76 before any engine comparison. No new default was selected.
+
 ## v76 sweep lifetimes
 
 [Lifetime proof and results](../docs/SWEEP_LIFETIMES.md) · [Independent allocation screen](v76-capacity.csv) · [Starts](v76-attempts.csv) · [Full timings](v76-trials.csv) · [Graph retirement](v76-settings.csv)

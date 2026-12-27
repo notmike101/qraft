@@ -99,6 +99,9 @@ target_compile_options(joint_panel PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>
 
 add_executable(window_down EXCLUDE_FROM_ALL tests/window_down.cu)
 target_compile_options(window_down PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+add_executable(prompt_fold EXCLUDE_FROM_ALL tests/prompt_zip.cu)
+target_compile_definitions(prompt_fold PRIVATE PROMPT_FOLD)
+target_compile_options(prompt_fold PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 add_executable(prompt_grid EXCLUDE_FROM_ALL tests/prompt_zip.cu)
 target_compile_definitions(prompt_grid PRIVATE PROMPT_GRID)
 target_compile_options(prompt_grid PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)

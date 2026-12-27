@@ -16,22 +16,12 @@ __global__ void zipPositions(C src, PromptGroup<V> *dst) {
         dst[blockIdx.y * N + col] = make_float2(x[0], x[Pitch]);
 }
 
-template<int N, int V, int R, int T, int U, int Blocks, bool Broadcast,
-         int Threads = 128, bool Bias = false>
-__global__ void __launch_bounds__(Threads, Blocks)
-zippedPrompt(B w, const PromptGroup<V> *__restrict__ x, F y, int m) {
-    static_assert(N % 256 == 0 && T % V == 0 && R*T % 32 == 0 && 32 % R == 0);
-    const int lane = threadIdx.x % 32;
-    const int row = (blockIdx.z * gridDim.x + blockIdx.x) * (Threads/32) * R + threadIdx.x / 32 * R;
-    if constexpr (N == 8192) {
-        static_assert(260 % R == 0);
-        if (row >= m)
-            return;
-    }
-    const int first = blockIdx.y * T;
+// The accumulator order is shared by the reference and permuted reductions.
+template<int N, int V, int R, int T, int U, bool Broadcast, bool Bias>
+__device__ __forceinline__ void zipProducts(B w, const PromptGroup<V> *__restrict__ x, int m,
+                                            int lane, int row, int first, float (&acc)[T][R]) {
     auto codes = reinterpret_cast<const unsigned *>(w) + row * (N/4) + lane;
     auto scales = reinterpret_cast<const uint2 *>(w + N*m) + row * (N/128);
-    float acc[T][R] = {};
     [[maybe_unused]] unsigned words[R];
 #pragma unroll U
     for (int k = 0; k < N/128; ++k) {
@@ -81,6 +71,23 @@ zippedPrompt(B w, const PromptGroup<V> *__restrict__ x, F y, int m) {
             }
         }
     }
+}
+
+template<int N, int V, int R, int T, int U, int Blocks, bool Broadcast,
+         int Threads = 128, bool Bias = false>
+__global__ void __launch_bounds__(Threads, Blocks)
+zippedPrompt(B w, const PromptGroup<V> *__restrict__ x, F y, int m) {
+    static_assert(N % 256 == 0 && T % V == 0 && R*T % 32 == 0 && 32 % R == 0);
+    const int lane = threadIdx.x % 32;
+    const int row = (blockIdx.z * gridDim.x + blockIdx.x) * (Threads/32) * R + threadIdx.x / 32 * R;
+    if constexpr (N == 8192) {
+        static_assert(260 % R == 0);
+        if (row >= m)
+            return;
+    }
+    const int first = blockIdx.y * T;
+    float acc[T][R] = {};
+    zipProducts<N,V,R,T,U,Broadcast,Bias>(w,x,m,lane,row,first,acc);
 #pragma unroll
     for (int offset = 0; offset < R*T; offset += 32) {
         float vals[32];

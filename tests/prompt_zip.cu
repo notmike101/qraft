@@ -4,7 +4,9 @@
 #include "../src/zipped_prompt.cuh"
 #include <cuda_profiler_api.h>
 #include <random>
-#ifdef PROMPT_SPAN
+#ifdef PROMPT_FOLD
+#include "prompt_fold.cuh"
+#elif defined(PROMPT_SPAN)
 #include "prompt_span.cuh"
 #elif defined(PAIR_WORDS)
 #include "pair_words.cuh"
@@ -15,7 +17,9 @@
 #endif
 
 namespace {
-#ifdef PROMPT_GRID
+#ifdef PROMPT_FOLD
+constexpr int arms = 7, copies = 4, passes = 10;
+#elif defined(PROMPT_GRID)
 constexpr int arms = 10, copies = 4, passes = 10;
 #elif defined(PROMPT_SPAN)
 constexpr int arms = prompt_span::arms, copies = 4, passes = 10;
@@ -72,7 +76,9 @@ void compare(Tensor t, const string &key, int batch, int seed, int profile) {
     prefill.staticQ8 = prefill.shapeQ8 = prefill.batchQ8 = true;
     auto run = [&](int arm, int plane) {
         t.gpu = planes[plane];
-#ifdef PROMPT_GRID
+#ifdef PROMPT_FOLD
+        prompt_fold::run<N,Pitch>(arm,t.gpu,x,y,panel,m,batch);
+#elif defined(PROMPT_GRID)
         // Arms 0-7 differ only in grid geometry. Keep the same column,
         // row and reduction tile. The last two change warps per block
         // while preserving 64 rows per stripe.
@@ -174,9 +180,19 @@ int main(int argc, char **argv) try {
     Weights w("C:/models/Qwen4-35B-A3B");
     bool matched=false;
     puts("key,n,m,batch,seed,pass,arm,exact,us");
+#ifdef PROMPT_FOLD
+    for (int batch : {256,240,1536}) {
+        if (batch==1536) {
+            if (profile) break;
+            compare<2048>(w.a.tensors.at("blk.0.ffn_up_shexp.weight"),"blk.0.ffn_up_shexp.weight",batch,seed,profile);
+            compare<512>(w.a.tensors.at("blk.0.ffn_down_shexp.weight"),"blk.0.ffn_down_shexp.weight",batch,seed,profile);
+            continue;
+        }
+#else
     for (int batch : {256,240}) {
+#endif
         if (profile && batch!=256) break;
-#ifdef RESIDUAL_Q8
+#if defined(RESIDUAL_Q8) || defined(PROMPT_FOLD)
 #define RESIDUAL(K,N,P) if (!profile || string(argv[2])==K) { \
             compare<N,P>(w.a.tensors.at(K),K,batch,seed,profile); matched=true; }
         RESIDUAL("blk.0.hc_attn_down_inject.weight",8192,8192)
