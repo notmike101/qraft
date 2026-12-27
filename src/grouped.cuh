@@ -7,12 +7,20 @@ constexpr int Group = 8;
 struct Tile {
     int expert, offset, size;
 };
-struct Groups {
-    int count[256], rows[256][512];
-    Tile list[768];
+template<int Capacity> struct RouteGroups {
+    // At most Capacity + 96 regular tiles. The complete list, including
+    // at most one partial tile per expert, fits in Capacity + 256 entries.
+    static constexpr int capacity = Capacity;
+    static constexpr int last = Capacity + 255;
+    static constexpr int longRows = 2 * (Capacity + 96);
+    int count[256], rows[256][Capacity];
+    Tile list[last + 1];
     int used, shortCount;
 };
-__global__ void distribute(Groups *g, const int *ids, int pairs) {
+using Groups = RouteGroups<512>;
+using FourGroups = RouteGroups<1024>;
+
+template<class G> __global__ void distribute(G *g, const int *ids, int pairs) {
     int i = threadIdx.x + blockIdx.x * 256;
     if (i < pairs) {
         int e = ids[i];
@@ -32,10 +40,10 @@ __global__ void schedule(Groups *g) {
     if (!e)
         g->used = cursor;
 }
-// Small tails grow backwards, so both lists fit in the original 768
+// Small tails grow backwards, so both lists fit in Capacity + 256
 // entries. At most one partial tile per expert. Long tiles waste at most
 // 3 routes each, hence at most batch + (256 * 3 / 8) entries.
-__global__ void scheduleTails(Groups *g) {
+template<class G> __global__ void scheduleTails(G *g) {
     int e = threadIdx.x, n = g->count[e];
     __shared__ int full, shortTiles;
     if (!e)
@@ -48,7 +56,7 @@ __global__ void scheduleTails(Groups *g) {
             g->list[p + j] = {e, 8 * j, min(8, n - 8 * j)};
     }
     if (n > 8 * wide)
-        g->list[767 - atomicAdd(&shortTiles, 1)] = {e, 8 * wide, n - 8 * wide};
+        g->list[G::last - atomicAdd(&shortTiles, 1)] = {e, 8 * wide, n - 8 * wide};
     __syncthreads();
     if (!e) {
         g->used = full;
@@ -115,8 +123,9 @@ __global__ void grouped(const Groups *g, B weights, C x, F y, int n, int m, int 
 // 960 * 512 * 4 floats fit in Scratch::x at both supported batch sizes.
 constexpr int LongDownRows = 2 * (256 + 96);
 
-constexpr int WindowLongRows = 2 * (512 + 96);
-template <bool ByTile, int LongRows = LongDownRows> __global__ void activateDown(const Groups *g, C gate, C up, float4 *dst) {
+constexpr int WindowLongRows = Groups::longRows;
+template <bool ByTile, int LongRows = LongDownRows, class G = Groups>
+__global__ void activateDown(const G *g, C gate, C up, float4 *dst) {
     int col = blockIdx.x * 256 + threadIdx.x;
     int group = blockIdx.y;
     float v[4];
@@ -125,7 +134,7 @@ template <bool ByTile, int LongRows = LongDownRows> __global__ void activateDown
         int index = tail ? group - LongRows : group / 2;
         if (index >= (tail ? g->shortCount : g->used))
             return;
-        Tile tile = g->list[tail ? 767 - index : index];
+        Tile tile = g->list[tail ? G::last - index : index];
 #pragma unroll
         for (int i = 0; i < 4; ++i) {
             int pos = (tail ? 0 : 4 * (group % 2)) + i;
@@ -147,8 +156,8 @@ template <bool ByTile, int LongRows = LongDownRows> __global__ void activateDown
 // valid input address and never scatter, avoiding divergence in the dot.
 template <int T, int R, bool Header = false, int Width = Group, bool Scatter = false, int Minimum = 1,
           bool Short = false, bool Vector = false, int Packed = 0, int Shape=0, int Decode=0,
-          bool Zipped = false, bool Pair = false, int Threads = 128>
-__device__ __forceinline__ void expertProduct(const Groups *g, B weights, C x, F y, int n, int m,
+          bool Zipped = false, bool Pair = false, int Threads = 128, class G = Groups>
+__device__ __forceinline__ void expertProduct(const G *g, B weights, C x, F y, int n, int m,
                                                int bytes, bool down) {
     static_assert(Packed == 0 || (Packed == 3 && T == Q6K) || (Header && T != Q6K && (Packed == 1 || Packed == 2)));
     if constexpr (Shape) {
@@ -160,7 +169,7 @@ __device__ __forceinline__ void expertProduct(const Groups *g, B weights, C x, F
     }
     if (blockIdx.y >= (Short ? g->shortCount : g->used))
         return;
-    Tile tile = g->list[Short ? 767 - blockIdx.y : blockIdx.y];
+    Tile tile = g->list[Short ? G::last - blockIdx.y : blockIdx.y];
     if constexpr (!Short && (Minimum > 1 || Width < Group)) {
         if (tile.size < Minimum || tile.size > Width)
             return;
@@ -328,8 +337,8 @@ __device__ __forceinline__ void expertProduct(const Groups *g, B weights, C x, F
 }
 template <int T, int R, bool Header = false, int Width = Group, bool Scatter = false, int Minimum = 1,
           bool Short = false, bool Vector = false, int Packed = 0, int Shape=0, int Decode=0,
-          bool Zipped = false>
-__global__ void matrixExpert(const Groups *g, B weights, C x, F y, int n, int m, int bytes, bool down) {
+          bool Zipped = false, class G = Groups>
+__global__ void matrixExpert(const G *g, B weights, C x, F y, int n, int m, int bytes, bool down) {
     expertProduct<T,R,Header,Width,Scatter,Minimum,Short,Vector,Packed,Shape,Decode,Zipped>(
         g,weights,x,y,n,m,bytes,down);
 }
@@ -347,8 +356,8 @@ inline void launchTails(cudaStream_t s, const Groups *groups, B w, C x, F y, int
     if constexpr (Tiny)
         matrixExpert<Type, 4, Header, 2, false, 1><<<grid, 128, 0, s>>>(groups, w, x, y, n, m, bytes, down);
 }
-template <int Type, bool MoreRows = false, int Packed = 0, int Shape=0, int Decode=0>
-inline void launchSplit(cudaStream_t s, const Groups *groups, B w, C x, F y, int n, int m, int bytes, bool down,
+template <int Type, bool MoreRows = false, int Packed = 0, int Shape=0, int Decode=0, class G = Groups>
+inline void launchSplit(cudaStream_t s, const G *groups, B w, C x, F y, int n, int m, int bytes, bool down,
                         int batch) {
     constexpr bool Header = Type != Q6K;
     matrixExpert<Type, 4, Header, 8, true, 1, false, false, Packed, Shape, Decode>
@@ -362,17 +371,17 @@ inline void launchSplit(cudaStream_t s, const Groups *groups, B w, C x, F y, int
 }
 // Use the same two scatter lists for the zipped activations and both products.
 // The caller has checked the packed layout, signed Q6 codes and scratch size.
-template <int Type>
-inline void launchZippedDown(cudaStream_t s, const Groups *groups, B w, C gate, C up, F x, F y, int batch) {
+template <int Type, class G>
+inline void launchZippedDown(cudaStream_t s, const G *groups, B w, C gate, C up, F x, F y, int batch) {
     static_assert(Type == Q5K || Type == Q6K);
     constexpr int pack = Type == Q5K ? 2 : 3, bytes = Type == Q5K ? 352 : 420;
     constexpr int rows = Type == Q5K ? 8 : 4, mode = Type == Q5K ? 2 : 5;
     auto *dst = reinterpret_cast<float4 *>(x);
     C tail = x;
-    if (batch == 512) {
-        activateDown<true,WindowLongRows><<<dim3(2, WindowLongRows + 256), 256, 0, s>>>(groups,gate,up,dst);
+    if (batch >= 512) {
+        activateDown<true,G::longRows><<<dim3(2, G::longRows + 256), 256, 0, s>>>(groups,gate,up,dst);
         // The unchanged short kernel adds the normal LongDownRows offset.
-        tail += (WindowLongRows - LongDownRows) * 512 * 4;
+        tail += (G::longRows - LongDownRows) * 512 * 4;
     } else
         activateDown<true><<<dim3(2, LongDownRows + 256), 256, 0, s>>>(groups,gate,up,dst);
     matrixExpert<Type, rows, Type == Q5K, 8, true, 1, false, false, pack, 512, mode, true>

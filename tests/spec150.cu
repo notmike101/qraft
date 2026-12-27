@@ -126,7 +126,7 @@ int main(int argc, char **argv) try {
     bool profile = false, adaptive = false, split = false, vectorHead = false, phase = false, rank = false;
     string promptText, promptTrace, auditPath, drawPath, choicePath, pagePath, session;
     int Prefix = 150000, Reserve = 512, suffix = 512;
-    bool pairRoutes = false, routeWindow = false, groupDelta = false, eightHeads = false;
+    bool pairRoutes = false, routeWindow = false, fourChunks = false, groupDelta = false, eightHeads = false;
     bool residualQ8 = false, narrowQ8 = false;
     bool tailSkip = false, wideQ4 = false, zipQ8 = false, zipDown = false;
     bool shapeQ8 = false, packMix = false, packOutput = false, warpCombine = false;
@@ -196,6 +196,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--group-delta") {
             groupDelta = true;
+            continue;
+        }
+        if (s == "--four-chunks") {
+            fourChunks = true;
             continue;
         }
         if (s == "--route-window") {
@@ -799,6 +803,10 @@ int main(int argc, char **argv) try {
     e.groupDelta = groupDelta;
     if (groupDelta)
         fprintf(stderr, "group_delta=1\n");
+    require(!fourChunks || routeWindow, "four chunks require --route-window");
+    e.fourChunks = fourChunks;
+    if (fourChunks)
+        fprintf(stderr, "four_chunks=1\n");
     e.routeWindow = routeWindow;
     if (routeWindow)
         fprintf(stderr, "route_window=1\n");
@@ -1026,6 +1034,8 @@ int main(int argc, char **argv) try {
             }
             fprintf(stderr, "sweep_space=%zu sweep_copies=%d sweep_bytes=%zu\n", e.sweepSpace(), e.sweepCopies,
                     e.sweepPayload);
+            if (e.fourChunks)
+                fprintf(stderr, "four_windows=%zu\n", e.fourWindows);
             if (loan) {
                 Range range("draft restore");
                 e.sync();

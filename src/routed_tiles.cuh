@@ -2,9 +2,9 @@
 // Use the same XOR tree for four-route tails, regular tiles or two adjacent
 // regular tiles from one expert. The default path reads eight raw inputs.
 template<int Type, int Rows, int Blocks, bool Bias, int Width = 8, bool Zipped = false,
-         bool Pair = false, int Threads = 128, int Unroll = 1, bool Cooperative = false>
+         bool Pair = false, int Threads = 128, int Unroll = 1, bool Cooperative = false, class G = Groups>
 __global__ void __launch_bounds__(Threads, Blocks)
-routedTile(const Groups *groups, B weights, C x, F y) {
+routedTile(const G *groups, B weights, C x, F y) {
     static_assert(Type == Q4K || Type == Q5K);
     static_assert(Rows == 2 || Rows == 4 || Rows == 8);
     static_assert((Width == 4 || Width == 8 || Width == 16) && Rows * Width % 32 == 0);
@@ -16,7 +16,7 @@ routedTile(const Groups *groups, B weights, C x, F y) {
     int lane = threadIdx.x % 32;
     if (blockIdx.y >= (tail ? groups->shortCount : groups->used))
         return;
-    Tile tile = groups->list[tail ? 767 - blockIdx.y : blockIdx.y];
+    Tile tile = groups->list[tail ? G::last - blockIdx.y : blockIdx.y];
     if constexpr (Pair) {
         // scheduleTails places an expert's regular tiles in a contiguous range.
         // Only the last tile of an odd-length range uses the width-eight path.

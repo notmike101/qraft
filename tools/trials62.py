@@ -42,6 +42,7 @@ class Series:
     flags: tuple
     writer: Callable[[str,list],None]
     inherited: tuple = ()
+    schedule: Callable = None
 
     @property
     def changes_policy(self):
@@ -89,9 +90,10 @@ def validate(name, agent, enabled, series=SKIPS):
             assert report[key]==enabled
     assert signatures(root,"tail_skip=")==(["tail_skip=1"] if tail else [])
     compare([prior,name],agent=agent,ignore=series.flags,draft_rows={prior:26624,name:26624})
+    planned = series.schedule(agent).logs if enabled and series.schedule else {}
     for key in ("shape_q8=", "zip_q8=", "zip_down=", "draw_weight=", "wide_q4=", "future_sweep ",
-                "draft_shadow=", "sweep_space=", "expert_cache ", "cached="):
-        assert signatures(root,key)==signatures(old,key), key
+                "draft_shadow=", "sweep_space=", "expert_cache ", "cached=", "four_windows="):
+        assert signatures(root,key)==planned.get(key,signatures(old,key)), key
     if not agent or not enabled or not series.changes_policy:
         for key in ("bank_steps=", "kv_misses=", "widths_123468 "):
             assert signatures(root,key)==signatures(old,key)
@@ -224,6 +226,8 @@ def check(series=SKIPS):
                      r["policy"]==("guard" if tail else "control") and r["chain"]=="1"]
             print(name,i,"predicted/actual skips and rounds",plan["skips"],row["skips"],plan["rounds"],row["rounds"])
         ends = [68864,132352,176128,192256,192384,192574] if agent else [68864,119552,149760,150000]
+        if enabled and series.schedule:
+            ends = series.schedule(agent).ends
         assert [int(c["pos"]) for c in group(chunks)]==ends
         times = [0]+[float(c["time"]) for c in group(chunks)]+[float(data[0]["prefill_ms"])/1000]
         assert all(x<y for x,y in zip(times,times[1:]))

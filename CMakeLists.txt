@@ -99,6 +99,12 @@ target_compile_options(joint_panel PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>
 
 add_executable(window_down EXCLUDE_FROM_ALL tests/window_down.cu)
 target_compile_options(window_down PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+add_executable(super_window EXCLUDE_FROM_ALL tests/route_window.cu)
+target_compile_definitions(super_window PRIVATE FOUR_CHUNKS)
+target_compile_options(super_window PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+add_executable(large_down EXCLUDE_FROM_ALL tests/window_down.cu)
+target_compile_definitions(large_down PRIVATE FOUR_CHUNKS)
+target_compile_options(large_down PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 add_executable(warp_gate EXCLUDE_FROM_ALL tests/route_window.cu)
 target_compile_definitions(warp_gate PRIVATE WARP_GATE)
 target_compile_options(warp_gate PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)

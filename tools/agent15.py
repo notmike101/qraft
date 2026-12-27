@@ -264,6 +264,7 @@ def main():
     p.add_argument("--narrow-q8", action="store_true")
     p.add_argument("--pair-routes", action="store_true")
     p.add_argument("--route-window", action="store_true")
+    p.add_argument("--four-chunks", action="store_true")
     p.add_argument("--group-delta", action="store_true")
     p.add_argument("--eight-heads", action="store_true")
     p.add_argument("--host-overlap", action="store_true")
@@ -382,6 +383,8 @@ def main():
         opts.append("--eight-heads")
     if a.host_overlap:
         opts.append("--host-overlap")
+    if a.four_chunks:
+        opts.append("--four-chunks")
     if a.min_free_vram_mib is not None:
         opts.extend(["--min-free-vram-mib", str(a.min_free_vram_mib)])
     if a.min_free_ram_mib is not None:

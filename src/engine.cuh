@@ -560,7 +560,13 @@ struct Engine {
     bool wideSweep = false;
     size_t sweepPayload = 0;
     int sweepCopies = 0;
-    size_t sweepSpace() const { return 210 * MiB + (wideSweep ? model.extraSlotsBytes : 0); }
+    // The first three local planes hold two extra residuals and the four
+    // FFN inputs while processing a four-chunk window. Remove them from the
+    // capacity calculation before borrowing any future KV rows.
+    static constexpr size_t fourWindowBytes = 3 * 8 * MiB;
+    size_t sweepSpace() const {
+        return 210 * MiB + (wideSweep ? model.extraSlotsBytes : 0) - (fourChunks ? fourWindowBytes : 0);
+    }
     cudaStream_t s, side = nullptr;
     cudaEvent_t forkEvent = nullptr, joinEvent = nullptr;
     // Optional diagnostics only. External events become graph nodes, so
@@ -1540,13 +1546,18 @@ struct Engine {
         projectOutput(out, dst, a.output, b);
     }
     bool zipDown = false;
-    bool pairRoutes = false, routeWindow = false;
+    bool pairRoutes = false, routeWindow = false, fourChunks = false;
+    FourGroups *fourGroups = nullptr; // borrowed from attention scratch only inside windowLayer
+    size_t fourWindows = 0;
+    bool windowBatch(int b) const {
+        return routeWindow && (b == 512 || (fourChunks && b == 1024));
+    }
     C stageExpertInputs(const string &n, int b) {
         // Attention and combine are finished on s. Borrow only the first 30 MiB
-        // of their partial output workspace in normal batches or 46 MiB for
-        // a 512-position window. Decode has its own smaller strip.
+        // in normal batches, 46 MiB for two chunks or 78 MiB for four.
+        // Decode has its own smaller strip.
         if (!pairRoutes || decoding || !groupedMode || !prefill.splitTiles || !prefill.promptExperts ||
-            !model.hostPacked || (b != 256 && b != 240 && !(routeWindow && b == 512)) ||
+            !model.hostPacked || (b != 256 && b != 240 && !windowBatch(b)) ||
             size_t(chunk)*16*chunks*258 < (b == 512 ? WindowGateFloats : GateStageFloats))
             return nullptr;
         const auto &gate = get(n + "ffn_gate_exps.weight");
@@ -1555,7 +1566,11 @@ struct Engine {
             gate.cols != 2048 || up.cols != 2048 || gate.rows != 512 || up.rows != 512 ||
             gate.planes != 256 || up.planes != 256)
             return nullptr;
-        if (b == 512)
+        if (b == 1024) {
+            require(fourGroups && size_t(chunk)*16*chunks*258 >= (FourGroups::longRows+256)*2048*4,
+                    "four-chunk activation storage");
+            stageGateWindow(s,fourGroups,work->input,partial,gate.type == Q5K);
+        } else if (b == 512)
             stageGateWindow(s,groups,work->input,partial,gate.type == Q5K);
         else if (gate.type == Q4K)
             stageGateRows<true,false>(s,groups,work->input,partial);
@@ -1572,13 +1587,25 @@ struct Engine {
         // The recurrent or attention projection in work->x is dead by the FFN.
         // Keep the original in-place activation for every non-zipped path.
         const bool zipped = down && zipDown && !decoding && groupedMode &&
-                            (b == 256 || b == 240 || (b == 512 && routeWindow)) &&
+                            (b == 256 || b == 240 || windowBatch(b)) &&
                             prefill.splitTiles && prefill.promptExperts && model.hostPacked &&
                             a.cols == 512 && a.rows == 2048 &&
                             (a.type == Q5K || (a.type == Q6K && model.hostSix && model.signedSix));
         if (down && !zipped)
             swiglu<<<16 * b, 256, 0, s>>>(x, up);
         auto groupedProduct = [&] {
+            if (fourGroups) {
+                require(b == 1024 && windowBatch(b) && !decoding && (panel || zipped),
+                        "unsupported four-chunk expert shape");
+                if (panel) {
+                    if (a.type == Q4K)
+                        return projectGateRows<Q4K>(s,fourGroups,a.gpu,x,panel,y,b);
+                    return projectGateRows<Q5K>(s,fourGroups,a.gpu,x,panel,y,b);
+                }
+                if (a.type == Q5K)
+                    return launchZippedDown<Q5K>(s,fourGroups,a.gpu,x,up,work->x,y,b);
+                return launchZippedDown<Q6K>(s,fourGroups,a.gpu,x,up,work->x,y,b);
+            }
             if (panel) {
                 if (a.type == Q4K)
                     return projectGateRows<Q4K>(s,groups,a.gpu,x,panel,y,b);
@@ -1758,7 +1785,13 @@ struct Engine {
                 } else
                     census<<<(8 * b + 255) / 256, 256, 0, s>>>(d, a.chosen, 8 * b);
             }
-            if (groupedMode && b >= 64) {
+            if (fourGroups) {
+                require(b == 1024 && windowBatch(b) && groupedMode && prefill.splitTiles && !decoding,
+                        "invalid four-chunk dispatch");
+                CHECK(cudaMemsetAsync(fourGroups->count, 0, sizeof(fourGroups->count), s));
+                distribute<<<32, 256, 0, s>>>(fourGroups, a.chosen, 8 * b);
+                scheduleTails<<<1, 256, 0, s>>>(fourGroups);
+            } else if (groupedMode && b >= 64) {
                 CHECK(cudaMemsetAsync(groups->count, 0, sizeof(groups->count), s));
                 distribute<<<(8 * b + 255) / 256, 256, 0, s>>>(groups, a.chosen, 8 * b);
                 if (prefill.splitTiles)
@@ -2106,7 +2139,7 @@ struct Engine {
             return;
         }
         C panel = stageExpertInputs(n,b);
-        require(!routeWindow || b != 512 || panel, "unsupported window gate layout");
+        require(!windowBatch(b) || panel, "unsupported window gate layout");
         expert(n + "ffn_gate_exps.weight", b, a.input, a.act, nullptr, panel);
         expert(n + "ffn_up_exps.weight", b, a.input, a.up, nullptr, panel);
         expert(n + "ffn_down_exps.weight", b, a.act, a.routed, a.up);
@@ -2114,7 +2147,7 @@ struct Engine {
         const auto &sharedGate = get(n + "ffn_gate_shexp.weight");
         const auto &sharedUp = get(n + "ffn_up_shexp.weight");
         const auto &sharedDown = get(n + "ffn_down_shexp.weight");
-        const bool group = (groupedPrompt(b) || (b == 512 && routeWindow && !decoding)) &&
+        const bool group = (groupedPrompt(b) || (windowBatch(b) && !decoding)) &&
             canJoin(sharedGate, 512) && canJoin(sharedUp, 512) &&
             sharedDown.type == Q8 && sharedDown.cols == 512 && sharedDown.rows == 2048 && sharedDown.planes == 1;
         // The routed product is still live. Its input scratch x is free on s.
@@ -2165,10 +2198,12 @@ struct Engine {
             traceFeatures<<<dim3(8, b), 256, 0, s>>>(tokens, a.res, a.output, a.lo, defer, (l - 19) / 4,
                                                      features);
     }
-    // Attention still consumes two ordered 256-token chunks. Only the
-    // independent experts see a 512-position batch, after both updates.
-    void windowLayer(int l) {
-        constexpr int b = 256, batch = 2*b;
+    // Attention and recurrence consume each 256-token chunk in order.
+    // Only the independent experts see the combined 512 or 1024 positions.
+    template<int Parts> void windowLayer(int l, F extra) {
+        static_assert(Parts == 2 || Parts == 4);
+        constexpr int b = 256, batch = Parts*b;
+        constexpr bool four = Parts == 4;
         auto n = "blk." + std::to_string(l) + ".";
         require(l >= 2 && l < 40 && work == &scratch && !decoding && !laneMixer &&
                     !alternateMixer && !journal && chunk == b && chunks == 33,
@@ -2176,16 +2211,20 @@ struct Engine {
         Input *saved = tokens;
         // Outside the FFN the upper half of routed[] is free. The Q8
         // transpose for HC down at most fills the first 8192 floats per
-        // position. shared[] contains both input records for all layers.
-        F res[2] = {scratch.res, scratch.routed + b*8192};
-        auto records = reinterpret_cast<Input *>(scratch.shared);
-        static_assert(2*sizeof(Input) <= 2048*sizeof(float));
-        static_assert(2*260 <= 4096 && 2*2048 == 4096);
+        // position. A pair keeps its token records in shared[].
+        F res[4] = {scratch.res, scratch.routed + b*8192, extra, four ? extra + b*8192 : nullptr};
+        // At layers >= 2 no PLE expansion uses up or act. For four chunks
+        // up holds the token records and the input goes after residual #4.
+        auto records = reinterpret_cast<Input *>(four ? scratch.up : scratch.shared);
+        static_assert(Parts*sizeof(Input) <= (four ? 4096 : 2048)*sizeof(float));
+        static_assert(4*260 <= 4096 && (2*8192 + 4*2048)*b*sizeof(float) == fourWindowBytes);
+        static_assert(2*2048 == 4096);
         Scratch halfWork = scratch;
-        for (int i = 0; i < 2; ++i) {
+        F inputs = four ? extra + 2*b*8192 : scratch.up;
+        for (int i = 0; i < Parts; ++i) {
             tokens = records + b*i;
             halfWork.res = res[i];
-            halfWork.input = scratch.up + i*b*2048;
+            halfWork.input = inputs + i*b*2048;
             halfWork.lo = scratch.act + i*b*260;
             work = &halfWork;
             layerInput(n,l,b,false);
@@ -2197,23 +2236,37 @@ struct Engine {
         loan.data = reinterpret_cast<Byte *>(partial);
         loan.size = size_t(b)*16*chunks*258*sizeof(float);
         loan.borrowed = true;
-        loan.get<float>(WindowGateFloats);
         Scratch ff{};
-        ff.x = scratch.x;
-        ff.input = scratch.up;
+        if constexpr (four) {
+            // Both products consume the same 78 MiB input panel. After up,
+            // reuse that storage for the disjoint 64 MiB down result and
+            // 19.5 MiB down activation. The list must outlive both.
+            constexpr int activation = (FourGroups::longRows + 256)*512*4;
+            static_assert(batch*16384 + activation >= 4*activation);
+            ff.routed = loan.get<float>(batch*16384);
+            ff.x = loan.get<float>(activation);
+            fourGroups = loan.get<FourGroups>(1);
+        } else {
+            loan.get<float>(WindowGateFloats);
+            ff.x = scratch.x;
+        }
+        ff.input = inputs;
         ff.router = loan.get<float>(batch*256);
         ff.coeff = loan.get<float>(batch*8);
         ff.chosen = loan.get<int>(batch*8);
         ff.up = loan.get<float>(batch*4096);
         ff.act = loan.get<float>(batch*4096);
-        ff.routed = loan.get<float>(batch*16384);
+        if constexpr (!four)
+            ff.routed = loan.get<float>(batch*16384);
         ff.output = loan.get<float>(batch*2048);
         ff.sg = loan.get<float>(batch);
-        ff.shared = loan.get<float>(batch*2048);
+        // swiglu finishes reading up before the shared down projection.
+        ff.shared = four ? ff.up : loan.get<float>(batch*2048);
         work = &ff;
         tokens = records;
         moe(n,batch);
-        for (int i = 0; i < 2; ++i) {
+        fourGroups = nullptr;
+        for (int i = 0; i < Parts; ++i) {
             F val = ff.output + i*b*2048, lo = scratch.act + i*b*260;
             inject<<<dim3(32,b),256,0,s>>>(res[i],val,lo);
             if (features && !mixedTaps && l >= 19 && l <= 35 && l % 4 == 3)
@@ -2280,6 +2333,12 @@ struct Engine {
                         prefill.staging == model.poolBase + model.poolSize,
                     "wide sweep placement");
         F rows = (F)(prefill.staging - (wideSweep ? model.extraSlotsBytes : 0));
+        F extra = nullptr;
+        if (fourChunks) {
+            require(routeWindow && futureKV && wideSweep && b == 256 && !decoding, "four-chunk workspace");
+            extra = rows;
+            rows += fourWindowBytes/sizeof(float);
+        }
         int local = int(sweepSpace() / (b * width * sizeof(float)));
         const size_t elements = size_t(b) * width;
         int staged = borrowed.count ? int(sweepInputs->size / (elements * sizeof(float))) : 0;
@@ -2328,25 +2387,34 @@ struct Engine {
             }
             sweptLayer = l;
             for (int j = 0; j < count; j++) {
-                // The first two layers expand token/PLE inputs. Keep their
-                // original sequencing, and use the original path for odd tails.
-                bool pair = routeWindow && l >= 2 && j + 1 < count;
-                if (pair)
+                // Keep token and PLE expansion and any leftovers on the
+                // single path. At most two graph shapes per stage.
+                const int window = fourChunks ? 4 : 2;
+                int parts = routeWindow && l >= 2 && j + window <= count ? window : 1;
+                if (parts == 4)
+                    fourWindows += l == stop ? 40 - l : 1;
+                if (parts > 1)
                     require(b == 256 && width == 8192 && groupedMode && prefill.splitTiles && pairRoutes &&
                                 model.hostPacked && residualQ8 && zipDown && work == &scratch,
                             "unsupported expert window");
-                Input *dst = pair ? reinterpret_cast<Input *>(scratch.shared) : tokens;
+                Input *dst = parts == 4 ? reinterpret_cast<Input *>(scratch.up) :
+                             parts == 2 ? reinterpret_cast<Input *>(scratch.shared) : tokens;
                 size_t bytes = size_t(b) * width * sizeof(float);
-                CHECK(cudaMemcpyAsync(dst, all + j*b, (pair ? 2 : 1)*b*sizeof(Input), cudaMemcpyDeviceToDevice, s));
+                CHECK(cudaMemcpyAsync(dst, all + j*b, parts*b*sizeof(Input), cudaMemcpyDeviceToDevice, s));
                 if (l > 0)
                     CHECK(cudaMemcpyAsync(work->res, residual(j), bytes, cudaMemcpyDeviceToDevice, s));
                 F second = scratch.routed + b*8192;
-                if (pair)
-                    CHECK(cudaMemcpyAsync(second, residual(j+1), bytes, cudaMemcpyDeviceToDevice, s));
+                auto plane = [&](int i) { return i == 1 ? second : extra + (i-2)*elements; };
+                for (int i = 1; i < parts; ++i)
+                    CHECK(cudaMemcpyAsync(plane(i), residual(j+i), bytes, cudaMemcpyDeviceToDevice, s));
                 auto step = [&]() {
-                    if (pair) {
-                        for (int i = l; i < (l == stop ? 40 : l+1); ++i)
-                            windowLayer(i);
+                    if (parts > 1) {
+                        for (int i = l; i < (l == stop ? 40 : l+1); ++i) {
+                            if (parts == 4)
+                                windowLayer<4>(i, extra);
+                            else
+                                windowLayer<2>(i, nullptr);
+                        }
                         return;
                     }
                     if (l == 0)
@@ -2360,7 +2428,7 @@ struct Engine {
                             layer(i, b);
                 };
                 if (graph) {
-                    auto &exec = graphs[(pair ? 11000 : 10000) + l];
+                    auto &exec = graphs[(parts == 4 ? 12000 : parts == 2 ? 11000 : 10000) + l];
                     if (!exec) {
                         cudaGraph_t g;
                         CHECK(cudaStreamBeginCapture(s, cudaStreamCaptureModeThreadLocal));
@@ -2374,11 +2442,10 @@ struct Engine {
                     step();
                 if (l < stop) {
                     CHECK(cudaMemcpyAsync(residual(j), work->res, bytes, cudaMemcpyDeviceToDevice, s));
-                    if (pair)
-                        CHECK(cudaMemcpyAsync(residual(j+1), second, bytes, cudaMemcpyDeviceToDevice, s));
+                    for (int i = 1; i < parts; ++i)
+                        CHECK(cudaMemcpyAsync(residual(j+i), plane(i), bytes, cudaMemcpyDeviceToDevice, s));
                 }
-                if (pair)
-                    ++j;
+                j += parts-1;
             }
         }
         sweptLayer = -1;

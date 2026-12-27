@@ -147,6 +147,7 @@ def summary(name, *, persist=True):
                   narrow_q8="--narrow-q8" in meta["args"],
                   pair_routes="--pair-routes" in meta["args"],
                   route_window="--route-window" in meta["args"],
+                  four_chunks="--four-chunks" in meta["args"],
                   group_delta="--group-delta" in meta["args"],
                   eight_heads="--eight-heads" in meta["args"],
                   host_overlap="--host-overlap" in meta["args"],

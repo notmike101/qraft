@@ -74,8 +74,11 @@ def check(series=PAIRS, failed=()):
         current = read(B/f"v{v}-{table}.csv")
         def select(items, label):
             return [tuple(r[k] for k in fields) for r in items if r["label"]==label]
-        for name,agent,_ in series.runs:
-            assert select(current,name)==select(old,series.source(agent))
+        for name,agent,enabled in series.runs:
+            if table=="chunks" and enabled and series.schedule:
+                assert select(current,name)==[(str(end),) for end in series.schedule(agent).ends]
+            else:
+                assert select(current,name)==select(old,series.source(agent))
 
 
 if __name__=="__main__":

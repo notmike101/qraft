@@ -9,15 +9,15 @@ constexpr int GateStageFloats = GateStageRows * 2048 * 4;
 constexpr int WindowGateFloats = (WindowLongRows + 256) * 2048 * 4;
 constexpr int WindowTailOffset = (WindowLongRows - LongDownRows) * 2048 * 4;
 
-template<bool Long, bool Short>
-__global__ void stageGate(const Groups *g, C x, float4 *dst) {
+template<bool Long, bool Short, class G>
+__global__ void stageGate(const G *g, C x, float4 *dst) {
     int col = blockIdx.x * 256 + threadIdx.x;
     int group = blockIdx.y + (Long ? 0 : LongDownRows);
     bool tail = Short && (!Long || group >= LongDownRows);
     int index = tail ? group - LongDownRows : group / 2;
     if (index >= (tail ? g->shortCount : g->used))
         return;
-    Tile tile = g->list[tail ? 767 - index : index];
+    Tile tile = g->list[tail ? G::last - index : index];
     float v[4];
 #pragma unroll
     for (int i = 0; i < 4; ++i) {
@@ -28,23 +28,24 @@ __global__ void stageGate(const Groups *g, C x, float4 *dst) {
     dst[group * 2048 + col] = make_float4(v[0], v[1], v[2], v[3]);
 }
 
-template<bool Long, bool Short>
-inline void stageGateRows(cudaStream_t s, const Groups *g, C x, F tmp) {
+template<bool Long, bool Short, class G>
+inline void stageGateRows(cudaStream_t s, const G *g, C x, F tmp) {
     static_assert(Long || Short);
     constexpr int groups = (Long ? LongDownRows : 0) + (Short ? 256 : 0);
     stageGate<Long,Short><<<dim3(8,groups),256,0,s>>>(g,x,reinterpret_cast<float4 *>(tmp));
 }
 
-inline void stageGateWindow(cudaStream_t s, const Groups *g, C x, F tmp, bool tails) {
-    stageGate<true,false><<<dim3(8,WindowLongRows),256,0,s>>>(g,x,reinterpret_cast<float4 *>(tmp));
+template<class G>
+inline void stageGateWindow(cudaStream_t s, const G *g, C x, F tmp, bool tails) {
+    stageGate<true,false><<<dim3(8,G::longRows),256,0,s>>>(g,x,reinterpret_cast<float4 *>(tmp));
     if (tails)
-        stageGateRows<false,true>(s,g,x,tmp+WindowTailOffset);
+        stageGateRows<false,true>(s,g,x,tmp+(G::longRows-LongDownRows)*2048*4);
 }
 
 // The projection scratch is shared between gate and up. The packed route
 // order is unchanged, so the down projection can reuse the very same lists.
-template<int T>
-inline void projectGateRows(cudaStream_t s, const Groups *g, B w, C x, C panel, F y, int b) {
+template<int T, class G>
+inline void projectGateRows(cudaStream_t s, const G *g, B w, C x, C panel, F y, int b) {
     static_assert(T == Q4K || T == Q5K);
     if constexpr (T == Q4K) {
         routedTile<T,4,3,false,16,true,true,128,2><<<dim3(32,b+96),128,0,s>>>(g,w,panel,y);
@@ -54,7 +55,7 @@ inline void projectGateRows(cudaStream_t s, const Groups *g, B w, C x, C panel, 
     } else {
         routedTile<T,4,3,true,16,true,true><<<dim3(32,b+96),128,0,s>>>(g,w,panel,y);
         routedTile<T,4,4,false,8,true,true><<<dim3(32,b+96),128,0,s>>>(g,w,panel,y);
-        C tail = b == 512 ? panel + WindowTailOffset : panel;
+        C tail = b >= 512 ? panel + (G::longRows-LongDownRows)*2048*4 : panel;
         routedTile<T,8,4,false,4,true><<<dim3(16,256),128,0,s>>>(g,w,tail,y);
     }
 }

@@ -73,7 +73,7 @@ def validate(db):
     return verify_trace(db,SOURCE,SHA,BINARY,BASE,__file__,options())
 
 
-def verify_trace(db,label,sha,binary,base,script,args):
+def verify_trace(db,label,sha,binary,base,script,args,*,schedule=None):
     assert digest(binary.read_bytes())==sha
     assert json.loads(base.with_suffix(".args").read_text())==args
     root, _ = process(label)
@@ -87,8 +87,11 @@ def verify_trace(db,label,sha,binary,base,script,args):
     output = (root/"out.txt").read_text(encoding="utf-8")
     assert output in contents
     for key in ("generated_ids ","cached=","widths_123468 ","agent_done=","expert_cache ","bank_steps=",
-                "kv_misses=","future_sweep ","sweep_space="):
-        assert [s for s in log.splitlines() if s.startswith(key)]==signatures(root,key),key
+                "kv_misses=","future_sweep ","sweep_space=","four_windows="):
+        expected = signatures(root,key)
+        if schedule:
+            expected = schedule.logs.get(key,expected)
+        assert [s for s in log.splitlines() if s.startswith(key)]==expected,key
     stops = re.findall(r"run=(\d+) seed=(\d+) visible=(\d+) eos=(\d+)",log)
     assert stops==[("0","16","1536","0"),("1","17","612","1"),("2","18","1185","1"),("3","19","1182","1")]
     return log

@@ -5,9 +5,16 @@
 #include <random>
 
 namespace {
-constexpr int traceLength65 = 192574, batch = 512, slots = 8*batch, guard = 32;
-constexpr int output = slots*2048, staging = (WindowLongRows+256)*512*4;
-static_assert(staging <= 256*12288);
+#ifdef FOUR_CHUNKS
+using Window = FourGroups;
+constexpr int batch = 1024, finalStart = 191232;
+#else
+using Window = Groups;
+constexpr int batch = 512, finalStart = 191744;
+#endif
+constexpr int traceLength65 = 192574, slots = 8*batch, guard = 32;
+constexpr int output = slots*2048, staging = (Window::longRows+256)*512*4;
+static_assert(staging <= (batch==512 ? 256*12288 : 20*MiB/sizeof(float)));
 
 template<int T>
 void checkWindow(Weights &model, const vector<Byte> &trace, int layer) {
@@ -15,7 +22,7 @@ void checkWindow(Weights &model, const vector<Byte> &trace, int layer) {
     auto t = model.a.tensors.at("blk."+std::to_string(layer)+".ffn_down_exps.weight");
     require(t.type==T && t.cols==512 && t.rows==2048 && t.bytes==256*2048*stride,"down shape");
     Arena arena;
-    arena.alloc(600*MiB);
+    arena.alloc(700*MiB);
     auto raw = arena.get<Byte>(t.bytes), packed = arena.get<Byte>(t.bytes);
     CHECK(cudaMemcpy(raw,t.host,t.bytes,cudaMemcpyHostToDevice));
     vector<Byte> host(t.bytes);
@@ -24,13 +31,13 @@ void checkWindow(Weights &model, const vector<Byte> &trace, int layer) {
     else
         packHostBlocks<true>(host.data(),t.host,t.bytes/176);
     CHECK(cudaMemcpy(packed,host.data(),t.bytes,cudaMemcpyHostToDevice));
-    auto g = arena.get<Groups>(1);
+    auto g = arena.get<Window>(1);
     int *ids = arena.get<int>(slots);
     auto gate = arena.get<float>(slots*512), up = arena.get<float>(slots*512);
     auto temp = arena.get<float>(staging+guard), y = arena.get<float>(output+guard);
     vector<int> routes(slots);
     vector<float> input(slots*512), ref(output+guard), test(output+guard);
-    for (int pos : {0,68864,132352,176128,191744,-1,-2,-3,-4}) {
+    for (int pos : {0,68864,132352,176128,finalStart,-1,-2,-3,-4}) {
         for (int i=0; i<batch; ++i) {
             bool used[256] = {};
             for (int j=0; j<8; ++j) {
@@ -49,12 +56,12 @@ void checkWindow(Weights &model, const vector<Byte> &trace, int layer) {
         CHECK(cudaMemset(g->count,0,sizeof(g->count)));
         distribute<<<slots/256,256>>>(g,ids,slots);
         scheduleTails<<<1,256>>>(g);
-        auto list = std::make_unique<Groups>();
-        CHECK(cudaMemcpy(list.get(),g,sizeof(Groups),cudaMemcpyDeviceToHost));
+        auto list = std::make_unique<Window>();
+        CHECK(cudaMemcpy(list.get(),g,sizeof(Window),cudaMemcpyDeviceToHost));
         require(list->used<=batch+96 && list->shortCount<=256 &&
-                list->used+list->shortCount<=736,"split list overflow");
-        if (pos == -3) require(list->used==480 && list->shortCount==256,"tail list boundary");
-        if (pos == -4) require(list->used==608 && !list->shortCount,"long list boundary");
+                list->used+list->shortCount<=batch+224,"split list overflow");
+        if (pos == -3) require(list->used==batch-32 && list->shortCount==256,"tail list boundary");
+        if (pos == -4) require(list->used==batch+96 && !list->shortCount,"long list boundary");
         std::mt19937 gen(65+pos+layer);
         for (auto ptr : {gate,up}) {
             for (float &v : input) v=(int(gen()%20379)-10189)/3611.f;

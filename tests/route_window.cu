@@ -12,14 +12,22 @@ constexpr int trials = 2;
 #endif
 
 namespace {
-constexpr int windowLength = 192574, windowRows = WindowLongRows;
-constexpr int capacity = (windowRows+256)*2048*4, output = 512*8*512, guard = 32;
+constexpr int windowLength = 192574;
+#ifdef FOUR_CHUNKS
+using Window = FourGroups;
+constexpr int positions = 1024, finalStart = 191232;
+#else
+using Window = Groups;
+constexpr int positions = 512, finalStart = 191744;
+#endif
+constexpr int windowRows = Window::longRows;
+constexpr int capacity = (windowRows+256)*2048*4, output = positions*8*512, guard = 32;
 
-template<int T>
-void combined(Groups *g, B gate, B up, C x, F panel, F first, F second) {
+template<int T, class G>
+void combined(G *g, B gate, B up, C x, F panel, F first, F second) {
     stageGateWindow(nullptr,g,x,panel,T==Q5K);
-    projectGateRows<T>(nullptr,g,gate,x,panel,first,512);
-    projectGateRows<T>(nullptr,g,up,x,panel,second,512);
+    projectGateRows<T>(nullptr,g,gate,x,panel,first,G::capacity);
+    projectGateRows<T>(nullptr,g,up,x,panel,second,G::capacity);
 }
 
 template<int T>
@@ -40,21 +48,24 @@ void measure(Weights &model, int layer, const vector<Byte> &trace, int seed, boo
         raw[i] = src;
         packed[i] = dst;
     }
-    auto g = a.get<Groups>(1);
-    auto ids = a.get<int>(4096);
-    F x = a.get<float>(512*2048), y = a.get<float>(2*(output+guard)), z = y+output+guard;
+    auto g = a.get<Window>(1);
+#ifdef FOUR_CHUNKS
+    auto halfGroup = a.get<Groups>(1);
+#endif
+    auto ids = a.get<int>(positions*8);
+    F x = a.get<float>(positions*2048), y = a.get<float>(2*(output+guard)), z = y+output+guard;
     F panel = a.get<float>(capacity+guard);
     cudaEvent_t begin,end;
     CHECK(cudaEventCreate(&begin));
     CHECK(cudaEventCreate(&end));
-    for (int start : {0,68864,132352,176128,191744,-1,-2}) {
+    for (int start : {0,68864,132352,176128,finalStart,-1,-2}) {
         if (capture && start!=132352)
             continue;
-        vector<int> routes(4096);
-        for (int i=0; i<512; ++i) {
+        vector<int> routes(positions*8);
+        for (int i=0; i<positions; ++i) {
             bool used[256] = {};
             for (int j=0; j<8; ++j) {
-                // Exercise 512 visits to a single expert and a uniform assignment.
+                // Exercise the maximum visits to a single expert and a uniform assignment.
                 int expert = start==-1 ? j : start==-2 ? (8*i+j)%256 : trace[8*(layer*windowLength+start+i)+j];
                 require(!used[expert],"repeated route");
                 used[expert] = true;
@@ -62,14 +73,23 @@ void measure(Weights &model, int layer, const vector<Byte> &trace, int seed, boo
             }
         }
         std::mt19937 rng(seed+start+layer);
-        vector<float> input(512*2048), out(2*(output+guard)), ref(out.size());
+        vector<float> input(positions*2048), out(2*(output+guard)), ref(out.size());
         for (auto &v : input)
             v = (int(rng()%20379)-10189)/3611.f;
         CHECK(cudaMemcpy(ids,routes.data(),routes.size()*4,cudaMemcpyHostToDevice));
         CHECK(cudaMemcpy(x,input.data(),input.size()*4,cudaMemcpyHostToDevice));
         auto run = [&](int arm) {
-            int b = trials==2 && arm==0 ? 256 : 512;
-            for (int pos=0; pos<512; pos+=b) {
+            int b = trials==2 && arm==0 ? positions/2 : positions;
+            for (int pos=0; pos<positions; pos+=b) {
+#ifdef FOUR_CHUNKS
+                if (arm==0) {
+                    CHECK(cudaMemsetAsync(halfGroup->count,0,sizeof(halfGroup->count)));
+                    distribute<<<b/32,256>>>(halfGroup,ids+8*pos,b*8);
+                    scheduleTails<<<1,256>>>(halfGroup);
+                    combined<T>(halfGroup,packed[0],packed[1],x+pos*2048,panel,y+pos*4096,z+pos*4096);
+                    continue;
+                }
+#endif
                 CHECK(cudaMemsetAsync(g->count,0,sizeof(g->count)));
                 distribute<<<b/32,256>>>(g,ids+8*pos,b*8);
                 scheduleTails<<<1,256>>>(g);
@@ -81,7 +101,7 @@ void measure(Weights &model, int layer, const vector<Byte> &trace, int seed, boo
                 else
                     compareWarp<T>(arm,g,packed[0],packed[1],x,panel,y,z);
 #else
-                else if (arm==0) {
+                else if (positions==512 && arm==0) {
                     stageGateRows<true,T==Q5K>(nullptr,g,x+pos*2048,panel);
                     projectGateRows<T>(nullptr,g,packed[0],x+pos*2048,panel,y+pos*4096,b);
                     projectGateRows<T>(nullptr,g,packed[1],x+pos*2048,panel,z+pos*4096,b);
