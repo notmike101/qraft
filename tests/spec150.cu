@@ -155,6 +155,7 @@ int main(int argc, char **argv) try {
     bool fuseHc = false, overlapQsa = false, overlapReplay = false;
     bool vectorExperts = false, padBanks = false;
     int runs = 6, workers = 0, profileReply = -1;
+    HostBudget budget;
     bool panels = false, fastAttention = false, hostPack = false, hcVec = false, floatMatrices = false;
     bool router = false, routeCodes = false, scalarFast = false;
     bool hostLoad = false, hostCheck = false, wideSweep = false, loan = false;
@@ -171,6 +172,22 @@ int main(int argc, char **argv) try {
         if (s == "--lane-selector" || s == "--check-selector") {
             laneSelector = true;
             checkSelector |= s == "--check-selector";
+            continue;
+        }
+        if (s == "--host-overlap") {
+            budget.overlap = true;
+            continue;
+        }
+        if (s == "--host-workers" && i + 1 < argc) {
+            workers = HostBudget::number(argv[++i], 0, 20, "host-workers must be 0 to 20");
+            continue;
+        }
+        if (s == "--min-free-vram-mib" && i + 1 < argc) {
+            budget.deviceFloor(argv[++i]);
+            continue;
+        }
+        if (s == "--min-free-ram-mib" && i + 1 < argc) {
+            budget.hostFloor(argv[++i]);
             continue;
         }
         if (s == "--eight-heads") {
@@ -482,8 +499,6 @@ int main(int argc, char **argv) try {
             launchClock = true;
         else if (s == "--profile")
             profile = true;
-        else if (s == "--host-workers" && i + 1 < argc)
-            workers = std::stoi(argv[++i]);
         else if (s == "--wide-sweep")
             wideSweep = true;
         else if (s == "--host-check")
@@ -584,6 +599,21 @@ int main(int argc, char **argv) try {
         vector<proposal::bf>().swap(prefix);
     }
     require(workers >= 0 && workers <= 20 && (!hostLoad || workers > 0), "invalid host workers");
+    require(!budget.overlap || (fresh && hostLoad && hostPack && futureKV && wideSweep && loan),
+            "host overlap requires fresh packed parallel input and future KV sweeps");
+    if (budget.overlap)
+        fprintf(stderr, "host_overlap=1\n");
+    fprintf(stderr, "min_free_vram_mib=%d min_free_ram_mib=%d\n", budget.deviceMiB, budget.hostMiB);
+    auto checkDevice = [&](const char *phaseName) {
+        if (free < budget.deviceBytes())
+            fprintf(stderr, "headroom_free_bytes=%zu required_bytes=%zu\n", free, budget.deviceBytes());
+        require(free >= budget.deviceBytes(), phaseName);
+    };
+    auto checkRam = [&]() {
+        MEMORYSTATUSEX ms{};
+        ms.dwLength = sizeof(ms);
+        require(GlobalMemoryStatusEx(&ms) && budget.hostFits(ms.ullAvailPhys, 0), "host RAM floor");
+    };
     std::unique_ptr<HostWorkers> team;
     if (workers)
         team = std::make_unique<HostWorkers>(workers);
@@ -600,7 +630,7 @@ int main(int argc, char **argv) try {
                       -1, false, true, 210 * MiB + (phase ? Engine::stripBytes(cap, chunk) : 0),
                       !agent || windowKV, padBanks, hostLoad ? team.get() : nullptr, hostPack,
                       agent ? (windowKV ? 16 : 15) : 12,
-                      cap, six, shareHead ? 256 * MiB : 0, signedDown);
+                      cap, six, shareHead ? 256 * MiB : 0, signedDown, budget);
     if (workers)
         fprintf(stderr, "host_workers=%d host_load=%d model_ms=%.3f\n", workers, int(hostLoad),
                 1000 * (now() - loadBegin));
@@ -856,6 +886,7 @@ int main(int argc, char **argv) try {
     Checkpoint cp(e, nullptr, false);
     if (fresh) {
         e.hostWorkers = team.get();
+        e.hostOverlap = budget.overlap;
         e.warpSelect = e.sweepMode = e.groupedMode = e.pipeline = true;
         e.enableOverlap();
         e.regSelect = e.prepIndex = true;
@@ -867,7 +898,8 @@ int main(int argc, char **argv) try {
     fprintf(stderr, "map_tokenizer_ms=%.3f\n", 1000 * (mapped - start));
     fprintf(stderr, "diagnostic=%s load_ms=%.3f free=%zu draft_bytes=%zu vocab=%d target_vocab=%d\n",
             fresh ? "fresh" : "prefix-hit", 1000 * (now() - start), free, draft.a.used, vocab, Vocab);
-    require(free >= 640 * MiB, "insufficient spare VRAM");
+    checkDevice("insufficient spare VRAM");
+    checkRam();
     std::ofstream draws;
     if (!drawPath.empty()) {
         require(!profile && !greedy && adaptive && !std::filesystem::exists(drawPath),
@@ -1230,7 +1262,7 @@ int main(int argc, char **argv) try {
             ++rounds;
             if (rounds == 1) {
                 CHECK(cudaMemGetInfo(&free, &total));
-                require(free >= 640 * MiB, "verification graph headroom");
+                checkDevice("verification graph headroom");
             }
         }
         if (r == profileReply) {
@@ -1239,7 +1271,8 @@ int main(int argc, char **argv) try {
             CHECK(cudaProfilerStop());
         }
         CHECK(cudaMemGetInfo(&free, &total));
-        require(free >= 640 * MiB, "end headroom");
+        checkDevice("end headroom");
+        checkRam();
         require(times.size() > 1, "empty continuation");
         if (tailSkip)
             fprintf(stderr, "tail_skips run=%d count=%d elapsed_ms=%.6f\n", r, skips, scalarMs);

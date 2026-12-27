@@ -266,6 +266,10 @@ def main():
     p.add_argument("--route-window", action="store_true")
     p.add_argument("--group-delta", action="store_true")
     p.add_argument("--eight-heads", action="store_true")
+    p.add_argument("--host-overlap", action="store_true")
+    p.add_argument("--host-workers", type=int, default=8)
+    p.add_argument("--min-free-vram-mib", type=int)
+    p.add_argument("--min-free-ram-mib", type=int)
     p.add_argument("--zip-down", action="store_true")
     p.add_argument("--wide-q4", action="store_true")
     p.add_argument("--draw-weight", type=float)
@@ -313,7 +317,15 @@ def main():
         p.error("--accept-fence is specific to retry")
     if not 0<=a.protected_experts<=96:
         p.error("long session protection requires at least 64 replaceable slots")
+    if not 1 <= a.host_workers <= 20:
+        p.error("--host-workers must be in [1,20]")
+    for label, value, minimum in (("vram", a.min_free_vram_mib, 640), ("ram", a.min_free_ram_mib, 16384)):
+        if value is not None and not minimum <= value <= 1048576:
+            p.error(f"--min-free-{label}-mib must be in [{minimum},1048576]")
+    if a.host_overlap and not a.future_kv:
+        p.error("--host-overlap needs --future-kv")
     flags=FLAGS.copy()
+    flags[flags.index("--host-workers")+1] = str(a.host_workers)
     if a.draft_rows%256 or not 256<=a.draft_rows<=248320:
         p.error("draft rows must be a multiple of 256 in [256,248320]")
     flags[flags.index("--vocab")+1]=str(a.draft_rows)
@@ -368,6 +380,12 @@ def main():
         opts.append("--group-delta")
     if a.eight_heads:
         opts.append("--eight-heads")
+    if a.host_overlap:
+        opts.append("--host-overlap")
+    if a.min_free_vram_mib is not None:
+        opts.extend(["--min-free-vram-mib", str(a.min_free_vram_mib)])
+    if a.min_free_ram_mib is not None:
+        opts.extend(["--min-free-ram-mib", str(a.min_free_ram_mib)])
     if a.draw_trace:
         opts.extend(["--audit-draws",str(Path("results")/(a.name+"-draws.csv"))])
     if a.route_trace:

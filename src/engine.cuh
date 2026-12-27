@@ -22,6 +22,7 @@
 #include "zipped_prompt.cuh"
 #include "subwarp_q8.cuh"
 #include "host_workers.h"
+#include "host_budget.h"
 #include "host_pack.h"
 #include "prefill_chunks.h"
 #include "ple_rows.cuh"
@@ -78,9 +79,12 @@ struct DeviceModel {
     DeviceModel(Weights &f, size_t reserve, int offload, bool mtp, bool elasticMode = false, size_t overlay = 0,
                 bool kv = false, bool padBanks = false, HostWorkers *loader = nullptr, bool packOnHost = false,
                 int maxHostLayers = 12, int kvTokens = kvfifo::defaultTokens, bool six = false,
-                size_t flexibleBytes = 0, bool signedDown = false)
+                size_t flexibleBytes = 0, bool signedDown = false, HostBudget budget = {})
         : file(f), kvBytes(kv ? kvfifo::Layout(kvTokens).layer * kvfifo::count : 0), elastic(elasticMode),
           hostPacked(packOnHost), hostSix(six), signedSix(signedDown) {
+        require(!budget.overlap || (elastic && loader), "host overlap requires an elastic worker team");
+        require(budget.deviceMiB >= HostBudget::minDevice && budget.hostMiB >= HostBudget::minHost,
+                "invalid memory floors");
         require(!signedSix || (six && loader && elastic), "signed packing requires host Q6 and workers");
         require(!hostSix || hostPacked, "Q6 packing needs host packing");
         require(maxHostLayers >= 0 && maxHostLayers <= 16, "host layer limit");
@@ -112,7 +116,7 @@ struct DeviceModel {
                     (host(n) ? pinned : dev) += (a.bytes + 255) & ~size_t(255);
             // Leave the draft savings in flexible bank slots. A whole
             // extra resident layer would remove the prompt sweep workspace.
-            if (dev + reserve + flexibleBytes + 640 * MiB <= available)
+            if (dev + reserve + flexibleBytes + budget.deviceBytes() <= available)
                 break;
             require(offload < 0 && hostLayers < maxHostLayers, "insufficient free VRAM");
         }
@@ -121,7 +125,7 @@ struct DeviceModel {
                     "elastic mode needs at least one mapped layer");
             MEMORYSTATUSEX ms{};
             ms.dwLength = sizeof(ms);
-            require(GlobalMemoryStatusEx(&ms) && ms.ullAvailPhys > allBanks + kvBytes + 16ull * 1024 * MiB,
+            require(GlobalMemoryStatusEx(&ms) && budget.hostFits(ms.ullAvailPhys, allBanks + kvBytes),
                     "insufficient host memory for expert backing");
             poolSize = allBanks - pinned;
             pinned = allBanks;
@@ -136,7 +140,7 @@ struct DeviceModel {
             // The capacity planner works in whole layers. Spend the remainder
             // in 8 MiB increments and leave room for graphs and CUDA overhead.
             require(elastic && overlay, "bank padding needs overlay");
-            size_t keep = dev + reserve + 800 * MiB;
+            size_t keep = dev + reserve + budget.deviceBytes() + 160 * MiB;
             if (available > keep)
                 extraSlotsBytes = (available - keep) / (8 * MiB) * (8 * MiB);
             fprintf(stderr, "bank_padding=%zu\n", extraSlotsBytes);
@@ -147,8 +151,16 @@ struct DeviceModel {
             directory = device.get<Directory>(40);
             CHECK(cudaMemset(directory, 0, sizeof(Directory) * 40));
             poolBase = device.get<Byte>(poolSize + extraSlotsBytes + overlayBytes + kvBytes);
+            // Fix the natural layout before changing the upload order. Resident
+            // copies can drain while the CPU packs the remaining host planes.
+            struct Upload {
+                Tensor *weight;
+                Byte *backing, *device;
+            };
+            Upload uploads[40][3];
             size_t start = 0;
             for (int i = 0; i < 40; ++i) {
+                int plane = 0;
                 auto &b = banks[i];
                 string n = "blk." + std::to_string(i) + ".ffn_";
                 b.backing = mapped.data + mapped.used;
@@ -157,10 +169,29 @@ struct DeviceModel {
                     Tensor &a = file.a.tensors.at(n + role + "_exps.weight");
                     require(a.bytes % 4096 == 0, "unaligned expert");
                     Byte *dest = mapped.get<Byte>(a.bytes);
+                    uploads[i][plane++] = {&a, dest, i < hostLayers ? nullptr : poolBase + start};
+                    if (string(role) == "gate")
+                        b.gate = int(a.bytes / 256);
+                    if (string(role) == "up")
+                        require(b.gate == int(a.bytes / 256), "expert stride");
+                    if (string(role) == "down")
+                        b.down = int(a.bytes / 256);
+                    a.gpu = i < hostLayers ? dest : poolBase + start;
+                    if (i >= hostLayers)
+                        start += a.bytes;
+                }
+            }
+            require(start == poolSize && mapped.used == pinned, "expert pool layout");
+            for (int step = 0; step < 40; ++step) {
+                int i = budget.loadLayer(step, hostLayers);
+                for (int plane = 0; plane < 3; ++plane) {
+                    const auto &job = uploads[i][plane];
+                    const auto &a = *job.weight;
+                    Byte *dest = job.backing;
                     if (loader) {
                         // Previously enqueued DMA reads immutable, disjoint ranges.
                         if (hostSix && a.type == Q6K) {
-                            require(a.bytes == size_t(256) * 860160 && string(role) == "down", "Q6 expert plane");
+                            require(a.bytes == size_t(256) * 860160 && plane == 2, "Q6 expert plane");
                             loader->run(a.bytes / 6720, [&](size_t lo, size_t hi) {
                                 if (signedSix) packSignedSix(dest+6720*lo,a.host+6720*lo,hi-lo);
                                 else packHostSix(dest + 6720 * lo, a.host + 6720 * lo, hi - lo);
@@ -179,21 +210,11 @@ struct DeviceModel {
                                 memcpy(dest + 4096 * lo, a.host + 4096 * lo, 4096 * (hi - lo));
                             });
                         if (i >= hostLayers)
-                            CHECK(cudaMemcpyAsync(poolBase + start, dest, a.bytes, cudaMemcpyHostToDevice, 0));
+                            CHECK(cudaMemcpyAsync(job.device, dest, a.bytes, cudaMemcpyHostToDevice, 0));
                     } else
                         memcpy(dest, a.host, a.bytes);
-                    if (string(role) == "gate")
-                        b.gate = int(a.bytes / 256);
-                    if (string(role) == "up")
-                        require(b.gate == int(a.bytes / 256), "expert stride");
-                    if (string(role) == "down")
-                        b.down = int(a.bytes / 256);
-                    a.gpu = i < hostLayers ? dest : poolBase + start;
-                    if (i >= hostLayers)
-                        start += a.bytes;
                 }
             }
-            require(start == poolSize && mapped.used == pinned, "expert pool layout");
             poolSize += extraSlotsBytes;
             if (loader)
                 CHECK(cudaStreamSynchronize(0));
@@ -502,6 +523,7 @@ struct Engine {
     bool directIO = false, mappedInput = false;
     Input *tokens, *pinned;
     HostWorkers *hostWorkers = nullptr;
+    bool hostOverlap = false;
     Arena sweepHost;
     // Optional loans end at the prefill/decode barrier. The draft's feature
     // region remains live throughout and is never part of either buffer.
@@ -2204,12 +2226,15 @@ struct Engine {
     // residuals use the existing stage allocation, and the first resident bank
     // is borrowed until its own weights are restored for the remaining layers.
     // Leave at least one chunk to the ordinary forward path for the final head.
+    void reserveSweepHost() {
+        if (!sweepHost.data)
+            sweepHost.alloc(size_t(sweepCapacity()) * chunk * sizeof(Input), true);
+    }
     void stageSweep(const vector<int> &ids, int pos, int count, int b, Input *all) {
         if (hostWorkers) {
             // sweep() joins the stream before the next call can reuse this buffer.
             const size_t bytes = size_t(count) * b * sizeof(Input);
-            if (!sweepHost.data)
-                sweepHost.alloc(size_t(sweepCapacity()) * chunk * sizeof(Input), true);
+            reserveSweepHost();
             require(sweepHost.size >= bytes, "host sweep staging too small");
             auto dst = reinterpret_cast<Input *>(sweepHost.data);
             {
@@ -2280,12 +2305,19 @@ struct Engine {
             fprintf(stderr, "future_sweep pos=%d chunks=%d borrowed=%d first_cache=%d permanent=%d\n",
                     pos, count, borrowed.borrowed(), borrowed.firstCache, borrowed.permanent);
         Range range("prefill layer sweep");
+        if (hostOverlap) {
+            // The first bank and the gathered inputs are disjoint. Submit the
+            // transfer before gathering. The compute stream consumes both in order.
+            require(hostWorkers && pipeline && futureKV && wideSweep, "unsupported host overlap");
+            reserveSweepHost();
+            copyLayer(0, s);
+        }
         stageSweep(ids, pos, count, b, all);
         for (int l = 0; l <= stop; l++) {
-            if (!pipeline || !l)
-                copyLayer(l, s);
-            else
+            if (pipeline && l)
                 CHECK(cudaStreamWaitEvent(s, joinEvent));
+            else if (!hostOverlap)
+                copyLayer(l, s);
             sweptBase = model.banks[destination(l)].base;
             if (pipeline && l < stop) {
                 // The preceding layer no longer needs the other bank.

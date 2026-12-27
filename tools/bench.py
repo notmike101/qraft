@@ -41,8 +41,19 @@ def run(name,opts,on_poll=None):
     counter=Counter()
     from host_samples import HostSamples
     fields='timestamp,memory.used,utilization.gpu,temperature.gpu,power.draw,clocks.sm,clocks.mem,pcie.link.gen.current,pcie.link.width.current'
+    events = os.getenv("QRAFT_CLOCK_LOG") == "1"
+    columns = len(fields.split(","))
+    if events:
+        fields += (",pstate,clocks_event_reasons.gpu_idle,clocks_event_reasons.sw_power_cap"
+                   ",clocks_event_reasons.sw_thermal_slowdown,clocks_event_reasons.hw_thermal_slowdown"
+                   ",clocks_event_reasons.hw_power_brake_slowdown,clocks_event_reasons_counters.sw_power_cap"
+                   ",clocks_event_reasons_counters.sw_thermal_slowdown"
+                   ",clocks_event_reasons_counters.hw_thermal_slowdown"
+                   ",clocks_event_reasons_counters.hw_power_brake_slowdown")
+        smi("--query-gpu="+fields, "--format=csv,nounits")  # Check support before launching the model.
     info={'args':cmd,'sha256':hashlib.sha256(exe.read_bytes()).hexdigest(),'started':datetime.datetime.now().isoformat()}
-    with open(folder/'gpu.csv','w') as gpu,open(folder/'out.txt','wb') as out,open(folder/'log.txt','wb') as log,open(folder/'wddm.csv','w') as f,open(folder/'host.csv','w',newline='') as host:
+    sample_file = folder/("clocklog.csv" if events else "gpu.csv")
+    with open(sample_file,'w') as gpu,open(folder/'out.txt','wb') as out,open(folder/'log.txt','wb') as log,open(folder/'wddm.csv','w') as f,open(folder/'host.csv','w',newline='') as host:
         samples=HostSamples(host)
         monitor=sp.Popen(['nvidia-smi','--query-gpu='+fields,'--format=csv,nounits','-lms','500'],stdout=gpu)
         try:
@@ -69,6 +80,14 @@ def run(name,opts,on_poll=None):
             monitor.terminate();monitor.wait()
             samples.close()
     (folder/'identity.json').write_text(json.dumps(info,indent=2))
+    if events:
+        # Keep the complete read-only samples and the original numeric
+        # format for existing scripts. One monitor in either configuration.
+        with sample_file.open(newline="") as source, (folder/"gpu.csv").open("w",newline="") as dest:
+            writer = csv.writer(dest)
+            for row in csv.reader(source):
+                if len(row) >= columns:
+                    writer.writerow(row[:columns])
     (folder/'after.txt').write_text(smi())
     print(info)
     for line in (folder/'log.txt').read_text().splitlines():
