@@ -2,7 +2,7 @@
 // Use the same XOR tree for four-route tails, regular tiles or two adjacent
 // regular tiles from one expert. The default path reads eight raw inputs.
 template<int Type, int Rows, int Blocks, bool Bias, int Width = 8, bool Zipped = false,
-         bool Pair = false, int Threads = 128, int Unroll = 1>
+         bool Pair = false, int Threads = 128, int Unroll = 1, bool Cooperative = false>
 __global__ void __launch_bounds__(Threads, Blocks)
 routedTile(const Groups *groups, B weights, C x, F y) {
     static_assert(Type == Q4K || Type == Q5K);
@@ -10,6 +10,7 @@ routedTile(const Groups *groups, B weights, C x, F y) {
     static_assert((Width == 4 || Width == 8 || Width == 16) && Rows * Width % 32 == 0);
     static_assert(!Pair || Width != 4);
     static_assert(Width != 16 || Pair);
+    static_assert(!Cooperative || (Rows % 4 == 0 && Zipped));
     constexpr bool tail = Width == 4;
     constexpr int blockBytes = Type == Q4K ? 144 : 176, bytes = 8 * blockBytes;
     int lane = threadIdx.x % 32;
@@ -34,18 +35,36 @@ routedTile(const Groups *groups, B weights, C x, F y) {
     float sums[Width][Rows] = {};
 #pragma unroll Unroll
     for (int k = 0; k < 8; ++k) {
-        float d[Rows], dm[Rows];
-        unsigned scales[Rows][2], mins[Rows][2], q[Rows], high[Rows];
+        // A group of eight lanes can share one header. Each lane computes
+        // one subblock's slope and minimum, as in the affineGate probe.
+        [[maybe_unused]] float slopes[(Rows+3)/4], biases[(Rows+3)/4];
+        if constexpr (Cooperative) {
+#pragma unroll
+            for (int t = 0; t < Rows/4; ++t) {
+                B p = weights + ((tile.expert*512 + row + t*4 + lane/8)*bytes + k*blockBytes);
+                uint4 h = *reinterpret_cast<const uint4 *>(p);
+                unsigned shift = 8 * (lane % 4);
+                unsigned lo = h.y >> shift, mn = h.z >> shift, hi = h.w >> shift;
+                unsigned sc = lane & 4 ? ((hi & 15) | ((lo >> 2) & 48)) : lo & 63;
+                unsigned off = lane & 4 ? (((hi >> 4) & 15) | ((mn >> 2) & 48)) : mn & 63;
+                slopes[t] = __half2float(__ushort_as_half(h.x & 65535)) * float(sc);
+                biases[t] = __half2float(__ushort_as_half(h.x >> 16)) * float(off);
+            }
+        }
+        [[maybe_unused]] float d[Rows], dm[Rows];
+        [[maybe_unused]] unsigned scales[Rows][2], mins[Rows][2], q[Rows], high[Rows];
 #pragma unroll
         for (int r = 0; r < Rows; ++r) {
             B p = weights + ((tile.expert * 512 + row + r) * bytes + k * blockBytes);
-            uint4 h = *reinterpret_cast<const uint4 *>(p);
-            d[r] = __half2float(__ushort_as_half(h.x & 65535));
-            dm[r] = __half2float(__ushort_as_half(h.x >> 16));
-            scales[r][0] = h.y & 0x3f3f3f3fu;
-            mins[r][0] = h.z & 0x3f3f3f3fu;
-            scales[r][1] = (h.w & 0x0f0f0f0fu) | ((h.y >> 2) & 0x30303030u);
-            mins[r][1] = ((h.w >> 4) & 0x0f0f0f0fu) | ((h.z >> 2) & 0x30303030u);
+            if constexpr (!Cooperative) {
+                uint4 h = *reinterpret_cast<const uint4 *>(p);
+                d[r] = __half2float(__ushort_as_half(h.x & 65535));
+                dm[r] = __half2float(__ushort_as_half(h.x >> 16));
+                scales[r][0] = h.y & 0x3f3f3f3fu;
+                mins[r][0] = h.z & 0x3f3f3f3fu;
+                scales[r][1] = (h.w & 0x0f0f0f0fu) | ((h.y >> 2) & 0x30303030u);
+                mins[r][1] = ((h.w >> 4) & 0x0f0f0f0fu) | ((h.z >> 2) & 0x30303030u);
+            }
             q[r] = reinterpret_cast<const unsigned *>(p + (Type == Q4K ? 16 : 48))[lane];
             high[r] = Type == Q4K ? 0 : p[16 + lane];
         }
@@ -60,14 +79,23 @@ routedTile(const Groups *groups, B weights, C x, F y) {
                 else
                     code = j < 6 ? (q[r] >> (5*j)) & 31
                          : j == 6 ? (q[r] >> 30) | ((high[r] & 7) << 2) : high[r] >> 3;
-                unsigned scale = __byte_perm(scales[r][j/4], 0u, 0x4440u + j%4);
-                float v = __uint_as_float(0x4b000000u + scale*code) - 8388608.f;
-                float minCode;
-                if constexpr (Bias)
-                    minCode = __uint_as_float(__byte_perm(mins[r][j/4], 0x4b000000u, 0x7650u + j%4)) - 8388608.f;
-                else
-                    minCode = float(__byte_perm(mins[r][j/4], 0u, 0x4440u + j%4));
-                w[r] = d[r] * v - dm[r] * minCode;
+                if constexpr (Cooperative) {
+                    // d*scale*code is exact (at most 22 significant bits).
+                    // Keep the single rounding at subtraction and the original FMA chain.
+                    float v = Bias ? __uint_as_float(0x4b000000u | code) - 8388608.f : float(code);
+                    float slope = __shfl_sync(0xffffffff, slopes[r/4], (r%4)*8+j);
+                    float bias = __shfl_sync(0xffffffff, biases[r/4], (r%4)*8+j);
+                    w[r] = __fmaf_rn(slope, v, -bias);
+                } else {
+                    unsigned scale = __byte_perm(scales[r][j/4], 0u, 0x4440u + j%4);
+                    float v = __uint_as_float(0x4b000000u + scale*code) - 8388608.f;
+                    float minCode;
+                    if constexpr (Bias)
+                        minCode = __uint_as_float(__byte_perm(mins[r][j/4], 0x4b000000u, 0x7650u + j%4)) - 8388608.f;
+                    else
+                        minCode = float(__byte_perm(mins[r][j/4], 0u, 0x4440u + j%4));
+                    w[r] = d[r] * v - dm[r] * minCode;
+                }
             }
             [[maybe_unused]] float batch[Width];
             if constexpr (Zipped) {

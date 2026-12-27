@@ -4,6 +4,12 @@
 #include "../src/host_pack.h"
 #include <cuda_profiler_api.h>
 #include <random>
+#ifdef WARP_GATE
+#include "warp_gate.cuh"
+constexpr int trials = warpArms;
+#else
+constexpr int trials = 2;
+#endif
 
 namespace {
 constexpr int windowLength = 192574, windowRows = WindowLongRows;
@@ -17,7 +23,7 @@ void combined(Groups *g, B gate, B up, C x, F panel, F first, F second) {
 }
 
 template<int T>
-void measure(Weights &model, int layer, const vector<Byte> &trace, int seed, bool capture) {
+void measure(Weights &model, int layer, const vector<Byte> &trace, int seed, bool capture, int captureArm) {
     constexpr int stride = T==Q4K ? 1152 : 1408;
     Arena a;
     a.alloc(900*MiB);
@@ -62,7 +68,7 @@ void measure(Weights &model, int layer, const vector<Byte> &trace, int seed, boo
         CHECK(cudaMemcpy(ids,routes.data(),routes.size()*4,cudaMemcpyHostToDevice));
         CHECK(cudaMemcpy(x,input.data(),input.size()*4,cudaMemcpyHostToDevice));
         auto run = [&](int arm) {
-            int b = arm==0 ? 256 : 512;
+            int b = trials==2 && arm==0 ? 256 : 512;
             for (int pos=0; pos<512; pos+=b) {
                 CHECK(cudaMemsetAsync(g->count,0,sizeof(g->count)));
                 distribute<<<b/32,256>>>(g,ids+8*pos,b*8);
@@ -70,16 +76,22 @@ void measure(Weights &model, int layer, const vector<Byte> &trace, int seed, boo
                 if (arm<0) {
                     launchSplit<T,true>(nullptr,g,raw[0],x,y,2048,512,stride,false,b);
                     launchSplit<T,true>(nullptr,g,raw[1],x,z,2048,512,stride,false,b);
-                } else if (arm==0) {
+                }
+#ifdef WARP_GATE
+                else
+                    compareWarp<T>(arm,g,packed[0],packed[1],x,panel,y,z);
+#else
+                else if (arm==0) {
                     stageGateRows<true,T==Q5K>(nullptr,g,x+pos*2048,panel);
                     projectGateRows<T>(nullptr,g,packed[0],x+pos*2048,panel,y+pos*4096,b);
                     projectGateRows<T>(nullptr,g,packed[1],x+pos*2048,panel,z+pos*4096,b);
                 } else {
                     combined<T>(g,packed[0],packed[1],x,panel,y,z);
                 }
+#endif
             }
         };
-        for (int arm=-1; arm<=1; ++arm) {
+        for (int arm=-1; arm<trials; ++arm) {
             CHECK(cudaMemset(panel,255,(capacity+guard)*4));
             CHECK(cudaMemset(y,255,out.size()*4));
             run(arm);
@@ -102,7 +114,7 @@ void measure(Weights &model, int layer, const vector<Byte> &trace, int seed, boo
         if (capture) {
             CHECK(cudaProfilerStart());
             run(0);
-            run(1);
+            run(captureArm);
             CHECK(cudaDeviceSynchronize());
             CHECK(cudaProfilerStop());
             break;
@@ -110,8 +122,10 @@ void measure(Weights &model, int layer, const vector<Byte> &trace, int seed, boo
         if (start<0)
             continue;
         for (int pass=-1;pass<12;++pass) {
-            for (int i=0;i<2;++i) {
-                int arm = (pass+seed)%2 ? 1-i : i;
+            for (int i=0;i<trials;++i) {
+                int arm = (pass+seed)%2 ? trials-1-i : i;
+                if constexpr (trials>2)
+                    arm = (arm+(pass+1)/2+seed)%trials;
                 CHECK(cudaEventRecord(begin));
                 for (int k=0;k<6;++k)
                     run(arm);
@@ -131,9 +145,11 @@ void measure(Weights &model, int layer, const vector<Byte> &trace, int seed, boo
 }
 
 int main(int argc,char **argv) try {
-    require(argc==2 || argc==3,"usage: route_window seed [4|5]");
-    int seed=std::stoi(argv[1]), bits=argc==3?std::stoi(argv[2]):0;
+    require(argc==2 || argc==3 || argc==4,"usage: trial seed [4|5 [arm]]");
+    int seed=std::stoi(argv[1]), bits=argc>=3?std::stoi(argv[2]):0;
     require(argc==2 || bits==4 || bits==5,"invalid capture");
+    const int arm=argc==4?std::stoi(argv[3]):1;
+    require(arm>0 && arm<trials,"invalid arm");
     size_t free,total;
     CHECK(cudaMemGetInfo(&free,&total));
     require(free>=23000*MiB,"GPU busy");
@@ -147,9 +163,9 @@ int main(int argc,char **argv) try {
         if (bits && layer!=(bits==4?0:25))
             continue;
         if (layer<24)
-            measure<Q4K>(model,layer,trace,seed,bits!=0);
+            measure<Q4K>(model,layer,trace,seed,bits!=0,arm);
         else
-            measure<Q5K>(model,layer,trace,seed,bits!=0);
+            measure<Q5K>(model,layer,trace,seed,bits!=0,arm);
     }
 } catch(const std::exception &e) {
     fprintf(stderr,"%s\n",e.what());
