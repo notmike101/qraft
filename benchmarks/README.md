@@ -148,6 +148,14 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v80 large Q8 register lifetimes
+
+[Probe](../tests/prompt_live.cuh) · [All 2,640 samples](v80-live.csv) · [Paired summaries](v80-summary.csv) · [Counters](v80-compute.csv) · [Control fingerprints](v80-instructions.csv)
+
+Build the standalone `prompt_live` target and run seeds 80 through 83 individually. It checks every FP32 output and guard against the control for all three projections at 256 and 240 positions. Every sample includes packing and rotates four weight addresses. Each comparison takes the median of five samples within each seed and order, then reports the median percent change over eight pairs. Negative means faster. For Nsight Compute, use seed 80 followed by the tensor key and arm number. Profile four launches with profiling disabled until the probe calls CUDA. Capture all ten arms for the DeltaNet input and arm 10 for the attention input and DeltaNet output. Run `python tools/live80.py` to check the recorded results offline.
+
+The [live-range hypothesis](../docs/OPTIMIZATION_ROADMAP.md#pull-requests-checked-after-the-v78-comparison) held tile shape, packing, FP32 operations and lane order fixed. It varied how many position vectors and output rows the inner loop consumes together, K unrolling and minimum resident blocks. Both pack and both product control kernels matched the v78 instruction hashes. All 60 candidate medians regressed. The smallest loss on the 2,048 × 12,288 input was +0.46% at 256 positions and +0.39% at 240. Arm 10 reduced registers from 167 to 128 with no local loads. In that pair, occupancy grew from 24.57% to 32.88%, long scoreboard stalls rose from 6.03% to 8.80% and active issue fell from 81.37% to 80.81%. Leave the original kernel in place. No new end-to-end timing is claimed.
+
 ## v79 injection tail
 
 [Decision and attribution](../docs/INJECTION_TAIL.md) · [Events](v79-tail.csv) · [Compute counters](v79-compute.csv)

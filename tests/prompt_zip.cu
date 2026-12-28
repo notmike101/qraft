@@ -4,7 +4,9 @@
 #include "../src/zipped_prompt.cuh"
 #include <cuda_profiler_api.h>
 #include <random>
-#ifdef PROMPT_TAIL
+#ifdef PROMPT_LIVE
+#include "prompt_live.cuh"
+#elif defined(PROMPT_TAIL)
 #include "prompt_tail.cuh"
 #elif defined(PROMPT_FOLD)
 #include "prompt_fold.cuh"
@@ -19,7 +21,9 @@
 #endif
 
 namespace {
-#ifdef PROMPT_TAIL
+#ifdef PROMPT_LIVE
+constexpr int arms = prompt_live::arms, copies = 4, passes = 10;
+#elif defined(PROMPT_TAIL)
 constexpr int arms = 4, copies = 4, passes = 20;
 #elif defined(PROMPT_FOLD)
 constexpr int arms = 7, copies = 4, passes = 10;
@@ -80,7 +84,9 @@ void compare(Tensor t, const string &key, int batch, int seed, int profile) {
     prefill.staticQ8 = prefill.shapeQ8 = prefill.batchQ8 = true;
     auto run = [&](int arm, int plane) {
         t.gpu = planes[plane];
-#ifdef PROMPT_TAIL
+#ifdef PROMPT_LIVE
+        prompt_live::run<N>(arm,t.gpu,x,y,panel,m,batch);
+#elif defined(PROMPT_TAIL)
         prompt_tail::run(arm,t.gpu,x,y,panel,batch);
 #elif defined(PROMPT_FOLD)
         prompt_fold::run<N,Pitch>(arm,t.gpu,x,y,panel,m,batch);
