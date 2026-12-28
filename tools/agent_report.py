@@ -152,6 +152,7 @@ def summary(name, *, persist=True):
                   six_chunks="--six-chunks" in meta["args"],
                   drain_sweep="--drain-sweep" in meta["args"],
                   fold_q8="--fold-q8" in meta["args"],
+                  compact_down="--compact-down" in meta["args"],
                   retire_prefill="--retire-prefill" in meta["args"],
                   q8_pairs="--q8-pairs" in meta["args"],
                   group_delta="--group-delta" in meta["args"],

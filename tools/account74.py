@@ -32,7 +32,7 @@ def classify(symbol):
     return timeline71.family(symbol)
 
 
-def check(versions=VERSIONS,report=74,parts_by_version=((71,4),(74,6))):
+def check(versions=VERSIONS,report=74,parts_by_version=((71,4),(74,6)),compact_down=()):
     timeline71.check(versions,report)
     check_products(report)
     results = read(B/f"v{report}-timeline.csv")
@@ -45,7 +45,8 @@ def check(versions=VERSIONS,report=74,parts_by_version=((71,4),(74,6))):
             single = 2*n+n%parts*38
             assert parts*large+single==40*n
             subset = {r["family"]:r for r in data if r["start_token"]==span["start_token"]}
-            expected = dict(gate_panel=6*large,route_lists=2*large,down=2*large,single_gate=8*single,
+            down = 3 if v in compact_down else 2
+            expected = dict(gate_panel=6*large,route_lists=2*large,down=down*large,single_gate=8*single,
                             single_lists=2*single,single_down=2*single)
             for key,count in expected.items():
                 assert int(subset[key]["calls"])==count,(v,key,subset[key]["calls"],count)

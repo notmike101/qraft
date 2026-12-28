@@ -148,6 +148,35 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v81 and v82 compact down
+
+[Study](../docs/COMPACT_DOWN.md) · [Stage samples](v81-strip.csv) · [Paired changes](v81-summary.csv) · [Nsight Compute](v81-compute.csv) · [Process order](v82-attempts.csv) · [All replies](v82-trials.csv) · [Nsight Systems](v82-timeline.csv) · [Reuse](v82-reuse.csv)
+
+The v81 stage test used [this revision](https://github.com/notmike101/qraft/commit/dacf3c0e5e189f72dd3008e525492d4c7334f7c2). The integrated build shares the selected kernels with the probe. Build `compact_down` and run seeds 81 and 82 separately with the archived local route file. The profile form takes seed 81 followed by 4 or 5 for the gate type. It verifies every layout and then brackets all four strips in one capture. Use Nsight Compute with profiling disabled until CUDA starts it and a limit of 86 launches per process. Run Compute Sanitizer memcheck on each profile form separately.
+
+For the v82 trials, use Developer PowerShell with the [v74 setup](#v74-six-chunk-expert-dispatch) through the assignment of `$opts`, before launching the v74 jobs. Use the original model files, frozen histories, clock logging, worker settings and both resource guards. Start each job with a new label. Wait for the previous process to exit before starting the next one.
+
+```powershell
+cmake -S . -B build/replay82 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/replay82 --parallel 2 --target spec150 compact_down
+$common.Candidate = 'build/replay82/spec150.exe'
+$common.SixChunks = $true
+$common.DrainSweep = $true
+$env:QWEN_EXE = (Resolve-Path $common.Candidate).Path
+$env:QRAFT_CLOCK_LOG = '1'
+$opts += '--six-chunks','--drain-sweep'
+.\tools\bench-agent.ps1 @common -Tag newcompact82 -CompactDown
+.\tools\bench-agent.ps1 @common -Tag newkeep82
+python tools/spec150.py newkeep82 @opts
+python tools/spec150.py newcompact82 @opts --compact-down
+python tools/spec150.py newcompact82b @opts --compact-down
+python tools/spec150.py newkeep82b @opts
+.\tools\bench-agent.ps1 @common -Tag newkeep82b
+.\tools\bench-agent.ps1 @common -Tag newcompact82b -CompactDown
+```
+
+For the published evidence run `python tools/compact81.py`, `python tools/isa82.py`, `python tools/session82.py`, `python tools/reuse82.py` and `python tools/trials82.py` with assertions enabled. These read the committed tables. The v82 Systems capture uses CUDA, NVTX, graph node tracing and both routing and draw audits. Capture and export require the local files and exact archived binaries. Recomputed hypothetical group counts require NumPy and the recorded routes. Private histories, binaries and profiler archives stay local.
+
 ## v80 large Q8 register lifetimes
 
 [Probe](../tests/prompt_live.cuh) · [All 2,640 samples](v80-live.csv) · [Paired summaries](v80-summary.csv) · [Counters](v80-compute.csv) · [Control fingerprints](v80-instructions.csv)

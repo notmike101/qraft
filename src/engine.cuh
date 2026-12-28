@@ -9,6 +9,7 @@
 #include "grouped.cuh"
 #include "route_pair.cuh"
 #include "fusion_window.cuh"
+#include "compact_down.cuh"
 #include "delta_group.cuh"
 #include "decode.cuh"
 #include "route_panel.cuh"
@@ -1563,6 +1564,7 @@ struct Engine {
     bool pairRoutes = false, routeWindow = false, fourChunks = false, fusedPanel = false;
     FourGroups *fourGroups = nullptr; // borrowed from attention scratch only inside windowLayer
     bool sixChunks = false;
+    bool compactDown = false;
     using SixGroups = fusion_window::Six;
     using SixIndex = fusion_window::PanelSchedule<SixGroups>;
     SixGroups *sixGroups = nullptr;
@@ -1631,6 +1633,12 @@ struct Engine {
             if (sixGroups) {
                 require(b == 1536 && windowBatch(b) && activated && zipped && !decoding,
                         "unsupported six-chunk down product");
+                if (compactDown) {
+                    require(sixIndex && (a.type == Q5K || a.type == Q6K), "missing compact down inputs");
+                    if (a.type == Q5K)
+                        return compact_down::apply<Q5K>(s,sixGroups,sixIndex,a.gpu,x,y);
+                    return compact_down::apply<Q6K>(s,sixGroups,sixIndex,a.gpu,x,y);
+                }
                 if (a.type == Q5K)
                     return launchActivatedDown<Q5K>(s,sixGroups,a.gpu,x,y,b);
                 return launchActivatedDown<Q6K>(s,sixGroups,a.gpu,x,y,b);

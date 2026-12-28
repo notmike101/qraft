@@ -156,6 +156,8 @@ For the [paired-load experiments](docs/PAIRED_LOADS.md) use the standalone `pair
 
 For [folded Q8](docs/FOLDED_Q8.md), keep the v76 settings in both arms of the same binary. Only toggle `--fold-q8` for prefill. Check the original kernel fingerprints as well as the four probe kernels. Two compiled controls changed scheduling between v76 and v78. Include packing in comparisons, check the 260-float input stride and count all eight expert IDs per token per layer.
 
+For [compact routed down](docs/COMPACT_DOWN.md), leave folding off and toggle only `--compact-down` with the v76 six-chunk schedule. Compare all eight ranked outputs, including maximal pair, single and short lists. Keep the gate schedule and activation panel alive through the final down grid. Check `tools/compact81.py`, `tools/isa82.py`, `tools/reuse82.py`, `tools/session82.py` and `tools/trials82.py`. Counts for wider groups are offline estimates only.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

@@ -61,10 +61,10 @@ def settings(pairs=PAIRS):
                    windows=planned.windows,**event)
 
 
-def check(pairs=PAIRS):
+def check(pairs=PAIRS,shapes=SHAPES):
     v,flag = pairs.version,pairs.flags[0][2:].replace("-","_")
     trials65.check(pairs)
-    thermal69.check(v,pairs.runs,flag,SHAPES)
+    thermal69.check(v,pairs.runs,flag,shapes)
     thermal71.compare(v,pairs.runs,flag)
     rows = read(B/f"v{v}-trials.csv")
     hw = read(B/f"v{v}-hardware.csv")
@@ -80,7 +80,7 @@ def check(pairs=PAIRS):
               min(int(r["free"]) for r in rows if r["label"]==name)/2**20)
 
 
-def main(pairs):
+def main(pairs,shapes=SHAPES):
     v,flag = pairs.version,pairs.flags[0][2:].replace("-","_")
     runs,write = pairs.runs,pairs.writer
     if not __debug__:
@@ -100,7 +100,7 @@ def main(pairs):
         sys.exit()
     else:
         assert len(sys.argv)==1
-    check(pairs)
+    check(pairs,shapes)
 
 
 if __name__=="__main__":

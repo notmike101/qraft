@@ -70,7 +70,7 @@ def export():
         save("verification",exclusive_time(db,nodes))
 
 
-def check(version=69, previous=68, binary=BINARY, fused=False, schedule=plan, batch=1024):
+def check(version=69, previous=68, binary=BINARY, fused=False, schedule=plan, batch=1024, compact_down=False):
     identity = {r["item"]:r for r in read(B/f"v{version}-checks.csv")}
     assert identity["engine"]["sha256"]==binary
     for r in read(B/f"v{previous}-checks.csv"):
@@ -101,7 +101,11 @@ def check(version=69, previous=68, binary=BINARY, fused=False, schedule=plan, ba
                 assert not calls["routedTile",batch+96] and not calls["activateDown",2*(batch+96)+256]
             else:
                 assert calls["routedTile",1120]==4*expected.windows
-            assert calls["matrixExpert",batch+96]==expected.windows
+            if compact_down:
+                assert fused and batch==1536 and not calls["matrixExpert",batch+96]
+                assert calls["project",(batch+96)//2]==calls["project",256]==expected.windows
+            else:
+                assert calls["matrixExpert",batch+96]==expected.windows
             assert not calls["routedTile",608]
         print(v,"sweeps s, kernel union s, H2D GB, outside s, D2D GB",
               [round(sum(int(r[k]) for r in spans)/1e9,4) for k in

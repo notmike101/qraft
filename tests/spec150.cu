@@ -126,7 +126,7 @@ int main(int argc, char **argv) try {
     bool profile = false, adaptive = false, split = false, vectorHead = false, phase = false, rank = false;
     string promptText, promptTrace, auditPath, drawPath, choicePath, pagePath, session;
     int Prefix = 150000, Reserve = 512, suffix = 512;
-    bool retirePrefill = false, sixChunks = false, drainSweep = false;
+    bool retirePrefill = false, sixChunks = false, drainSweep = false, compactDown = false;
     bool pairRoutes = false, routeWindow = false, fourChunks = false, groupDelta = false, eightHeads = false;
     bool residualQ8 = false, narrowQ8 = false, foldQ8 = false;
     bool tailSkip = false, wideQ4 = false, zipQ8 = false, zipDown = false, q8Pairs = false, fusedPanel = false;
@@ -201,6 +201,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--q8-pairs") {
             q8Pairs = true;
+            continue;
+        }
+        if (s == "--compact-down") {
+            compactDown = true;
             continue;
         }
         if (s == "--fold-q8") {
@@ -849,6 +853,10 @@ int main(int argc, char **argv) try {
     e.drainSweep = drainSweep;
     if (drainSweep)
         fprintf(stderr, "drain_sweep=1\n");
+    require(!compactDown || (sixChunks && fresh), "compact down requires fresh six-chunk prefill");
+    e.compactDown = compactDown;
+    if (compactDown)
+        fprintf(stderr, "compact_down=1\n");
     e.sixChunks = sixChunks;
     if (sixChunks)
         fprintf(stderr, "six_chunks=1\n");
