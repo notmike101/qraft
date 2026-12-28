@@ -59,19 +59,28 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
     loan.get<float>(Batch);
     if constexpr (delayed)
         require(loan.size-loan.used==425472,"capacity mismatch");
+#ifdef QUAD_ROUTES
+#ifdef FORMAT_DOWN
+    constexpr bool wideSchedule = true;
+#else
+    const bool wideSchedule = layout!=0;
+#endif
+#endif
     for (int p=0;p<positions;p+=Batch) {
         C input = a.inputs + p*2048;
         CHECK(cudaMemsetAsync(list->count,0,sizeof(list->count)));
         distribute<<<Batch*8/256,256>>>(list,a.ids+p*8,Batch*8);
         scheduleTails<<<1,256>>>(list);
 #ifdef QUAD_ROUTES
-        if (layout)
+        if (wideSchedule)
             quad_routes::group<<<1,32>>>(list,wide);
         else
 #endif
             fusion_window::compact<<<1,32>>>(list,index);
         stageGateWindow(nullptr,list,input,base,!delayed);
-#ifdef QUAD_ROUTES
+#ifdef FORMAT_DOWN
+        quad_routes::apply<T>(nullptr,list,wide,a.gate,a.up,input,base,act);
+#elif defined(QUAD_ROUTES)
         quad_routes::gate<T>(layout,list,wide,a.gate,a.up,input,base,act);
 #else
         if constexpr (delayed) {
@@ -92,7 +101,7 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
             if (delayed && boundary==-4) require(h.singles==Schedule::maxSingle,"expected maximal singles");
             if (delayed && boundary==-5) require(h.pairs==Schedule::maxPair,"expected maximal pairs");
 #ifdef QUAD_ROUTES
-            if (layout) {
+            if (wideSchedule) {
                 int q;
                 CHECK(cudaMemcpy(&q,&wide->quads,sizeof(q),cudaMemcpyDeviceToHost));
                 require(q>=0 && 2*q<=h.pairs && h.pairs-2*q<=256,"wide schedule capacity");
@@ -100,7 +109,16 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
             }
 #endif
         }
-#ifdef QUAD_ROUTES
+#ifdef FORMAT_DOWN
+        // Arm zero is v85 in every layer. The two alternatives are
+        // disjoint by weight type, so one run measures each independently.
+        if (!layout)
+            compact_down::apply<D>(nullptr,list,index,a.down,act,base);
+        else if constexpr (D==Q5K)
+            quad_routes::down<D>(4,list,wide,a.down,act,base);
+        else
+            compact_down::apply<D,4,4>(nullptr,list,index,a.down,act,base);
+#elif defined(QUAD_ROUTES)
         quad_routes::down<D>(layout,list,wide,a.down,act,base);
 #elif defined(COMPACT_DOWN)
         compact_down::run<D>(layout,list,index,a.down,act,base);
@@ -169,7 +187,10 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
 #ifdef COMPACT_DOWN
         strip<1536,T,D>(a,ref.data(),start);
         for (float v : ref) require(std::isfinite(v),"missing reference rank");
-#ifdef QUAD_ROUTES
+#ifdef FORMAT_DOWN
+        constexpr int count = 2;
+        constexpr int order[] = {0,1};
+#elif defined(QUAD_ROUTES)
         constexpr int count = quad_routes::arms;
         constexpr int order[] = {0,1,2,3,4,5};
 #else
