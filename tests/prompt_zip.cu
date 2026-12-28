@@ -4,7 +4,9 @@
 #include "../src/zipped_prompt.cuh"
 #include <cuda_profiler_api.h>
 #include <random>
-#ifdef PROMPT_FOLD
+#ifdef PROMPT_TAIL
+#include "prompt_tail.cuh"
+#elif defined(PROMPT_FOLD)
 #include "prompt_fold.cuh"
 #elif defined(PROMPT_SPAN)
 #include "prompt_span.cuh"
@@ -17,7 +19,9 @@
 #endif
 
 namespace {
-#ifdef PROMPT_FOLD
+#ifdef PROMPT_TAIL
+constexpr int arms = 4, copies = 4, passes = 20;
+#elif defined(PROMPT_FOLD)
 constexpr int arms = 7, copies = 4, passes = 10;
 #elif defined(PROMPT_GRID)
 constexpr int arms = 10, copies = 4, passes = 10;
@@ -76,7 +80,9 @@ void compare(Tensor t, const string &key, int batch, int seed, int profile) {
     prefill.staticQ8 = prefill.shapeQ8 = prefill.batchQ8 = true;
     auto run = [&](int arm, int plane) {
         t.gpu = planes[plane];
-#ifdef PROMPT_FOLD
+#ifdef PROMPT_TAIL
+        prompt_tail::run(arm,t.gpu,x,y,panel,batch);
+#elif defined(PROMPT_FOLD)
         prompt_fold::run<N,Pitch>(arm,t.gpu,x,y,panel,m,batch);
 #elif defined(PROMPT_GRID)
         // Arms 0-7 differ only in grid geometry. Keep the same column,
@@ -192,6 +198,13 @@ int main(int argc, char **argv) try {
     for (int batch : {256,240}) {
 #endif
         if (profile && batch!=256) break;
+#ifdef PROMPT_TAIL
+        const string key = "blk.0.hc_attn_down_inject.weight";
+        if (!profile || string(argv[2])==key) {
+            compare<8192>(w.a.tensors.at(key),key,batch,seed,profile);
+            matched = true;
+        }
+#else
 #if defined(RESIDUAL_Q8) || defined(PROMPT_FOLD)
 #define RESIDUAL(K,N,P) if (!profile || string(argv[2])==K) { \
             compare<N,P>(w.a.tensors.at(K),K,batch,seed,profile); matched=true; }
@@ -207,6 +220,7 @@ int main(int argc, char **argv) try {
         PROBE("blk.3.attn_q.weight",2048)
         PROBE("blk.0.ssm_out.weight",4096)
 #undef PROBE
+#endif
     }
     require(matched, "key");
 } catch (const std::exception &e) {

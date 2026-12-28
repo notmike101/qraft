@@ -2,6 +2,8 @@
 
 [Recorded rates](../README.md#benchmarks) · [Protocol and raw data](../benchmarks/README.md) · [Architecture](ARCHITECTURE.md) · [Paired warp test](PAIRED_WARPS.md)
 
+The [v78 comparison](FOLDED_Q8.md) reports all eight independent starts and separates the two folded products from the complete request. See the [current goal](PERFORMANCE_GOAL.md) for remaining gaps and the frozen qualification procedure.
+
 ## Where the streaming time went
 
 All stages below used the same 150,000-token coding fixture. A row represents a whole build and may combine several changes. Small differences can reflect ordinary clock and timing variation. The [full history](../benchmarks/history.csv) includes regressions and side experiments.

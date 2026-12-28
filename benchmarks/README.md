@@ -148,13 +148,46 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v79 injection tail
+
+[Decision and attribution](../docs/INJECTION_TAIL.md) · [Events](v79-tail.csv) · [Compute counters](v79-compute.csv)
+
+Build the standalone `prompt_tail` target and pass one seed at a time from 79 through 82. Each seed checks 256 and 240 positions. For the counter runs use seed 79 with `blk.0.hc_attn_down_inject.weight` and one layout number from 1 through 3. Start Nsight Compute with profiling disabled at launch and capture four launches per run, including both packs. Run `python tools/tail79.py` to validate the published grid coverage, counter records and paired results offline. All variants remain probe-only.
+
+## v78 folded Q8
+
+[Result and decision](../docs/FOLDED_Q8.md) · [Independent starts](v78-attempts.csv) · [Replies](v78-trials.csv) · [Nsight Systems](v78-timeline.csv) · [Nsight Compute](v78-compute.csv) · [Kernel hashes](v78-instructions.csv)
+
+Prepare the [v74 common options](#v74-six-chunk-expert-dispatch) through the assignment of `$opts`, using the frozen v69 inputs. Stop before launching any v74 jobs. Build the new verifier and use this executable for both arms. Choose unused labels and run sequentially.
+
+```powershell
+cmake -S . -B build/replay78 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/replay78 --parallel 2 --target spec150 prompt_fold
+$common.Candidate = 'build/replay78/spec150.exe'
+$common.SixChunks = $true
+$common.DrainSweep = $true
+$env:QWEN_EXE = (Resolve-Path $common.Candidate).Path
+$env:QRAFT_CLOCK_LOG = '1'
+$opts += '--six-chunks','--drain-sweep'
+.\tools\bench-agent.ps1 @common -Tag newfold78 -FoldQ8
+.\tools\bench-agent.ps1 @common -Tag newkeep78
+python tools/spec150.py newkeep78 @opts
+python tools/spec150.py newfold78 @opts --fold-q8
+python tools/spec150.py newfold78b @opts --fold-q8
+python tools/spec150.py newkeep78b @opts
+.\tools\bench-agent.ps1 @common -Tag newkeep78b
+.\tools\bench-agent.ps1 @common -Tag newfold78b -FoldQ8
+```
+
+For the published evidence, run `python tools/fold77.py`, `python tools/isa78.py`, `python tools/counters78.py`, `python tools/session78.py` and `python tools/trials78.py` with assertions enabled. These read the committed tables. Capture and export modes depend on local fingerprints, frozen inputs and archived executables or traces. The Compute samples used the v77 probe with seed 77, the residual up key and arm 3, then shared down and arm 2, profiling four launches per process. The separate Systems run used CUDA and NVTX with graph node tracing on all four review turns.
+
 ## v77 Q8 reduction checkpoint
 
 [Raw CUDA event samples](v77-fold.csv) · [Probe](../tests/prompt_fold.cuh) · [Lane permutation](../src/folded_prompt.cuh) · [Offline check](../tools/fold77.py)
 
 This is a standalone experiment. The new layout flips position bits during input packing so that the first XOR reduction stages can exchange register values directly. Arm 0 uses the original dispatch. Arms 1–4 permute one through four bits, and 5–6 change tile or loop settings. Build the `prompt_fold` target and pass seeds 77 through 80 separately. The recorded run checked FP32 output bytes and guards before timing each shape. Each of the 4,480 samples includes packing and rotates four weight addresses. `python tools/fold77.py` checks the lane pairings and reports the median paired percent change against arm 0, with five passes per seed and order. Negative values mean a faster projection.
 
-Arm 3 reduced the isolated 256-input residual up projection time by 7.37% at 256 positions and 7.80% at 240. It regressed the large DeltaNet input projection by 1.66% and 1.49%. Arm 2 reduced the isolated shared down projection time by 5.11% at 1,536 positions. No end-to-end speedup has been established. The candidate kernels run only in the probe. The common accumulation code was extracted into `zipProducts`. Its instruction identity in the full verifier still needs checking against v76 before any engine comparison. No new default was selected.
+Arm 3 reduced the isolated 256-input residual up projection time by 7.37% at 256 positions and 7.80% at 240. It regressed the large DeltaNet input projection by 1.66% and 1.49%. Arm 2 reduced the isolated shared down projection time by 5.11% at 1,536 positions. The [v78 comparison](#v78-folded-q8) tested these two shapes and checked the machine code after extracting the common accumulation into `zipProducts`.
 
 ## v76 sweep lifetimes
 

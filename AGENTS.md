@@ -154,6 +154,8 @@ For the [v76 sweep lifetime test](docs/SWEEP_LIFETIMES.md), use the six-chunk bi
 
 For the [paired-load experiments](docs/PAIRED_LOADS.md) use the standalone `pair_words` and `joint_window` targets. Run `python tools/basalt70.py` to check the timings and original instruction fingerprints. Use the same executable with `-Q8Pairs` off and on, keep `-ZipQ8` enabled and hold all other options fixed. Leave probe-only repacking and joint output layouts out of production dispatch.
 
+For [folded Q8](docs/FOLDED_Q8.md), keep the v76 settings in both arms of the same binary. Only toggle `--fold-q8` for prefill. Check the original kernel fingerprints as well as the four probe kernels. Two compiled controls changed scheduling between v76 and v78. Include packing in comparisons, check the 260-float input stride and count all eight expert IDs per token per layer.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

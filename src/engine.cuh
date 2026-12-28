@@ -21,6 +21,7 @@
 #include "tile_head.cuh"
 #include "vector_q8.cuh"
 #include "zipped_prompt.cuh"
+#include "folded_prompt.cuh"
 #include "paired_prompt.cuh"
 #include "subwarp_q8.cuh"
 #include "host_workers.h"
@@ -1262,7 +1263,9 @@ struct Engine {
             linear(s, down, a.normalized, a.lo, b);
         activate<<<b, 256, 0, s>>>(a.lo, final ? 256 : 260);
         // Keep the four trailing injection values live in each 260-float row.
-        if (group)
+        if (group && foldQ8)
+            prompt_fold::project<256,260,16,2,4,4,false,3>(s, up.gpu, a.lo, a.gate, a.routed, 8192, b);
+        else if (group)
             zipProjection<256,4,4,16,2,4,4,false,260>(s, up.gpu, a.lo, a.gate, a.routed, 8192, b);
         else
             linear(s, up, a.lo, a.gate, b, nullptr, false, final ? 256 : 260);
@@ -1292,6 +1295,7 @@ struct Engine {
     // The previous layer's weighted sum has consumed routed[] on s. The next
     // FFN writes it only after these projections. Use at most 4096 of its
     // 16384 floats per position, with no extra resident allocation.
+    bool foldQ8 = false;
     bool zipQ8 = false, residualQ8 = false, narrowQ8 = false, q8Pairs = false;
     bool groupedPrompt(int b) const {
         return residualQ8 && !decoding && prefill.packed && (b == 256 || b == 240);
@@ -2245,7 +2249,9 @@ struct Engine {
             linear(s, sharedUp, a.input, a.up, b);
         }
         swiglu<<<2 * b, 256, 0, s>>>(a.act, a.up);
-        if (group)
+        if (group && foldQ8)
+            prompt_fold::project<512,512,16,4,3,4,true,2>(s, sharedDown.gpu, a.act, a.shared, a.x, 2048, b);
+        else if (group)
             zipProjection<512,4,4,16,4,3,4,false,512,128,true>(s, sharedDown.gpu, a.act, a.shared, a.x, 2048, b);
         else
             linear(s, sharedDown, a.act, a.shared, b);

@@ -70,8 +70,10 @@ def products(base=BASE,version=69):
             for name,x,y,z,calls,ns in db.execute("""SELECT s.value,k.gridX,k.gridY,k.gridZ,
                     count(*),sum(k.end-k.start) FROM CUPTI_ACTIVITY_KIND_KERNEL k
                     JOIN StringIds s ON s.id=k.demangledName WHERE k.start>=? AND k.end<=?
-                    AND s.value LIKE 'void zippedPrompt%' GROUP BY 1,2,3,4""",(a,b)):
-                inputs,_,_,tile = map(int,re.findall(r"\(int\)(\d+)",name)[:4])
+                    AND (s.value LIKE 'void zippedPrompt%' OR s.value LIKE 'void prompt_fold::projection%') GROUP BY 1,2,3,4""",(a,b)):
+                params = re.findall(r"\(int\)(\d+)",name)
+                inputs = int(params[0])
+                tile = int(params[1 if "prompt_fold::" in name else 3])
                 outputs = 260 if inputs==8192 else 16*x*z
                 counts = bins[inputs,outputs]
                 counts[0] += calls
@@ -84,7 +86,7 @@ def products(base=BASE,version=69):
 
 def check_products(version=69):
     data = read(B/f"v{version}-products.csv")
-    prior = [r for r in read(B/f"v{version}-shapes.csv") if r["kernel"]=="zippedPrompt"]
+    prior = [r for r in read(B/f"v{version}-shapes.csv") if r["kernel"] in ("zippedPrompt","projection","prompt_fold::projection")]
     scans = read(B/f"v{version}-sweeps.csv")
     assert len(data)==len(scans)*len(PROJECTIONS)
     for span in scans:

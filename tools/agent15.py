@@ -273,6 +273,7 @@ def main():
     p.add_argument("--fused-panel", action="store_true")
     p.add_argument("--six-chunks", action="store_true")
     p.add_argument("--drain-sweep", action="store_true")
+    p.add_argument("--fold-q8", action="store_true")
     p.add_argument("--retire-prefill", action="store_true")
     p.add_argument("--q8-pairs", action="store_true")
     p.add_argument("--group-delta", action="store_true")
@@ -333,6 +334,8 @@ def main():
     for label, value, minimum in (("vram", a.min_free_vram_mib, 640), ("ram", a.min_free_ram_mib, 16384)):
         if value is not None and not minimum <= value <= 1048576:
             p.error(f"--min-free-{label}-mib must be in [{minimum},1048576]")
+    if a.fold_q8 and not a.residual_q8:
+        p.error("--fold-q8 needs --residual-q8")
     if a.drain_sweep and not a.six_chunks:
         p.error("--drain-sweep needs --six-chunks")
     if a.six_chunks and not a.fused_panel:
@@ -411,6 +414,8 @@ def main():
         opts.append("--six-chunks")
     if a.drain_sweep:
         opts.append("--drain-sweep")
+    if a.fold_q8:
+        opts.append("--fold-q8")
     if a.q8_pairs:
         opts.append("--q8-pairs")
     if a.min_free_vram_mib is not None:

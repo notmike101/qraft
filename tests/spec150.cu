@@ -128,7 +128,7 @@ int main(int argc, char **argv) try {
     int Prefix = 150000, Reserve = 512, suffix = 512;
     bool retirePrefill = false, sixChunks = false, drainSweep = false;
     bool pairRoutes = false, routeWindow = false, fourChunks = false, groupDelta = false, eightHeads = false;
-    bool residualQ8 = false, narrowQ8 = false;
+    bool residualQ8 = false, narrowQ8 = false, foldQ8 = false;
     bool tailSkip = false, wideQ4 = false, zipQ8 = false, zipDown = false, q8Pairs = false, fusedPanel = false;
     bool shapeQ8 = false, packMix = false, packOutput = false, warpCombine = false;
     bool windowKV = false, splitPages = false, skipUncertain = false;
@@ -201,6 +201,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--q8-pairs") {
             q8Pairs = true;
+            continue;
+        }
+        if (s == "--fold-q8") {
+            foldQ8 = true;
             continue;
         }
         if (s == "--drain-sweep") {
@@ -802,6 +806,10 @@ int main(int argc, char **argv) try {
     require(!zipQ8 || (fresh && shapeQ8), "zipped inputs need fresh shape Q8");
     require(!residualQ8 || zipQ8, "residual Q8 needs --zip-q8");
     require(!narrowQ8 || (fuseHc && joint), "narrow Q8 needs fused HC and joint panels");
+    require(!foldQ8 || (residualQ8 && fresh), "folded Q8 requires fresh residual Q8 prefill");
+    e.foldQ8 = foldQ8;
+    if (foldQ8)
+        fprintf(stderr, "fold_q8=1\n");
     e.residualQ8 = residualQ8;
     e.narrowQ8 = narrowQ8;
     if (residualQ8)
