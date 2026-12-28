@@ -2,6 +2,15 @@
 
 **Goal set from v57, commit `ba2c2ac`.** Use Qraft's standalone CUDA verifier on one RTX 3090 with Qwen4-35B-A3B `UD-Q4_K_XL`. One configuration must meet the prefill, generation and follow-up targets together. These are proposed targets. The [v57 study](PACKED_ACTIVATIONS.md) contains the measured results.
 
+## Resume here
+
+Continue the custom engine on the RTX 3090 from the latest measured checkpoint below. Keep `ba2c2ac` (v57) as the qualification reference and v4-slim as the fallback. Use the most recent comparable experiment as the engineering control. Advance this section after each decision so a restart retains the evidence and the next test.
+
+1. Finish v78 first. [v77](../benchmarks/v77-fold.csv) screened lane permutations on seven Q8 shapes. Test only the residual expansion and shared down projection with packing included. Keep the large DeltaNet input unchanged. Compare against the same executable with the v76 three-sweep settings and folding disabled. Match live routes, draws and replies before trusting timings. Run independent starts in both orders, capture clock variation and report any failure of the memory guard.
+2. Recover **27.30 s at 150K and 31.18 s at 192,574** from v76. Even the full isolated v77 gains would save less than a second on the review. Prioritize the roughly 30 s DeltaNet projection and 47.64 s of routed work. Measure exposed time in Nsight Systems and instructions, compute and bandwidth in Nsight Compute. Review relevant Strix, Basalt, Basalt-Ampere and Magnitude changes and pull requests for testable ideas after the active comparison. Recheck assumptions on Ampere and respect upstream licenses.
+3. Bring the coding review from 192.86 toward 300 tok/s and follow-ups from 149.19 to 200. Price additional committed tokens against complete round cost, especially at widths one and two. Measure missed experts, wasted prefetch bytes, transfers and overlap before changing residency. Exercise all selected experts. Track progress and rejected approaches in the [prioritized backlog](OPTIMIZATION_ROADMAP.md).
+4. Require all gates below in a single build. Freeze it before independent validation, including previously unseen code investigation, multi-file edits, debugging, tool use and long reasoning. Report task correctness separately from replay parity. Keep experiments opt-in and defer serving until the performance work warrants it.
+
 ## What counts as a win
 
 | Single-user metric | v57 measured | Qualification | Stretch |
