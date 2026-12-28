@@ -126,7 +126,8 @@ int main(int argc, char **argv) try {
     bool profile = false, adaptive = false, split = false, vectorHead = false, phase = false, rank = false;
     string promptText, promptTrace, auditPath, drawPath, choicePath, pagePath, session;
     int Prefix = 150000, Reserve = 512, suffix = 512;
-    bool retirePrefill = false, sixChunks = false, drainSweep = false, compactDown = false;
+    bool leanReserve = false;
+    bool retirePrefill = false, sixChunks = false, drainSweep = false, compactDown = false, quadGate = false;
     bool pairRoutes = false, routeWindow = false, fourChunks = false, groupDelta = false, eightHeads = false;
     bool residualQ8 = false, narrowQ8 = false, foldQ8 = false;
     bool tailSkip = false, wideQ4 = false, zipQ8 = false, zipDown = false, q8Pairs = false, fusedPanel = false;
@@ -201,6 +202,14 @@ int main(int argc, char **argv) try {
         }
         if (s == "--q8-pairs") {
             q8Pairs = true;
+            continue;
+        }
+        if (s == "--lean-reserve") {
+            leanReserve = true;
+            continue;
+        }
+        if (s == "--quad-gate") {
+            quadGate = true;
             continue;
         }
         if (s == "--compact-down") {
@@ -613,8 +622,9 @@ int main(int argc, char **argv) try {
         source = proposal::readRanks(file, Vocab);
         fprintf(stderr, "source_ranks=%zu\n", source.size());
     }
+    require(!leanReserve || fresh, "lean reserve requires fresh prefill");
     proposal::Probe draft(w, "", vocab, remap ? &prompt : nullptr, Prefix, suffix, workLoan, shareHead,
-                          codeVocab ? &tok.piece : nullptr, source);
+                          codeVocab ? &tok.piece : nullptr, source, leanReserve);
     require(!groupDraft || split, "grouped draft needs split attention");
     require(!knownInput || (agent && phase), "known input needs phased session");
     draft.laneSelector = laneSelector;
@@ -854,6 +864,10 @@ int main(int argc, char **argv) try {
     if (drainSweep)
         fprintf(stderr, "drain_sweep=1\n");
     require(!compactDown || (sixChunks && fresh), "compact down requires fresh six-chunk prefill");
+    require(!quadGate || compactDown, "quad gate requires compact down");
+    e.quadGate = quadGate;
+    if (quadGate)
+        fprintf(stderr, "quad_gate=1\n");
     e.compactDown = compactDown;
     if (compactDown)
         fprintf(stderr, "compact_down=1\n");
@@ -947,7 +961,17 @@ int main(int argc, char **argv) try {
         e.enableOverlap();
         e.regSelect = e.prepIndex = true;
     }
-    Checkpoint cp(e, nullptr, false);
+    // Only independent replies branch from the prompt. The agent keeps
+    // advancing its live state and never saves or restores this anchor.
+    // Keep the planner reservation unchanged so bank capacity stays fixed.
+    std::unique_ptr<Checkpoint> cp;
+    if (!leanReserve || !agent)
+        cp = std::make_unique<Checkpoint>(e, nullptr, leanReserve);
+    if (leanReserve) {
+        fprintf(stderr, "lean_reserve=1\n");
+        fprintf(stderr, "anchor=%s budget=%zu draft_capacity=%zu draft_used=%zu\n",
+                agent ? "unused" : "host", Checkpoint::budget, draft.a.size, draft.a.used);
+    }
     if (fresh) {
         e.hostWorkers = team.get();
         e.hostOverlap = budget.overlap;
@@ -957,7 +981,7 @@ int main(int argc, char **argv) try {
         prefill.reuse = prefill.gather = prefill.tiles = prefill.scatter = prefill.splitTiles = true;
         prefill.square = prefill.denseScatter = prefill.stripes = true;
     } else
-        fixture(cp, prompt, "results/prefix-150000.bin", true);
+        fixture(*cp, prompt, "results/prefix-150000.bin", true);
     CHECK(cudaMemGetInfo(&free, &total));
     fprintf(stderr, "map_tokenizer_ms=%.3f\n", 1000 * (mapped - start));
     fprintf(stderr, "diagnostic=%s load_ms=%.3f free=%zu draft_bytes=%zu vocab=%d target_vocab=%d\n",
@@ -1104,7 +1128,7 @@ int main(int argc, char **argv) try {
                 e.sweepExtraBytes = 0;
             }
             if (!agent)
-                cp.save(ids, Prefix);
+                cp->save(ids, Prefix);
             e.sync();
             if (retirePrefill) {
                 // Empty only the target's graph table after all prompt work
@@ -1136,7 +1160,7 @@ int main(int argc, char **argv) try {
             }
             draft.materialize(0, 2048);
         } else
-            require(cp.restore(ids) == Prefix, "missing prefix");
+            require(cp->restore(ids) == Prefix, "missing prefix");
         if (!r) {
             e.journal = temp.get<VerifyJournal>(1);
             e.verifyOutput = temp.get<float>(8 * Vocab);

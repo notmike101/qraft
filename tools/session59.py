@@ -48,7 +48,7 @@ def capture():
     record(SOURCE,SHA,BINARY,BASE,__file__,options())
 
 
-def record(label,sha,binary,base,script,args,source_exe=None):
+def record(label,sha,binary,base,script,args,source_exe=None,*,flush_ms=None):
     assert NSYS.is_file() and not binary.exists() and not list(base.parent.glob(base.name+".*"))
     # The verifier receives only three "next" handshakes on stdin. Tool responses
     # are read at the appropriate turn from the unmodified matched transcript.
@@ -59,6 +59,9 @@ def record(label,sha,binary,base,script,args,source_exe=None):
     # This Windows Nsight installation kept the stdin probe waiting.
     # A local parent supplies the handshakes to the same binary instead.
     flags = ["profile","--sample=none","--cpuctxsw=none","--cuda-graph-trace=node"]
+    if flush_ms is not None:
+        assert type(flush_ms) is int and flush_ms>0
+        flags.append(f"--cuda-flush-interval={flush_ms}")
     command = [sys.executable, script, "child"]
     idle()
     with base.with_suffix(".out").open("xb") as out, base.with_suffix(".log").open("xb") as err:

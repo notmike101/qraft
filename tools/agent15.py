@@ -275,6 +275,8 @@ def main():
     p.add_argument("--drain-sweep", action="store_true")
     p.add_argument("--fold-q8", action="store_true")
     p.add_argument("--compact-down", action="store_true")
+    p.add_argument("--lean-reserve", action="store_true")
+    p.add_argument("--quad-gate", action="store_true")
     p.add_argument("--retire-prefill", action="store_true")
     p.add_argument("--q8-pairs", action="store_true")
     p.add_argument("--group-delta", action="store_true")
@@ -335,6 +337,8 @@ def main():
     for label, value, minimum in (("vram", a.min_free_vram_mib, 640), ("ram", a.min_free_ram_mib, 16384)):
         if value is not None and not minimum <= value <= 1048576:
             p.error(f"--min-free-{label}-mib must be in [{minimum},1048576]")
+    if a.quad_gate and not a.compact_down:
+        p.error("--quad-gate needs --compact-down")
     if a.compact_down and not a.six_chunks:
         p.error("--compact-down needs --six-chunks")
     if a.fold_q8 and not a.residual_q8:
@@ -421,6 +425,10 @@ def main():
         opts.append("--fold-q8")
     if a.compact_down:
         opts.append("--compact-down")
+    if a.lean_reserve:
+        opts.append("--lean-reserve")
+    if a.quad_gate:
+        opts.append("--quad-gate")
     if a.q8_pairs:
         opts.append("--q8-pairs")
     if a.min_free_vram_mib is not None:

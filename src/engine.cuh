@@ -10,6 +10,7 @@
 #include "route_pair.cuh"
 #include "fusion_window.cuh"
 #include "compact_down.cuh"
+#include "quad_gate.cuh"
 #include "delta_group.cuh"
 #include "decode.cuh"
 #include "route_panel.cuh"
@@ -1565,10 +1566,12 @@ struct Engine {
     FourGroups *fourGroups = nullptr; // borrowed from attention scratch only inside windowLayer
     bool sixChunks = false;
     bool compactDown = false;
+    bool quadGate = false;
     using SixGroups = fusion_window::Six;
     using SixIndex = fusion_window::PanelSchedule<SixGroups>;
     SixGroups *sixGroups = nullptr;
     SixIndex *sixIndex = nullptr;
+    quad_routes::Schedule *wideIndex = nullptr;
     size_t fourWindows = 0, sixWindows = 0;
     bool windowBatch(int b) const {
         return routeWindow && (b == 512 || (fourChunks && b == 1024) || (sixChunks && b == 1536));
@@ -1591,7 +1594,12 @@ struct Engine {
             require(sixGroups && sixIndex && fusedPanel &&
                         size_t(chunk)*16*chunks*258 >= SixGroups::longRows*2048*4,
                     "six-chunk activation storage");
-            fusion_window::compact<<<1,32,0,s>>>(sixGroups,sixIndex);
+            if (quadGate) {
+                require(wideIndex && compactDown, "missing quad gate schedule");
+                quad_routes::group<<<1,32,0,s>>>(sixGroups,wideIndex);
+            } else {
+                fusion_window::compact<<<1,32,0,s>>>(sixGroups,sixIndex);
+            }
             stageGateWindow(s,sixGroups,work->input,partial,false);
         } else if (b == 1024) {
             require(fourGroups && size_t(chunk)*16*chunks*258 >= (FourGroups::longRows+256)*2048*4,
@@ -1721,6 +1729,12 @@ struct Engine {
             require(layer >= model.hostLayers, "missing fused expert bank");
         if (sixGroups) {
             require(panel == partial && sixIndex, "missing staged six-chunk inputs");
+            if (quadGate) {
+                require(wideIndex, "missing quad gate inputs");
+                if (gate.type == Q4K)
+                    return quad_routes::apply<Q4K>(s,sixGroups,wideIndex,first,second,a.input,partial,a.x);
+                return quad_routes::apply<Q5K>(s,sixGroups,wideIndex,first,second,a.input,partial,a.x);
+            }
             if (gate.type == Q4K)
                 return fusion_window::delayed<Q4K>(s,sixGroups,sixIndex,first,second,a.input,partial,a.x);
             return fusion_window::delayed<Q5K>(s,sixGroups,sixIndex,first,second,a.input,partial,a.x);
@@ -2357,7 +2371,12 @@ struct Engine {
             ff.output = ff.x;
             ff.up = ff.x + batch*2048;
             sixGroups = loan.get<SixGroups>(1);
-            sixIndex = loan.get<SixIndex>(1);
+            if (quadGate) {
+                wideIndex = loan.get<quad_routes::Schedule>(1);
+                sixIndex = &wideIndex->base;
+            } else {
+                sixIndex = loan.get<SixIndex>(1);
+            }
         } else if constexpr (Parts == 4) {
             // Both products consume the same 78 MiB input panel. After up,
             // reuse that storage for the disjoint 64 MiB down result and
@@ -2400,6 +2419,7 @@ struct Engine {
         fourGroups = nullptr;
         sixGroups = nullptr;
         sixIndex = nullptr;
+        wideIndex = nullptr;
         for (int i = 0; i < Parts; ++i) {
             F val = ff.output + i*b*2048, lo = scratch.act + i*b*260;
             inject<<<dim3(32,b),256,0,s>>>(res[i],val,lo);

@@ -70,7 +70,7 @@ def export():
         save("verification",exclusive_time(db,nodes))
 
 
-def check(version=69, previous=68, binary=BINARY, fused=False, schedule=plan, batch=1024, compact_down=False):
+def check(version=69, previous=68, binary=BINARY, fused=False, schedule=plan, batch=1024, compact_down=False, quad_gate=False):
     identity = {r["item"]:r for r in read(B/f"v{version}-checks.csv")}
     assert identity["engine"]["sha256"]==binary
     for r in read(B/f"v{previous}-checks.csv"):
@@ -94,9 +94,13 @@ def check(version=69, previous=68, binary=BINARY, fused=False, schedule=plan, ba
             calls[r["kernel"],int(r["grid_y"])]+=int(r["calls"])
         if v==version:
             if fused:
-                # Each window emits exactly one pair grid, one single
-                # grid and one tail grid, plus one compact list.
-                assert calls["compact",1]==calls["panelProjection",(batch+96)//2]==expected.windows
+                # The quad path splits the regular pairs into two grids.
+                if quad_gate:
+                    assert compact_down and batch==1536
+                    assert calls["group",1]==calls["gateGrid",408]==calls["gateGrid",256]==expected.windows
+                    assert not calls["compact",1] and not calls["panelProjection",816]
+                else:
+                    assert calls["compact",1]==calls["panelProjection",(batch+96)//2]==expected.windows
                 assert calls["panelProjection",256]==2*expected.windows
                 assert not calls["routedTile",batch+96] and not calls["activateDown",2*(batch+96)+256]
             else:

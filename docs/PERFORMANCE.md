@@ -2,7 +2,7 @@
 
 [Recorded rates](../README.md#benchmarks) · [Protocol and raw data](../benchmarks/README.md) · [Architecture](ARCHITECTURE.md) · [Paired warp test](PAIRED_WARPS.md)
 
-The [v82 study](COMPACT_DOWN.md) compares the six-chunk expert down projection with and without reuse of the fused gate schedule. It reports complete session times alongside the Nsight profiles and per-reply rates. The new prefill path is opt-in.
+The [v85 study](QUAD_ROUTES.md) compares the wider expert gate against the [v82 paired schedule](COMPACT_DOWN.md) inside one executable. It includes all eight fresh starts, failed memory checks from the investigation, checkpoint transfer costs and profiler evidence. The experimental gate shortened both prompt and full-session time. Streaming changed little and two fixed replies missed the minimum. Keep v57 as the qualification reference.
 
 The [v78 comparison](FOLDED_Q8.md) reports all eight independent starts and separates the two folded products from the complete request. See the [current goal](PERFORMANCE_GOAL.md) for remaining gaps and the frozen qualification procedure.
 

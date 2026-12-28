@@ -148,6 +148,34 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v83 through v85 wider expert gates
+
+[Study](../docs/QUAD_ROUTES.md) · [All stage samples](v83-strip.csv) · [Paired changes](v83-summary.csv) · [Nsight Compute](v83-compute.csv) · [First review pair](v84-trials.csv) · [Guard failures](v84-failures.csv) · [v85 attempts](v85-attempts.csv) · [Replies](v85-trials.csv) · [Checkpoint copies](v85-anchors.csv) · [Nsight Systems](v85-timeline.csv)
+
+The [original probe](https://github.com/notmike101/qraft/commit/9a2b966bdcf89e1233db06224a9307e093de6297) and integrated build use the same selected kernels. Build `quad_routes` with the archived route file in `results/v64-route.bin`. Run seeds 83 and 84 in separate processes. For memcheck and Nsight Compute use `quad_routes.exe 83 4` and `quad_routes.exe 83 5` separately. Start capture at the CUDA profiler marker and count 140 launches each. The four-tile gate is arm 2.
+
+Use the [v82 setup](#v81-and-v82-compact-down) through the assignment of `$opts`, including the inherited v74 settings. Stop before launching any v82 processes. Keep both guards, the original prompt files, clock logging and the frozen agent transcript. Use fresh labels for each repeat. Launch only one process at a time and stop on any failed command.
+
+```powershell
+cmake -S . -B build/replay85 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/replay85 --parallel 2 --target spec150 quad_routes
+$common.Candidate = 'build/replay85/spec150.exe'
+$env:QWEN_EXE = (Resolve-Path $common.Candidate).Path
+$common.CompactDown = $true
+$common.LeanReserve = $true
+$opts += '--compact-down','--lean-reserve'
+.\tools\bench-agent.ps1 @common -Tag newquad85 -QuadGate
+.\tools\bench-agent.ps1 @common -Tag newkeep85
+python tools/spec150.py newkeep85 @opts
+python tools/spec150.py newquad85 @opts --quad-gate
+python tools/spec150.py newquad85b @opts --quad-gate
+python tools/spec150.py newkeep85b @opts
+.\tools\bench-agent.ps1 @common -Tag newkeep85b
+.\tools\bench-agent.ps1 @common -Tag newquad85b -QuadGate
+```
+
+For offline checks run `python tools/quad83.py`, then the `isa84.py`, `trials84.py`, `isa85.py`, `session85.py`, `control85.py` and `trials85.py` scripts in `tools` with assertions enabled. Export from raw files requires the local binaries, private histories, input digests, profiler databases and original labels. The v84 trials contain only one paired review. The v85 paired Systems profiles used a 50 ms CUDA flush interval. The control trace stopped after prefill at a generation guard, so `control85.py` checks the completed sweeps and records the failure. Never include profiler data in the independent-start rates. Keep failures and all v84 measurements separate from the v85 series.
+
 ## v81 and v82 compact down
 
 [Study](../docs/COMPACT_DOWN.md) · [Stage samples](v81-strip.csv) · [Paired changes](v81-summary.csv) · [Nsight Compute](v81-compute.csv) · [Process order](v82-attempts.csv) · [All replies](v82-trials.csv) · [Nsight Systems](v82-timeline.csv) · [Reuse](v82-reuse.csv)

@@ -274,7 +274,7 @@ struct Probe {
     int historyRows, prefixLength;
     Probe(Weights &model, string rootDir, int vocabSize, const vector<int> *prompt = nullptr, int base = 150000,
           int suffix = 512, bool borrow = false, bool shareHead = false,
-          const vector<string> *codePieces = nullptr, const vector<int> &source = {})
+          const vector<string> *codePieces = nullptr, const vector<int> &source = {}, bool leanReserve = false)
         : root(rootDir), vocab(vocabSize), historyRows(2048 + suffix), prefixLength(base) {
         require(base >= 2048 && suffix >= 512 && suffix <= 16384, "draft history");
         require(vocab >= 256 && vocab <= N && vocab % 256 == 0, "proposal vocabulary");
@@ -286,6 +286,14 @@ struct Probe {
         CHECK(cudaMallocHost(&row, 1152));
         workRows = borrow ? liveRows : L;
         released = size_t(L - workRows) * rowBytes;
+        if (leanReserve) {
+            // Keep 644 MiB of fixed space plus the actual vocabulary-dependent
+            // ID and seven logit rows. Arena::get still checks every allocation.
+            // Return the slack to the guard, not to elastic bank padding.
+            constexpr size_t row = sizeof(int) + 7 * sizeof(float);
+            static_assert(N * row <= 16 * MiB);
+            released += 16 * MiB - size_t(vocab) * row;
+        }
         a.alloc(660 * MiB - released + (shareHead ? 0 : size_t(vocab) * 4096) +
                 size_t(historyRows - L) * (5 * D * sizeof(bf) + 10 * 256 * sizeof(float)));
         attentionScratch = a.get<float>(128 * 2056);
