@@ -33,18 +33,18 @@ def samples():
         yield from read(base.with_suffix(".csv"))
 
 
-def summary(rows,seeds=SEEDS):
+def summary(rows,seeds=SEEDS,arms=4,starts=STARTS):
     data = iter(rows)
     for seed in seeds:
         for layer in LAYERS:
             gate = 4 if layer<24 else 5
             down = 5 if layer<8 else 6
-            for start in STARTS:
+            for start in starts:
                 times = defaultdict(list)
                 for p in range(10) if start>=0 else [-1]:
                     reverse = (p+seed)%2 if p>=0 else 0
-                    for j in range(4):
-                        arm = 3-j if reverse else j
+                    for j in range(arms):
+                        arm = arms-1-j if reverse else j
                         r = next(data)
                         assert [int(r[k]) for k in ("seed","layer","gate","down","start","exact",
                                                     "pass","arm","order")]==[
@@ -57,7 +57,7 @@ def summary(rows,seeds=SEEDS):
                             times[reverse,arm].append(ms)
                 if start>=0:
                     for order in (0,1):
-                        for arm in (1,2,3):
+                        for arm in range(1,arms):
                             before,after = (times[order,i] for i in (0,arm))
                             assert len(before)==len(after)==5
                             u,v = median(before),median(after)
@@ -66,9 +66,9 @@ def summary(rows,seeds=SEEDS):
     assert next(data,None) is None
 
 
-def report(stats):
+def report(stats,arms=4):
     for gate,down in ((4,5),(4,6),(5,6)):
-        for arm in (1,2,3):
+        for arm in range(1,arms):
             rows = [r for r in stats if (r["gate"],r["down"],r["arm"])==(gate,down,arm)]
             pct = [r["change_pct"] for r in rows]
             print(gate,down,arm,"wins",sum(x<0 for x in pct),"/",len(pct),"min/median/max",

@@ -6,16 +6,17 @@ template<int Type, int Rows, bool Bias, int Width, bool Zipped, bool Pair,
          bool Indexed = false, class G>
 __device__ __forceinline__ void routedProduct(const G *groups, B weights, C x, F y, int groupX,
                                                B up = nullptr, F out = nullptr, int index = 0) {
-    static_assert(!Fused || (Joint && Rows * Width <= 64));
+    constexpr bool wide = Width==32 && Fused && Indexed && Pair && Zipped && Rows<=4;
+    static_assert(!Fused || (Joint && (Rows * Width <= 64 || wide)));
     // Preserve the original unsigned CUDA index for the legacy grids.
     // The compact lists store signed indices in the same type as Tile.
     using IndexType = std::conditional_t<Indexed || Fused,int,unsigned>;
     const IndexType tileIndex = Indexed ? IndexType(index) : IndexType(blockIdx.y);
-    static_assert(!Joint || (!Cooperative && Rows >= 4 && Zipped));
+    static_assert(!Joint || (!Cooperative && (Rows >= 4 || wide) && Zipped));
     constexpr int channels = Joint ? Rows/2 : Rows;
     static_assert(Type == Q4K || Type == Q5K);
     static_assert(Rows == 2 || Rows == 4 || Rows == 8);
-    static_assert((Width == 4 || Width == 8 || Width == 16) && Rows * Width % 32 == 0);
+    static_assert((Width == 4 || Width == 8 || Width == 16 || wide) && Rows * Width % 32 == 0);
     static_assert(!Pair || Width != 4);
     static_assert(Width != 16 || Pair);
     static_assert(!Cooperative || (Rows % 4 == 0 && Zipped));
@@ -127,7 +128,25 @@ __device__ __forceinline__ void routedProduct(const G *groups, B weights, C x, F
             }
         }
     }
-    if constexpr (Fused) {
+    if constexpr (wide && Rows==4) {
+        // Publish the same two 16-route activation panels as two ordinary
+        // warps. Each half retains its own XOR tree and original columns.
+#pragma unroll
+        for (int halfTile=0; halfTile<2; ++halfTile) {
+            float gates[32], values[32];
+#pragma unroll
+            for (int j=0; j<32; ++j) {
+                int i = 16*halfTile + (j/8)*4 + j%4, col = j/4%2;
+                gates[j] = sums[i][col];
+                values[j] = sums[i][2+col];
+            }
+            float gate = reduceScatter<16>(gates,lane);
+            float value = reduceScatter<16>(values,lane);
+            int group = 2*tileIndex + 4*halfTile + lane/8;
+            int col = row + lane/4%2;
+            y[(group*512+col)*4+lane%4] = silu(gate)*value;
+        }
+    } else if constexpr (Fused) {
         // Assign adjacent lanes to the four components read together by down.
         // For a 32-dot warp the upper half supplies up to its gate partner.
         constexpr int cells = Width*channels;

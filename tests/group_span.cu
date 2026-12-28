@@ -6,6 +6,9 @@
 #ifdef COMPACT_DOWN
 #include "compact_down.cuh"
 #endif
+#ifdef QUAD_ROUTES
+#include "quad_routes.cuh"
+#endif
 
 namespace {
 constexpr int positions = 3072, length = 192574;
@@ -42,7 +45,12 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
     loan.size = bank;
     F base = loan.get<float>(inputSize), act = loan.get<float>(activation);
     auto list = loan.get<List>(1);
+#ifdef QUAD_ROUTES
+    auto wide = loan.get<quad_routes::Schedule>(1);
+    auto index = &wide->base;
+#else
     auto index = loan.get<Schedule>(1);
+#endif
     // Account for the engine's router output, coefficients, choices and
     // shared gate scalar. Timing uses frozen choices outside the loan.
     loan.get<float>(Batch*256);
@@ -56,12 +64,21 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
         CHECK(cudaMemsetAsync(list->count,0,sizeof(list->count)));
         distribute<<<Batch*8/256,256>>>(list,a.ids+p*8,Batch*8);
         scheduleTails<<<1,256>>>(list);
-        fusion_window::compact<<<1,32>>>(list,index);
+#ifdef QUAD_ROUTES
+        if (layout)
+            quad_routes::group<<<1,32>>>(list,wide);
+        else
+#endif
+            fusion_window::compact<<<1,32>>>(list,index);
         stageGateWindow(nullptr,list,input,base,!delayed);
+#ifdef QUAD_ROUTES
+        quad_routes::gate<T>(layout,list,wide,a.gate,a.up,input,base,act);
+#else
         if constexpr (delayed) {
             fusion_window::delayed<T>(nullptr,list,index,a.gate,a.up,input,base,act);
         } else
             fusion_window::project<T,true,true>(nullptr,list,index,a.gate,a.up,input,base,act);
+#endif
         if (record) {
             CHECK(cudaMemset(base,255,(Batch*rankSize+fence)*sizeof(float)));
             Schedule h;
@@ -74,8 +91,18 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
             if (delayed && boundary==-3) require(tails==256,"expected maximal tail list");
             if (delayed && boundary==-4) require(h.singles==Schedule::maxSingle,"expected maximal singles");
             if (delayed && boundary==-5) require(h.pairs==Schedule::maxPair,"expected maximal pairs");
+#ifdef QUAD_ROUTES
+            if (layout) {
+                int q;
+                CHECK(cudaMemcpy(&q,&wide->quads,sizeof(q),cudaMemcpyDeviceToHost));
+                require(q>=0 && 2*q<=h.pairs && h.pairs-2*q<=256,"wide schedule capacity");
+                if (boundary==-6) require(q==quad_routes::maxQuad,"expected maximal quads");
+            }
+#endif
         }
-#ifdef COMPACT_DOWN
+#ifdef QUAD_ROUTES
+        quad_routes::down<D>(layout,list,wide,a.down,act,base);
+#elif defined(COMPACT_DOWN)
         compact_down::run<D>(layout,list,index,a.down,act,base);
 #else
         launchActivatedDown<D>(nullptr,list,a.down,act,base,Batch);
@@ -115,7 +142,12 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
     cudaEvent_t begin, end;
     CHECK(cudaEventCreate(&begin));
     CHECK(cudaEventCreate(&end));
-    for (int start : {0,68864,130816,174336,189184,-1,-2,-3,-4,-5}) {
+#ifdef QUAD_ROUTES
+    constexpr int starts[] = {0,68864,130816,174336,189184,-1,-2,-3,-4,-5,-6};
+#else
+    constexpr int starts[] = {0,68864,130816,174336,189184,-1,-2,-3,-4,-5};
+#endif
+    for (int start : starts) {
         if (capture && start!=130816) continue;
         std::mt19937 rng(seed+l+start);
         for (auto &v : input) v = (int(rng()%20379)-10189)/3611.f;
@@ -123,9 +155,10 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
             bool used[256] = {};
             for (int j=0;j<8;++j) {
                 int k = i*8+j, slot = k%(1536*8);
-                int n = start==-3 ? 1 : start==-4 ? 5 : 13;
+                int n = start==-3 ? 1 : start==-4 ? 5 : start==-6 ? 29 : 13;
                 int expert = start>=0 ? trace[(l*length+start)*8+k] : start==-1 ? j :
-                    start==-2 || slot<256*n ? slot%256 : ((i/16)*8+j)%256;
+                    start==-2 || slot<256*n ? slot%256 :
+                    start==-6 ? ((i/32)*8+j)%256 : ((i/16)*8+j)%256;
                 require(!used[expert],"duplicate route");
                 used[expert] = true;
                 routes[k] = expert;
@@ -136,13 +169,18 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
 #ifdef COMPACT_DOWN
         strip<1536,T,D>(a,ref.data(),start);
         for (float v : ref) require(std::isfinite(v),"missing reference rank");
-        for (int arm=1;arm<=3;++arm) {
+#ifdef QUAD_ROUTES
+        constexpr int count = quad_routes::arms;
+        constexpr int order[] = {0,1,2,3,4,5};
+#else
+        constexpr int count = 4;
+        constexpr int order[] = {0,1,2,3};
+#endif
+        for (int arm=1;arm<count;++arm) {
             strip<1536,T,D>(a,test.data(),start,arm);
             require(!memcmp(ref.data(),test.data(),ref.size()*4),"compact down mismatch");
         }
         auto run = [&](int arm) { strip<1536,T,D>(a,nullptr,0,arm); };
-        constexpr int count = 4;
-        constexpr int order[] = {0,1,2,3};
 #else
         constexpr int count = 2;
         constexpr int order[] = {6,4};

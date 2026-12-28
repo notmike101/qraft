@@ -177,9 +177,13 @@ __device__ __forceinline__ void expertProduct(const G *g, B weights, C x, F y, i
             return;
     }
     if constexpr (Pair) {
-        static_assert(Zipped && !Short && (Width == 8 || Width == 16) && Scatter && Shape == 512);
+        static_assert(Zipped && !Short && (Width == 8 || Width == 16 || (Indexed && Width == 32))
+                      && Scatter && Shape == 512);
         int remaining = g->count[tile.expert] - tile.offset;
-        if (tile.offset % 16 || ((remaining >= 13) != (Width == 16)))
+        if constexpr (Width==32) {
+            if (tile.offset%32 || remaining<29)
+                return;
+        } else if (tile.offset % 16 || ((remaining >= 13) != (Width == 16)))
             return;
         tile.size = min(remaining, Width);
     }
