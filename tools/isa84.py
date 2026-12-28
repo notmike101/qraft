@@ -12,9 +12,9 @@ def expected():
     return control,tested
 
 
-def compare(native=NATIVE,binary=BINARY):
+def compare(native=NATIVE,binary=BINARY,reference=expected):
     assert digest(native.read_bytes())==binary
-    control,tested = expected()
+    control,tested = reference()
     names = sorted(functions(native))
     assert control.keys() < set(names) and set(names)-control.keys() <= tested.keys()
     for i in range(0,len(names),120):

@@ -1567,6 +1567,7 @@ struct Engine {
     bool sixChunks = false;
     bool compactDown = false;
     bool quadGate = false;
+    bool q6Blocks = false;
     using SixGroups = fusion_window::Six;
     using SixIndex = fusion_window::PanelSchedule<SixGroups>;
     SixGroups *sixGroups = nullptr;
@@ -1645,6 +1646,8 @@ struct Engine {
                     require(sixIndex && (a.type == Q5K || a.type == Q6K), "missing compact down inputs");
                     if (a.type == Q5K)
                         return compact_down::apply<Q5K>(s,sixGroups,sixIndex,a.gpu,x,y);
+                    if (q6Blocks)
+                        return compact_down::apply<Q6K,4,4>(s,sixGroups,sixIndex,a.gpu,x,y);
                     return compact_down::apply<Q6K>(s,sixGroups,sixIndex,a.gpu,x,y);
                 }
                 if (a.type == Q5K)

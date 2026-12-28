@@ -126,7 +126,7 @@ int main(int argc, char **argv) try {
     bool profile = false, adaptive = false, split = false, vectorHead = false, phase = false, rank = false;
     string promptText, promptTrace, auditPath, drawPath, choicePath, pagePath, session;
     int Prefix = 150000, Reserve = 512, suffix = 512;
-    bool leanReserve = false;
+    bool leanReserve = false, q6Blocks = false;
     bool retirePrefill = false, sixChunks = false, drainSweep = false, compactDown = false, quadGate = false;
     bool pairRoutes = false, routeWindow = false, fourChunks = false, groupDelta = false, eightHeads = false;
     bool residualQ8 = false, narrowQ8 = false, foldQ8 = false;
@@ -202,6 +202,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--q8-pairs") {
             q8Pairs = true;
+            continue;
+        }
+        if (s == "--q6-blocks") {
+            q6Blocks = true;
             continue;
         }
         if (s == "--lean-reserve") {
@@ -865,6 +869,10 @@ int main(int argc, char **argv) try {
         fprintf(stderr, "drain_sweep=1\n");
     require(!compactDown || (sixChunks && fresh), "compact down requires fresh six-chunk prefill");
     require(!quadGate || compactDown, "quad gate requires compact down");
+    require(!q6Blocks || quadGate, "Q6 blocks require the quad gate");
+    e.q6Blocks = q6Blocks;
+    if (q6Blocks)
+        fprintf(stderr, "q6_blocks=1\n");
     e.quadGate = quadGate;
     if (quadGate)
         fprintf(stderr, "quad_gate=1\n");

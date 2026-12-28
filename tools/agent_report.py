@@ -155,6 +155,7 @@ def summary(name, *, persist=True):
                   compact_down="--compact-down" in meta["args"],
                   lean_reserve="--lean-reserve" in meta["args"],
                   quad_gate="--quad-gate" in meta["args"],
+                  q6_blocks="--q6-blocks" in meta["args"],
                   retire_prefill="--retire-prefill" in meta["args"],
                   q8_pairs="--q8-pairs" in meta["args"],
                   group_delta="--group-delta" in meta["args"],

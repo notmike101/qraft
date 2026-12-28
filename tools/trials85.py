@@ -32,8 +32,8 @@ PAIRS = Series(85,RUNS,BINARY,session82.BINARY,reference,("--quad-gate",),save,
                control_schedule=plan,common=("--lean-reserve",))
 
 
-def anchors():
-    for name,agent,on in RUNS:
+def anchors(runs=RUNS):
+    for name,agent,on in runs:
         root,_ = process(name)
         anchor, = signatures(root,"anchor=")
         layout = dict(field.split("=") for field in anchor.split())
@@ -44,10 +44,10 @@ def anchors():
             yield dict(label=name,**layout,**dict(field.split("=") for field in line.split()))
 
 
-def check_anchors():
-    data = read(B/"v85-anchors.csv")
-    assert list(dict.fromkeys(r["label"] for r in data))==[label for label,_,_ in RUNS]
-    for label,agent,on in RUNS:
+def check_anchors(series=PAIRS):
+    data = read(B/f"v{series.version}-anchors.csv")
+    assert list(dict.fromkeys(r["label"] for r in data))==[label for label,_,_ in series.runs]
+    for label,agent,on in series.runs:
         rows = [r for r in data if r["label"]==label]
         assert [r["checkpoint"] for r in rows]==(["none"] if agent else ["save"]+["restore"]*5)
         for r in rows:
@@ -60,16 +60,17 @@ def check_anchors():
             assert (float(r["ms"])==0 if agent else float(r["ms"])>0)
 
 
-def paired_report():
-    data = read(B/"v85-trials.csv")
+def paired_report(series=PAIRS):
+    data = read(B/f"v{series.version}-trials.csv")
+    flag = series.flags[0][2:].replace("-","_")
     for agent in (False,True):
         case = "agent" if agent else "fixed"
-        runs = [(label,on) for label,a,on in RUNS if a==agent]
+        runs = [(label,on) for label,a,on in series.runs if a==agent]
         assert len(runs)==4 and [on for _,on in runs[:2]]==[agent,not agent]
         assert [on for _,on in runs[2:]]==[not agent,agent]
         results = {}
         for on in (False,True):
-            rows = [r for r in data if r["case"]==case and int(r["quad_gate"])==on]
+            rows = [r for r in data if r["case"]==case and int(r[flag])==on]
             fresh = [r for r in rows if not int(r["cached"])]
             assert len(fresh)==2 and len(rows)==(8 if agent else 12)
             assert [r["label"] for r in fresh]==[name for name,enabled in runs if enabled==on]
@@ -77,7 +78,7 @@ def paired_report():
                 results[r["label"]] = (float(r["prefill_ms"])/1000,float(r["ttft_ms"])/1000,float(r["process_s"]))
             intervals = sum(int(r["visible"])-1 for r in rows)
             seconds = sum(float(r["last_ms"])-float(r["ttft_ms"]) for r in rows)/1000
-            print(case,"quad",int(on),"mean prefill/TTFT/process s",
+            print(case,flag,int(on),"mean prefill/TTFT/process s",
                   *(round(mean(vals),4) for vals in zip(*(results[r["label"]] for r in fresh),strict=True)),
                   "pooled/min tok/s",round(intervals/seconds,4),min(float(r["visible_tps"]) for r in rows))
             if agent:
@@ -90,10 +91,14 @@ def paired_report():
             print(test[0],"paired prefill/TTFT/process savings s",*(round(x,4) for x in savings))
 
 
-if __name__=="__main__":
+def run(series,shapes):
     if __debug__ and sys.argv[1:]==["export"]:
-        save("anchors",list(anchors()))
-    trials74.main(PAIRS,SHAPES)
+        series.writer("anchors",list(anchors(series.runs)))
+    trials74.main(series,shapes)
     if len(sys.argv)==1 or sys.argv[1:]==["export"]:
-        check_anchors()
-        paired_report()
+        check_anchors(series)
+        paired_report(series)
+
+
+if __name__=="__main__":
+    run(PAIRS,SHAPES)

@@ -277,6 +277,7 @@ def main():
     p.add_argument("--compact-down", action="store_true")
     p.add_argument("--lean-reserve", action="store_true")
     p.add_argument("--quad-gate", action="store_true")
+    p.add_argument("--q6-blocks", action="store_true")
     p.add_argument("--retire-prefill", action="store_true")
     p.add_argument("--q8-pairs", action="store_true")
     p.add_argument("--group-delta", action="store_true")
@@ -337,6 +338,8 @@ def main():
     for label, value, minimum in (("vram", a.min_free_vram_mib, 640), ("ram", a.min_free_ram_mib, 16384)):
         if value is not None and not minimum <= value <= 1048576:
             p.error(f"--min-free-{label}-mib must be in [{minimum},1048576]")
+    if a.q6_blocks and not a.quad_gate:
+        p.error("--q6-blocks needs --quad-gate")
     if a.quad_gate and not a.compact_down:
         p.error("--quad-gate needs --compact-down")
     if a.compact_down and not a.six_chunks:
@@ -429,6 +432,8 @@ def main():
         opts.append("--lean-reserve")
     if a.quad_gate:
         opts.append("--quad-gate")
+    if a.q6_blocks:
+        opts.append("--q6-blocks")
     if a.q8_pairs:
         opts.append("--q8-pairs")
     if a.min_free_vram_mib is not None:
