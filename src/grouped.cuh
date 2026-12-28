@@ -156,9 +156,10 @@ __global__ void activateDown(const G *g, C gate, C up, float4 *dst) {
 // valid input address and never scatter, avoiding divergence in the dot.
 template <int T, int R, bool Header = false, int Width = Group, bool Scatter = false, int Minimum = 1,
           bool Short = false, bool Vector = false, int Packed = 0, int Shape=0, int Decode=0,
-          bool Zipped = false, bool Pair = false, int Threads = 128, class G = Groups>
+          bool Zipped = false, bool Pair = false, int Threads = 128, class G = Groups, bool Indexed = false>
 __device__ __forceinline__ void expertProduct(const G *g, B weights, C x, F y, int n, int m,
-                                               int bytes, bool down) {
+                                               int bytes, bool down, unsigned index = 0) {
+    static_assert(!Indexed || Pair);
     static_assert(Packed == 0 || (Packed == 3 && T == Q6K) || (Header && T != Q6K && (Packed == 1 || Packed == 2)));
     if constexpr (Shape) {
         static_assert(Shape==512 || Shape==2048);
@@ -167,9 +168,10 @@ __device__ __forceinline__ void expertProduct(const G *g, B weights, C x, F y, i
         down=Shape==512;
         bytes=(Shape/256)*(T==Q4K ? 144 : T==Q5K ? 176 : 210);
     }
-    if (blockIdx.y >= (Short ? g->shortCount : g->used))
+    unsigned tileIndex = Indexed ? index : blockIdx.y;
+    if (tileIndex >= (Short ? g->shortCount : g->used))
         return;
-    Tile tile = g->list[Short ? G::last - blockIdx.y : blockIdx.y];
+    Tile tile = g->list[Short ? G::last - tileIndex : tileIndex];
     if constexpr (!Short && (Minimum > 1 || Width < Group)) {
         if (tile.size < Minimum || tile.size > Width)
             return;
@@ -279,7 +281,7 @@ __device__ __forceinline__ void expertProduct(const G *g, B weights, C x, F y, i
                 static_assert(!Vector && Shape == 512 && (Width == (Short ? 4 : 8) || Pair));
 #pragma unroll
                 for (int p = 0; p < Width / 4; ++p) {
-                    int group = Short ? LongDownRows + blockIdx.y : 2 * blockIdx.y + p;
+                    int group = Short ? LongDownRows + tileIndex : 2 * tileIndex + p;
                     float4 a4 = reinterpret_cast<const float4 *>(x)[group * 512 + k + 32 * j + lane];
                     inputs[4*p] = a4.x;
                     inputs[4*p+1] = a4.y;

@@ -3,6 +3,9 @@
 #include "../src/engine.cuh"
 #include <random>
 #include <cuda_profiler_api.h>
+#ifdef COMPACT_DOWN
+#include "compact_down.cuh"
+#endif
 
 namespace {
 constexpr int positions = 3072, length = 192574;
@@ -23,7 +26,7 @@ void checkGuard(C ptr) {
 }
 
 template<int Batch, int T, int D>
-void strip(const Layer &a, float *record = nullptr, int boundary = 0) {
+void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_unused]] int layout = 0) {
     using List = RouteGroups<Batch>;
     using Schedule = fusion_window::PanelSchedule<List>;
     static_assert(Batch==1024 || Batch==1536);
@@ -72,7 +75,11 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0) {
             if (delayed && boundary==-4) require(h.singles==Schedule::maxSingle,"expected maximal singles");
             if (delayed && boundary==-5) require(h.pairs==Schedule::maxPair,"expected maximal pairs");
         }
+#ifdef COMPACT_DOWN
+        compact_down::run<D>(layout,list,index,a.down,act,base);
+#else
         launchActivatedDown<D>(nullptr,list,a.down,act,base,Batch);
+#endif
         if (record) {
             CHECK(cudaMemcpy(record+p*rankSize,base,Batch*rankSize*sizeof(float),cudaMemcpyDeviceToHost));
             checkGuard(base+Batch*rankSize);
@@ -126,6 +133,19 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
         }
         CHECK(cudaMemcpy(ids,routes.data(),routes.size()*sizeof(int),cudaMemcpyHostToDevice));
         CHECK(cudaMemcpy(x,input.data(),input.size()*sizeof(float),cudaMemcpyHostToDevice));
+#ifdef COMPACT_DOWN
+        strip<1536,T,D>(a,ref.data(),start);
+        for (float v : ref) require(std::isfinite(v),"missing reference rank");
+        for (int arm=1;arm<=3;++arm) {
+            strip<1536,T,D>(a,test.data(),start,arm);
+            require(!memcmp(ref.data(),test.data(),ref.size()*4),"compact down mismatch");
+        }
+        auto run = [&](int arm) { strip<1536,T,D>(a,nullptr,0,arm); };
+        constexpr int count = 4;
+        constexpr int order[] = {0,1,2,3};
+#else
+        constexpr int count = 2;
+        constexpr int order[] = {6,4};
         strip<1024,T,D>(a,ref.data(),start);
         strip<1536,T,D>(a,test.data(),start);
         for (float v : ref) if (!std::isfinite(v)) throw std::runtime_error("missing rank");
@@ -134,27 +154,36 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
             if (parts==4) strip<1024,T,D>(a);
             else strip<1536,T,D>(a);
         };
+#endif
         auto report = [&](int pass,int parts,int order,float ms) {
             printf("%d,%d,%d,%d,%d,%d,%d,%d,%d,%.6f\n",seed,l,T==Q4K?4:5,D==Q5K?5:6,start,
                    int(ref.size()),pass,parts,order,ms);
         };
         if (capture) {
             CHECK(cudaProfilerStart());
+#ifdef COMPACT_DOWN
+            for (int arm : order) run(arm);
+#else
             run(4);
             run(6);
+#endif
             CHECK(cudaDeviceSynchronize());
             CHECK(cudaProfilerStop());
         }
         if (capture || start<0) {
+#ifdef COMPACT_DOWN
+            for (int arm : order) report(-1,arm,arm,0);
+#else
             report(-1,4,0,0);
             report(-1,6,1,0);
+#endif
             continue;
         }
         // Each observation covers a whole strip. Include clear, list
         // construction, down, tail staging and host launch overhead.
         for (int pass=-1;pass<10;pass++) {
-            for (int j=0;j<2;j++) {
-                int parts = (pass+seed+j)%2 ? 4 : 6;
+            for (int j=0;j<count;j++) {
+                int parts = order[(pass+seed)%2 ? count-1-j : j];
                 CHECK(cudaEventRecord(begin));
                 for (int rep=0;rep<3;rep++) run(parts);
                 CHECK(cudaEventRecord(end));
@@ -183,7 +212,11 @@ int main(int argc, char **argv) try {
     std::ifstream f("results/v64-route.bin",std::ios::binary);
     f.read(reinterpret_cast<char *>(trace.data()),trace.size());
     require(f.good() && f.peek()==EOF,"invalid route file");
+#ifdef COMPACT_DOWN
+    puts("seed,layer,gate,down,start,exact,pass,arm,order,strip_ms");
+#else
     puts("seed,layer,gate,down,start,exact,pass,parts,order,strip_ms");
+#endif
     for (int l : {2,7,16,23,24,25,32,39}) {
         if (bits && l!=(bits==4?2:25)) continue;
         auto down = model.a.tensors.at("blk."+std::to_string(l)+".ffn_down_exps.weight").type;
