@@ -103,3 +103,33 @@ The 3,000 Q6_K windows span 26.308 s in the v105 trace. Applying the two format-
 Select the new layout using the **down** weight type in both launchers. A Q5_K gate can feed Q6_K down. Only the 1,536-position grouped path with the quad schedule and compact down grids is eligible. Keep the width-eight and width-four grids, Q5_K down, all partial chunks, decoding and rollback unchanged. The regular gate and down kernels must use the same CUDA stream. Preserve all list capacities, input bytes, unrounded FP32 activations, output ranks and guard checks.
 
 Verify the complete instruction set against the retained engine and the five selected v111 kernels. Compare the 1,750 unaffected and 3,000 changed window sequences separately in a full Nsight Systems trace. Recheck all routing bytes, target draws, output IDs, rendered bytes, stops, context, counters and memory. Track unprofiled prefill, TTFT and full process time across independent starts in opposite orders. A repeatable gain in the isolated interval alone does not justify a default change.
+
+## v112 engine integration
+
+[Paired dispatch](../src/engine.cuh) · [Gate writer](../src/quad_gate.cuh) · [Down reader](../src/compact_down.cuh) · [Instructions](../benchmarks/v112-instructions.csv) · [Reproduction](../benchmarks/README.md#v112-folded-q6-windows)
+
+The experimental `--fold-q6` switch uses the **down tensor** to select the activation layout on both sides. Q4_K and Q5_K gates can both produce folded activations for Q6_K down. Q5_K down retains the original layout. The 1,536-position path requires six-chunk prefill, the quad gate schedule and compact down. The verifier and launchers reject the competing `--q6-blocks` option. In both layouts the gate and down launches use the same stream. The partial batches, width-eight and width-four residual grids, recurrent path, verification and rollback remain unchanged. No new buffer, persistent representation or precision change is needed.
+
+The engine matched all 500 existing GPU kernels from v108, including all 498 from v105. The four gate kernels and one Q6_K down specialization matched the corresponding v111 fingerprints. After moving the kernels into the engine, the rebuilt strip harness again passed comparisons in both formats. Compute Sanitizer reported zero errors in both gate-store cases.
+
+### v112 profile
+
+[Checksums](../benchmarks/v112-checks.csv) · [Draw comparisons](../benchmarks/v112-audit.csv) · [Windows](../benchmarks/v112-windows.csv) · [Sweeps](../benchmarks/v112-sweeps.csv) · [Time by family](../benchmarks/v112-timeline.csv) · [Trace checks](../tools/session112.py)
+
+The full review matched all 61,623,680 routing bytes and 879,547 sampling-draw bytes from v105. Output token IDs, rendered bytes, seeds, stop decisions and speculative counters matched on all four turns. For each of the 4,750 complete windows, the trace check matches the two gate grids and the paired down grid to the down format inferred independently from the unchanged width-eight grid. It also checks launch order, stream continuity, grid dimensions and counts. Early, middle and late [ten-second samples](../benchmarks/v112-periods.csv) group equivalent launch shapes under `gate32All` and `down16All`. The per-window report keeps the actual formats separate.
+
+| Gate / down | Windows | Joined time saved, s | Gate time saved, s | Main down time saved, s |
+| --- | ---: | ---: | ---: | ---: |
+| Q4_K / Q5_K, unchanged | 1,750 | 0.091 | 0.046 | 0.027 |
+| Q4_K / Q6_K | 1,000 | 0.102 | 0.010 | 0.087 |
+| Q5_K / Q6_K | 2,000 | 0.196 | 0.014 | 0.173 |
+
+The eligible windows fell from 26.308 to 26.010 s. The unchanged Q5_K windows also moved from 13.452 to 13.362 s. The joined interval starts at distribution and ends at the final down kernel. Gate and main down timings are component kernel sums within that interval.
+
+| Sweep start | Unchanged windows saved, s | Q6_K windows saved, s | Outside windows saved, s | Total saved, s |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 0.078 | 0.140 | 0.407 | 0.624 |
+| 79,872 | 0.007 | 0.096 | 0.010 | 0.113 |
+| 153,600 | 0.006 | 0.061 | 0.032 | 0.099 |
+
+Across all sweeps, 154.867 s became 154.029 s. About 0.540 s of the difference came from work outside the eligible windows. Q8 exclusive kernel time alone moved by 0.331 s. Both traces moved 22.338 GB from host to device and 185.266 GB locally. Host transfers outside kernel activity took 1.007 s and 1.010 s. These historical profiles include instrumentation and represent one run per build. Use the unprofiled same-binary comparison to decide whether to retain the switch.

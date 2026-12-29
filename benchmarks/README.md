@@ -147,6 +147,16 @@ The [v43 router and expert study](../docs/EXPERT_PANELS.md) includes [timings by
 The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v42-index.csv), [Nsight counters](v42-counters.txt), [saved-prefix results](v42-saved.txt), [verification widths](v42-widths.csv), [prefill segments](v42-prefill.csv), [round costs](v42-cost.txt) and [hardware samples](v42-host.txt). Use `python tools/check42.py` and `python tools/check42.py timing` to inspect both the isolated and integrated results without a GPU.
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
+## v112 folded Q6 windows
+
+[Implementation and trace evidence](../docs/ROUTE_FOLD.md#v112-engine-integration)
+
+1. Build `spec150`, `fold_store` and `fold_routes` in `build/fold112` on the same Release SM 86 toolchain. Use the frozen v105 inputs and settings. The candidate adds only `--fold-q6` (PowerShell `-FoldQ6`). It requires `--quad-gate` and conflicts with `--q6-blocks`. Keep `--lane-delta` off.
+2. With the original build run `python tools/isa112.py export`. Verify the 500 common and five new instruction hashes. On an idle GPU, check `fold_store.exe 111 4` and `fold_store.exe 111 5` under Compute Sanitizer memcheck with `--error-exitcode 61`. Check `fold_routes.exe 109 4` and `fold_routes.exe 109 5` separately.
+3. Use `python tools/session112.py capture` on an idle GPU, then `python tools/session112.py export`. The trace analysis needs the original v105 reference artifacts. Preserve all raw files locally. Use fresh labels and verified identities for new builds.
+4. List the eight processes with `.\tools\paired99.ps1 -Version 112`. On a clean reproduction, launch each with `-Step 1` through `-Step 8` in order, without a profiler. The launcher checks dependencies before timing, records the five live CUDA libraries and validates preceding starts. Never overwrite occupied labels.
+5. Use `python tools/trials112.py export` to produce the paired dataset. Offline checks use `isa112.py`, `session112.py` and `trials112.py` without `export`. Run `python tools/request_pairs.py 112` for timing and output checks and `python tools/sweep112.py` for the profile partition, historical control range and unprofiled sweep differences.
+
 ## v111 matched routed gate stores
 
 [Control repair and results](../docs/ROUTE_FOLD.md#v111-matched-controls)

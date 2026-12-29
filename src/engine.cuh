@@ -1665,6 +1665,12 @@ struct Engine {
     bool compactDown = false;
     bool quadGate = false;
     bool q6Blocks = false;
+    bool foldQ6 = false;
+    // The activation layout is a contract between both launches. Select
+    // on the down tensor even when the gate itself uses Q5_K.
+    bool foldedWindow(int downType) const {
+        return foldQ6 && quadGate && compactDown && !q6Blocks && downType == Q6K;
+    }
     using SixGroups = fusion_window::Six;
     using SixIndex = fusion_window::PanelSchedule<SixGroups>;
     SixGroups *sixGroups = nullptr;
@@ -1743,6 +1749,8 @@ struct Engine {
                     require(sixIndex && (a.type == Q5K || a.type == Q6K), "missing compact down inputs");
                     if (a.type == Q5K)
                         return compact_down::apply<Q5K>(s,sixGroups,sixIndex,a.gpu,x,y);
+                    if (foldedWindow(a.type))
+                        return compact_down::apply<Q6K,4,3,true>(s,sixGroups,sixIndex,a.gpu,x,y);
                     if (q6Blocks)
                         return compact_down::apply<Q6K,4,4>(s,sixGroups,sixIndex,a.gpu,x,y);
                     return compact_down::apply<Q6K>(s,sixGroups,sixIndex,a.gpu,x,y);
@@ -1831,6 +1839,11 @@ struct Engine {
             require(panel == partial && sixIndex, "missing staged six-chunk inputs");
             if (quadGate) {
                 require(wideIndex, "missing quad gate inputs");
+                if (foldedWindow(down.type)) {
+                    if (gate.type == Q4K)
+                        return quad_routes::apply<Q4K,4,true>(s,sixGroups,wideIndex,first,second,a.input,partial,a.x);
+                    return quad_routes::apply<Q5K,4,true>(s,sixGroups,wideIndex,first,second,a.input,partial,a.x);
+                }
                 if (gate.type == Q4K)
                     return quad_routes::apply<Q4K>(s,sixGroups,wideIndex,first,second,a.input,partial,a.x);
                 return quad_routes::apply<Q5K>(s,sixGroups,wideIndex,first,second,a.input,partial,a.x);

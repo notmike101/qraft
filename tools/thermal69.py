@@ -29,7 +29,7 @@ def periods(data,runs=RUNS):
                        thermal=sum(int(r["sw_thermal"]) for r in selected))
 
 
-def shapes(base=BASE,shapes=SHAPES):
+def shapes(base=BASE,shapes=SHAPES,aliases=None):
     # Match grid dimensions and short name. The sample is taken
     # from one profiled CUDA run, with no alignment to other processes.
     uri = base.with_suffix(".sqlite").resolve().as_uri()+"?mode=ro"
@@ -41,6 +41,8 @@ def shapes(base=BASE,shapes=SHAPES):
             for *shape,duration in db.execute("""SELECT s.value,k.gridX,k.gridY,k.gridZ,k.end-k.start
                     FROM CUPTI_ACTIVITY_KIND_KERNEL k JOIN StringIds s ON s.id=k.shortName
                     WHERE k.start>=? AND k.end<=?""",(center-5e9,center+5e9)):
+                if aliases:
+                    shape[0] = aliases.get(shape[0],shape[0])
                 key=tuple(shape)
                 if key in bins:
                     bins[key].append(duration)

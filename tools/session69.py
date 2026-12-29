@@ -70,7 +70,7 @@ def export():
         save("verification",exclusive_time(db,nodes))
 
 
-def check(version=69, previous=68, binary=BINARY, fused=False, schedule=plan, batch=1024, compact_down=False, quad_gate=False):
+def check(version=69, previous=68, binary=BINARY, fused=False, schedule=plan, batch=1024, compact_down=False, quad_gate=False, fold_q6=False):
     identity = {r["item"]:r for r in read(B/f"v{version}-checks.csv")}
     assert identity["engine"]["sha256"]==binary
     for r in read(B/f"v{previous}-checks.csv"):
@@ -91,7 +91,10 @@ def check(version=69, previous=68, binary=BINARY, fused=False, schedule=plan, ba
         costs, calls = Counter(),Counter()
         for r in shape:
             costs[r["kernel"]]+=int(r["elapsed_ns"])
-            calls[r["kernel"],int(r["grid_y"])]+=int(r["calls"])
+            kernel = r["kernel"]
+            if fold_q6 and v==version:
+                kernel = {"storeGrid":"gateGrid","foldedPair":"project"}.get(kernel,kernel)
+            calls[kernel,int(r["grid_y"])]+=int(r["calls"])
         if v==version:
             if fused:
                 # The quad path splits the regular pairs into two grids.

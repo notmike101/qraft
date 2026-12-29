@@ -1,5 +1,5 @@
 # No launch without an explicit step. Preserve completed runs and partial evidence.
-param([ValidateRange(0,8)][int]$Step = 0, [ValidateSet(99,103,105,108)][int]$Version = 99)
+param([ValidateRange(0,8)][int]$Step = 0, [ValidateSet(99,103,105,108,112)][int]$Version = 99)
 $ErrorActionPreference = 'Stop'
 Push-Location "$PSScriptRoot\.."
 $oldClock = $env:QRAFT_CLOCK_LOG
@@ -10,6 +10,7 @@ try {
         103 { 'select103', '--prefill-select', 'PrefillSelect' }
         105 { 'taps105', '--prompt-taps', 'PromptTaps' }
         108 { 'lane108', '--lane-delta', 'LaneDelta' }
+        112 { 'fold112', '--fold-q6', 'FoldQ6' }
     }
     $exe = "build/$folder/spec150.exe"
     $plan = python -c "import sys,json;sys.path.insert(0,'tools');from trials$Version import RUNS;print(json.dumps(RUNS))"
@@ -51,7 +52,7 @@ try {
     $opts += '--quad-gate'
     $opts += '--pack-norm'
     $common.PackNorm=$true
-    if ($Version -eq 108) {
+    if ($Version -in 108,112) {
         $opts += '--prompt-taps'
         $common.PromptTaps=$true
     }

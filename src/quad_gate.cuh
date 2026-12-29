@@ -68,14 +68,29 @@ gateGrid(const G *g, const Schedule *s, B gate, B up, C x, F y) {
         g,gate,x,y,blockIdx.x,up,nullptr,i);
 }
 
-template<int T, int Rows=4>
+template<int T, int Width, int Blocks, int Unroll>
+__global__ void __launch_bounds__(128,Blocks)
+storeGrid(const G *g, const Schedule *s, B gate, B up, C x, F y) {
+    int i = index<Width>(s);
+    if (i<0) return;
+    routedProduct<T,4,T==Q5K,Width,true,true,128,Unroll,false,true,true,true,G,C,true>(
+        g,gate,x,y,blockIdx.x,up,nullptr,i);
+}
+
+template<int T, int Rows=4, bool FoldStore=false>
 void apply(cudaStream_t stream, const G *g, const Schedule *s, B w, B up, C x, F panel, F y) {
     static_assert(Rows==4 || Rows==2);
-    if constexpr (Rows==4)
-        gateGrid<T,4,32,2,1><<<dim3(64,maxQuad),128,0,stream>>>(g,s,w,up,panel,y);
-    else
-        gateGrid<T,2,32,3,1><<<dim3(128,maxQuad),128,0,stream>>>(g,s,w,up,panel,y);
-    gateGrid<T,4,16,3,T==Q4K?2:1><<<dim3(64,256),128,0,stream>>>(g,s,w,up,panel,y);
+    if constexpr (FoldStore) {
+        static_assert(Rows==4);
+        storeGrid<T,32,2,1><<<dim3(64,maxQuad),128,0,stream>>>(g,s,w,up,panel,y);
+        storeGrid<T,16,3,T==Q4K?2:1><<<dim3(64,256),128,0,stream>>>(g,s,w,up,panel,y);
+    } else {
+        if constexpr (Rows==4)
+            gateGrid<T,4,32,2,1><<<dim3(64,maxQuad),128,0,stream>>>(g,s,w,up,panel,y);
+        else
+            gateGrid<T,2,32,3,1><<<dim3(128,maxQuad),128,0,stream>>>(g,s,w,up,panel,y);
+        gateGrid<T,4,16,3,T==Q4K?2:1><<<dim3(64,256),128,0,stream>>>(g,s,w,up,panel,y);
+    }
     constexpr int rows = T==Q4K ? 8 : 4;
     fusion_window::panelProjection<T,rows,8,T==Q4K?2:4,false,1,true,true>
         <<<dim3(256/rows,256),128,0,stream>>>(g,&s->base,w,up,panel,y);

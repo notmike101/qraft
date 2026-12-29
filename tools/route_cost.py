@@ -23,13 +23,19 @@ def shapes(gate,down):
             (64 if down==5 else 128,256,128),(64,256,128))
 
 
-def capture():
-    uri = BASE.with_suffix(".sqlite").resolve().as_uri()+"?mode=ro"
+def order(folded):
+    if not folded:
+        return ORDER
+    return (*ORDER[:4],"storeGrid","storeGrid",*ORDER[6:9],"foldedPair",*ORDER[10:])
+
+
+def capture(base=BASE,version=105,fold_q6=False):
+    uri = base.with_suffix(".sqlite").resolve().as_uri()+"?mode=ro"
     with closing(sqlite3.connect(uri,uri=True)) as db:
         names = dict(db.execute("SELECT id,value FROM StringIds"))
-        ids = [i for i,name in names.items() if name in ORDER]
+        ids = [i for i,name in names.items() if name in ORDER or name in order(True)]
         sweeps = db.execute("SELECT start,end FROM NVTX_EVENTS WHERE text='prefill layer sweep' ORDER BY start")
-        for (a,b),sweep in zip(sweeps,read(B/"v105-sweeps.csv"),strict=True):
+        for (a,b),sweep in zip(sweeps,read(B/f"v{version}-sweeps.csv"),strict=True):
             assert b-a==int(sweep["span_ns"])
             query = """SELECT start,end,streamId,shortName,demangledName,gridX,gridY,gridZ,blockX
                       FROM CUPTI_ACTIVITY_KIND_KERNEL WHERE start>=? AND end<=? AND shortName IN ("""
@@ -44,37 +50,44 @@ def capture():
                 if stream not in active:
                     continue
                 group = active[stream]
-                assert names[short]==ORDER[len(group)] and end>=last and end>start and z==1
+                slot = len(group)
+                assert names[short] in (ORDER[slot],order(True)[slot])
+                assert end>=last and end>start and z==1
                 last = end
-                group.append((start,end,names[long],(x,y,threads)))
+                group.append((start,end,names[long],(x,y,threads),names[short]))
                 if len(group)<len(ORDER):
                     continue
                 def kind(i,prefix):
                     symbol = group[i][2]
                     assert symbol.startswith("void "+prefix+"<")
                     return int(re.findall(r"\(int\)(\d+)",symbol)[0])-8
-                gate = kind(4,"quad_routes::gateGrid")
-                down = kind(9,"compact_down::project")
+                # Width eight keeps the original down layout in both arms.
+                down = kind(10,"compact_down::project")
+                folded = fold_q6 and down==6
+                kernels = order(folded)
+                assert tuple(k[4] for k in group)==kernels
+                gate = kind(4,"quad_routes::"+kernels[4])
                 assert (gate,down) in FORMATS
-                assert kind(5,"quad_routes::gateGrid")==gate and kind(10,"compact_down::project")==down
+                assert kind(5,"quad_routes::"+kernels[5])==gate
+                assert kind(9,"compact_down::"+kernels[9])==down
                 assert tuple(k[3] for k in group)==shapes(gate,down)
                 yield dict(start_token=sweep["start_token"],ordinal=ordinal,gate=gate,down=down,
                            span_ns=end-group[0][0],
                            overlap_ns=sum(max(0,b[1]-c[0]) for b,c in zip(group,group[1:])),
                            gap_ns=sum(max(0,c[0]-b[1]) for b,c in zip(group,group[1:])),
-                           **{k+"_ns":r-l for k,(l,r,_,_) in zip(STAGES,group,strict=True)})
+                           **{k+"_ns":r-l for k,(l,r,_,_,_) in zip(STAGES,group,strict=True)})
                 ordinal += 1
                 del active[stream]
             assert not active
 
 
-def verify(windows):
+def verify(windows,version=105,fold_q6=False):
     data = iter(windows)
     # Only full windows use the 48-block list launch. These grids are
     # unique to full windows in the v105 shape summary.
-    unique = {"distribute","group","stageGate","gateGrid","project"}
+    unique = {"distribute","group","stageGate","gateGrid","project","storeGrid","foldedPair"}
     totals = defaultdict(Counter)
-    for sweep in read(B/"v105-sweeps.csv"):
+    for sweep in read(B/f"v{version}-sweeps.csv"):
         start = sweep["start_token"]
         counts = Counter()
         times = Counter()
@@ -87,12 +100,13 @@ def verify(windows):
             assert min(durations)>0 and min(int(r["gap_ns"]),int(r["overlap_ns"]))>=0
             assert sum(durations)-int(r["overlap_ns"])+int(r["gap_ns"])==int(r["span_ns"])
             totals[pair].update(windows=1,span=int(r["span_ns"]),down=durations[9],gate=sum(durations[4:6]))
-            for name,shape,ns in zip(ORDER,shapes(*pair),durations,strict=True):
+            kernels = order(fold_q6 and pair[1]==6)
+            for name,shape,ns in zip(kernels,shapes(*pair),durations,strict=True):
                 counts[name,shape]+=1
                 times[name,shape]+=ns
         assert sum(times.values())<=int(sweep["busy_ns"])
         saved = {(r["kernel"],tuple(int(r[k]) for k in ("grid_x","grid_y","block_x"))):r
-                 for r in read(B/"v105-shapes.csv") if r["start_token"]==start}
+                 for r in read(B/f"v{version}-shapes.csv") if r["start_token"]==start}
         for key,calls in counts.items():
             if key[0] in unique:
                 assert int(saved[key]["calls"])==calls and int(saved[key]["elapsed_ns"])==times[key]
