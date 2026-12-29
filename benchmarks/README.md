@@ -147,6 +147,30 @@ The [v43 router and expert study](../docs/EXPERT_PANELS.md) includes [timings by
 The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v42-index.csv), [Nsight counters](v42-counters.txt), [saved-prefix results](v42-saved.txt), [verification widths](v42-widths.csv), [prefill segments](v42-prefill.csv), [round costs](v42-cost.txt) and [hardware samples](v42-host.txt). Use `python tools/check42.py` and `python tools/check42.py timing` to inspect both the isolated and integrated results without a GPU.
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
+## v130 and v131 paired attention values
+
+[Evidence and design](../docs/VALUE_PAIRS.md) · [Probe](../tools/tiles94.py) · [Timeline](../tools/session131.py) · [Requests](../tools/trials131.py)
+
+For an offline check run the following from the repository root with assertions enabled. The first command includes the older v94–96 controls. No private model or prompt files are needed to read the committed measurements.
+
+```powershell
+python tools/tiles94.py
+python tools/edges131.py
+python tools/isa131.py
+python tools/session131.py
+python tools/trials131.py
+python tools/sweep121.py 131
+python tools/request_pairs.py 131
+python tools/goal_budget.py
+```
+
+For a fresh replication use separate paths and record new binary hashes. Original exports verify the archived binaries and require private inputs, the local Nsight traces, unmodified v117 controls and frozen v57 review. Keep a single GPU job with at least 23,000 MiB free before launch, the 640 MiB reply guard and 16 GiB host reserve. Run the build commands in the developer shell described above.
+
+1. Build the `value_pairs` target in `build/values130`. Use the v93 selections and the v94–96 procedure below with seeds 130 and 131. Save the executable hash, stdout and stderr under `results/v130-tiles-<seed>`. Run memcheck with `130 memcheck` and collect the separate Nsight Compute pass with `130 profile`, the metrics from `order92.FIELDS` and `--profile-from-start off`. Export raw CSV in base units under `profiles/v130-tiles`. Run `python tools/tiles94.py export 130`.
+2. Build `spec150` and `edge_pairs` in `build/pairs131`. Run `edge_pairs.exe` separately with seeds 131 and 132. Save stdout, stderr and Get-FileHash JSON as `results/v131-edge-<seed>.csv`, `.err` and `.hash`. Save `compute-sanitizer --tool memcheck --error-exitcode 61 build/pairs131/edge_pairs.exe 131 --boundaries` output to `results/v131-memcheck.log`. Run `python tools/edges131.py export` and `python tools/isa131.py export`.
+3. Run `python tools/session131.py capture` then `python tools/session131.py export`. Compare all four turns and the 61,623,680-byte prefill routing stream before timing clean runs. For the three profiled sweeps, `python tools/sweep121.py 131 trace` separates attention splits from index scoring and selection. Combine remains in the other column.
+4. Preview `./tools/paired99.ps1 -Version 131`. Use steps 1–8 in order with `-Step` and check each exit status before proceeding. Do not reuse completed labels. Only the candidate sets `--pair-values`. Both sides run the v131 binary with the v117 options. Keep row aging and the three-tile gate off. Export with `python tools/trials131.py export`. Use the unprofiled [requests](v131-trials.csv) for speed. [Clock samples](v131-clocks.csv) and [board energy estimates](v131-power.csv) describe the observed intervals.
+
 ## v126–129 expert intersections and eviction
 
 [Results and decision](../docs/EXPERT_INTERSECTIONS.md) · [Route accounting](../tools/intersect126.py) · [Retention replay](../tools/retention127.py) · [Agent comparison](../tools/trials128.py)

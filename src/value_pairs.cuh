@@ -1,7 +1,7 @@
 #pragma once
 
-// Test only. The harness replays queries with >2051 occupied positions,
-// exactly 512 selected indices and a possible one-to-three position tail.
+// Arm zero includes the dense prefix. The three replay variants assume
+// 512 selected blocks and are instantiated only by the sparse probe.
 namespace value_pairs {
 template<int Arm>
 __global__ void pairedValues(const Input *in, C q, Cache c, const int *ids, F partial) {
@@ -10,6 +10,17 @@ __global__ void pairedValues(const Input *in, C q, Cache c, const int *ids, F pa
     if (blockIdx.x==16) {
         attentionGroup<4,false,16,1>(in,q,c,ids,partial,chunks,h,t,32u);
         return;
+    }
+    if constexpr (Arm==0) {
+        // Position is device data during graph replay. All threads in the
+        // block share this query, even across the dense-to-sparse transition.
+        if (in[t].pos<2051) {
+            unsigned first = 2*blockIdx.x;
+            attentionGroup<4,false,16,1>(in,q,c,ids,partial,chunks,h,t,first);
+            __syncthreads();
+            attentionGroup<4,false,16,1>(in,q,c,ids,partial,chunks,h,t,first+1);
+            return;
+        }
     }
     // Two independent 128-thread teams per block. Both teams take the
     // same barriers. Each warp computes eight keys twice for four heads.
@@ -88,7 +99,7 @@ __global__ void pairedValues(const Input *in, C q, Cache c, const int *ids, F pa
 }
 
 template<int Arm>
-void launch(const Input *in, C q, Cache c, const int *ids, F out, int batch) {
-    pairedValues<Arm><<<dim3(17,4,batch),256>>>(in,q,c,ids,out);
+void launch(const Input *in, C q, Cache c, const int *ids, F out, int batch, cudaStream_t stream=nullptr) {
+    pairedValues<Arm><<<dim3(17,4,batch),256,0,stream>>>(in,q,c,ids,out);
 }
 }

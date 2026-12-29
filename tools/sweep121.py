@@ -6,14 +6,17 @@ from sweep108 import unprofiled
 from trials121 import PAIRS
 
 
-def trace():
-    rows = read(B/"v121-timeline.csv")
+def trace(version=121):
+    rows = read(B/f"v{version}-timeline.csv")
     groups = {"gate":("gate_panel",),"down":("down",),"q8":("q8",),
               "attention":("attention","index_2","select"),
               "parallel":("concurrent_kernels",),"empty":("no_kernel",)}
+    if version==131:
+        groups["attention"]=("attention",)
+        groups["selection"]=("index_2","select")
     print("Exclusive seconds including concurrent copies. All columns after span partition it.")
     print("version start     span",*groups,"other")
-    for v in (117,121):
+    for v in (117,version):
         total = [0]*(len(groups)+2)
         def show(token,values):
             print(v,token,*(round(t/1e9,5) for t in values))
@@ -33,8 +36,10 @@ def trace():
 
 
 if __name__=="__main__":
-    if not __debug__ or sys.argv[1:] not in ([],["trace"]):
+    if not __debug__ or sys.argv[1:] not in ([],["trace"],["131"],["131","trace"]):
         raise SystemExit("Enable assertions. Use trace for just the profiles.")
-    trace()
-    if len(sys.argv)==1:
+    if "131" in sys.argv:
+        from trials131 import PAIRS
+    trace(PAIRS.version)
+    if "trace" not in sys.argv:
         unprofiled(PAIRS)

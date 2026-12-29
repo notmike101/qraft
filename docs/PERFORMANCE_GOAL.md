@@ -12,12 +12,12 @@ Use Nsight Systems to locate exposed work and Nsight Compute to test mechanisms.
 
 Advance this section after each decision. Earlier checkpoints record what was known at the time.
 
-**Next action on restart.** The [v121 full requests](TRIPLE_GATE.md#v121-paired-requests) and [v122–123 CPU overlap experiments](SHARED_CPU.md) are complete. Run `python tools/goal_budget.py`, `python tools/request_pairs.py 121`, `python tools/sweep121.py`, `python tools/share122.py` and `python tools/width117.py` offline. Start a fresh series at v124 with the [32-route gate](OPTIMIZATION_ROADMAP.md#next-projection-experiment). Inspect generated code first. Do not repeat the residual gate or CPU split without changing the mechanism that limited each.
+**Next action on restart.** Run `python tools/goal_budget.py --latest`, `python tools/sweep121.py 131`, `python tools/session131.py` and `python tools/trials128.py` offline. The [eight v131 starts](VALUE_PAIRS.md#matched-requests) and the [v128 review pairs](EXPERT_INTERSECTIONS.md#matched-reviews) are complete. Keep their results separate. Review the [next experiment](OPTIMIZATION_ROADMAP.md#next-projection-experiment) before building. Use new labels from v132.
 
-1. Use **v117 settings in v121** as the prefill control. Start from v105 (v89 with `--prompt-taps`, including grouped delta, compact down, lean reserve, quad gate and packed norm) and add `--fold-mixer --inject-mixer`. Compare in the same binary and recheck combinations against v105. Leave `--triple-gate`, general Q8 folding, `--fold-q6`, `--q6-blocks`, `--lane-delta`, `--quad-index` and `--prefill-select` off. Retain qualified v57 and the v4-slim fallback.
-2. Recover **19.23 s fixed and 22.23 s review** from the latest control. In the [v121 experiment](TRIPLE_GATE.md#v121-integration), the three largest [Q8 products](../benchmarks/v121-products.csv) took about 49.38 summed seconds. Gate and down took 23.11 and 16.69 exclusive seconds. Keep these budgets separate. The [prior profile](INJECTED_MIXER.md#v117-integration-and-trace) put just 1.007 s of H2D outside kernels.
-3. Test shorter activation lifetimes on the main gate. Check instructions, local spills and scheduler stalls with Nsight Compute, then time whole strips in both orders with exact scatter. Require full-request gains before retention. Keep the larger Q8 products in scope using the [issue study](PROJECTION_ISSUE.md). The CPU split needs earlier return copies under graph replay before further tuning.
-4. Review reached 193.27 tok/s and follow-ups 149.43 on the latest control. Cut 9.609 ms per round to 6.190 at 2,429 rounds or commit more correct tokens at similar cost. [Widths one and two](../benchmarks/v121-targets.csv) occupied 13.070 GPU seconds. Replay actual expert intersections before changing the two-row path. Keep the scheduler after the [failed draft reuse study](AGENT_ROUNDS.md#v115-reusing-unused-draft-positions).
+1. Use **v131 paired values** as the current prefill development control. Reproduce the candidate in [paired99.ps1](../tools/paired99.ps1) with the exact [v131 schedule](../tools/trials131.py). It adds `--pair-values` to v117 settings, which include `--prompt-taps --fold-mixer --inject-mixer`. Retain comparisons against v117 and v105. Leave row aging, the three-tile gate, eight heads, general Q8 folding, folded Q6, lane delta, quad index and concurrent selection off. Keep v57 and v4-slim available.
+2. Recover **17.54 s fixed and 19.25 s review**. The three largest [Q8 products](../benchmarks/v131-products.csv) consumed 49.64 summed seconds. [Exclusive gate and down](../benchmarks/v131-timeline.csv) took 23.26 and 16.75 s. Only 1.006 s of H2D lay outside kernels. Avoid adding these overlapping budgets. The [v124–125 probes](LIVE_GATE.md) closed the shorter gate lifetime and cooperative scale experiments.
+3. Screen the four-component value path with the v131 kernel as the replay control. Compare exact partials and combines at the same selected keys before integration. Track instruction counts, dependency stalls and register pressure. Continue the larger Q8 investigation under the [rounded product constraint](PROJECTION_ISSUE.md). Do not credit a probe win until cold TTFT and process time improve in both orders of both workloads.
+4. Review reached 193.37 tok/s and follow-ups 149.65 in v131. Reduce 9.604 ms per round toward 6.190 at 2,429 rounds or commit more correct tokens for similar cost. [Widths one and two](../benchmarks/v131-targets.csv) occupied 13.07 GPU seconds. Preserve [shared routes](EXPERT_INTERSECTIONS.md#v129-verification-with-resident-experts). The [v128 retention policy](EXPERT_INTERSECTIONS.md#matched-reviews) reduced requested expert bytes by 6.51% but needs a separate interaction test on v131, including fixed. Measure useful tokens per second including verification and rollback. Keep the scheduler after the [failed reuse study](AGENT_ROUNDS.md#v115-reusing-unused-draft-positions).
 5. Require all gates below in a single build. Freeze it before independent validation, including previously unseen code investigation, multi-file edits, debugging, tool use and long reasoning. Report task correctness separately from replay parity. Keep experiments opt-in and defer serving until the performance work warrants it.
 
 ## What counts as a win
@@ -33,22 +33,22 @@ Advance this section after each decision. Earlier checkpoints record what was kn
 
 ### Current development gaps
 
-The [v121 matched comparison](TRIPLE_GATE.md#v121-paired-requests) preserved all 40 replies. The first process won prefill in every pair. The table uses the retained experimental settings for the gap. The two streaming time budgets overlap.
+[Paired attention values](VALUE_PAIRS.md#matched-requests) improved prefill, TTFT and whole processes in all four same-binary pairs. The review saving ranged from 2.137 to 5.537 s. Both settings reproduced all frozen outputs. The two streaming time budgets overlap. Run `python tools/goal_budget.py --latest` to check both arms and see each cold start, missed timing gates and minimum reported memory headroom.
 
-| Metric | v117 settings in v121 | With three-tile gate | Remaining control gap |
+| Metric | v117 settings in v131 | With paired values | Remaining candidate gap |
 | --- | ---: | ---: | ---: |
-| 150K prefill | 119.227 s | 119.033 s | 19.227 s |
-| Review prefill | 157.229 s | 156.321 s | 22.229 s |
-| Review streaming | 193.268 tok/s | 193.476 tok/s | 8.304 s of streaming |
-| Follow-ups | 149.427 tok/s | 149.612 tok/s | 5.041 s including waits |
-| Fixed pooled | 316.684 tok/s | 317.646 tok/s | Passed |
-| Fixed minimum | 301.362 tok/s | 301.837 tok/s | All 12 passed |
+| 150K prefill | 119.166 s | 117.544 s | 17.544 s |
+| Review prefill | 158.085 s | 154.249 s | 19.249 s |
+| Review streaming | 193.335 tok/s | 193.365 tok/s | 8.292 s of streaming |
+| Follow-ups | 149.637 tok/s | 149.646 tok/s | 5.012 s including waits |
+| Fixed pooled | 317.441 tok/s | 317.365 tok/s | Passed |
+| Fixed minimum | 301.445 tok/s | 302.068 tok/s | All 12 passed |
 
-The [v117 combined update](INJECTED_MIXER.md#v117-paired-requests) improved prefill, cold TTFT and process time in both orders of both workloads against v114 settings. Each arm missed the fixed 300 tok/s gate once in that trial. Keep the earlier misses in the record. Neither series establishes a repeatable generation gain.
+The [v121 gate](TRIPLE_GATE.md#v121-paired-requests) favored whichever process ran first. The [v117 study](INJECTED_MIXER.md#v117-paired-requests) saw one fixed reply below 300 tok/s in each arm. Keep those observations in the record. The new prefill gain does not establish a generation gain.
 
 ### Retained development control
 
-[Parallel preparation](PARALLEL_TAPS.md#paired-requests) improved fresh input evaluation, first-token time and total wall time in all four pairs. The candidate becomes the experimental control. No generation gain is established.
+[Parallel preparation](PARALLEL_TAPS.md#paired-requests) improved fresh input evaluation, first-token time and total wall time in all four pairs. Retain v105 as a historical control for independent comparisons. No generation gain was established.
 
 | Metric | v89 settings in v105 | v105 parallel preparation | Gap to goal |
 | --- | ---: | ---: | ---: |

@@ -1,4 +1,4 @@
-"""Compare v57, the v89 control and paired trials through v121 with the goal, without running inference."""
+"""Compare v57, the v89 control and paired trials through v131 with the goal, without running inference."""
 import csv
 from pathlib import Path
 from statistics import mean
@@ -18,7 +18,7 @@ def budget(label, seconds, target):
           f"{100*(1-target/seconds):8.2f}%")
 
 
-def development(fixed, agent, version, tag, flag, value, description):
+def development(fixed, agent, version, tag, flag, value, description, *, detail=False):
     """Check both starts per workload against the frozen outputs before computing gaps."""
     data = rows(f"v{version}-trials.csv", flag, value)
     engine, = rows(f"v{version}-checks.csv", "item", "engine")
@@ -44,10 +44,16 @@ def development(fixed, agent, version, tag, flag, value, description):
 
     print(f"\n{description}. Each time is per process. Streaming and follow-ups overlap.")
     print(f"{'Workload':26s} {'Current':>9s} {'Target':>9s} {'Save':>9s} {'Cut':>9s}")
+    gates = {}
     for case, label, target in (("fixed", "150K fresh mean", 100), ("agent", "192,574 fresh mean", 135)):
         fresh = [r for r in cases[case] if int(r["cached"]) == 0]
         assert len(fresh) == 2
-        budget(label, mean(float(r["prefill_ms"]) for r in fresh) / 1000, target)
+        prefills = [float(r["prefill_ms"])/1000 for r in fresh]
+        gates[case+" prefill"] = mean(prefills)<=target
+        budget(label, mean(prefills), target)
+        if detail:
+            print(f"  Starts {prefills[0]:.4f} and {prefills[1]:.4f} s. "
+                  f"Minimum reported free {min(int(r['free']) for r in cases[case])/2**20:.2f} MiB.")
 
     def stream(group):
         return sum(float(r["last_ms"]) - float(r["ttft_ms"]) for r in group) / 1000
@@ -68,12 +74,18 @@ def development(fixed, agent, version, tag, flag, value, description):
           f"minimum {min(rates):.3f}, {sum(rate >= 300 for rate in rates)}/12 at 300 or higher")
     print(f"Review {intervals(review)/stream(review):.3f} / 300 tok/s, "
           f"follow-ups {tokens/wait_inclusive:.3f} / 200 tok/s")
+    if detail:
+        gates.update({"fixed pooled":intervals(replies)/stream(replies)>=316,
+                      "fixed individual":min(rates)>=300,
+                      "review streaming":intervals(review)/stream(review)>=300,
+                      "follow-ups":tokens/wait_inclusive>=200})
+        print("Missed timing gates", ", ".join(k for k,ok in gates.items() if not ok) or "none")
     rounds = sum(int(r["rounds"]) for r in review)
     print(f"At {rounds/2:g} rounds per review, {stream(review)*1000/rounds:.3f} ms/round "
           f"must fall to {1000*intervals(review)/300/rounds:.3f} at the same round count.")
 
 
-def main():
+def main(latest_only=False):
     fixed = rows("coding150k.csv", "build", "v57")
     agent = rows("sessions.csv", "session", AGENT)
     widths = rows("v57-session-widths.csv", "label", AGENT)
@@ -109,6 +121,8 @@ def main():
     print(f"Follow-ups including TTFT: {followup_tokens/followup:.3f} tok/s")
     print(f"Widths 1 and 2: {100*narrow/verification:.2f}% of target verification time")
     print(f"Time budget at {rounds} rounds: {1000*intervals/300/rounds:.3f} ms/round for 300 tok/s")
+    if latest_only:
+        return latest(fixed, agent)
     development(fixed, agent, 89, "89-norm89", "pack_norm", "1", "v89 original experimental control")
     development(fixed, agent, 99, "89-keep99", "quad_index", "0", "v89 settings in v99")
     development(fixed, agent, 99, "99-index99", "quad_index", "1", "v99 four-key experiment")
@@ -126,9 +140,26 @@ def main():
     development(fixed, agent, 117, "117-inject117", "inject_mixer", "1", "v117 injected mixer")
     development(fixed, agent, 121, "117-keep121", "triple_gate", "0", "v117 settings in v121")
     development(fixed, agent, 121, "121-triple121", "triple_gate", "1", "v121 three-tile gate")
+    latest(fixed, agent)
+
+
+def latest(fixed, agent):
+    """Keep both sides tied to the same experiment and report all misses."""
+    from request_pairs import summarize
+    from trials131 import PAIRS
+    summarize(PAIRS)
+    for enabled, name in enumerate(("v117 control", "paired values")):
+        labels = [label for label,is_agent,on in PAIRS.runs if not is_agent and on==enabled]
+        assert labels==[labels[0], labels[0]+"b"] and labels[0].startswith("v")
+        tag = labels[0][1:]
+        flag, = PAIRS.flags
+        development(fixed, agent, PAIRS.version, tag, flag[2:].replace("-", "_"),
+                    str(enabled), f"v{PAIRS.version} {name}", detail=True)
+    print("Development comparison only. Require repeatable matched gains, exact validation,"
+          " fresh v57 transfer controls and unseen tasks before promotion.")
 
 
 if __name__ == "__main__":
-    if not __debug__ or len(sys.argv) != 1:
-        raise SystemExit("Run python tools/goal_budget.py with assertions enabled.")
-    main()
+    if not __debug__ or sys.argv[1:] not in ([], ["--latest"]):
+        raise SystemExit("Run python tools/goal_budget.py [--latest] with assertions enabled.")
+    main(latest_only=bool(sys.argv[1:]))

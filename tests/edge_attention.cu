@@ -23,8 +23,12 @@ __global__ void fillKV(half *data) {
 
 template <bool Eight> void split(Inputs a, int batch) {
     if constexpr (Eight)
+#ifdef QRAFT_EDGE_PAIRS
+        value_pairs::launch<0>(a.positions,a.q,a.c,a.ids,a.partial,batch);
+#else
         attendTile<8, false, 4, 4>
             <<<dim3(chunks, 2, batch), 256>>>(a.positions, a.q, a.c, a.ids, a.partial, chunks);
+#endif
     else
         attendTile<4, false, 16, 1>
             <<<dim3(chunks, 4, batch), 256>>>(a.positions, a.q, a.c, a.ids, a.partial, chunks);

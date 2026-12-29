@@ -287,6 +287,7 @@ def main():
     p.add_argument("--fold-mixer", action="store_true")
     p.add_argument("--inject-mixer", action="store_true")
     p.add_argument("--triple-gate", action="store_true")
+    p.add_argument("--pair-values", action="store_true")
     p.add_argument("--retire-prefill", action="store_true")
     p.add_argument("--q8-pairs", action="store_true")
     p.add_argument("--group-delta", action="store_true")
@@ -477,6 +478,8 @@ def main():
         opts.append("--fold-mixer")
     if a.inject_mixer:
         opts.append("--inject-mixer")
+    if a.pair_values:
+        opts.append("--pair-values")
     if a.triple_gate:
         opts.append("--triple-gate")
     if a.q8_pairs:

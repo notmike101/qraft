@@ -2,9 +2,6 @@
 // prefill combine and production tile body stay identical for all arms.
 #include "../src/engine.cuh"
 #include "balanced_order.cuh"
-#ifdef QRAFT_VALUE_PAIRS
-#include "value_pairs.cuh"
-#endif
 #include <cuda_profiler_api.h>
 #include <fstream>
 #include <random>

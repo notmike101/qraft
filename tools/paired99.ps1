@@ -1,5 +1,5 @@
 # No launch without an explicit step. Preserve completed runs and partial evidence.
-param([ValidateRange(0,8)][int]$Step = 0, [ValidateSet(99,103,105,108,112,114,117,121)][int]$Version = 99)
+param([ValidateRange(0,8)][int]$Step = 0, [ValidateSet(99,103,105,108,112,114,117,121,131)][int]$Version = 99)
 $ErrorActionPreference = 'Stop'
 Push-Location "$PSScriptRoot\.."
 $oldClock = $env:QRAFT_CLOCK_LOG
@@ -12,6 +12,7 @@ try {
         108 { 'lane108', '--lane-delta', 'LaneDelta' }
         112 { 'fold112', '--fold-q6', 'FoldQ6' }
         114 { 'mix114', '--fold-mixer', 'FoldMixer' }
+        131 { 'pairs131', '--pair-values', 'PairValues' }
         121 { 'gate121', '--triple-gate', 'TripleGate' }
         117 { 'inject117', '--inject-mixer', 'InjectMixer' }
     }
@@ -55,15 +56,15 @@ try {
     $opts += '--quad-gate'
     $opts += '--pack-norm'
     $common.PackNorm=$true
-    if ($Version -in 108,112,114,117,121) {
+    if ($Version -in 108,112,114,117,121,131) {
         $opts += '--prompt-taps'
         $common.PromptTaps=$true
     }
-    if ($Version -in 117,121) {
+    if ($Version -in 117,121,131) {
         $opts += '--fold-mixer'
         $common.FoldMixer=$true
     }
-    if ($Version -eq 121) {
+    if ($Version -in 121,131) {
         $opts += '--inject-mixer'
         $common.InjectMixer=$true
     }
