@@ -47,7 +47,7 @@ Use `--root` to point the CLI at a different directory containing `UD-Q4_K_XL`. 
 .\build\qwen.exe --ctx 8192 --chunk 64 --sample --seed 17 --tokens 512 --file .\question.txt
 ```
 
-Supply UTF-8 user text without chat control tokens. The CLI writes generated text to stdout and timing information to stderr. It defaults to greedy decoding with reasoning off. Each invocation handles one request and exits. Qraft has no HTTP listener.
+Supply UTF-8 user text without chat control tokens. The CLI writes generated text to stdout and timing information to stderr. It defaults to greedy decoding with reasoning off. Each CLI invocation handles one request and exits. For a separate experimental persistent HTTP server with optional LAN binding and bearer authentication, see [OpenAI-compatible API](docs/OPENAI_API.md). The HTTP service is not the qualified speculative benchmark path.
 
 ## Benchmarks
 
