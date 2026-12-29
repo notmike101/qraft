@@ -148,6 +148,32 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v93 through v96 sparse attention
+
+[Study](../docs/QUERY_LOCALITY.md) · [Selection statistics](v93-locality.csv) · [Signed replay](v94-summary.csv) · [Matched replay](v95-summary.csv) · [Matched counters](v95-compute.csv) · [Wider groups](v96-summary.csv) · [Wider counters](v96-compute.csv) · [Rebuild](v95-rebuild.csv)
+
+Run `python tools/selection93.py`, `python tools/tiles94.py` and `python tools/isa95.py` with assertions enabled to check the published evidence without CUDA or NumPy. The optional exports require original local artifacts.
+
+Follow the [v89 configuration](#v86-through-v89-down-projections-and-residual-mixing) and [preflight](../docs/PERFORMANCE_GOAL.md#correctness-safety-and-publication) before each process. Use the original local review and the matching v89 profile. Keep every input-dependent list under ignored results. Use a Release SM 86 build with NVML. Stop on errors, use fresh paths and never overlap GPU jobs.
+
+```powershell
+cmake -S . -B build/selection93 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/selection93 --target capture_selection
+python tools/selection93.py capture
+python tools/selection93.py export
+cmake -S . -B build/query94 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/query94 --target query_tiles
+cmake -S . -B build/tiles95 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/tiles95 --target unsigned_tiles
+cmake -S . -B build/wide96 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/wide96 --target wide_tiles
+```
+
+- The v93 capture requires a clean `results/selection93` destination and `profiles/v93-observe` stem. Its export requires NumPy to count duplicate IDs. The 90 files contain 256 rows of 512 little-endian 32-bit integers each. Their SHA-256 fingerprints are in the selection table. Check every file before replays.
+- For each version V (94, 95 or 96) use the corresponding executable above. Run `compute-sanitizer --tool memcheck --error-exitcode 13 $exe $V memcheck` with combined output in `results/v<V>-memcheck.log`. Time separate invocations with seed V and V+1, passing only the seed. Save stdout, stderr and `Get-FileHash $exe | ConvertTo-Json` as `results/v<V>-tiles-<seed>.csv`, `.err` and `.hash`.
+- Profile `$exe $V profile` separately. Use the [v92 Nsight Compute settings](#v92-balanced-gate-comparison) with 72 launches and stem `profiles/v<V>-tiles`. Preserve the argument strings, binary hash, report and base-unit CSV. Check the attention grids and corresponding combine grids separately.
+- Use `python tools/tiles94.py export 94`, `python tools/tiles94.py export 95` and `python tools/tiles94.py export 96` for the original runs. Rebuild `spec150` and `query_tiles` in `build/verify95` before `python tools/isa95.py export`. The historical captures predate final source cleanup. For new measurements use separate stems and record new executable hashes. Require the same machine instructions for the control. The signed-index run is retained as a diagnostic only.
+
 ## v92 balanced gate comparison
 
 [Study](../docs/BALANCED_GATE.md) · [Timings](v92-strip.csv) · [Twelve passes](v92-balanced.csv) · [Order sensitivity](v92-summary.csv) · [Counters](v92-compute.csv) · [Instruction fingerprints](v92-instructions.csv) · [v89 time by shape](v92-exposure.csv)

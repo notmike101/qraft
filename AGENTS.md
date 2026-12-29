@@ -168,6 +168,8 @@ For a restart, use the [current objective and next test](docs/PERFORMANCE_GOAL.m
 
 For the [v92 gate study](docs/BALANCED_GATE.md), check `python tools/critical92.py` and `python tools/order92.py`. The optional `balanced_gate` target requires NVML. Preserve all 12 passes per case, the relative-order splits and clock endpoints. Use the [exposure table](benchmarks/v92-exposure.csv) to distinguish the two 32-route gate grids from the rest of the panel. It subdivides the existing v89 trace. Do not add its durations to v89.
 
+For [sparse query locality](docs/QUERY_LOCALITY.md), follow the [v93–96 reproduction](benchmarks/README.md#v93-through-v96-sparse-attention). Keep selections private. Check `python tools/selection93.py`, `python tools/tiles94.py` and `python tools/isa95.py`. Keep the split index unsigned in the normal path. The signed control is retained only to reproduce the initial probe. Compare complete attention and combine time before considering any change to the prefill grid.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

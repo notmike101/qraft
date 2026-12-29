@@ -14,6 +14,8 @@ On the measured system, v57 streamed **316.32 visible tokens/s** on a fixed 150,
 
 ### Next performance goal
 
+[Replaying sparse attention](docs/QUERY_LOCALITY.md) on selections from the 74-file review cut DRAM reads by up to 35.3% in the tested tile grids. The corresponding attention and combine time rose 0.52%. The existing schedule stays in use.
+
 The [restart objective](docs/PERFORMANCE_GOAL.md#restart-objective) tracks the gap from both v57 and v89. Recalculate it offline with `python tools/goal_budget.py`. The [v92 expert gate comparison](docs/BALANCED_GATE.md) found no repeatable gain from larger blocks, shared staging or L1 prefetch. The next test measures how often nearby queries read the same sparse attention rows.
 
 [New profiling results](docs/PROJECTION_ISSUE.md) cover nine real Q8 products from early, middle and late prefill. [Sharing expert inputs](docs/SHARED_GATE.md) cut global load sectors by about 86% in the main test grid but failed to reduce elapsed time consistently. The [agent breakdown](docs/AGENT_ROUNDS.md) explains the difference between fixed and coding throughput. v89 remains the latest measured prefill configuration.

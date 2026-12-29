@@ -2,6 +2,8 @@
 
 [Recorded rates](../README.md#benchmarks) · [Protocol and raw data](../benchmarks/README.md) · [Architecture](ARCHITECTURE.md) · [Paired warp test](PAIRED_WARPS.md)
 
+[v93 through v96](QUERY_LOCALITY.md) measured real sparse selection overlap and tested six group sizes. At 16 queries the median time changed by −0.007% and the sign reversed by run order. Larger groups regressed despite lower DRAM reads. No new executable advanced to request qualification.
+
 [v92](BALANCED_GATE.md) separated gate block size, shared inputs and L1 prefetch with balanced timing order. All three variants lost on median strip time for both formats. The [new view of v89](../benchmarks/v92-exposure.csv) separates individual Q8 shapes and routed grid costs from overlapping kernels and copies. Use the [restart objective](PERFORMANCE_GOAL.md#restart-objective) to continue.
 
 [v90](PROJECTION_ISSUE.md) measured the three largest projections on real inputs. [v91](SHARED_GATE.md) tested four shared-memory gate variants. The strongest candidate's timing reversed with run order. Neither study supplies a replacement for v89. The [verification and tool-input study](AGENT_ROUNDS.md) separates differences in selected width from acceptance within each width and measures follow-up costs using the same session.

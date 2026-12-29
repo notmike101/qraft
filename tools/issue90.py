@@ -117,6 +117,34 @@ SHA = "752a19449d7e6d515634864f03495de159fb75007a391e7411103999ca01b86b"
 REPORT = Path("profiles/v90-q8")
 
 
+def review_turns(log,lines):
+    stops = [dict(item.split("=") for item in line.split()) for line in lines if line.startswith("run=")]
+    reference = [r for r in read(B/"v89-trials.csv") if r["label"]=="agent89-cache-norm89"]
+    assert len(stops)==len(reference)==4
+    keys = ("seed","visible","eos","rounds","proposals","accepted","rollbacks","fallbacks","free")
+    ids = [r for r in lines if r.startswith("generated_ids ")]
+    assert len(ids)==len(stops)
+    root = Path("results/agent89-cache-norm89")
+    merged = log.read_bytes()
+    rendered = (root/"out.txt").read_bytes()
+    turns = []
+    first = 0
+    for i,(r,seq) in enumerate(zip(stops,ids,strict=True)):
+        answer = (root/f"answer-{i}.txt").read_bytes().replace(b"\n",b"\r\n")
+        assert answer and answer in rendered
+        last = merged.index((seq+"\r\n").encode(),first)
+        # The review writes its answer immediately after the occupancy record.
+        # Check both delimiters so extra bytes cannot pass as a substring.
+        prior = reference[i]
+        prefix = f"cached={prior['cached']} evaluated={prior['evaluated']}\r\n".encode()
+        suffix = f"tail_skips run={i} ".encode()
+        assert prefix+answer+suffix in merged[first:last]
+        first = last + len(seq)
+        turns.append(dict(**{k:r[k] for k in keys},output_ids_sha256=tokens(seq),
+                          answer_bytes=len(answer),answer_sha256=digest(answer)))
+    return turns
+
+
 def collect():
     assert CAP.with_suffix(".sha").read_text()==digest(EXE.read_bytes())==CAP_SHA
     assert json.loads(CAP.with_suffix(".args").read_bytes())==options()
@@ -129,25 +157,7 @@ def collect():
     assert "pack_norm=1" in lines and "q6_blocks=1" not in lines
     assert [r for r in lines if r.startswith("sampled ")]==[
         f"sampled token={pos} layer={l} n={n} m={m}" for _,_,pos,l,n,m in SAMPLES_ORDER]
-    stops = [dict(item.split("=") for item in line.split()) for line in lines if line.startswith("run=")]
-    reference = [r for r in read(B/"v89-trials.csv") if r["label"]=="agent89-cache-norm89"]
-    assert len(stops)==len(reference)==4
-    keys = ("seed","visible","eos","rounds","proposals","accepted","rollbacks","fallbacks","free")
-    ids = [r for r in lines if r.startswith("generated_ids ")]
-    assert len(ids)==len(stops)
-    root = Path("results/agent89-cache-norm89")
-    merged = CAP.with_suffix(".log").read_bytes()
-    rendered = (root/"out.txt").read_bytes()
-    turns = []
-    first = 0
-    for i,(r,seq) in enumerate(zip(stops,ids,strict=True)):
-        answer = (root/f"answer-{i}.txt").read_bytes().replace(b"\n",b"\r\n")
-        assert answer and answer in rendered
-        last = merged.index((seq+"\r\n").encode(),first)
-        assert answer in merged[first:last]
-        first = last + len(seq)
-        turns.append(dict(**{k:r[k] for k in keys},output_ids_sha256=tokens(seq),
-                          answer_bytes=len(answer),answer_sha256=digest(answer)))
+    turns = review_turns(CAP.with_suffix(".log"),lines)
     save("turns",turns)
     for suffix in (".log",".memcheck"):
         log = REPORT.with_suffix(suffix).read_bytes().decode(errors="replace")

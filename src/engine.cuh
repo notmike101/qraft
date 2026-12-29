@@ -39,6 +39,8 @@
 #include <map>
 #ifdef QRAFT_CAPTURE_Q8
 #include "../tests/capture_q8.cuh"
+#elif defined(QRAFT_CAPTURE_SELECTION)
+#include "../tests/capture_selection.cuh"
 #endif
 inline double now() {
     using namespace std::chrono;
@@ -1317,6 +1319,10 @@ struct Engine {
     }
 #ifdef QRAFT_CAPTURE_Q8
     capture_q8::Window probe;
+#elif defined(QRAFT_CAPTURE_SELECTION)
+    capture_selection::Window probe;
+#endif
+#if defined(QRAFT_CAPTURE_Q8) || defined(QRAFT_CAPTURE_SELECTION)
     bool observeWindow = false;
 #endif
     void attentionProjection(const Tensor &w, C input, F output, int b) {
@@ -1573,6 +1579,9 @@ struct Engine {
             attendTile<4><<<dim3(chunks, 4, b), 256, 0, s>>>(tokens, a.x, c, a.sel, partial, chunks);
         else
             attend<<<dim3(chunks, 16, b), 256, 0, s>>>(tokens, a.x, c, a.sel, partial, chunks);
+#ifdef QRAFT_CAPTURE_SELECTION
+        if (probe.layer>=0) probe.save(s,tokens,a.sel,b,l);
+#endif
         auto &out = get(n + "attn_output.weight");
         bool packed = packedOutput(out, b);
         F dst = packed ? reinterpret_cast<F>(prefill.verifyScratch) : a.z;
@@ -2376,9 +2385,11 @@ struct Engine {
             work = &halfWork;
 #ifdef QRAFT_CAPTURE_Q8
             probe.layer = observeWindow && !i && l<=15 ? l : -1;
+#elif defined(QRAFT_CAPTURE_SELECTION)
+            probe.layer = observeWindow && !i && l%4==3 ? l : -1;
 #endif
             layerInput(n,l,b,false);
-#ifdef QRAFT_CAPTURE_Q8
+#if defined(QRAFT_CAPTURE_Q8) || defined(QRAFT_CAPTURE_SELECTION)
             probe.layer = -1;
 #endif
         }
@@ -2620,7 +2631,7 @@ struct Engine {
                         for (int i = l; i < 40; i++)
                             layer(i, b);
                 };
-#ifdef QRAFT_CAPTURE_Q8
+#if defined(QRAFT_CAPTURE_Q8) || defined(QRAFT_CAPTURE_SELECTION)
                 // Observe one real window without capturing host I/O in a CUDA graph.
                 if (probe.request(pos,l,j,stop,parts)) {
                     probe.token = pos + j*b;

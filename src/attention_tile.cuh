@@ -98,12 +98,13 @@ __device__ __forceinline__ void fullSplit(C query, const half *kv, const int *id
 
 // Share the same gathered K/V vector across adjacent query heads. Keep
 // each dot, softmax and value accumulation in exactly the original order.
-template <int H, bool Gather = false, int Unroll = 8, int Fast = 0>
-__global__ void attendTile(const Input *in, C q, Cache c, const int *ids, F partial, int chunks) {
-    int h = blockIdx.y * H, t = blockIdx.z, n = in[t].pos + 1;
+template <int H, bool Gather, int Unroll, int Fast, typename Split>
+__device__ __forceinline__ void attentionGroup(const Input *in, C q, Cache c, const int *ids, F partial,
+                                                int chunks, int h, int t, Split split) {
+    int n = in[t].pos + 1;
     int end = min(512, n / 4) * 4 + n % 4;
     int i = threadIdx.x, l = i % 32, w = i / 32;
-    int start = blockIdx.x * 64;
+    int start = split * 64;
     if (start >= end)
         return;
     C query = q + t * 8192 + h * 512;
@@ -120,7 +121,7 @@ __global__ void attendTile(const Input *in, C q, Cache c, const int *ids, F part
         if (n > 2051 && start < 2048) {
             fullSplit<(Fast & 1) != 0, Unroll, (Fast & 2) != 0>(
                 query, c.kv + (h / 8) * 256, ids + t * 512 + start / 4,
-                partial + ((t * 16 + h) * chunks + blockIdx.x) * 258, chunks);
+                partial + ((t * 16 + h) * chunks + split) * 258, chunks);
             return;
         }
     }
@@ -186,11 +187,22 @@ __global__ void attendTile(const Input *in, C q, Cache c, const int *ids, F part
     }
 #pragma unroll
     for (int z = 0; z < H; z++) {
-        F out = partial + ((t * 16 + h + z) * chunks + blockIdx.x) * 258;
+        F out = partial + ((t * 16 + h + z) * chunks + split) * 258;
         out[i] = values[z];
         if (!i) {
             out[256] = peaks[z];
             out[257] = sums[z][0] + sums[z][1];
         }
     }
+}
+
+template <int H, bool Gather = false, int Unroll = 8, int Fast = 0>
+__global__ void attendTile(const Input *in, C q, Cache c, const int *ids, F partial, int chunks) {
+#ifdef QRAFT_SIGNED_SPLIT_PROBE
+    // Retain the first probe's different code generation for reproducibility.
+    int split = blockIdx.x;
+#else
+    unsigned split = blockIdx.x;
+#endif
+    attentionGroup<H,Gather,Unroll,Fast>(in,q,c,ids,partial,chunks,blockIdx.y*H,blockIdx.z,split);
 }
