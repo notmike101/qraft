@@ -147,6 +147,17 @@ The [v43 router and expert study](../docs/EXPERT_PANELS.md) includes [timings by
 The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v42-index.csv), [Nsight counters](v42-counters.txt), [saved-prefix results](v42-saved.txt), [verification widths](v42-widths.csv), [prefill segments](v42-prefill.csv), [round costs](v42-cost.txt) and [hardware samples](v42-host.txt). Use `python tools/check42.py` and `python tools/check42.py timing` to inspect both the isolated and integrated results without a GPU.
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
+## v109 routed down reduction
+
+[Method and results](../docs/ROUTE_FOLD.md) · [Frozen route inputs](#v86-through-v89-down-projections-and-residual-mixing)
+
+Build the standalone `fold_routes` target in `build/fold109` with the same Release SM 86 toolchain and checkpoint as the earlier grouped expert tests. Use a private copy of `results/v64-route.bin` with the routes SHA-256 from `v105-checks.csv`. Use an idle GPU. Keep raw captures and model data local. The existing export scripts require the original verified binaries. New builds need separate labels and verified hashes.
+
+1. Run `python tools/fold_routes.py`. Run `compute-sanitizer --tool memcheck --error-exitcode 61 build/fold109/fold_routes.exe 109 4` and repeat with 5. Save combined output as `results/v109-memcheck-<gate>.log`.
+2. Use Nsight Compute with `--profile-from-start off` and `--metrics` set to the comma-separated values of `tools/order92.py`'s `FIELDS`. Pass the same two argument pairs in separate processes. Keep all 48 kernels per report. Store each report, executable Get-FileHash JSON and argument string array under `profiles/v109-strip-<gate>` with extensions `.ncu-rep`, `.hash` and `.args`. Export `--page raw --csv --print-units base` to that path with suffix `-raw.csv`.
+3. Run the executable without a profiler, passing only seed 109, then only 110. Save stdout, stderr and Get-FileHash JSON as `results/v109-strip-<seed>` with extensions `.csv`, `.err` and `.hash`.
+4. Run `python tools/route109.py export` with those artifacts, or `python tools/route109.py` for offline verification of the published results.
+
 ## v108 packed recurrent inputs
 
 [Engine path](../docs/LANE_DELTA.md#v108-integration) · [Matched comparison](../docs/LANE_DELTA.md#paired-requests)

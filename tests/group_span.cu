@@ -123,6 +123,11 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
         stride_grid::down<D>(layout,list,index,a.down,act,base);
 #elif defined(STAGE_QUADS)
         compact_down::apply<D>(nullptr,list,index,a.down,act,base);
+#elif defined(FOLD_ROUTES)
+        if (layout)
+            compact_down::folded<D>(list,index,a.down,act,base);
+        else
+            compact_down::apply<D>(nullptr,list,index,a.down,act,base);
 #elif defined(FORMAT_DOWN)
         // Arm zero is v85 in every layer. The two alternatives are
         // disjoint by weight type, so one run measures each independently.

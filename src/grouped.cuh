@@ -156,10 +156,12 @@ __global__ void activateDown(const G *g, C gate, C up, float4 *dst) {
 // valid input address and never scatter, avoiding divergence in the dot.
 template <int T, int R, bool Header = false, int Width = Group, bool Scatter = false, int Minimum = 1,
           bool Short = false, bool Vector = false, int Packed = 0, int Shape=0, int Decode=0,
-          bool Zipped = false, bool Pair = false, int Threads = 128, class G = Groups, bool Indexed = false>
+          bool Zipped = false, bool Pair = false, int Threads = 128, class G = Groups, bool Indexed = false,
+          bool FoldRoutes = false>
 __device__ __forceinline__ void expertProduct(const G *g, B weights, C x, F y, int n, int m,
                                                int bytes, bool down, unsigned index = 0) {
     static_assert(!Indexed || Pair);
+    static_assert(!FoldRoutes || (Indexed && Zipped && R==4 && Width==16 && Scatter));
     static_assert(Packed == 0 || (Packed == 3 && T == Q6K) || (Header && T != Q6K && (Packed == 1 || Packed == 2)));
     if constexpr (Shape) {
         static_assert(Shape==512 || Shape==2048);
@@ -285,7 +287,11 @@ __device__ __forceinline__ void expertProduct(const G *g, B weights, C x, F y, i
                 static_assert(!Vector && Shape == 512 && (Width == (Short ? 4 : 8) || Pair));
 #pragma unroll
                 for (int p = 0; p < Width / 4; ++p) {
+                    // Exchange the two float4 groups inside each eight-route tile
+                    // in the upper half warp. No producer or list permutation.
                     int group = Short ? LongDownRows + tileIndex : 2 * tileIndex + p;
+                    if constexpr (FoldRoutes)
+                        group ^= lane >> 4;
                     float4 a4 = reinterpret_cast<const float4 *>(x)[group * 512 + k + 32 * j + lane];
                     inputs[4*p] = a4.x;
                     inputs[4*p+1] = a4.y;
@@ -322,7 +328,19 @@ __device__ __forceinline__ void expertProduct(const G *g, B weights, C x, F y, i
 #pragma unroll
             for (int j = 0; j < 32; ++j)
                 partial[j] = sums[j % R][base + j / R];
-            float z = reduceScatter<16>(partial, lane);
+            float z;
+            if constexpr (FoldRoutes) {
+                // The upper register from lane ^ 16 now holds the matching route.
+                // Keep the lower lane's term first, as in reduceScatter.
+#pragma unroll
+                for (int j=0;j<16;j++) {
+                    float peer = __shfl_xor_sync(0xffffffff,partial[j+16],16);
+                    partial[j] = (lane & 16) ? peer + partial[j] : partial[j] + peer;
+                }
+                z = reduceScatter<8>(partial,lane);
+            } else {
+                z = reduceScatter<16>(partial,lane);
+            }
             int i = base + lane / R;
             if (i < tile.size) {
                 int id = g->rows[tile.expert][tile.offset + i];
