@@ -1,9 +1,6 @@
 // Replay private QSA selections with deterministic numeric inputs. The
 // prefill combine and production tile body stay identical for all arms.
 #include "../src/engine.cuh"
-#ifdef QRAFT_VALUE_QUADS
-#include "value_quads.cuh"
-#endif
 #include "balanced_order.cuh"
 #include <cuda_profiler_api.h>
 #include <fstream>

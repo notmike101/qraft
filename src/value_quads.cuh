@@ -1,6 +1,6 @@
 #pragma once
 
-// Replay only. Every query has a full sparse selection.
+// Arm 0 is the full verifier path. Arms 1-3 replay sparse selections only.
 namespace value_quads {
 template<int Arm>
 __global__ void quadValues(const Input *in, C q, Cache c, const int *ids, F partial) {
@@ -10,6 +10,19 @@ __global__ void quadValues(const Input *in, C q, Cache c, const int *ids, F part
         attentionGroup<4,false,16,1>(in,q,c,ids,partial,chunks,h,t,32u);
         return;
     }
+    if constexpr (Arm==0) {
+        // One query position per block. Keep all threads on the same
+        // barriers, including the case of a partially populated split.
+        if (in[t].pos<2051) {
+#pragma unroll 1
+            for (unsigned k=0;k<4;++k) {
+                attentionGroup<4,false,16,1>(in,q,c,ids,partial,chunks,h,t,4*blockIdx.x+k);
+                __syncthreads();
+            }
+            return;
+        }
+    }
+    constexpr bool contiguous = Arm==0 || Arm==2;
     // Four independent teams of two warps. Each warp scores 32 keys
     // for all four heads and normalizes two heads after the barrier.
     int team = threadIdx.x/64, i = threadIdx.x%64, lane = i%32, warp = i/32;
@@ -20,10 +33,9 @@ __global__ void quadValues(const Input *in, C q, Cache c, const int *ids, F part
     F out = partial + ((t*16+h)*chunks+split)*258;
     __shared__ float scores[4][4][68];
     auto &p = scores[team];
-    constexpr int groups = 1;
 #pragma unroll
-    for (int step=0;step<4;step+=groups) {
-        float dots[groups][32] = {};
+    for (int step=0;step<4;++step) {
+        float dots[32] = {};
 #pragma unroll
         for (int r=0;r<8;++r) {
             float a[4];
@@ -31,20 +43,15 @@ __global__ void quadValues(const Input *in, C q, Cache c, const int *ids, F part
             for (int z=0;z<4;++z)
                 a[z] = query[z*512+32*r+lane];
 #pragma unroll
-            for (int g=0;g<groups;++g) {
+            for (int j=0;j<8;++j) {
+                int row = list[8*warp+2*step+j/4];
+                float k = __half2float(kv[row*4096+(j%4)*1024+32*r+lane]);
 #pragma unroll
-                for (int j=0;j<8;++j) {
-                    int row = list[8*warp+2*(step+g)+j/4];
-                    float k = __half2float(kv[row*4096+(j%4)*1024+32*r+lane]);
-#pragma unroll
-                    for (int z=0;z<4;++z)
-                        dots[g][8*z+j] += a[z]*k;
-                }
+                for (int z=0;z<4;++z)
+                    dots[8*z+j] += a[z]*k;
             }
         }
-#pragma unroll
-        for (int g=0;g<groups;++g)
-            p[lane/8][warp*32+(step+g)*8+lane%8] = reduceScatter<16>(dots[g],lane)*.0625f;
+        p[lane/8][warp*32+step*8+lane%8] = reduceScatter<16>(dots,lane)*.0625f;
     }
     __syncthreads();
 #pragma unroll
@@ -77,7 +84,7 @@ __global__ void quadValues(const Input *in, C q, Cache c, const int *ids, F part
         for (int j=0;j<4;++j) {
             const half *row = base + j*1024;
             float2 x[2];
-            if constexpr (Arm==2) {
+            if constexpr (contiguous) {
                 auto pairs = reinterpret_cast<const half2 *>(row);
                 x[0] = __half22float2(pairs[i]);
                 x[1] = __half22float2(pairs[i+64]);
@@ -101,8 +108,8 @@ __global__ void quadValues(const Input *in, C q, Cache c, const int *ids, F part
 #pragma unroll
     for (int z=0;z<4;++z) {
         auto dst = reinterpret_cast<float2 *>(out+z*chunks*258);
-        dst[Arm==2 ? i : 2*i] = v[z][0];
-        dst[Arm==2 ? i+64 : 2*i+1] = v[z][1];
+        dst[contiguous ? i : 2*i] = v[z][0];
+        dst[contiguous ? i+64 : 2*i+1] = v[z][1];
     }
 }
 

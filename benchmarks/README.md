@@ -147,6 +147,30 @@ The [v43 router and expert study](../docs/EXPERT_PANELS.md) includes [timings by
 The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v42-index.csv), [Nsight counters](v42-counters.txt), [saved-prefix results](v42-saved.txt), [verification widths](v42-widths.csv), [prefill segments](v42-prefill.csv), [round costs](v42-cost.txt) and [hardware samples](v42-host.txt). Use `python tools/check42.py` and `python tools/check42.py timing` to inspect both the isolated and integrated results without a GPU.
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
+## v132 and v133 four value components
+
+[Measurements](../docs/VALUE_QUADS.md) · [Replay kernel](../src/value_quads.cuh) · [Full profile](../tools/session133.py) · [Run order](../tools/trials133.py)
+
+The following commands read the saved evidence offline. Leave Python assertions enabled.
+
+```powershell
+python tools/tiles94.py
+python tools/edges131.py 133
+python tools/isa133.py
+python tools/session133.py
+python tools/trials133.py
+python tools/sweep121.py 133
+python tools/request_pairs.py 133
+python tools/goal_budget.py --latest
+```
+
+For a fresh run follow the v130–131 procedure below in separate working paths. Export scripts pin the original binary hashes and require local archives. Preserve the same workload, safety floors and one GPU job at a time.
+
+1. In `build/quads132` build `value_quads` at commit `b3d936c` with the v93 selections. The reference now runs v131's full paired kernel. Use seeds 132 and 133, `132 memcheck` and `132 profile` in place of the v130 invocations. Use the `v132-tiles` prefix for the timing and profiler artifacts and `results/v132-memcheck.log` for the sanitizer output. Run `python tools/tiles94.py export 132` to check reference disassembly, invocation order, full coverage and [per-case times](v132-tiles.csv).
+2. For v133 build `spec150` and `edge_quads` in `build/quads133`. Run `edge_quads.exe` with seeds 133 and 134, then compute-sanitizer memcheck with `133 --boundaries`. Use `v133-edge-<seed>` and `v133-memcheck.log` under results. Run `python tools/edges131.py 133 export` and `python tools/isa133.py export`.
+3. Capture one instrumented four-turn review with `python tools/session133.py capture`. Run `python tools/session133.py export` and `python tools/sweep121.py 133 trace`. Use the [v131 profile](v131-sweeps.csv) for the split, graph and copy comparison.
+4. Preview `./tools/paired99.ps1 -Version 133` and run `-Step 1` through `-Step 8` in order, checking each result before continuing. Both arms use `--pair-values` on the v133 executable. Only the candidate adds `--quad-values`. Run `python tools/trials133.py export` to preserve all [requests](v133-trials.csv), [clock windows](v133-power.csv) and [per-width rounds](v133-rounds.csv).
+
 ## v130 and v131 paired attention values
 
 [Evidence and design](../docs/VALUE_PAIRS.md) · [Probe](../tools/tiles94.py) · [Timeline](../tools/session131.py) · [Requests](../tools/trials131.py)

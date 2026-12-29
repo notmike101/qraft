@@ -288,6 +288,7 @@ def main():
     p.add_argument("--inject-mixer", action="store_true")
     p.add_argument("--triple-gate", action="store_true")
     p.add_argument("--pair-values", action="store_true")
+    p.add_argument("--quad-values", action="store_true")
     p.add_argument("--retire-prefill", action="store_true")
     p.add_argument("--q8-pairs", action="store_true")
     p.add_argument("--group-delta", action="store_true")
@@ -356,6 +357,8 @@ def main():
         p.error("--prompt-taps needs --group-delta")
     if a.lane_delta and not a.prompt_taps:
         p.error("--lane-delta needs --prompt-taps")
+    if a.quad_values and not a.pair_values:
+        p.error("--quad-values requires --pair-values")
     if a.triple_gate and (not a.quad_gate or a.fold_q6):
         p.error("--triple-gate requires --quad-gate without --fold-q6")
     if a.inject_mixer and not a.fold_mixer:
@@ -480,6 +483,8 @@ def main():
         opts.append("--inject-mixer")
     if a.pair_values:
         opts.append("--pair-values")
+    if a.quad_values:
+        opts.append("--quad-values")
     if a.triple_gate:
         opts.append("--triple-gate")
     if a.q8_pairs:

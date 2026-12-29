@@ -4,7 +4,7 @@ import csv
 import json
 import sys
 
-from isa131 import save
+from tiles94 import save
 from opening58 import B, digest, read
 
 
@@ -16,23 +16,23 @@ def expected():
             yield end-n+1,n
 
 
-def export():
+def export(version=131):
     data = []
-    for seed in (131,132):
-        src = Path(f"results/v131-edge-{seed}.csv")
+    for seed in (version,version+1):
+        src = Path(f"results/v{version}-edge-{seed}.csv")
         assert digest(src.read_bytes())==json.loads(src.with_suffix(".hash").read_bytes())["Hash"].lower()
         assert not src.with_suffix(".err").read_bytes()
         data.extend(read(src))
-    log = Path("results/v131-memcheck.log").read_text().splitlines()
+    log = Path(f"results/v{version}-memcheck.log").read_text().splitlines()
     assert log[0].endswith("COMPUTE-SANITIZER") and log[-1].endswith("ERROR SUMMARY: 0 errors")
     data.extend(csv.DictReader(log[1:-1]))
-    save("edges",data)
+    save(version,"edges",data)
 
 
-def check():
-    cases = [(seed,f,n) for seed in (131,132) for f,n in expected()]
-    cases.extend([(131,2051,3),(131,262141,4)])
-    for (seed,first,n),r in zip(cases,read(B/"v131-edges.csv"),strict=True):
+def check(version=131):
+    cases = [(seed,f,n) for seed in (version,version+1) for f,n in expected()]
+    cases.extend([(version,2051,3),(version,262141,4)])
+    for (seed,first,n),r in zip(cases,read(B/f"v{version}-edges.csv"),strict=True):
         assert (seed,first,n)==tuple(int(r[k]) for k in ("seed","first","batch"))
         splits = sum((4*min(512,i//4)+i%4+63)//64 for i in range(first,first+n))
         assert int(r["partial_floats"])==splits*16*258 and int(r["output_floats"])==4*4096*n
@@ -40,8 +40,9 @@ def check():
 
 
 if __name__=="__main__":
-    if not __debug__ or sys.argv[1:] not in ([],["export"]):
-        raise SystemExit("Enable assertions. Optional: export from original logs.")
-    if sys.argv[1:]:
-        export()
-    check()
+    if not __debug__ or sys.argv[1:] not in ([],["export"],["133"],["133","export"]):
+        raise SystemExit("Use [133] [export] with assertions enabled.")
+    version = 133 if "133" in sys.argv else 131
+    if "export" in sys.argv:
+        export(version)
+    check(version)

@@ -49,26 +49,31 @@ def export():
 
 
 def check():
-    check_trace(131,117,BINARY,fused=True,schedule=plan,batch=1536,compact_down=True,quad_gate=True)
-    timeline71.check(VERSIONS,131)
-    check_products(131)
-    for a,b in zip(read(B/"v117-sweeps.csv"),read(B/"v131-sweeps.csv"),strict=True):
+    compare_profiles(117,131,BINARY,VERSIONS,("attendTile",33),("pairedValues",17))
+
+
+def compare_profiles(previous,version,binary,versions,control,candidate_shape):
+    check_trace(version,previous,binary,fused=True,schedule=plan,batch=1536,compact_down=True,quad_gate=True)
+    timeline71.check(versions,version)
+    check_products(version)
+    for a,b in zip(read(B/f"v{previous}-sweeps.csv"),read(B/f"v{version}-sweeps.csv"),strict=True):
         assert all(a[k]==b[k] for k in ("start_token","chunks","d2d_copies","h2d_copies","h2d_bytes","d2d_bytes"))
         assert a["calls"]==b["calls"]
-    for version,name,other in ((117,"attendTile","pairedValues"),(131,"pairedValues","attendTile")):
-        counts = read(B/f"v{version}-shapes.csv")
-        assert not any(r["kernel"]==other for r in counts)
+    for series,(name,x) in ((previous,control),(version,candidate_shape)):
+        counts = read(B/f"v{series}-shapes.csv")
+        alternatives = {"attendTile","pairedValues","quadValues"}-{name}
+        assert not any(r["kernel"] in alternatives for r in counts)
         launches = [r for r in counts if r["kernel"]==name]
         assert sum(int(r["calls"]) for r in launches)==7510
         assert all([int(r[k]) for k in ("grid_x","grid_y","grid_z","block_x")]==
-                   [33 if version==117 else 17,4,256,256] for r in launches)
+                   [x,4,256,256] for r in launches)
         assert sum(int(r["calls"]) for r in counts if r["kernel"]=="combine")==7510
-    reference = read(B/"v131-attention.csv")
-    candidate = [r for r in read(B/"v131-periods.csv") if r["kernel"] in ("pairedValues","combine")]
+    reference = read(B/f"v{version}-attention.csv")
+    candidate = [r for r in read(B/f"v{version}-periods.csv") if r["kernel"] in (candidate_shape[0],"combine")]
     assert len(reference)==6
     for a,b in zip(reference,candidate,strict=True):
         assert a["phase"]==b["phase"] and (a["kernel"],b["kernel"]) in (
-            ("attendTile","pairedValues"),("combine","combine"))
+            (control[0],candidate_shape[0]),("combine","combine"))
         for r in (a,b):
             assert int(r["calls"])>0 and 0<int(r["p10_ns"])<=float(r["median_ns"])<=int(r["p90_ns"])
         print(a["phase"],a["kernel"],"median us",float(a["median_ns"])/1000,float(b["median_ns"])/1000)

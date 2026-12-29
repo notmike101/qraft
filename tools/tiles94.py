@@ -127,7 +127,11 @@ def compare(v):
     exe,binary = SERIES[v]
     assert digest(exe.read_bytes())==binary
     marker = probe_name(v)+"ILi"
-    names = sorted(n for n in functions(exe) if n in reference(v) or marker in n)
+    # An integrated build also contains arm 0 of the new kernel. It is
+    # never launched by this probe. Keep only the measured specializations.
+    control = reference(v)
+    variants = tuple(f"{marker}{w}E" for w in widths(v)[1:])
+    names = sorted(n for n in functions(exe) if n in control or any(tag in n for tag in variants))
     for name,(count,sha) in sorted(instructions(exe,names).items()):
         yield dict(symbol=name,count=count,sha256=sha)
 

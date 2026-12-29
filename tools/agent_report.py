@@ -164,6 +164,7 @@ def summary(name, *, persist=True):
                   fold_q6="--fold-q6" in meta["args"],
                   fold_mixer="--fold-mixer" in meta["args"],
                   inject_mixer="--inject-mixer" in meta["args"],
+                  quad_values="--quad-values" in meta["args"],
                   pair_values="--pair-values" in meta["args"],
                   triple_gate="--triple-gate" in meta["args"],
                   retire_prefill="--retire-prefill" in meta["args"],

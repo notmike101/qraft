@@ -131,7 +131,7 @@ int main(int argc, char **argv) try {
     bool tripleGate = false;
     bool promptTaps = false, laneDelta = false, foldQ6 = false, foldMixer = false, injectMixer = false;
     bool pairRoutes = false, routeWindow = false, fourChunks = false, groupDelta = false, eightHeads = false;
-    bool pairValues = false;
+    bool pairValues = false, quadValues = false;
     bool residualQ8 = false, narrowQ8 = false, foldQ8 = false;
     bool tailSkip = false, wideQ4 = false, zipQ8 = false, zipDown = false, q8Pairs = false, fusedPanel = false;
     bool shapeQ8 = false, packMix = false, packOutput = false, warpCombine = false;
@@ -193,6 +193,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--min-free-ram-mib" && i + 1 < argc) {
             budget.hostFloor(argv[++i]);
+            continue;
+        }
+        if (s == "--quad-values") {
+            quadValues = true;
             continue;
         }
         if (s == "--pair-values") {
@@ -983,6 +987,10 @@ int main(int argc, char **argv) try {
     require(!eightHeads || fastAttention, "eight query heads need --fast-attn");
     require(!pairValues || (fresh && fastAttention && !eightHeads && e.chunks==33),
             "paired values need fresh long-context fast attention without eight heads");
+    require(!quadValues || pairValues, "four-component values require --pair-values");
+    e.quadValues = quadValues;
+    if (quadValues)
+        fprintf(stderr, "quad_values=1\n");
     e.pairValues = pairValues;
     if (pairValues)
         fprintf(stderr, "pair_values=1\n");

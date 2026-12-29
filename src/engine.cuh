@@ -1,6 +1,7 @@
 #pragma once
 #include "qsa.cuh"
 #include "value_pairs.cuh"
+#include "value_quads.cuh"
 #include "index_panel.cuh"
 #include "launch_clock.h"
 #include "page_filter.cuh"
@@ -647,7 +648,8 @@ struct Engine {
     }
     bool wide = false, regSelect = false, warmMixer = false, queryReuse = false;
     bool directKernels = false;
-    bool tileKV = false, fastAttention = false, hcVectors = false, eightHeads = false, pairValues = false;
+    bool tileKV = false, fastAttention = false, hcVectors = false, eightHeads = false;
+    bool pairValues = false, quadValues = false;
     bool fusedHc = false, fusedExperts = false;
     bool blockSelect = false, sweepMode = false, bankMode = false, decoding = false;
     F verifyOutput = nullptr;
@@ -1643,9 +1645,12 @@ struct Engine {
             CHECK(cudaStreamWaitEvent(s, selectionReady));
         else if (overlap)
             CHECK(cudaStreamWaitEvent(s, joinEvent));
-        if (tileKV && fastAttention && pairValues && !decoding && chunks==33)
-            value_pairs::launch<0>(tokens,a.x,c,a.sel,partial,b,s);
-        else if (tileKV && fastAttention && eightHeads)
+        if (tileKV && fastAttention && pairValues && !decoding && chunks==33) {
+            if (quadValues)
+                value_quads::launch<0>(tokens, a.x, c, a.sel, partial, b, s);
+            else
+                value_pairs::launch<0>(tokens, a.x, c, a.sel, partial, b, s);
+        } else if (tileKV && fastAttention && eightHeads)
             attendTile<8, false, 4, 4>
                 <<<dim3(chunks, 2, b), 256, 0, s>>>(tokens, a.x, c, a.sel, partial, chunks);
         else if (tileKV && fastAttention)
