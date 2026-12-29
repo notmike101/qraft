@@ -1,12 +1,17 @@
-param([Parameter(Mandatory)][string]$Label)
+param([Parameter(Mandatory)][string]$Label, [ValidateSet(99,103)][int]$Version=99)
 $ErrorActionPreference = 'Stop'
-$dest = "results/v99-loaded-$Label.json"
+$dest = "results/v$Version-loaded-$Label.json"
 $record = "results/$Label/identity.json"
 $expected = (Import-Csv benchmarks/v58-artifacts.csv).file[-5..-1]
 $deadline = (Get-Date).AddMinutes(4)
 while ((Get-Date) -lt $deadline) {
     if (Test-Path -LiteralPath $record) {
-        $meta = Get-Content -Raw -LiteralPath $record | ConvertFrom-Json
+        # The launcher may still be writing the initial identity.
+        try { $meta = Get-Content -Raw -LiteralPath $record | ConvertFrom-Json }
+        catch {
+            Start-Sleep -Milliseconds 500
+            continue
+        }
         if ($meta.pid) {
             $live = Get-Process -Id $meta.pid
             if ($live.Path -ne (Resolve-Path $meta.args[0]).Path) { throw "Wrong process for $Label" }

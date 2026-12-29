@@ -126,7 +126,7 @@ int main(int argc, char **argv) try {
     bool profile = false, adaptive = false, split = false, vectorHead = false, phase = false, rank = false;
     string promptText, promptTrace, auditPath, drawPath, choicePath, pagePath, session;
     int Prefix = 150000, Reserve = 512, suffix = 512;
-    bool leanReserve = false, q6Blocks = false, packNorm = false, quadIndex = false;
+    bool leanReserve = false, q6Blocks = false, packNorm = false, quadIndex = false, prefillSelect = false;
     bool retirePrefill = false, sixChunks = false, drainSweep = false, compactDown = false, quadGate = false;
     bool pairRoutes = false, routeWindow = false, fourChunks = false, groupDelta = false, eightHeads = false;
     bool residualQ8 = false, narrowQ8 = false, foldQ8 = false;
@@ -362,6 +362,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--panel-down") {
             downPanels = true;
+            continue;
+        }
+        if (s == "--prefill-select") {
+            prefillSelect = true;
             continue;
         }
         if (s == "--quad-index") {
@@ -767,6 +771,7 @@ int main(int argc, char **argv) try {
     if (downPanels)
         fprintf(stderr, "panel_down=1\n");
     require(!quadIndex || (fresh && scorePanel), "quad index requires fresh prefill and score panel");
+    require(!prefillSelect || (fresh && scorePanel), "parallel selection requires fresh prefill and score panel");
     e.quadIndex = quadIndex;
     if (quadIndex)
         fprintf(stderr, "quad_index=1\n");
@@ -998,6 +1003,10 @@ int main(int argc, char **argv) try {
     }
     if (fresh) {
         e.hostWorkers = team.get();
+        if (prefillSelect) {
+            e.enablePrefillSelector();
+            fprintf(stderr, "prefill_select=1\n");
+        }
         e.hostOverlap = budget.overlap;
         e.warpSelect = e.sweepMode = e.groupedMode = e.pipeline = true;
         e.enableOverlap();

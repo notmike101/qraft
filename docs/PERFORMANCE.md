@@ -2,7 +2,9 @@
 
 [Recorded rates](../README.md#benchmarks) · [Protocol and raw data](../benchmarks/README.md) · [Architecture](ARCHITECTURE.md) · [Paired warp test](PAIRED_WARPS.md)
 
-[v99 paired tests](INDEX_REUSE.md#v99-paired-requests) averaged 120.304 s for 150K and 159.330 s on the review. The same executable with the flag off averaged 120.900 s and 161.181 s. The fixed result improved in both orders. One review pair lost and the other included CPU file hashing. Keep the four-key scorer opt-in. All 40 replies matched. v57 remains qualified. The [next experiments](WEIGHT_AND_GRID.md) test pre-converting Q8 data and reducing unused routed grid blocks.
+[v99 paired tests](INDEX_REUSE.md#v99-paired-requests) averaged 120.304 s for 150K and 159.330 s on the review. The same executable with the flag off averaged 120.900 s and 161.181 s. The fixed result improved in both orders. One review pair lost and the other included CPU file hashing. Keep the four-key scorer opt-in. All 40 replies matched. v57 remains qualified. [Expanding Q8 weights and shrinking routed grids](WEIGHT_AND_GRID.md) both regressed.
+
+The [v103 selector](QUERY_JOIN.md#paired-requests) cut 0.353 s from the profiled score-to-attention path. In eight independent unprofiled starts, it saved 0.227 s at 150K and averaged 159.361 s on the review. One review order regressed by 0.476 s. All 40 replies matched. The candidate passed fixed generation gates and missed both agent gates. Keep the selector opt-in.
 
 [v93 through v96](QUERY_LOCALITY.md) measured real sparse selection overlap and tested six group sizes. At 16 queries the median time changed by −0.007% and the sign reversed by run order. Larger groups regressed despite lower DRAM reads. No new executable advanced to request qualification.
 

@@ -14,6 +14,8 @@ On the measured system, v57 streamed **316.32 visible tokens/s** on a fixed 150,
 
 ### Next performance goal
 
+The [v103 parallel selector](docs/QUERY_JOIN.md#paired-requests) cut 150K prefill by 0.23 s on average, to **121.12 s**. The 192,574-token review averaged **159.36 s** and lost time in one order. Fixed generation reached **317.59 tok/s** pooled with all 12 replies above 300. The review streamed at **193.58 tok/s**, or **149.83 tok/s** on follow-ups including waits. The switch remains experimental.
+
 The [v99 paired tests](docs/INDEX_REUSE.md#v99-paired-requests) used two full starts per setting and workload. With four-key scoring, fresh prefill averaged **120.30 s at 150K** and **159.33 s at 192,574 tokens**. Fixed generation reached **318.72 tok/s** with all twelve replies over 300. The review streamed at **193.28 tok/s** and follow-ups including waits reached **149.60 tok/s**. The fixed timing improvement repeated. The review result changed sign across run orders, so `--quad-index` stays opt-in and v57 remains qualified.
 
 The [restart objective](docs/PERFORMANCE_GOAL.md#restart-objective) tracks the remaining gaps. Run `python tools/goal_budget.py` for the targets and `python tools/request_pairs.py` to compare all eight starts. Read the [latest Q8 and expert grid study](docs/WEIGHT_AND_GRID.md) and the [agent breakdown](docs/AGENT_ROUNDS.md) before planning a new experiment.

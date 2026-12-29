@@ -608,6 +608,16 @@ struct Engine {
         CHECK(cudaEventCreateWithFlags(&forkEvent, cudaEventDisableTiming));
         CHECK(cudaEventCreateWithFlags(&joinEvent, cudaEventDisableTiming));
     }
+    // During prefill, side and its events belong to the next layer's
+    // transfer. Use an independent fork for selection inside each graph.
+    cudaStream_t prefillSelector = nullptr;
+    cudaEvent_t scoresReady = nullptr, selectionReady = nullptr;
+    void enablePrefillSelector() {
+        require(!prefillSelector, "prefill selector already enabled");
+        CHECK(cudaStreamCreateWithFlags(&prefillSelector, cudaStreamNonBlocking));
+        CHECK(cudaEventCreateWithFlags(&scoresReady, cudaEventDisableTiming));
+        CHECK(cudaEventCreateWithFlags(&selectionReady, cudaEventDisableTiming));
+    }
     std::map<int, cudaGraphExec_t> graphs;
     bool graph, warpSelect = false, groupedMode = false, variant = false;
     string traceDir;
@@ -1102,6 +1112,12 @@ struct Engine {
     ~Engine() {
         for (auto kv : graphs)
             cudaGraphExecDestroy(kv.second);
+        if (prefillSelector)
+            cudaStreamDestroy(prefillSelector);
+        if (scoresReady)
+            cudaEventDestroy(scoresReady);
+        if (selectionReady)
+            cudaEventDestroy(selectionReady);
         if (side)
             cudaStreamDestroy(side);
         if (measureStart)
@@ -1436,6 +1452,7 @@ struct Engine {
         // independent Q/K/V projections. Join before any selected ID is read.
         bool multi = blockOverlap && verifyOutput && decoding && b >= 2 && b <= 8;
         bool overlap = side && (b == 1 || multi) && cap >= 2052 && blockSelect;
+        bool selectPrompt = prefillSelector && !decoding && b == 256 && blockSelect && cap >= 2052;
         {
             Range range("QSA indexing");
             bool joint = special && decoding && b == 1 && cap >= 2052 &&
@@ -1492,7 +1509,13 @@ struct Engine {
                 else
                     score<<<dim3(std::min(1024, (stride + 3) / 4), b), 128, 0, s>>>(tokens, a.iq, c, scores,
                                                                                     stride);
-                if (overlap) {
+                if (selectPrompt) {
+                    // Q/K/V and rope neither read the selected IDs nor write scores.
+                    CHECK(cudaEventRecord(scoresReady, s));
+                    CHECK(cudaStreamWaitEvent(prefillSelector, scoresReady));
+                    parallelSelect<<<b, 512, 0, prefillSelector>>>(tokens, scores, stride, a.sel);
+                    CHECK(cudaEventRecord(selectionReady, prefillSelector));
+                } else if (overlap) {
                     CHECK(cudaEventRecord(forkEvent, s));
                     CHECK(cudaStreamWaitEvent(side, forkEvent));
                     // Grouped prefill scratch is idle during verification. Join the
@@ -1530,7 +1553,8 @@ struct Engine {
                     selectBlocks<<<b, 256, 0, s>>>(tokens, scores, stride, a.sel, warpSelect);
 #ifdef QRAFT_CAPTURE_INDEX
                 if (probe.layer>=0 && (probe.layer==3 || probe.layer==19 || probe.layer==39)) {
-                    require(!overlap && blockSelect && scorePanel && groupScores,"unexpected index dispatch");
+                    require(!overlap && !selectPrompt && blockSelect && scorePanel && groupScores,
+                            "unexpected index dispatch");
                     probe.index(s,tokens,a.iq,c.index,scores,a.sel,stride,b,l);
                 }
 #endif
@@ -1574,7 +1598,9 @@ struct Engine {
         }
         rope<<<dim3(18, b), 256, 0, s>>>(tokens, a.x, a.k, a.v, get(n + "attn_q_norm.weight").fp(),
                                          get(n + "attn_k_norm.weight").fp(), c);
-        if (overlap)
+        if (selectPrompt)
+            CHECK(cudaStreamWaitEvent(s, selectionReady));
+        else if (overlap)
             CHECK(cudaStreamWaitEvent(s, joinEvent));
         if (tileKV && fastAttention && eightHeads)
             attendTile<8, false, 4, 4>

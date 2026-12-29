@@ -174,6 +174,8 @@ For [v97–99](docs/INDEX_REUSE.md), check `python tools/index98.py`, `python to
 
 For [v100 and v101](docs/WEIGHT_AND_GRID.md), check `python tools/reuse97.py`, `python tools/padding101.py` and `python tools/stride101.py`. Include conversion time and scratch for expanded weights. Keep grid dimensions independent of list capacity. Require full coverage of every list entry, exact ranked scatter, guards, synthetic skew and both timing orders.
 
+For [v102–103](docs/QUERY_JOIN.md), run `python tools/join102.py`, `python tools/isa103.py`, `python tools/session103.py`, `python tools/joint103.py`, `python tools/trials103.py` and `python tools/request_pairs.py 103`. Use the [versioned launcher](benchmarks/README.md#v103-parallel-prefill-selection) with fresh labels for new comparisons. Keep the selector stream independent from next-layer transfers. Check the score-to-attention interval, including contention. Leave `--prefill-select` opt-in.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

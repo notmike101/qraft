@@ -280,6 +280,7 @@ def main():
     p.add_argument("--q6-blocks", action="store_true")
     p.add_argument("--pack-norm", action="store_true")
     p.add_argument("--quad-index", action="store_true")
+    p.add_argument("--prefill-select", action="store_true")
     p.add_argument("--retire-prefill", action="store_true")
     p.add_argument("--q8-pairs", action="store_true")
     p.add_argument("--group-delta", action="store_true")
@@ -342,6 +343,8 @@ def main():
             p.error(f"--min-free-{label}-mib must be in [{minimum},1048576]")
     if a.quad_index and not a.score_panel:
         p.error("--quad-index needs --score-panel")
+    if a.prefill_select and not a.score_panel:
+        p.error("--prefill-select needs --score-panel")
     if a.pack_norm and (not a.residual_q8 or a.fold_q8):
         p.error("--pack-norm needs --residual-q8 without --fold-q8")
     if a.q6_blocks and not a.quad_gate:
@@ -444,6 +447,8 @@ def main():
         opts.append("--pack-norm")
     if a.quad_index:
         opts.append("--quad-index")
+    if a.prefill_select:
+        opts.append("--prefill-select")
     if a.q8_pairs:
         opts.append("--q8-pairs")
     if a.min_free_vram_mib is not None:

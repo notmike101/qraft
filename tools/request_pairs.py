@@ -84,7 +84,10 @@ def summarize(series):
 
 
 if __name__=="__main__":
-    if not __debug__ or len(sys.argv)!=1:
-        raise SystemExit("Enable assertions and supply no arguments")
-    from trials99 import PAIRS
+    if not __debug__ or sys.argv[1:] not in ([],["99"],["103"]):
+        raise SystemExit("Enable assertions and optionally select 99 or 103")
+    if sys.argv[1:]==["103"]:
+        from trials103 import PAIRS
+    else:
+        from trials99 import PAIRS
     summarize(PAIRS)

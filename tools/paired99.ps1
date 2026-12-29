@@ -1,17 +1,19 @@
 # No launch without an explicit step. Preserve completed runs and partial evidence.
-param([ValidateRange(0,8)][int]$Step = 0)
+param([ValidateRange(0,8)][int]$Step = 0, [ValidateSet(99,103)][int]$Version = 99)
 $ErrorActionPreference = 'Stop'
 Push-Location "$PSScriptRoot\.."
 $oldClock = $env:QRAFT_CLOCK_LOG
 $oldExe = $env:QWEN_EXE
 try {
-    $plan = python -c "import sys,json;sys.path.insert(0,'tools');from trials99 import RUNS;print(json.dumps(RUNS))"
+    $exe = if ($Version -eq 103) { 'build/select103/spec150.exe' } else { 'build/quad99/spec150.exe' }
+    $flag = if ($Version -eq 103) { '--prefill-select' } else { '--quad-index' }
+    $plan = python -c "import sys,json;sys.path.insert(0,'tools');from trials$Version import RUNS;print(json.dumps(RUNS))"
     if ($LASTEXITCODE) { throw 'Cannot read the trial order' }
     $runs = $plan | ConvertFrom-Json
     if (!$Step) {
         for ($i = 0; $i -lt $runs.Count; $i++) {
             $label = $runs[$i][0]
-            [pscustomobject]@{Step=$i+1; Label=$label; QuadIndex=$runs[$i][2]; Existing=(Test-Path "results/$label")}
+            [pscustomobject]@{Step=$i+1; Label=$label; Flag=$flag; Enabled=$runs[$i][2]; Existing=(Test-Path "results/$label")}
         }
         return
     }
@@ -20,11 +22,11 @@ try {
         throw "Existing artifacts for $label. Preserve and inspect them before proceeding."
     }
     for ($i = 0; $i -lt $Step-1; $i++) {
-        python tools/trials99.py $runs[$i][0]
+        python "tools/trials$Version.py" $runs[$i][0]
         if ($LASTEXITCODE) { throw "Earlier step $($i+1) did not validate" }
     }
     $common = @{
-        Case='cache'; Candidate='build/quad99/spec150.exe'; SourceRanks='benchmarks/python314.ids'
+        Case='cache'; Candidate=$exe; SourceRanks='benchmarks/python314.ids'
         DraftRows=26624; WidthMs='8,9.25,11.25,13,15.5,17.75'; MarginalRate=250
         RotateState=$true; FutureKV=$true; PleRows=$true; MixRows=$true
         QueueReplay=$true; LaneSelector=$true; DirectJournal=$true; PrimeGraphs=$true
@@ -48,10 +50,10 @@ try {
     if (Get-Process -Name nsys,ncu,compute-sanitizer,score_strip,span_q8,capture_index -ErrorAction SilentlyContinue) {
         throw 'Finish profiling first'
     }
-    python -c "import sys;sys.path.insert(0,'tools');from isa99 import NATIVE,BINARY,check;from opening58 import digest;from session59 import idle;assert __debug__ and digest(NATIVE.read_bytes())==BINARY;check();idle()"
+    python -c "import sys;sys.path.insert(0,'tools');from isa$Version import NATIVE,BINARY,check;from opening58 import digest;from session59 import idle;assert __debug__ and digest(NATIVE.read_bytes())==BINARY;check();idle()"
     if ($LASTEXITCODE) { throw 'Check candidate identity and GPU availability' }
     # Hash the archived paths once per series. Each process must also prove which DLLs it loaded.
-    $manifest = 'results/v99-files.json'
+    $manifest = "results/v$Version-files.json"
     $original = Get-Content -Raw results/v89-files.json | ConvertFrom-Json
     $expected = Import-Csv benchmarks/v58-artifacts.csv
     if ($original.Count -ne $expected.Count) { throw 'Invalid input count' }
@@ -65,17 +67,18 @@ try {
         }
         $checked | ConvertTo-Json | Out-File -FilePath $manifest -NoClobber -Encoding utf8
     }
-    $observer = Start-ThreadJob -ArgumentList $PWD.Path,$label -ScriptBlock {
-        param($root,$name)
+    $observer = Start-ThreadJob -ArgumentList $PWD.Path,$label,$Version -ScriptBlock {
+        param($root,$name,$series)
         Set-Location -LiteralPath $root
-        .\tools\modules99.ps1 -Label $name
+        .\tools\modules99.ps1 -Label $name -Version $series
     }
     try {
         if ($agent) {
             $tag = $label.Split('-')[-1]
-            .\tools\bench-agent.ps1 @common -Tag $tag -QuadIndex:$on
+            if ($Version -eq 103) { $common.PrefillSelect=$on } else { $common.QuadIndex=$on }
+            .\tools\bench-agent.ps1 @common -Tag $tag
         } else {
-            if ($on) { $opts += '--quad-index' }
+            if ($on) { $opts += $flag }
             python tools/spec150.py $label @opts
         }
         if ($LASTEXITCODE) { throw "Run failed for $label" }
@@ -84,7 +87,7 @@ try {
     } finally {
         Remove-Job -Job $observer -Force
     }
-    python tools/trials99.py $label
+    python "tools/trials$Version.py" $label
     if ($LASTEXITCODE) { throw "Validation failed for $label" }
 } finally {
     $env:QRAFT_CLOCK_LOG = $oldClock

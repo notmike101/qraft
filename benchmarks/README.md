@@ -148,6 +148,15 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v103 parallel prefill selection
+
+[Implementation and analysis](../docs/QUERY_JOIN.md#v103-engine-integration) · [Score to first consumer](v103-joined.csv)
+
+1. Build `spec150` under `build/select103`. Keep the v89 two-key scorer. The only experimental switch is `--prefill-select`. The corresponding `bench-agent.ps1` switch is `-PrefillSelect`. Use the original checkpoints, tool history and v89 reference inputs. Keep the original DLLs and CUDA compiler for instruction comparisons.
+2. Run `python tools/isa103.py export` on the original build. For a new build, record the new identity and use new output names. Capture the separate four-turn Nsight Systems diagnostic with `python tools/session103.py capture` on an idle device. Use `python tools/session103.py export` followed by `python tools/joint103.py export` and `python tools/conv103.py export` to reconcile the trace against v89. Private traces include route and draw data. Preserve those locally.
+3. On a clean replay setup, list the eight matched starts with `.\tools\paired99.ps1 -Version 103`. Run each step individually with `-Step 1` through `-Step 8`. The launcher hashes dependencies before the series, verifies actual CUDA modules by PID, and refuses occupied run labels. Keep logs and partial attempts. Leave the 640 MiB reply guard enabled. Run `python tools/trials103.py export` for the complete series. Do not rerun existing labels.
+4. For offline verification drop the `export` arguments. Use `python tools/request_pairs.py 103` to compare both orders.
+
 ## v102 graph overlap
 
 Use the [early, middle and late query captures](#v90-and-v91-projection-replay-and-shared-gate-inputs) and [index capture files](#v97-through-v99-projection-and-index-reuse). The [joined interval study](../docs/QUERY_JOIN.md) identifies mismatched layers and positions. Build `join_query` and `score_strip` under `build/join102` with NVML.
