@@ -1864,3 +1864,40 @@ Run `.\tools\paired99.ps1 -Version 154 -Step N` for each unused step from 1 thro
 Run `python tools/placement155.py`, `python tools/scales156.py` and `python tools/permutation157.py` for the published counts and estimates. With `export`, placement needs the private v126 route audit and calibration file. The scale tests need all nine hashed v90 binary samples. No server or new prompt run is involved. Keep recorded routes and model weights private.
 
 [Layer placement](../docs/EXPERT_INTERSECTIONS.md#v155-redistributing-expert-slots) · [Q8 scale analysis](../docs/PROJECTION_ISSUE.md#v156-exact-scale-reuse)
+
+## v158 through v161 narrow inputs and sharing
+
+[Real verification inputs and streaming loads](../docs/NARROW_INPUTS.md) · [Shared projection costs](../docs/PROJECTION_ISSUE.md#v159-accounting-for-64-row-reuse) · [Paired launches](v161-trials.csv)
+
+Published checks run offline with assertions enabled. The PowerShell invocation without a step only displays labels.
+
+```powershell
+python tools/capture158.py
+python tools/probe158.py
+python tools/sharing159.py
+python tools/stream160.py
+python tools/isa161.py
+python tools/session161.py
+python tools/trials161.py
+python tools/verification161.py
+python tools/request_pairs.py 161
+python tools/sweep121.py 161
+.\tools\paired99.ps1 -Version 161
+```
+
+The following steps require the private Windows workspace, GGUFs and the original v147 run. Original binary hashes refer to the recorded builds. Keep attempts, tensors and raw profiler files local. Use separate paths and labels for rebuilds. Never write over prior runs.
+
+1. Use the release configuration in [the build guide](../README.md#build-and-run) and the targets `capture_narrow`, `replay_narrow`, `stream_narrow` and `spec150`. The three recorded build folders are `build/narrow158`, `build/stream160b` and `build/stream161`. After timing v160, the three tested templates moved from the replay into the engine's `stream_narrow` namespace. Compare instruction hashes when reproducing.
+2. On an idle GPU use `python tools/capture158.py capture` and then `python tools/capture158.py export`. This stores tensors under `results/narrow158b`. The earlier `results/narrow158` attempt failed a layer-index guard. Run `replay_narrow.exe 0` and keep the console output as `profiles/v158-narrow-0.exact`. Record the executable's PowerShell `Get-FileHash` JSON at the same stem with extension `.hash`.
+3. For each profile use the PowerShell pattern below. Use arm 0 for v158 and 0 through 3 for v160. Store each v160 hash and profile at `profiles/v160-narrow-ARM`. The profiler API brackets only the 12 selected launches. Use `python tools/probe158.py export` for the first comparison. The independent `python tools/sharing159.py export` needs only the original nine v90 samples.
+4. Use `python tools/stream160.py isa` before timing the stream experiment. Run two independent launches of `stream_narrow.exe` with arguments `-1` and `-2` outside the profiler. Store output and executable hash JSON in `results/v160-order1.log`, `results/v160-order1.hash` and corresponding order 2 files. Run `python tools/stream160.py export` and after profiling run `python tools/stream160.py counters`.
+5. For v161 run `python tools/isa161.py export`, then `python tools/session161.py capture` and `python tools/session161.py export` on an idle system. Follow [the v147 launch protocol](#v147-mixed-expert-windows) with version 161 and [the specified order](../tools/trials161.py). Both arms use the v161 binary on eight chunks. The treatment adds only `--stream-narrow`. Validate each step from 1 through 8 before proceeding. Use `python tools/trials161.py export` only after all raw starts validate.
+
+```powershell
+$fields = python -c "import sys;sys.path.insert(0,'tools');from issue90 import FIELDS;print(','.join(FIELDS.values()))"
+$exe = 'build/narrow158/replay_narrow.exe'
+$arm = 0
+$base = "profiles/v158-narrow-$arm"
+ncu --profile-from-start off --clock-control none --metrics $fields --export $base $exe $arm
+ncu --import "$base.ncu-rep" --page raw --csv --print-units base > "$base-raw.csv"
+```

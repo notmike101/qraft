@@ -289,6 +289,7 @@ def main():
     p.add_argument("--triple-gate", action="store_true")
     p.add_argument("--pair-values", action="store_true")
     p.add_argument("--eight-chunks", action="store_true")
+    p.add_argument("--stream-narrow", action="store_true")
     p.add_argument("--ten-chunks", action="store_true")
     p.add_argument("--signed-prompt", action="store_true")
     p.add_argument("--bounded-values", action="store_true")
@@ -364,6 +365,8 @@ def main():
         p.error("--lane-delta needs --prompt-taps")
     if a.eight_chunks and (not a.drain_sweep or not a.quad_gate or a.triple_gate or a.q6_blocks or a.fold_q6):
         p.error("--eight-chunks requires --drain-sweep and the ordinary --quad-gate")
+    if a.stream_narrow and not (a.narrow_q8 and a.finish_panel and a.pack_mix):
+        p.error("--stream-narrow requires --narrow-q8 --finish-panel --pack-mix")
     if a.ten_chunks and not a.eight_chunks:
         p.error("--ten-chunks requires --eight-chunks")
     if a.signed_prompt and (not a.zip_q8 or a.q8_pairs):
@@ -500,6 +503,8 @@ def main():
         opts.append("--pair-values")
     if a.eight_chunks:
         opts.append("--eight-chunks")
+    if a.stream_narrow:
+        opts.append("--stream-narrow")
     if a.ten_chunks:
         opts.append("--ten-chunks")
     if a.signed_prompt:

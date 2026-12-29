@@ -127,7 +127,7 @@ int main(int argc, char **argv) try {
     string promptText, promptTrace, auditPath, drawPath, choicePath, pagePath, session;
     int Prefix = 150000, Reserve = 512, suffix = 512;
     bool leanReserve = false, q6Blocks = false, packNorm = false, quadIndex = false, prefillSelect = false;
-    bool eightChunks = false, tenChunks = false;
+    bool eightChunks = false, tenChunks = false, streamNarrow = false;
     bool retirePrefill = false, sixChunks = false, drainSweep = false, compactDown = false, quadGate = false;
     bool tripleGate = false;
     bool promptTaps = false, laneDelta = false, foldQ6 = false, foldMixer = false, injectMixer = false;
@@ -272,6 +272,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--drain-sweep") {
             drainSweep = true;
+            continue;
+        }
+        if (s == "--stream-narrow") {
+            streamNarrow = true;
             continue;
         }
         if (s == "--ten-chunks") {
@@ -769,6 +773,9 @@ int main(int argc, char **argv) try {
         draft.materialize(0, 2048);
     Arena routeLog;
     Engine e(model, cap, chunk, true, false, phase ? 8 : 2);
+#ifdef QRAFT_CAPTURE_NARROW
+    e.narrowProbe.init();
+#endif
     if (!promptTrace.empty()) {
         require(fresh && !std::filesystem::exists(promptTrace), "prefill audit needs fresh input and a new path");
         routeLog.alloc(size_t(Prefix) * 40 * 8, true);
@@ -920,6 +927,11 @@ int main(int argc, char **argv) try {
     if (foldQ8)
         fprintf(stderr, "fold_q8=1\n");
     e.residualQ8 = residualQ8;
+    require(!streamNarrow || (narrowQ8 && finishPanel && packMix),
+            "streaming narrow loads require narrow Q8, finished panels and packed mix");
+    e.streamNarrow = streamNarrow;
+    if (streamNarrow)
+        fprintf(stderr, "stream_narrow=1\n");
     e.narrowQ8 = narrowQ8;
     if (residualQ8)
         fprintf(stderr, "residual_q8=1\n");
@@ -1451,6 +1463,9 @@ int main(int argc, char **argv) try {
                 e.run(ids, anchor, b, true);
             }
             auto t2 = now();
+#ifdef QRAFT_CAPTURE_NARROW
+            e.narrowProbe.sample(e.s,r,rounds,b);
+#endif
             sampler.prepare(e.verifyOutput, b);
             auto d = verify(preds, Reserve - int(times.size()), [&](int i) { return sampler.sample(i); });
             eos = d.eos;

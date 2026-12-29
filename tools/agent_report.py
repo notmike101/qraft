@@ -165,6 +165,7 @@ def summary(name, *, persist=True):
                   fold_mixer="--fold-mixer" in meta["args"],
                   inject_mixer="--inject-mixer" in meta["args"],
                   eight_chunks="--eight-chunks" in meta["args"],
+                  stream_narrow="--stream-narrow" in meta["args"],
                   ten_chunks="--ten-chunks" in meta["args"],
                   signed_prompt="--signed-prompt" in meta["args"],
                   bounded_values="--bounded-values" in meta["args"],

@@ -36,6 +36,7 @@
 #include "folded_mixer.cuh"
 #include "paired_prompt.cuh"
 #include "subwarp_q8.cuh"
+#include "stream_narrow.cuh"
 #include "host_workers.h"
 #include "host_budget.h"
 #include "host_pack.h"
@@ -396,6 +397,10 @@ __global__ void recordPages(unsigned short *out, const int *ids, const Directory
     if (row < 4096)
         out[row * 512 + lane] = static_cast<unsigned short>(ids[blockIdx.x * 512 + lane]);
 }
+
+#ifdef QRAFT_CAPTURE_NARROW
+#include "../tests/capture_narrow.cuh"
+#endif
 
 struct Engine {
     VerifyJournal *journal = nullptr;
@@ -1376,6 +1381,7 @@ struct Engine {
     bool packNorm = false, foldMixer = false, injectMixer = false;
     bool foldQ8 = false;
     bool zipQ8 = false, residualQ8 = false, narrowQ8 = false, q8Pairs = false;
+    bool streamNarrow = false;
     bool groupedPrompt(int b) const {
         return residualQ8 && !decoding && prefill.packed && (b == 256 || b == 240);
     }
@@ -1448,6 +1454,9 @@ struct Engine {
         }
         attentionProjection(w, input, output, b);
     }
+#ifdef QRAFT_CAPTURE_NARROW
+    capture_narrow::Probe narrowProbe;
+#endif
     void gdn(const string &n, int l, int b) {
         Range range("DeltaNet");
         auto &a = *work;
@@ -1455,22 +1464,36 @@ struct Engine {
         F raw = direct ? journal->x[l] : a.x;
         F beta = direct ? journal->beta[l] : a.ba;
         if (narrowQ8 && decoding && b == 1 && fusedHc && prefill.packed &&
-            canJoin(get(n + "attn_qkv_gate.weight"), 12288) && canJoin(get(n + "ssm_beta_alpha.weight"), 64))
-            narrowInput<1,2,4,true,true><<<1544,128,0,s>>>(get(n + "attn_qkv_gate.weight").gpu,
-                get(n + "ssm_beta_alpha.weight").gpu, a.input, a.x, nullptr, a.ba);
-        else if (fusedHc && b == 1)
+            canJoin(get(n + "attn_qkv_gate.weight"), 12288) && canJoin(get(n + "ssm_beta_alpha.weight"), 64)) {
+            B main = get(n + "attn_qkv_gate.weight").gpu, side = get(n + "ssm_beta_alpha.weight").gpu;
+            if (streamNarrow)
+                stream_narrow::streamGdn<2><<<1544,128,0,s>>>(main,side,a.input,a.x,nullptr,a.ba,nullptr);
+            else
+                narrowInput<1,2,4,true,true><<<1544,128,0,s>>>(main,side,a.input,a.x,nullptr,a.ba);
+        } else if (fusedHc && b == 1)
             gdnInput<<<3088, 128, 0, s>>>(get(n + "attn_qkv_gate.weight").gpu,
                                           get(n + "ssm_beta_alpha.weight").gpu, a.input, a.x, a.ba);
         else if (jointPanels && decoding && prefill.packed && blockWidth(b) &&
                  canJoin(get(n + "attn_qkv_gate.weight"), 12288) && canJoin(get(n + "ssm_beta_alpha.weight"), 64)) {
             bool ready = mixedPanel(b);
-            projectTogether<false>(s, {get(n + "attn_qkv_gate.weight").gpu, get(n + "ssm_beta_alpha.weight").gpu,
-                                       nullptr, raw, beta, nullptr}, ready ? a.gate : a.input, b,
+            JointInputs joint = {get(n + "attn_qkv_gate.weight").gpu,
+                                       get(n + "ssm_beta_alpha.weight").gpu, nullptr, raw, beta, nullptr};
+            if (streamNarrow && ready && b==2)
+                stream_narrow::streamPair<2,false><<<1544,128,0,s>>>(joint,reinterpret_cast<const float4 *>(a.gate));
+            else
+                projectTogether<false>(s, joint, ready ? a.gate : a.input, b,
                                        ready ? reinterpret_cast<float4 *>(a.gate) : prefill.verifyScratch, finishPanel, rowQ8);
         } else {
             attentionProjection(get(n + "attn_qkv_gate.weight"), a.input, raw, b);
             linear(s, get(n + "ssm_beta_alpha.weight"), a.input, beta, b);
         }
+#ifdef QRAFT_CAPTURE_NARROW
+        if (decoding && b<=2) {
+            require(narrowQ8 && (b==1 || mixedPanel(b)), "capture expects the v147 projection producer");
+            // GDN indexes only the three recurrent blocks per group.
+            narrowProbe.stage(s,l+l/3,b,b==1 ? a.input : a.gate,raw,beta);
+        }
+#endif
         if (journal && b > 1 && !direct) {
             recordProjection(journal->x[l], a.x, b * 12288);
             recordProjection(journal->beta[l], a.ba, b * 64);
@@ -1673,14 +1696,25 @@ struct Engine {
                    canJoin(get(n + "attn_q.weight"), 8192) && canJoin(get(n + "attn_k.weight"), 512) &&
                    canJoin(get(n + "attn_v.weight"), 512)) {
             bool ready = mixedPanel(b);
-            projectTogether<true>(s, {get(n + "attn_q.weight").gpu, get(n + "attn_k.weight").gpu,
-                                      get(n + "attn_v.weight").gpu, a.x, a.k, a.v}, ready ? a.gate : a.input, b,
-                                      ready ? reinterpret_cast<float4 *>(a.gate) : prefill.verifyScratch, finishPanel, rowQ8);
+            JointInputs joint = {get(n + "attn_q.weight").gpu, get(n + "attn_k.weight").gpu,
+                                      get(n + "attn_v.weight").gpu, a.x, a.k, a.v};
+            if (streamNarrow && ready && b==2)
+                stream_narrow::streamPair<2,true><<<2304,64,0,s>>>(joint,reinterpret_cast<const float4 *>(a.gate));
+            else
+                projectTogether<true>(s, joint, ready ? a.gate : a.input, b,
+                                       ready ? reinterpret_cast<float4 *>(a.gate) : prefill.verifyScratch, finishPanel, rowQ8);
         } else {
             attentionProjection(get(n + "attn_q.weight"), a.input, a.x, b);
             linear(s, get(n + "attn_k.weight"), a.input, a.k, b);
             linear(s, get(n + "attn_v.weight"), a.input, a.v, b);
         }
+#ifdef QRAFT_CAPTURE_NARROW
+        if (decoding && b<=2) {
+            require(narrowQ8 && (b==1 || mixedPanel(b)), "capture expects the v147 QSA producer");
+            // QSA indexes only the attention blocks.
+            narrowProbe.stage(s,4*l+3,b,b==1 ? a.input : a.gate,a.x,a.k,a.v);
+        }
+#endif
         rope<<<dim3(18, b), 256, 0, s>>>(tokens, a.x, a.k, a.v, get(n + "attn_q_norm.weight").fp(),
                                          get(n + "attn_k_norm.weight").fp(), c);
         if (selectPrompt)

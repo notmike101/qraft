@@ -51,3 +51,20 @@ Each duplicate saves at most 256 warp multiplies per 256-position launch. Divide
 The [greedy test](../tools/permutation157.py) starts each group with the first unassigned row and adds the row sharing the most scales already present at matching column groups. It uses weights alone and fixes that grouping across the entire reduction. Every permutation inverted exactly. This checks the layout, with no engine dispatch or changed arithmetic.
 
 Reused scale fractions rose to 5.51–5.74% for GDN, 5.37–5.49% for query and 3.11–3.35% for output. Even with free selection that prices at 1.050 s across the three shapes. Charging one instruction to decide reuse per additional row and 16 positions leaves 0.056 s. Output alone goes negative in all three phases. That excludes metadata, scatter, register pressure and packing. Reject the proposed dynamic selection in a four-row warp. A larger sharing scheme needs its own accounting of movement and synchronization before implementation.
+
+## v159 accounting for 64-row reuse
+
+[Tile counts](../benchmarks/v159-sharing.csv) · [Estimator and boundary cases](../tools/sharing159.py)
+
+The v156 estimate assumed free exchange of rounded FP32 products across the 64 rows. Keep four outputs per warp and use 16 warps per block. At the [measured 167 registers per thread](../benchmarks/v90-compute.csv), 512 threads would require 85,504 registers before allocation granularity. A block with a 65,536-register limit would have to use at most 128 registers per thread. Model eight adjacent positions instead of 16. Whether a compiled kernel would meet that bound is unknown.
+
+For each group of 32 columns, the first warp with a given scale produces its scaled vector. Count same-warp duplication as free. Store each vector shared by multiple warps once, and load it once for each additional warp. Each shared vector contains 32 lanes × eight floats, so the model charges two 128-bit instructions per thread for each load or store. The maximum shared allocation observed was 15–18 KiB per tile. The general bound is 32 KiB. At least 99.97% of the sampled tile groups needed sharing. Charge two barriers each, one for publication and one before overwriting shared memory.
+
+| Cumulative cost assumption | Instruction-proportional saving over the three review shapes |
+| --- | ---: |
+| All reuse free | 3.120 s |
+| Include shared loads and stores | 1.730 s |
+| Include both barriers, one instruction per warp per barrier | 0.405 s |
+| Also charge one selection instruction per row per eight positions | −2.246 s |
+
+The model extrapolates 253.76 TB of logical shared traffic. It excludes metadata loads, bank conflicts, barrier waits, additional code loads for smaller position groups and any occupancy loss. This is an analytical screen using nine captured weight sets and measured launch counts. Reject the proposed shared-vector design before implementation. A future version would need a different way to select and exchange values.
