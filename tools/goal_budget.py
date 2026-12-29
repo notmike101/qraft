@@ -1,4 +1,4 @@
-"""Compare v57, the v89 control and paired trials through v147 with the goal, without running inference."""
+"""Compare v57, the v89 control and paired trials through v148 with the goal, without running inference."""
 import csv
 from pathlib import Path
 from statistics import mean
@@ -150,15 +150,17 @@ def main(latest_only=False):
     development(fixed, agent, 142, "142-signed142", "signed_prompt", "1", "v142 signed Q8 projections")
     development(fixed, agent, 143, "131-keep143", "signed_prompt", "0", "v131 settings in v143")
     development(fixed, agent, 143, "143-joint143", "signed_prompt", "1", "v143 signed Q8 with compact attention")
+    development(fixed, agent, 147, "131-keep147", "eight_chunks", "0", "v131 settings in v147")
+    development(fixed, agent, 147, "147-eight147", "eight_chunks", "1", "v147 eight-chunk experts")
     latest(fixed, agent)
 
 
 def latest(fixed, agent):
     """Keep both sides tied to the same experiment and report all misses."""
     from request_pairs import summarize
-    from trials147 import PAIRS
+    from trials148 import PAIRS
     summarize(PAIRS)
-    for enabled, name in enumerate(("v131 paired values", "eight-chunk experts")):
+    for enabled, name in enumerate(("v147 eight-chunk experts", "eight chunks with compact attention")):
         labels = [label for label,is_agent,on in PAIRS.runs if not is_agent and on==enabled]
         assert labels==[labels[0], labels[0]+"b"] and labels[0].startswith("v")
         tag = labels[0][1:]
@@ -177,8 +179,9 @@ if __name__ == "__main__":
         text = (B.parent / "docs" / "PERFORMANCE_GOAL.md").read_text(encoding="utf-8")
         objective, checkpoint = text.split("## Resume here\n", 1)
         objective = objective.split("## Restart objective\n", 1)[1].strip()
-        next_step = next(line for line in checkpoint.splitlines() if line.startswith("**Next action on restart.**"))
-        assert objective and next_step
+        next_step, marker, _ = checkpoint.partition("Print the reusable objective")
+        next_step = next_step.strip()
+        assert objective and marker and next_step.startswith("**Next action on restart.**")
         sys.stdout.reconfigure(encoding="utf-8")
         print(objective, next_step, sep="\n\n")
     else:

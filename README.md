@@ -14,6 +14,8 @@ On the measured system, v57 streamed **316.32 visible tokens/s** on a fixed 150,
 
 ### Next performance goal
 
+[V148 compact attention with eight chunks](docs/COMPACT_ATTENTION.md#v148-matched-requests) averaged **116.30 s at 150K** and **152.62 s at 192,574**. It improved fixed prefill in both orders. Review prefill improved by 4.26 s in one order and regressed by 0.41 s in the other. Keep v147 as the experimental control. Generation reached **316.94 tok/s** fixed, **193.53** on review and **149.82** on follow-ups.
+
 The [eight-chunk expert test](docs/EIGHT_CHUNKS.md) reduced median routed strip time by 2.82%. The [integrated v147 trace](docs/EIGHT_CHUNKS.md#v147-integration) matched the review’s routes and target draws. The [v147 paired runs](docs/EIGHT_CHUNKS.md#matched-requests) reduced prefill from 117.93 to **116.87 s** at 150K and from 155.21 to **153.76 s** on review. Mean whole-process savings were 1.07 and 1.29 s. All 12 fixed replies cleared 300 tok/s with **317.33 tok/s** pooled. Review and follow-ups reached **193.66 and 149.74 tok/s**. This is the new experimental prefill control. The qualified reference remains v57. See the [current objective and restart step](docs/PERFORMANCE_GOAL.md#resume-here) or print the objective with `python tools/goal_budget.py --restart`.
 
 [v143 combined prefill](docs/COMBINED_PREFILL.md#matched-requests) averaged **115.93 s at 150K** and **152.67 s at 192,574 tokens**, down from 117.16 and 154.81 s with the v131 settings in the same binary. All four pairs improved TTFT and whole-process time. Fixed pooled speed reached **317.44 tok/s**, but one reply missed 300. The review reached **193.49 tok/s** and follow-ups **149.60 tok/s**. Keep this experimental.

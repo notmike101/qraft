@@ -52,8 +52,8 @@ def check():
     compare_profiles(117,131,BINARY,VERSIONS,("attendTile",33),("pairedValues",17))
 
 
-def compare_profiles(previous,version,binary,versions,control,candidate_shape,*,filter_rows=False):
-    check_trace(version,previous,binary,fused=True,schedule=plan,batch=1536,compact_down=True,quad_gate=True)
+def compare_profiles(previous,version,binary,versions,control,candidate_shape,*,filter_rows=False,schedule=plan,batch=1536):
+    check_trace(version,previous,binary,fused=True,schedule=schedule,batch=batch,compact_down=True,quad_gate=True)
     timeline71.check(versions,version)
     check_products(version)
     for a,b in zip(read(B/f"v{previous}-sweeps.csv"),read(B/f"v{version}-sweeps.csv"),strict=True):

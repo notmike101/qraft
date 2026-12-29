@@ -39,14 +39,14 @@ def classify(symbol,x,y,z):
     return session131.classify(symbol.replace("RouteGroups<(int)2048>","RouteGroups<(int)1536>"),x,y,z)
 
 
-def save_turns(log):
+def save_turns(log,write=save):
     fields = "run seed visible eos rounds proposals accepted rollbacks fallbacks free".split()
     rows = []
     for line in log.splitlines():
         if line.startswith("run="):
             items = dict(part.split("=",1) for part in line.split())
             rows.append({key:int(items[key]) for key in fields})
-    save("profile-turns",rows)
+    write("profile-turns",rows)
 
 
 def export():

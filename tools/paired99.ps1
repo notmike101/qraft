@@ -1,5 +1,5 @@
 # No launch without an explicit step. Preserve completed runs and partial evidence.
-param([ValidateRange(0,8)][int]$Step = 0, [ValidateSet(99,103,105,108,112,114,117,121,131,133,137,142,143,147)][int]$Version = 99)
+param([ValidateRange(0,8)][int]$Step = 0, [ValidateSet(99,103,105,108,112,114,117,121,131,133,137,142,143,147,148)][int]$Version = 99)
 $ErrorActionPreference = 'Stop'
 Push-Location "$PSScriptRoot\.."
 $oldClock = $env:QRAFT_CLOCK_LOG
@@ -12,6 +12,7 @@ try {
         108 { 'lane108', '--lane-delta', 'LaneDelta' }
         112 { 'fold112', '--fold-q6', 'FoldQ6' }
         114 { 'mix114', '--fold-mixer', 'FoldMixer' }
+        148 { 'eight147', '--bounded-values', 'BoundedValues' }
         147 { 'eight147', '--eight-chunks', 'EightChunks' }
         143 { 'signed142', '--signed-prompt', 'SignedPrompt' }
         142 { 'signed142', '--signed-prompt', 'SignedPrompt' }
@@ -23,8 +24,8 @@ try {
     }
     $flags = @($flag)
     if ($Version -eq 143) { $flags += '--bounded-values' }
-    if ($Version -in 137,143) { $flags += '--prompt-filter' }
-    $identityVersion = if ($Version -eq 143) { 142 } else { $Version }
+    if ($Version -in 137,143,148) { $flags += '--prompt-filter' }
+    $identityVersion = if ($Version -eq 143) { 142 } elseif ($Version -eq 148) { 147 } else { $Version }
     $exe = "build/$folder/spec150.exe"
     $plan = python -c "import sys,json;sys.path.insert(0,'tools');from trials$Version import RUNS;print(json.dumps(RUNS))"
     if ($LASTEXITCODE) { throw 'Cannot read the trial order' }
@@ -65,21 +66,25 @@ try {
     $opts += '--quad-gate'
     $opts += '--pack-norm'
     $common.PackNorm=$true
-    if ($Version -in 108,112,114,117,121,131,133,137,142,143,147) {
+    if ($Version -in 108,112,114,117,121,131,133,137,142,143,147,148) {
         $opts += '--prompt-taps'
         $common.PromptTaps=$true
     }
-    if ($Version -in 117,121,131,133,137,142,143,147) {
+    if ($Version -in 117,121,131,133,137,142,143,147,148) {
         $opts += '--fold-mixer'
         $common.FoldMixer=$true
     }
-    if ($Version -in 121,131,133,137,142,143,147) {
+    if ($Version -in 121,131,133,137,142,143,147,148) {
         $opts += '--inject-mixer'
         $common.InjectMixer=$true
     }
-    if ($Version -in 133,137,142,143,147) {
+    if ($Version -in 133,137,142,143,147,148) {
         $opts += '--pair-values'
         $common.PairValues=$true
+    }
+    if ($Version -eq 148) {
+        $opts += '--eight-chunks'
+        $common.EightChunks=$true
     }
     if ((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory -lt 16*1MB) { throw 'Free RAM below 16 GiB' }
     if (Get-Process -Name nsys,ncu,compute-sanitizer,score_strip,span_q8,capture_index -ErrorAction SilentlyContinue) {
@@ -112,7 +117,7 @@ try {
             $tag = $label.Split('-')[-1]
             $common[$switchName]=$on
             if ($Version -eq 143) { $common.BoundedValues=$on }
-            if ($Version -in 137,143) { $common.PromptFilter=$on }
+            if ($Version -in 137,143,148) { $common.PromptFilter=$on }
             .\tools\bench-agent.ps1 @common -Tag $tag
         } else {
             if ($on) { $opts += $flags }

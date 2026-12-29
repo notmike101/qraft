@@ -10,9 +10,10 @@ import trials137
 import trials142
 import trials143
 import trials147
+import trials148
 
 
-def report(series):
+def report(series,reference=131):
     controls = {False:[], True:[]}
     fingerprints = {}
     for trial in series:
@@ -36,11 +37,13 @@ def report(series):
                 assert row["case"]==stats["case"] and f>0 and energy>0
                 assert 0.95*t<float(stats["observed_s"])<=t
                 samples.append((t,f,energy))
-                # Paired values are the treatment in the first series only.
-                if on==(v==131):
+                # The first series introduces the reference settings.
+                if on==(v==reference):
                     assert int(row["pair_values"])==1
+                    if reference==147:
+                        assert int(row["eight_chunks"])==1 and trial.binary==trials147.BINARY
                     controls[case].append((t,f))
-            if v==131:
+            if v==reference:
                 continue
             (a,fa,ea),(b,fb,eb) = samples
             # Stress the interpretation by assuming all wall time scales
@@ -51,14 +54,17 @@ def report(series):
     for agent,data in controls.items():
         assert len(data)==2*len(series)
         times,clocks = zip(*data)
-        print("review" if agent else "fixed",len(data),"v131 starts")
+        print("review" if agent else "fixed",len(data),f"v{reference} starts")
         for label,values in (("seconds",times),("MHz",clocks)):
             print(label,"min/mean/max/sample SD",*(round(op(values),4) for op in (min,mean,max,stdev)))
 
 
 if __name__=="__main__":
-    if not __debug__ or sys.argv[1:] not in ([],["143"],["147"]):
-        raise SystemExit("Enable assertions. Append 143 or 147 to include comparisons up to that version.")
+    if not __debug__ or sys.argv[1:] not in ([],["143"],["147"],["148"]):
+        raise SystemExit("Enable assertions. Use 143 or 147 for six-chunk controls, 148 for eight.")
+    if sys.argv[1:]==["148"]:
+        report([trials147.PAIRS,trials148.PAIRS],147)
+        sys.exit()
     series = [t.PAIRS for t in (trials131,trials133,trials137,trials142)]
     if sys.argv[1:]:
         series.append(trials143.PAIRS)

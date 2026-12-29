@@ -147,6 +147,24 @@ The [v43 router and expert study](../docs/EXPERT_PANELS.md) includes [timings by
 The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v42-index.csv), [Nsight counters](v42-counters.txt), [saved-prefix results](v42-saved.txt), [verification widths](v42-widths.csv), [prefill segments](v42-prefill.csv), [round costs](v42-cost.txt) and [hardware samples](v42-host.txt). Use `python tools/check42.py` and `python tools/check42.py timing` to inspect both the isolated and integrated results without a GPU.
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
+## v148 compact attention on eight-chunk windows
+
+[Analysis](../docs/COMPACT_ATTENTION.md#v148-compact-attention-with-eight-chunk-routing) · [Paired requests](v148-trials.csv) · [Executable and audit hashes](v148-checks.csv) · [Thermal samples](v148-clocks.csv)
+
+Use the published CSV files with assertions enabled. The PowerShell command without a step lists existing labels. All eight original starts are complete.
+
+```powershell
+python tools/session148.py
+python tools/interaction148.py
+python tools/trials148.py
+python tools/request_pairs.py 148
+python tools/sweep121.py 148
+python tools/variation142.py 148
+.\tools\paired99.ps1 -Version 148
+```
+
+Both arms use the hashed v147 verifier. The treatment adds `--bounded-values --prompt-filter` after `--eight-chunks`. Retain all other controls including the [v147 launch settings](../tools/trials147.py). The profile needs the original v147 review, draw, route and Systems files. Run `python tools/session148.py capture` and then `python tools/session148.py export` in the original capture layout with an idle GPU. Follow [the v147 protocol](#v147-mixed-expert-windows) with version 148 and [the v148 pair order](../tools/trials148.py). Retain all old runs. Use unused labels for new starts, run one step at a time and stop on any identity or output mismatch. Only use `python tools/trials148.py export` after validating all eight raw starts. The comparison includes distinct cold launches even on the same executable.
+
 ## v147 mixed expert windows
 
 [Experiment](../docs/EIGHT_CHUNKS.md#v147-integration) · [Instructions](v147-instructions.csv) · [Identity](v147-checks.csv) · [Sweeps](v147-sweeps.csv) · [Timeline](v147-timeline.csv) · [Control](v147-control.csv) · [Candidate](v147-stages.csv)

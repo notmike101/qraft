@@ -33,11 +33,12 @@ PAIRS = Series(147,RUNS,BINARY,previous.binary,reference,("--eight-chunks",),sav
                control_schedule=control)
 
 
-def check_windows():
+def check_windows(series=PAIRS):
     # The first two layers always run singly. The final resident suffix
     # uses one graph per width. Partial prompt tails have distinct keys.
-    settings = read(B/"v147-settings.csv")
-    for (name,agent,wide),row in zip(RUNS,settings,strict=True):
+    settings = read(B/f"v{series.version}-settings.csv")
+    for (name,agent,on),row in zip(series.runs,settings,strict=True):
+        wide = "--eight-chunks" in (series.inherited + series.common + (series.flags if on else ()))
         sizes = [n for _,span in layouts(agent,wide) for n in span]
         assert sum(sizes)==(751 if agent else 585)
         assert sizes.count(1)==(1 if agent else 3)
