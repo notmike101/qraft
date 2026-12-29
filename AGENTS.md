@@ -178,6 +178,8 @@ For [v102–103](docs/QUERY_JOIN.md), run `python tools/join102.py`, `python too
 
 Check [the combined v143 runs](benchmarks/README.md#v143-combined-prefill) with `python tools/session143.py`, `python tools/joint143.py`, `python tools/phase142.py 143`, `python tools/trials143.py`, `python tools/request_pairs.py 143`, `python tools/variation142.py 143` and `python tools/goal_budget.py --latest`. Keep the seed 17 misses from both arms. Only the original v142 binary is valid for that export. Check [v144](docs/DRAFT_ALTERNATES.md) with `python tests/side144_case.py` and `python tools/side144.py`. Keep private proposal files local.
 
+For [wide Q8 load experiments](benchmarks/README.md#v165-through-v167-wide-q8-replay), use `python tools/cache165.py` to verify both production fingerprints and the repeated unroll result. Use `python tools/graphs168.py` to check graph order and exposure. Preserve the private v90 samples and profile databases locally.
+
 For [residual block placement](benchmarks/README.md#v163-residual-mixer-placement), check both `python tools/placement163.py` and `python tools/placement163.py 164`. Keep the panel, output and fence checks in the standalone probes. Both use the original mixer as their control.
 
 For [v162](benchmarks/README.md#v162-ten-chunks-with-streaming-verification), both arms use the v161 executable with streaming on. Audit `python tools/session162.py` and `python tools/route162.py`, then check the paired requests with `python tools/trials162.py`, `python tools/verification161.py 162` and `python tools/interaction162.py`. Keep full-window and remainder counts separate. Compare the same number of positions when sweep sizes differ.

@@ -14,6 +14,9 @@ from strip73 import identity
 from tiles94 import save
 
 SERIES = {
+    167: ("unroll",Path("build/unroll167/unroll_q8.exe"),"ec6cb85ed1f68169d1322a5efd92d3c66fe6b69fc69016caade4e518975a6412"),
+    166: ("cache",Path("build/control166/cache_control.exe"),"1d5e3ae231f00cb7469a9cecf8d6fa6f90ea7405ae2b3dfd7bf0152b9d3a99b6"),
+    165: ("cache",Path("build/cache165/prompt_cache.exe"),"33e68d291772471fd6c6898e36f32554cfb59ccf5ab15fa9ac62a4d98fe55c22"),
     97: ("span",Path("build/span97/span_q8.exe"),"a71fd89775ad5259ca6eee141a83e1d862487829ff66c13228506c54aafa6661"),
     98: ("score",Path("build/score98/score_strip.exe"),"4093c8d45746d6a0cd617073fb80ee04859502e2669f16ae822e140704f31a6c"),
     141: ("byte",Path("build/bytes141/mixed_bytes.exe"),"72da26d11a9e77a462b7b2ce168ccc041c3f1bcb5e0fde3e2260595dd3ddbadc"),
@@ -27,7 +30,7 @@ Q8 = ((4,16,4,3),(2,32,4,3),(2,32,2,2),(4,32,2,2))
 INDEX = ((2,2),(1,4),(2,4),(4,2))
 CASES = {97:[(t,l,n,m) for _,_,t,l,n,m in issue90.SAMPLES_ORDER],
          98:[(t,l,0,0) for t,l in index98.CASES]}
-CASES[100] = CASES[140] = CASES[141] = CASES[97]
+CASES[167] = CASES[166] = CASES[165] = CASES[100] = CASES[140] = CASES[141] = CASES[97]
 CASES[136] = CASES[98]
 
 
@@ -92,9 +95,10 @@ def summary(v,rows):
 
 
 def estimate(v,stats):
-    sweeps = read(B/("v131-sweeps.csv" if v in (136,140,141) else "v89-sweeps.csv"))
+    source = 147 if v in (165,166,167) else 131 if v in (136,140,141) else 89
+    sweeps = read(B/f"v{source}-sweeps.csv")
     products = {(int(r["start_token"]),int(r["inputs"]),int(r["outputs"])):int(r["calls"])
-                for r in read(B/("v131-products.csv" if v in (140,141) else "v89-products.csv"))}
+                for r in read(B/f"v{source}-products.csv")}
     for seed in (v,v+1):
         for arm in range(1,4):
             for sweep,t in zip(sweeps,sorted(set(t for t,l,n,m in CASES[v])),strict=True):
@@ -156,6 +160,13 @@ def check_counters(v):
             if v==100 and arm:
                 check(take(),f"expand_q8::unpack<{arm}>",(n*m//(8192 if arm==1 else 1024),1,1),256)
                 check(take(),f"expand_q8::project<{n}, {arm}>",(4,16,m//64))
+            elif v==167:
+                name = "unroll_q8" if arm else "byte_q8"
+                mode = (5,1,2,8)[arm]
+                check(take(),f"{name}::product<{n}, {mode}>",(4,16,m//64))
+            elif v in (165,166) and arm:
+                policy = arm if v==165 else 2*(arm-1)
+                check(take(),f"prompt_cache::product<{n}, {policy}>",(4,16,m//64))
             elif v in (140,141) and arm:
                 check(take(),f"byte_q8::product<{n}, {arm+3*(v-140)}>",(4,16,m//64))
             elif v not in (98,136):
@@ -181,8 +192,12 @@ def check_counters(v):
 
 
 def references(v):
-    if v in (140,141):
-        existing = {r["symbol"]:r["sha256"] for r in read(B/"v131-instructions.csv")}
+    if v==167:
+        return {r["symbol"]:r["sha256"] for r in read(B/"v147-instructions.csv")
+                if "byte_q87product" in r["symbol"]}
+    if v in (140,141,165,166):
+        source = 147 if v in (165,166) else 131
+        existing = {r["symbol"]:r["sha256"] for r in read(B/f"v{source}-instructions.csv")}
         prior = references(97)
         assert all(existing[k]==sha for k,sha in prior.items())
         return prior
@@ -202,6 +217,10 @@ def compare(v):
         tags = ("short_list",)
     if v in (140,141):
         tags = ("byte_q87product",)
+    if v==167:
+        tags = ("unroll_q87product",)
+    if v in (165,166):
+        tags = ("prompt_cache7product",)
     if v==100:
         tags = ("expand_q8",)
     names = sorted(n for n in functions(exe) if n in prior or any(t in n for t in tags))
@@ -228,6 +247,11 @@ def check(v):
     elif v==136:
         pending = {f"compactILi{i}E" for i in (1,2,3)}
         pending.add("parallelSelectILi256EN10short_list6StatusE")
+    elif v==167:
+        pending = {f"unroll_q87productILi{n}ELi{i}E" for n in (2048,4096) for i in (1,2,8)}
+    elif v in (165,166):
+        policies = (1,2,3) if v==165 else (0,2,4)
+        pending = {f"prompt_cache7productILi{n}ELi{i}E" for n in (2048,4096) for i in policies}
     elif v in (140,141):
         pending = {f"byte_q87productILi{n}ELi{i+3*(v-140)}E" for n in (2048,4096) for i in (1,2,3)}
     elif v==100:

@@ -2,6 +2,8 @@
 
 [Recorded rates](../README.md#benchmarks) · [Protocol and raw data](../benchmarks/README.md) · [Architecture](ARCHITECTURE.md) · [Paired warp test](PAIRED_WARPS.md)
 
+[v165–166](PROJECTION_ISSUE.md#v165-and-v166-packed-code-loads) rejected cache hints for wide Q8 code loads. All alternatives ran slower than the production control. [v167](SIGNED_PROMPT.md#v167-loop-unrolling) found that requesting eight iterations produced the same machine instructions as four. Smaller unrolls regressed. [v168](PREFILL_GRAPHS.md#v168-graph-setup-for-remainder-windows) measured only 21 ms without GPU activity during roughly 13 s of six-chunk graph setup in two review traces. No default changed.
+
 [v163 and v164](FOLDED_MIXER.md#v163-packing-the-last-four-output-columns) screened six block placements for a projection with 8.849 summed seconds in v162. Packing the last four outputs, sharing weight rows and grouping blocks by activation tile all lost on complete mixer timings. Keep the original grid. No engine flags changed.
 
 [v162](TEN_CHUNKS.md#v162-matched-requests) paired ten versus eight chunks while holding streaming verification on. The fixed mean fell from 117.308 to 116.622 s and the review from 153.896 to 153.099 s. The reverse review lost 0.850 s through exit. Fixed streamed at 316.355 tok/s with one of twelve replies below 300. Review streaming reached 193.832 tok/s and follow-ups reached 149.938. Keep ten chunks experimental. [Transfer timing](../benchmarks/v162-overlap.csv) located most of the change in exposed H2D in the first sweep. The number of bytes stayed constant.

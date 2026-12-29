@@ -68,3 +68,24 @@ For each group of 32 columns, the first warp with a given scale produces its sca
 | Also charge one selection instruction per row per eight positions | −2.246 s |
 
 The model extrapolates 253.76 TB of logical shared traffic. It excludes metadata loads, bank conflicts, barrier waits, additional code loads for smaller position groups and any occupancy loss. This is an analytical screen using nine captured weight sets and measured launch counts. Reject the proposed shared-vector design before implementation. A future version would need a different way to select and exchange values.
+
+## v165 and v166 packed code loads
+
+[Replay source](../tests/prompt_cache.cuh) · [Reproduction](../benchmarks/README.md#v165-through-v167-wide-q8-replay) · [Instruction checks](../tools/cache165.py) · [First pass](../benchmarks/v165-summary.csv) · [Load controls](../benchmarks/v166-summary.csv)
+
+The three large products occupied 50.062 summed seconds in the [v162 review trace](../benchmarks/v162-products.csv). A 2% reduction would recover about one second if fully exposed. Does the [streaming hint used at narrow verification widths](NARROW_INPUTS.md#v161-matched-requests) also help wide prompt projections? Keep 16 positions, four output rows, FP32 activation times scale before accumulation, the lane reduction order and the original weight format. Change the load policy only on 32-bit code words. The compiler may change other instructions.
+
+Use the nine v90 samples across the three shapes at positions 38,400, 116,736 and 181,248. Each arm matched 17,301,504 FP32 outputs and retained all fences. Both Compute Sanitizer memchecks reported zero errors. In each build two unprofiled processes visit the samples in opposite orders. Use 24 balanced passes per sample after warm-up, twelve products per CUDA event. Compute percentage changes between median times in each of the 18 sample and process pairs, including twelve passes per relative order. Positive changes mean slower execution.
+
+| Build and code load | Median | Control first | Candidate first | Faster pairs |
+| --- | ---: | ---: | ---: | ---: |
+| v165 L1 bypass | +2.990% | +2.977% | +3.041% | 0/18 |
+| v165 streaming | +3.065% | +3.024% | +3.004% | 0/18 |
+| v165 L1 no allocation | +3.053% | +3.138% | +2.970% | 0/18 |
+| v166 ordinary load in test loop | +0.870% | +0.846% | +0.772% | 0/18 |
+| v166 streaming | +3.020% | +2.997% | +2.937% | 0/18 |
+| v166 read-only | +2.912% | +2.913% | +2.887% | 0/18 |
+
+The [first instruction audit](../benchmarks/v165-opcodes.csv) exposed a confound. All three hinted versions increased executed instructions per warp from 9,760 to 9,810 for 2,048 inputs and from 19,188 to 19,290 for 4,096. In the [Compute pass](../benchmarks/v165-compute.csv) median issue activity for 2,048 inputs fell from 81.46% to 79.58–79.68%. Median L2 read sectors stayed within 1% of the control. None of the 36 launches had local loads or stores.
+
+The [second audit](../benchmarks/v166-opcodes.csv) keeps the same test loop and measures an ordinary load alongside the streaming and read-only variants. The production and streaming fingerprints each match across both builds. The ordinary test loop differs from production despite using the same load opcode. It executed 9,759 and 19,183 instructions per warp, used 168 registers versus 167 and ran slower. [Streaming](../benchmarks/v166-compute.csv) still took more instructions. Both builds agree on the scale and activation loads, FMUL and FFMA counts. All 72 dynamic instruction counts match the disassembly. There is no evidence for a gain from any tested dispatch. Reject them before integration. These are isolated event times on prepacked model samples, with no claim about measured request latency.

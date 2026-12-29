@@ -4,11 +4,19 @@
 
 #ifdef QRAFT_BYTE_Q8
 #include "byte_q8.cuh"
+#elif defined(QRAFT_PROMPT_CACHE)
+#include "prompt_cache.cuh"
+#elif defined(QRAFT_UNROLL_Q8)
+#include "unroll_q8.cuh"
 #endif
 
 namespace {
 #ifdef QRAFT_BYTE_Q8
 using byte_q8::run;
+#elif defined(QRAFT_PROMPT_CACHE)
+using prompt_cache::run;
+#elif defined(QRAFT_UNROLL_Q8)
+using unroll_q8::run;
 #else
 template<int N,int R,int U,int Blocks>
 void span(const replay::Product &p) {

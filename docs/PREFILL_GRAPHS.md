@@ -71,3 +71,22 @@ The [raw records](../benchmarks/v73-strip.csv) contain two seeds, eight layers a
 The [paired rows](../benchmarks/v73-strip-summary.csv) retain all six regressions. The largest was layer 32 at 189,184 with seed 74 and four first. Its medians were 18.753 and 23.546 ms. The unusually large differences in both directions are unexplained. Summing all timed observations before comparing the two arms gives −2.82% for Q4_K and −3.78% for Q5_K. Raw times include count clearing and list work. Both comparisons exclude the rest of the network, the transition between sweeps and model setup.
 
 **Decision.** This justifies an opt-in engine experiment. In the [profiled review](FUSED_PANEL.md#where-the-full-trace-spent-time), the two affected stages account for about 45 seconds. A 3.5% reduction across all of them would be about 1.6 seconds before changes in sweep boundaries or other costs. This estimate does not close the 34-second gap. Verify the two residuals in scratch and four extra residuals, the last sweep, the graph cache keys and all four shared-product lifetimes before timing the engine. Check prompt routing, target IDs, bytes and generation costs for both orders. Do not add this isolated result to the v71 request numbers.
+
+## v168 graph setup for remainder windows
+
+[Graph API intervals](../benchmarks/v168-graphs.csv) · [Schedule and overlap check](../tools/graphs168.py) · [Reproduction](../benchmarks/README.md#v168-graph-setup-overlap)
+
+The [eight-chunk scheduler](EIGHT_CHUNKS.md) needs one six-chunk remainder for the 192,574-token opening. It captures 13 graphs for this width and launches each just once. Can skipping capture for this remainder recover significant prefill time?
+
+Replay graph key order from the layer and window schedule in four saved Nsight Systems traces. Layers 0 and 1 run individually. Each remaining graph covers one layer through layer 13 or the resident suffix starting at 14. Match each capture and every graph launch against the expected key order. Across the three full sweeps each run builds 41 graphs. The two partial tails fall outside the analysis.
+
+Setup covers the interval from entry to begin-capture through return from end-capture, plus the instantiation and graph destroy API intervals. Partition it into time overlapping kernels, time overlapping only copies or memory sets, and time without either. The timeline counts simultaneous kernels only once and assigns concurrent copies to kernel time. The idle column measures the intersection with the setup intervals. It excludes gaps between those calls, other streams outside the recorded workload and consequences later in the request.
+
+| Trace | Secondary width | Launches | Setup ms | Over kernels ms | Copy only ms | Idle ms | Idle during launch ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| v147 | 6 | 13 | 12,968.93 | 12,873.61 | 74.56 | 20.76 | 0.30 |
+| v161 | 6 | 13 | 13,026.09 | 12,930.82 | 74.18 | 21.10 | 0.30 |
+| v154 | 8 | 130 | 13,386.63 | 13,211.84 | 150.70 | 24.08 | 5.13 |
+| v162 | 8 | 130 | 13,667.16 | 13,414.51 | 227.68 | 24.97 | 5.17 |
+
+Over 99% of six-chunk setup coincided with kernels already executing. Even removing all directly observed idle time in these calls would address about 0.02 s. This accounting cannot predict the effect on later submission, transfers or WDDM scheduling. Defer a direct-launch path until a candidate needs more VRAM headroom. The earlier 46 MiB difference between schedules remains a reason to revisit memory use. No graph lifetime or allocation changed in this study.

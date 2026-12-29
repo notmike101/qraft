@@ -182,3 +182,18 @@ The signed path reduced measured prefill, TTFT and process time in all four pair
 Both settings produced the same IDs, bytes, stops, 2,085 accepts from 3,012 proposals and 615 rollbacks in 2,429 review rounds. Each review requested 18,773,786,624 expert bytes and 3,649,323,008 KV bytes in generation. [Device samples](../benchmarks/v149-hardware.csv) peaked at 23,521 MiB with at least 66 GiB of host RAM available. The smallest reported fixed margin over the guard was 67.33 MiB. [Software thermal slowdown](../benchmarks/v149-clock-summary.csv) appeared in 2,081 of 2,097 prefill observations. No hardware thermal or power brake flags appeared. Leave hardware protections unchanged.
 
 [Reproduction](../benchmarks/README.md#v149-signed-q8-on-eight-chunk-windows) · [Agent cost study](AGENT_ROUNDS.md#v150-what-can-width-selection-save) · [Restart checkpoint](PERFORMANCE_GOAL.md#resume-here)
+
+## v167 loop unrolling
+
+[Probe](../tests/unroll_q8.cuh) · [Timing events](../benchmarks/v167-unroll.csv) · [Paired timings](../benchmarks/v167-summary.csv) · [Nsight Compute](../benchmarks/v167-compute.csv) · [Reproduction](../benchmarks/README.md#v165-through-v167-wide-q8-replay)
+
+The [load experiments](PROJECTION_ISSUE.md#v165-and-v166-packed-code-loads) showed how a small change in machine code can affect elapsed time. Test whether shrinking the signed-byte loop reduces register pressure enough to improve throughput, or a larger unroll can expose more independent work. Compare to the exact four-iteration signed specialization in v147 on the same nine captured samples. The second-byte sign permutation, arithmetic, launch shape and data stay fixed. Use the same 24 passes per sample in each of two opposite traversal orders. Each arm matched 17,301,504 FP32 output words and their fences. Compute Sanitizer memcheck reported zero errors.
+
+| Requested unroll | Faster pairs | Median change | Control first / candidate first | Registers | Issue active | Long scoreboard |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 (control) | — | — | — | 167 | 81.68% | 6.95% |
+| 1 | 0/18 | +15.017% | +14.822 / +15.180% | 148 | 72.40% | 16.38% |
+| 2 | 0/18 | +4.335% | +3.943 / +4.206% | 158 | 78.89% | 10.09% |
+| 8 | 6/18 | +0.034% | +0.004 / −0.009% | 167 | 81.72% | 6.88% |
+
+Timing columns use all three shapes. The last three columns show medians for the two 2,048-input shapes from a separate profile. The 4,096-input case also lost issue activity with smaller unrolls. No local loads or stores appeared. At unroll eight both [instruction fingerprints](../benchmarks/v167-replay-isa.csv) equal the four-iteration controls exactly. Its six apparent wins demonstrate variation between equivalent launches. Keep the four-iteration signed kernel unchanged.

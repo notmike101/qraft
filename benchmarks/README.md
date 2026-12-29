@@ -1937,3 +1937,31 @@ Run `python tools/placement163.py` and `python tools/placement163.py 164` with a
 | 164 | `build/stripe164` | `stripe_mixer` | 164–167 | `164` |
 
 Use `isa` mode to verify the original binaries and SM 86 instructions. For each seed run the executable with that seed as its only argument, saving stdout, stderr and PowerShell `Get-FileHash` JSON under `results/vVERSION-mixer-SEED` with extensions `.csv`, `.err` and `.hash`. Use the first seed and a second argument `profile` in a separate Compute Sanitizer memcheck and Nsight Compute run. The profiler API brackets one 256-position example per arm. Use the command pattern above with metrics from `counters78.METRICS.values()`. Save the report, raw counters, hash JSON and two string arguments as a JSON array under `profiles/vVERSION-mixer` with suffixes `.ncu-rep`, `-raw.csv`, `.hash` and `.args`. Run the appropriate report command with `export` appended after all timings and profiles are complete.
+
+## v165 through v167 wide Q8 replay
+
+[Load policy study](../docs/PROJECTION_ISSUE.md#v165-and-v166-packed-code-loads) · [Unrolling](../docs/SIGNED_PROMPT.md#v167-loop-unrolling) · [Timing and parity harness](../tests/span_q8.cu)
+
+Run `python tools/reuse97.py` and `python tools/cache165.py` for the published checks. The latter reconstructs the expected executed counts from exported opcode tables and compares all 72 v165/v166 launches with Compute. For the estimates use v147 launch counts. The v167 reference is the opt-in signed conversion in the same v147 binary.
+
+| Version | Target | Build path | Tag | Seeds |
+| --- | --- | --- | --- | --- |
+| 165 | prompt_cache | build/cache165 | cache | 165, 166 |
+| 166 | cache_control | build/control166 | cache | 166, 167 |
+| 167 | unroll_q8 | build/unroll167 | unroll | 167, 168 |
+
+A new reproduction requires the private v90 samples under `results/q8-samples`. Verify the nine SHA-256 values against [the original capture records](v90-compute.csv). Use the release build targeting SM 86 and a separate directory for new binaries. Preserve each build hash and the original records. On an idle GPU run each indicated seed as the executable's sole argument. Store stdout, stderr and PowerShell `Get-FileHash` JSON as `results/vVERSION-TAG-SEED` with suffixes `.csv`, `.err` and `.hash`. Run `compute-sanitizer --tool memcheck --error-exitcode 7 EXE check` and preserve the combined log as `results/vVERSION-memcheck.log`.
+
+For a separate Nsight Compute pass use the following pattern. Keep the binary hash JSON at the same stem with extension `.hash` and the JSON string `"profile"` in `.args`. The profiler API brackets 36 launches. Use `python tools/reuse97.py export VERSION` on the matching build, then `python tools/cache165.py export` after both load tests. Keep private weights and panels local.
+
+```powershell
+$fields = python -c "import sys;sys.path.insert(0,'tools');from order92 import FIELDS;print(','.join(FIELDS.values()))"
+$exe = 'build/cache165/prompt_cache.exe'
+$base = 'profiles/v165-cache'
+ncu --profile-from-start off --clock-control none --metrics $fields --export $base $exe profile
+ncu --import "$base.ncu-rep" --page raw --csv --print-units base > "$base-raw.csv"
+```
+
+## v168 graph setup overlap
+
+Run `python tools/graphs168.py` for [the published graph audit](../docs/PREFILL_GRAPHS.md#v168-graph-setup-for-remainder-windows). Use `python tools/graphs168.py export` with the original v147, v154, v161 and v162 Systems SQLite files. The export checks every expected launch and checks the kernel, copy and idle totals against the recorded timelines before grouping intervals by graph key, sweep and phase.
