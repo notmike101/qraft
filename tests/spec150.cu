@@ -128,6 +128,7 @@ int main(int argc, char **argv) try {
     int Prefix = 150000, Reserve = 512, suffix = 512;
     bool leanReserve = false, q6Blocks = false, packNorm = false, quadIndex = false, prefillSelect = false;
     bool retirePrefill = false, sixChunks = false, drainSweep = false, compactDown = false, quadGate = false;
+    bool promptTaps = false;
     bool pairRoutes = false, routeWindow = false, fourChunks = false, groupDelta = false, eightHeads = false;
     bool residualQ8 = false, narrowQ8 = false, foldQ8 = false;
     bool tailSkip = false, wideQ4 = false, zipQ8 = false, zipDown = false, q8Pairs = false, fusedPanel = false;
@@ -362,6 +363,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--panel-down") {
             downPanels = true;
+            continue;
+        }
+        if (s == "--prompt-taps") {
+            promptTaps = true;
             continue;
         }
         if (s == "--prefill-select") {
@@ -873,6 +878,10 @@ int main(int argc, char **argv) try {
             "route window needs --pair-routes --residual-q8 --future-kv and packed phase scratch");
     require(!groupDelta || (fresh && chunk == 256), "grouped delta needs 256-position prompt chunks");
     e.groupDelta = groupDelta;
+    require(!promptTaps || groupDelta, "parallel prompt taps require grouped delta");
+    e.promptTaps = promptTaps;
+    if (promptTaps)
+        fprintf(stderr, "prompt_taps=1\n");
     if (groupDelta)
         fprintf(stderr, "group_delta=1\n");
     require(!fourChunks || routeWindow, "four chunks require --route-window");

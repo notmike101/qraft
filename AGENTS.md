@@ -176,6 +176,8 @@ For [v100 and v101](docs/WEIGHT_AND_GRID.md), check `python tools/reuse97.py`, `
 
 For [v102–103](docs/QUERY_JOIN.md), run `python tools/join102.py`, `python tools/isa103.py`, `python tools/session103.py`, `python tools/joint103.py`, `python tools/trials103.py` and `python tools/request_pairs.py 103`. Use the [versioned launcher](benchmarks/README.md#v103-parallel-prefill-selection) with fresh labels for new comparisons. Keep the selector stream independent from next-layer transfers. Check the score-to-attention interval, including contention. Leave `--prefill-select` opt-in.
 
+For [v104–105](docs/PARALLEL_TAPS.md), use `python tools/taps104.py`, `python tools/isa105.py`, `python tools/session105.py`, `python tools/trials105.py` and `python tools/request_pairs.py 105`. The [eight starts](benchmarks/README.md#v105-parallel-prompt-taps) are complete. Use v89 settings plus `--prompt-taps` as the new development control. Keep both sparse scheduling switches off. Preserve the unmodified raw projection and the history snapshot until the fused reader finishes. Reclaim attention scratch only after the grouped state update. Keep short inputs, journals and decode on their existing paths.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

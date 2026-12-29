@@ -14,18 +14,18 @@ def save(name,rows):
     write(103,name,rows)
 
 
-def compare():
-    assert digest(NATIVE.read_bytes())==BINARY
-    names = sorted(functions(NATIVE))
+def compare(native=NATIVE,binary=BINARY):
+    assert digest(native.read_bytes())==binary
+    names = sorted(functions(native))
     for i in range(0,len(names),120):
-        for name,(count,sha) in sorted(instructions(NATIVE,names[i:i+120]).items()):
+        for name,(count,sha) in sorted(instructions(native,names[i:i+120]).items()):
             yield dict(symbol=name,count=count,sha256=sha)
 
 
-def check():
+def check(version=103):
     prior = {r["symbol"]:(r["count"],r["sha256"]) for r in read(B/"v99-instructions.csv")}
     assert len(prior)==498
-    for r in read(B/"v103-instructions.csv"):
+    for r in read(B/f"v{version}-instructions.csv"):
         assert prior.pop(r["symbol"])==(r["count"],r["sha256"]),r["symbol"]
     assert not prior
     print("All 498 kernels matched v99")

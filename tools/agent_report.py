@@ -159,6 +159,7 @@ def summary(name, *, persist=True):
                   pack_norm="--pack-norm" in meta["args"],
                   quad_index="--quad-index" in meta["args"],
                   prefill_select="--prefill-select" in meta["args"],
+                  prompt_taps="--prompt-taps" in meta["args"],
                   retire_prefill="--retire-prefill" in meta["args"],
                   q8_pairs="--q8-pairs" in meta["args"],
                   group_delta="--group-delta" in meta["args"],

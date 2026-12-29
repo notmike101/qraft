@@ -1,12 +1,16 @@
 # No launch without an explicit step. Preserve completed runs and partial evidence.
-param([ValidateRange(0,8)][int]$Step = 0, [ValidateSet(99,103)][int]$Version = 99)
+param([ValidateRange(0,8)][int]$Step = 0, [ValidateSet(99,103,105)][int]$Version = 99)
 $ErrorActionPreference = 'Stop'
 Push-Location "$PSScriptRoot\.."
 $oldClock = $env:QRAFT_CLOCK_LOG
 $oldExe = $env:QWEN_EXE
 try {
-    $exe = if ($Version -eq 103) { 'build/select103/spec150.exe' } else { 'build/quad99/spec150.exe' }
-    $flag = if ($Version -eq 103) { '--prefill-select' } else { '--quad-index' }
+    $folder, $flag, $switchName = switch ($Version) {
+        99  { 'quad99', '--quad-index', 'QuadIndex' }
+        103 { 'select103', '--prefill-select', 'PrefillSelect' }
+        105 { 'taps105', '--prompt-taps', 'PromptTaps' }
+    }
+    $exe = "build/$folder/spec150.exe"
     $plan = python -c "import sys,json;sys.path.insert(0,'tools');from trials$Version import RUNS;print(json.dumps(RUNS))"
     if ($LASTEXITCODE) { throw 'Cannot read the trial order' }
     $runs = $plan | ConvertFrom-Json
@@ -75,7 +79,7 @@ try {
     try {
         if ($agent) {
             $tag = $label.Split('-')[-1]
-            if ($Version -eq 103) { $common.PrefillSelect=$on } else { $common.QuadIndex=$on }
+            $common[$switchName]=$on
             .\tools\bench-agent.ps1 @common -Tag $tag
         } else {
             if ($on) { $opts += $flag }

@@ -54,6 +54,8 @@ With `--route-window` the [two-chunk path](EXPERT_WINDOWS.md) also keeps selecte
 
 ### Experimental recurrent updates
 
+[Parallel prompt taps](PARALLEL_TAPS.md#v105-integration) add `--prompt-taps` to the grouped delta configuration for complete 256-position prefill batches. The engine snapshots the three history rows, then uses `prepareJournal` with the immutable projection as input. Each thread reads four causal taps. The last position publishes the new history. The grouped recurrence reads the prepared rows in order, and the gate reads the original projection. Both the snapshot and the prepared rows borrow idle attention storage within this step. No speculative journal is active on this path.
+
 [`--group-delta`](RECURRENT_PREFILL.md) lets a 16-lane group update two adjacent Gated DeltaNet state rows in a head. [The kernel](../src/delta_group.cuh) shares queries, keys and gate parameters between the rows and performs the original XOR-16 addition locally. Both rows retain separate FP32 state. Prompt batches of 256 and 240 are eligible. The branch excludes speculative journals and decode, including the known tool tokens. Replaying a graph always uses the configuration selected at startup.
 
 [`--eight-heads`](EIGHT_HEADS.md) is an optional extension of `--fast-attn` for the verifier. [One block per group of eight query heads](../src/eight_heads.cuh) processes each complete sparse split of 64 positions. It shares KV reads, keeps each head's reduction separate and writes the existing 258-float partial record. The dense prefix and final one to three positions use the [general path](../src/attention_tile.cuh). The switch applies before graph capture and leaves page selection and the final combine operation unchanged.

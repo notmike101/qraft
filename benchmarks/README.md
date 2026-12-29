@@ -148,6 +148,15 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v105 parallel prompt taps
+
+[Engine path](../docs/PARALLEL_TAPS.md#v105-integration) · [Matched comparison](../docs/PARALLEL_TAPS.md#paired-requests)
+
+1. Build `spec150` under `build/taps105` with the same toolchain, models and histories as the v89 reference. Use v89 settings with both `--prefill-select` and `--quad-index` disabled. Only the experimental arm adds `--prompt-taps` (PowerShell `-PromptTaps`), which requires `--group-delta`.
+2. On the original verified build run `python tools/isa105.py export` for GPU instruction hashes. Capture the separate four-turn Systems trace using `python tools/session105.py capture` on an idle GPU. Run `python tools/session105.py export` to check output, routes, sampling draws, sweep traffic, kernel counts and the recurrent interval. Preserve the private report locally.
+3. Use `.\tools\paired99.ps1 -Version 105` to list the eight matched starts. In a clean reproduction, run one step at a time using `-Step 1` through `-Step 8`. Keep every result including failures. The launcher verifies original dependency hashes before the first process, records live CUDA modules, and validates the preceding steps. Preserve occupied labels. Use new paths and identities for other builds.
+4. Run `python tools/trials105.py export` once the full series is available. The three offline checks use `isa105.py`, `session105.py`, and `trials105.py` without `export`. Use `python tools/request_pairs.py 105` to see both orders and all timing gaps.
+
 ## v104 recurrent step replay
 
 Use the [v90 inputs](#v90-and-v91-projection-replay-and-shared-gate-inputs) and local checkpoint. [Experimental method and results](../docs/PARALLEL_TAPS.md). Build `recurrent_step` under `build/taps104` with NVML. The original samples, traces and model data stay private.

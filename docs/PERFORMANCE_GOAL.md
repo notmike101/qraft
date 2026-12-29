@@ -12,12 +12,12 @@ Use Nsight Systems to locate exposed work and Nsight Compute to test mechanisms.
 
 Advance this section after each decision. Earlier checkpoints record what was known at the time.
 
-**Next action on restart.** The [v99 requests](INDEX_REUSE.md#v99-paired-requests), [v100–101 probes](WEIGHT_AND_GRID.md) and [v102–103 selection experiments](QUERY_JOIN.md) are finished, including eight independent v103 starts. Check `python tools/goal_budget.py`, `python tools/request_pairs.py 103` and `python tools/conv103.py`. Preserve existing labels, captures and result files.
+**Next action on restart.** The [v104 replay and v105 paired requests](PARALLEL_TAPS.md) are complete. Check `python tools/goal_budget.py`, `python tools/request_pairs.py 105`, `python tools/session105.py` and `python tools/taps104.py`. Keep existing result files and use new labels.
 
-1. Keep v57 qualified and v89 settings as the development control. Both `--quad-index` and `--prefill-select` helped fixed prefill in both orders and failed to repeat on the review. Keep both off by default. Leave folding and Q6 launch bounds off.
-2. Recover **21.34 s at 150K and 24.95 s on the review** from v89 settings in the v103 binary. The [candidate](../benchmarks/v103-trials.csv) still needs 21.12 and 24.36 s. In its [profile](../benchmarks/v103-timeline.csv), Q8 occupied 70.50 s with no other kernel active. H2D copies occupied only 1.003 s outside kernel time. Preserve all layers, selected and shared experts, full states and memory guards.
-3. Start with the [recurrent convolution partition](OPTIMIZATION_ROADMAP.md#next-projection-experiment). Run a small exact test before considering a new engine switch. This opportunity covers only 2.65 seconds. Continue looking for larger reductions in Q8 and routed arithmetic. Verify both independent request orders before adopting a change.
-4. The parallel-selector review streamed at 193.58 tok/s and follow-ups at 149.83. At 2,429 rounds per review, reduce 9.594 ms per round to 6.190 ms or commit more useful tokens at similar cost. Measure widths one and two, repeated weight reads, misses and speculative costs using only information available before each draw. Protect target sampling and every rollback path.
+1. Use **v105** as the development control. Take the exact v89 settings plus `--prompt-taps`. Preserve `--group-delta`, `--compact-down`, `--lean-reserve`, `--quad-gate`, `--pack-norm`, the input hashes, all guards and every required computation. Keep `--quad-index`, `--prefill-select`, folding and Q6 bounds off. Retain v57 as qualified and v4-slim as fallback.
+2. Recover **20.50 s at 150K and 23.46 s on the review**. [v105 Systems](../benchmarks/v105-timeline.csv) measured 71.25 s of exclusive grouped Q8 time, 42.66 s of exclusive routed stages, 6.11 s in the grouped recurrence and only 1.007 s of H2D time outside kernel execution.
+3. Start with the [producer and recurrent reader layout](OPTIMIZATION_ROADMAP.md#next-projection-experiment). Compare the complete step against v105 arm 5, including the history snapshot and any repacking. Test the raw inputs, normalized rows in logical order, gate, final state and repeated histories bitwise. Continue prioritizing larger reductions in Q8 and routed arithmetic. Repeat matched starts in both orders before adopting a change.
+4. Review streaming reached 193.48 tok/s and follow-ups 149.67. At 2,429 rounds per review reduce 9.599 ms per round to 6.190 ms or commit more correct tokens at similar cost. [Widths one and two](../benchmarks/v105-verification.csv) took 13.071 s in the profiled review including concurrency. Check repeated weight reads, narrow joint projections, misses and speculation cost. Keep every target draw and rollback intact.
 5. Require all gates below in a single build. Freeze it before independent validation, including previously unseen code investigation, multi-file edits, debugging, tool use and long reasoning. Report task correctness separately from replay parity. Keep experiments opt-in and defer serving until the performance work warrants it.
 
 ## What counts as a win
@@ -32,6 +32,19 @@ Advance this section after each decision. Earlier checkpoints record what was kn
 | Slowest fixed reply | 300.95 tok/s | ≥300 tok/s on all 12 | Increase the minimum margin |
 
 ### Current development gaps
+
+[Parallel preparation](PARALLEL_TAPS.md#paired-requests) improved fresh input evaluation, first-token time and total wall time in all four pairs. The candidate becomes the experimental control. No generation gain is established.
+
+| Metric | v89 settings in v105 | v105 parallel preparation | Gap to goal |
+| --- | ---: | ---: | ---: |
+| 150K prefill | 121.591 s | 120.501 s | 20.501 s |
+| Review prefill | 160.211 s | 158.465 s | 23.465 s |
+| Review streaming | 193.142 tok/s | 193.478 tok/s | 8.279 s of streaming |
+| Follow-ups | 149.475 tok/s | 149.669 tok/s | 5.009 s including waits |
+| Fixed pooled | 317.164 tok/s | 317.253 tok/s | Passed |
+| Fixed minimum | 300.660 tok/s | 302.123 tok/s | Passed |
+
+### Parallel selection experiment
 
 The [v103 selector comparison](QUERY_JOIN.md#paired-requests) showed repeatable fixed prefill savings. One review order regressed. Fixed streaming met both speed gates on the candidate. One same-binary control reply fell below 300 tok/s.
 
@@ -68,7 +81,7 @@ The [v99 comparison](INDEX_REUSE.md#v99-paired-requests) also showed a reversal 
 | Fixed pooled | 315.463 tok/s | Gain 0.537 tok/s |
 | Fixed minimum | 296.902 tok/s | Raise the one miss by 3.098 tok/s |
 
-Run `python tools/goal_budget.py` without a GPU to recompute the tables from [fixed v57](../benchmarks/coding150k.csv), [agent v57](../benchmarks/sessions.csv), [paired v89](../benchmarks/v89-trials.csv), [paired v99](../benchmarks/v99-trials.csv) and [paired v103](../benchmarks/v103-trials.csv). The calculation checks the binary fingerprints, input counts, cached lengths, reply ID hashes, stops and boundary headroom. It excludes the older unpacked controls. A timing budget alone cannot qualify a build. Review streaming and follow-up durations overlap.
+Run `python tools/goal_budget.py` without a GPU to recompute the tables from [fixed v57](../benchmarks/coding150k.csv), [agent v57](../benchmarks/sessions.csv), [paired v89](../benchmarks/v89-trials.csv), [paired v99](../benchmarks/v99-trials.csv), [paired v103](../benchmarks/v103-trials.csv) and [paired v105](../benchmarks/v105-trials.csv). The calculation checks the binary fingerprints, input counts, cached lengths, reply ID hashes, stops and boundary headroom. It excludes the older unpacked controls. A timing budget alone cannot qualify a build. Review streaming and follow-up durations overlap.
 
 - Fresh input starts with empty model state. Average the measured prefill seconds per independent start for each workload. Process all input tokens. Time process launch, model load, tokenization, transfer, prefill, transition to decode, first token and final output. Require lower fresh TTFT and lower full session time than matched controls. Include preparatory work in the wall clock.
 - Visible generation counts the intervals between the first and last visible tokens of each reply. Pool by dividing the sum of interval counts by total streaming seconds. For the 74-file review, 4,511 intervals must fit in **15.037 s** at 300 tok/s, down from 24.157 s. Use unrounded values for decisions. This closes 87.4% of the gap to v57's fixed-prompt rate.

@@ -416,7 +416,7 @@ struct Engine {
                               reinterpret_cast<const Byte *>(src) + offset, sizeof(Recurrent) - offset,
                               cudaMemcpyDeviceToDevice, s));
     }
-    bool groupDelta = false;
+    bool groupDelta = false, promptTaps = false;
     void updateDelta(int layer, C x, C ba, F out, int count, bool speculative) {
         auto first = state->state[layer];
         if (rotateState && journal) {
@@ -1423,7 +1423,22 @@ struct Engine {
             recordProjection(journal->x[l], a.x, b * 12288);
             recordProjection(journal->beta[l], a.ba, b * 64);
         }
-        if (direct) {
+        F prepared = a.x;
+        if (promptTaps && !decoding && !journal && b == 256) {
+            // Attention partials are idle in GDN. The following FFN can
+            // reclaim the buffer only after updateDelta consumes this chunk.
+            constexpr int history = 3 * 8192;
+            require(partial && chunk >= b && size_t(chunk) * 16 * chunks * 258 >= size_t(b) * 12288 + history,
+                    "insufficient prompt tap scratch");
+            prepared = partial;
+            F before = prepared + b * 12288;
+            recordProjection(before, state->conv[l], history);
+            // The projection stays immutable, including the output gate.
+            // One thread owns each pair of beta/decay entries in place.
+            prepareJournal<<<dim3(64, b), 128, 0, s>>>(
+                raw, a.ba, before, state->conv[l], get(n + "ssm_conv1d.weight").fp(), get(n + "ssm_a").fp(),
+                get(n + "ssm_dt.bias").fp(), prepared, a.ba);
+        } else if (direct) {
             prepareFromJournal(n, l, b);
         } else if (oneStep && decoding && b == 1) {
             prepareOne<<<64, 128, 0, s>>>(a.x, a.ba, state->conv[l], get(n + "ssm_conv1d.weight").fp(),
@@ -1432,7 +1447,7 @@ struct Engine {
             convolution<1><<<32, 256, 0, s>>>(a.x, a.x, state->conv[l], get(n + "ssm_conv1d.weight").gpu, b);
             prepare<<<dim3(32, b), 128, 0, s>>>(a.x, a.ba, get(n + "ssm_a").fp(), get(n + "ssm_dt.bias").fp());
         }
-        updateDelta(l, a.x, a.ba, a.z, b, b > 1);
+        updateDelta(l, prepared, a.ba, a.z, b, b > 1);
         auto &out = get(n + "ssm_out.weight");
         bool packed = packedOutput(out, b);
         F dst = packed ? reinterpret_cast<F>(prefill.verifyScratch) : a.z;
