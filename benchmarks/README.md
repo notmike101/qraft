@@ -2134,6 +2134,22 @@ ncu --import "$base.ncu-rep" --page raw --csv --print-units base > "$base-raw.cs
 
 After the private runs, export Q8 samples with `python tools/reuse97.py export 177` and `python tools/reuse97.py export 178`. Use `python tools/trace177.py export` to align all 156 launches by signature, grid and block and to calculate the incremental changes relative to signed conversion.
 
+## v180 and v181 verification and gate order
+
+Check the [verification traces and gate comparison](../docs/VERIFICATION_TRACES.md) and [Q8 sharing estimate](../docs/PROJECTION_ISSUE.md#v182-sharing-scales-across-exponents) offline with assertions enabled.
+
+```powershell
+python tools/profile180.py
+python tools/stripe181.py
+python tools/powers182.py
+```
+
+The [rounds](v180-rounds.csv) and [kernel times](v180-kernels.csv) cover two fresh fixed traces and the v179 coding review. On the original machine, `python tools/capture180.py capture 0` and then `capture 1` require an idle GPU, the original v179 binary and private matched runs. They refuse existing labels. `python tools/profile180.py export` requires all three local SQLite exports. Keep prompts, model data and trace databases private.
+
+Build `striped_gate` explicitly. Run `striped_gate.exe --expert-panels` twice in separate processes using the block test's private v2 control, v4 priors and saved 150K prefix. The [times](v181-times.csv) are microseconds per layer. Type 12 is Q4_K and 13 is Q5_K. Arms 0–3 visit 128, 4, 16 and 64 blocks per band. Runs 0–1 retain the first diagnostic. Runs 2–3 use the guarded build with [measured headroom](v181-margins.csv). For [Compute](v181-compute.csv), use `--profile-from-start off --clock-control none`, the metrics in `tools/order92.py` and the executable option `--expert-panels-profile`. The profiler range begins after releasing the full model. The archival export checks both original executable hashes, [machine code](v181-instructions.csv), private logs and profiler CSV. Use new labels for fresh tests.
+
+`python tools/powers182.py export` needs the hash-matched v90 projection samples. The [scale counts](v182-significands.csv) and [warp exchanges](v182-sharing.csv) contain aggregate counts only. The estimate uses sole-kernel time and never changes inference.
+
 ## v179 four-stage signed Q8 prefill
 
 [Study](../docs/SIGNED_PROMPT.md#v179-integrating-four-folded-stages) · [Compiled kernels](v179-instructions.csv) · [GPU traces](v179-timeline.csv) · [Matched pack timing](v179-packs.csv) · [Turn checks](v179-profile-turns.csv)

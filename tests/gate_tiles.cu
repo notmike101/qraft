@@ -101,7 +101,24 @@ __global__ void packDownRows(C input, float4 *out) {
 template<int Type> void launchGate(int l,int b,int arm,cudaStream_t s) {
     auto p = recorded + l;
     auto h = layers[l];
-#ifdef Q4_SHORT_GATE
+#ifdef Q4_STRIPED_GATE
+    const int stripe = arm ? (1 << (2 * arm)) : 128;
+    const int groups = b == 2 && Type != Q4K ? b : b/2;
+    dim3 grid(stripe, 8*b+groups, 128/stripe);
+    auto launch = [&](auto mode) {
+        constexpr bool four = Type == Q4K;
+        constexpr int finish = four ? 2 : 0;
+        constexpr int shift = decltype(mode)::value;
+        if (b == 2)
+            tiledGate<Type,128,8,(four?4:8),17,(four?2:1),shift+(four?1:0),8,finish,0,false,true>
+                <<<grid,128,0,s>>>(h.bank,h.gate,h.up,p->input,p->result,p->slots,p->peers,8*b);
+        else
+            tiledGate<Type,128,8,8,17,2,shift+2,8,finish,0,true,false,true>
+                <<<grid,128,0,s>>>(h.bank,h.gate,h.up,p->packed,p->result,p->slots,p->peers,8*b);
+    };
+    if (arm) launch(std::integral_constant<int,10>{});
+    else launch(std::integral_constant<int,0>{});
+#elif defined(Q4_SHORT_GATE)
     constexpr int scalar = Type == Q4K ? 4 : 8;
     constexpr int wide = Type == Q4K ? 4 : 2;
     constexpr int finish = Type == Q4K ? 2 : 0;
@@ -626,6 +643,9 @@ template<int Type> void launchGate(int l,int b,int arm,cudaStream_t s) {
     #undef TRY
     #undef ARGS
 }
+#ifdef Q4_STRIPED_GATE
+#include "striped_gate.cuh"
+#endif
 static void measureGates(int b,int offset,int profile) {
     cudaStream_t s;
     CHECK(cudaStreamCreateWithFlags(&s,cudaStreamNonBlocking));
@@ -648,7 +668,11 @@ static void measureGates(int b,int offset,int profile) {
             count += firstFormat(h.bank) == (type == typeA);
         }
         require(count>0,"expected both bank formats");
+#ifdef Q4_STRIPED_GATE
+        constexpr int arms = 4;
+#else
         constexpr int arms = 14;
+#endif
 #if defined(Q4_PANEL_DOWN) || defined(Q4_PAIRED_GATE) || defined(Q4_LANE_SCALE) || defined(Q4_INPUT_GATE) || defined(Q4_SHORT_GATE)
         if (profile >= 0 && std::getenv("Q4_PROFILE_ARM")) {
             profile = std::stoi(std::getenv("Q4_PROFILE_ARM"));
@@ -683,7 +707,9 @@ static void measureGates(int b,int offset,int profile) {
         };
 #endif
         for (int arm=0;arm<arms;arm++) {
+#ifndef Q4_STRIPED_GATE
             if (profile>=0 && arm!=profile) continue;
+#endif
 #if defined(Q4_SIX_TUNE) || defined(Q4_PLANAR)
             format(arm!=0);
 #endif
@@ -711,9 +737,16 @@ static void measureGates(int b,int offset,int profile) {
 #endif
             }
         }
+#ifdef Q4_STRIPED_GATE
+        stripeMargin();
+#endif
         if (profile>=0) {
+#ifdef Q4_STRIPED_GATE
+            saveStripe(type, b);
+#else
             CHECK(cudaProfilerStart());
             CHECK(cudaGraphLaunch(exec[profile],s));
+#endif
             CHECK(cudaStreamSynchronize(s));
         } else {
             for (int pass=0;pass<8;pass++) for(int j=0;j<arms;j++) {
@@ -737,7 +770,9 @@ static void measureGates(int b,int offset,int profile) {
         fflush(stdout);
         for (auto v:exec) if(v) CHECK(cudaGraphExecDestroy(v));
     }
+#ifndef Q4_STRIPED_GATE
     if (profile>=0) CHECK(cudaProfilerStop());
+#endif
     CHECK(cudaEventDestroy(stop));
     CHECK(cudaEventDestroy(start));
     CHECK(cudaStreamDestroy(s));

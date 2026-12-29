@@ -506,6 +506,9 @@ target_compile_options(finish_panel PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo
 add_executable(token_ranks EXCLUDE_FROM_ALL tests/token_ranks.cpp)
 
 add_executable(short_gate EXCLUDE_FROM_ALL tests/gate_tiles.cu)
+add_executable(striped_gate EXCLUDE_FROM_ALL tests/gate_tiles.cu)
+target_compile_definitions(striped_gate PRIVATE Q4_STRIPED_GATE Q4_INPUT_GATE)
+target_compile_options(striped_gate PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 target_compile_definitions(short_gate PRIVATE Q4_SHORT_GATE)
 target_compile_options(short_gate PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 add_executable(vector_gate EXCLUDE_FROM_ALL tests/gate_tiles.cu)

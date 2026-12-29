@@ -310,7 +310,14 @@ template<int Type,int Threads,int Blocks,int Unroll,int Mode,int Group=1,int Ord
 __global__ void __launch_bounds__(Threads,Blocks) tiledGate(Bank bank, B g, B u, C x, F out,
                                                               const int *ids, const int *peer, int routes) {
     static_assert(!PackedInput || Group > 1);
+#ifdef Q4_STRIPED_GATE
+    // Replay only. Each z slice visits every route before the next row band.
+    int slot = sharedSlot<Group,Order % 10>(routes);
+    int tile = Order >= 10 ? blockIdx.z * gridDim.x + blockIdx.x : blockIdx.x;
+    int row = tile * (Threads / 32) + threadIdx.x / 32;
+#else
     int slot = sharedSlot<Group,Order>(routes), row = blockIdx.x * (Threads / 32) + threadIdx.x / 32;
+#endif
     if (slot >= routes) {
         if constexpr (Group > 1) {
             int first = (slot - routes) * Group, tokens = routes / 8;

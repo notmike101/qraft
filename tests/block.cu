@@ -131,7 +131,17 @@ static void rollbackTest(Engine &e, Checkpoint &cp, const vector<int> &seq, bool
     e.sync();
     e.journal = nullptr;
 }
+#ifdef Q4_STRIPED_GATE
+static int stripeBlock(int argc, char **argv);
+int main(int argc, char **argv) {
+    int result = stripeBlock(argc, argv);
+    if (!result) profileStripes();
+    return result;
+}
+static int stripeBlock(int argc, char **argv) try {
+#else
 int main(int argc, char **argv) try {
+#endif
     require(argc <= 2, "expected one block test mode");
     string option = argc == 2 ? argv[1] : "";
     auto suffix = [&](const string &end) {
@@ -233,6 +243,9 @@ int main(int argc, char **argv) try {
     // plus graph instances for each width and both timing arms.
     const int chunk = 128;
     size_t extra = compact ? 24 * MiB : 0;
+#ifdef Q4_STRIPED_GATE
+    extra += 512 * MiB;
+#endif
     // Allow for the two-bank journal and Nsight counters on both sides
     // of the width-six comparison. Keep the 640 MiB free-memory check.
     if (profile && coldGates == 2)
@@ -375,7 +388,11 @@ int main(int argc, char **argv) try {
         Arena records;
         records.alloc(sizeof(GateRows)*40);
         recorded = reinterpret_cast<GateRows *>(records.data);
-#ifdef Q4_SHORT_GATE
+#ifdef Q4_STRIPED_GATE
+        require(expertPanels && !coldGates, "striped replay requires --expert-panels");
+        for (int offset : {24, 96}) for (int b : {2,4,6,8}) {
+            if (profile && b != 2 && b != 8) continue;
+#elif defined(Q4_SHORT_GATE)
         require(expertPanels && !coldGates, "short replay requires --expert-panels");
         for (int offset : {24, 96}) for (int b : {1,2,3}) {
             if (profile && b != 3) continue;
@@ -395,6 +412,9 @@ int main(int argc, char **argv) try {
             e.run(seq,150000+offset,b,true);
             e.sync();
             measureGates(b,offset,profile ? 0 : -1);
+#ifdef Q4_STRIPED_GATE
+            if (profile && b==2) continue;
+#endif
             if(profile) return 0;
         }
         return 0;

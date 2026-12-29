@@ -105,3 +105,18 @@ The two unmodified GPU kernels matched v147. All four arms matched 17,301,504 re
 | Both | 71.68 | 0/18 | +2.89% | +2.81% / +2.75% | +2.14% to +4.18% |
 
 For GDN, packing both reduced median executed warp instructions from 479.72 million to 476.68 million and global load sectors from 217.06 million to 215.48 million. Median issue activity fell from 81.41% to 78.82%, FMA pipe activity from 71.11% to 69.53%. Register count went from 167 to 168. Fewer load instructions saved too little to overcome lower issue activity. Even the cheapest variant, scales only, projects 0.493 and 0.455 s of extra product time at v147 call counts. Those estimates exclude graph effects and contention. **Reject all three before integration.** Keep the production packing, defaults and qualification record.
+
+## v182 sharing scales across exponents
+
+Can FP16 scales that differ by sign or a power of two reuse the same FP32 multiplication? The [counter](../tools/powers182.py) groups equal absolute binary significands in each 32-input group, including subnormals, and counts zero separately. It checks lossless decomposition of all scales in the nine private v90 weight samples. This is an optimistic count. Moving a sign and exponent to a code could affect signed zeros, underflow and rounding. No inference path uses the transformation.
+
+The [counts](../benchmarks/v182-significands.csv) reproduce the exact-scale counts in v156. The timing model weights avoided warp multiplies by the [v90 instruction counts](../benchmarks/v90-compute.csv) and [v147 control product times](../benchmarks/v179-packs.csv) in the three v179 review sweeps. Those products occupied 49.306 s of sole-kernel time. The table gives estimated GPU seconds saved at constant instruction issue rate before charging for reuse.
+
+| Rows compared | Exact scale | Shared significand | Extra saving |
+| ---: | ---: | ---: | ---: |
+| 4 | 0.167 | 0.255 | 0.088 |
+| 16 | 0.809 | 1.226 | 0.417 |
+| 64 | 3.057 | 4.520 | 1.463 |
+| 256 | 8.674 | 11.905 | 3.231 |
+
+At four rows the extra gain is 88 ms even with free exponent handling. At 64 rows the [sharing counts](../benchmarks/v182-sharing.csv) imply 368.0 TB of shared-memory traffic over the review, using the eight-position model from [v159](#v159-accounting-for-64-row-reuse). The 4.520 s estimate drops to 2.544 s after vector moves and 1.245 s after barriers. One decision instruction per row and scale group brings it to **1.354 s slower**, before metadata, exponent adjustment or register pressure. The 256-row estimate assumes free exchange across even more warps. Reject this schedule before implementing a product kernel. These figures model instruction costs only.
