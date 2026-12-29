@@ -42,7 +42,12 @@ def report(series,reference=131):
                 if on==(v==reference):
                     assert int(row["pair_values"])==1
                     if reference==147:
-                        assert int(row["eight_chunks"])==1 and trial.binary==trials147.BINARY
+                        assert int(row["eight_chunks"])==1
+                        if v==154:
+                            from isa154 import BINARY
+                            assert trial.binary==BINARY and int(row["ten_chunks"])==0
+                        else:
+                            assert trial.binary==trials147.BINARY
                     controls[case].append((t,f))
             if v==reference:
                 continue
@@ -61,8 +66,14 @@ def report(series,reference=131):
 
 
 if __name__=="__main__":
-    if not __debug__ or sys.argv[1:] not in ([],["143"],["147"],["148"],["149"]):
-        raise SystemExit("Enable assertions. Use 143 or 147 for six-chunk controls, 148 or 149 for eight.")
+    if not __debug__ or sys.argv[1:] not in ([],["143"],["147"],["148"],["149"],["154"]):
+        raise SystemExit("Enable assertions. Use 143 or 147 for six-chunk controls, 148, 149 or 154 for eight.")
+    if sys.argv[1:]==["154"]:
+        import trials154
+        from isa154 import check
+        check()
+        report([trials147.PAIRS,trials148.PAIRS,trials149.PAIRS,trials154.PAIRS],147)
+        sys.exit()
     if sys.argv[1:]==["149"]:
         report([trials147.PAIRS,trials148.PAIRS,trials149.PAIRS],147)
         sys.exit()

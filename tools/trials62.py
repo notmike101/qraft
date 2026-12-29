@@ -105,7 +105,7 @@ def validate(name, agent, enabled, series=SKIPS):
     schedule = series.schedule if enabled else series.control_schedule
     planned = schedule(agent).logs if schedule else {}
     for key in ("shape_q8=", "zip_q8=", "zip_down=", "draw_weight=", "wide_q4=", "future_sweep ",
-                "draft_shadow=", "sweep_space=", "expert_cache ", "cached=", "four_windows=", "six_windows=","eight_windows="):
+                "draft_shadow=", "sweep_space=", "expert_cache ", "cached=", "four_windows=", "six_windows=","eight_windows=","ten_windows="):
         assert signatures(root,key)==planned.get(key,signatures(old,key)), key
     if not agent or not enabled or not series.changes_policy:
         for key in ("bank_steps=", "kv_misses=", "widths_123468 "):

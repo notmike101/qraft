@@ -29,3 +29,25 @@ The time column is from Nsight Systems in the original v89 profile, within five 
 For the same instruction stream, divide executed warp instructions by four issue slots per SM per clock, 82 SMs and the observed clock rate. This assumes every slot can always issue. Using [the two unprofiled v89 review starts](../benchmarks/v89-thermal.csv), the early, middle and late median clocks were 1,402.5, 1,353.75 and 1,342.5 MHz. Applying each rate separately to **all** three shapes over the entire review gives 38.98, 40.38 and 40.72 s. These are idealized scenarios. They exclude unavailable instruction pipelines, stalls and transitions, and the clocks come from separate runs.
 
 Even eliminating all unused issue slots at the middle rate leaves roughly 40 of the 49 summed seconds. Reducing a single class of dependency stalls recovers much less. We therefore deferred simple instruction reordering. A future large Q8 change should demonstrate fewer executed instructions at identical rounded products and reductions. The next test targets [the routed gate](SHARED_GATE.md), where weight and activation dependencies were more frequent.
+
+## v156 exact scale reuse
+
+[Aligned groups](../benchmarks/v156-scales.csv) · [Permutation results](../benchmarks/v157-permutation.csv) · [Reproduction](../benchmarks/README.md#v155-through-v157-offline-experiments)
+
+Each group of 32 input columns has one FP16 scale per output row. Identical scale bits permit reuse of the rounded FP32 activation × scale vector across rows, with a separate integer code and accumulator for each row. Count exact matches in the nine hashed early, middle and late v90 samples. Hold reduction order fixed. Use the [v154 product times](../benchmarks/v154-products.csv) of each corresponding sweep as weights. These three shapes took 50.302 summed seconds.
+
+| Aligned output rows | Duplicate scales across samples | Instruction-proportional opportunity, s |
+| ---: | ---: | ---: |
+| 4 | 0.65–0.91% | 0.170 |
+| 16 | 3.13–4.33% | 0.826 |
+| 64 | 12.09–15.99% | 3.120 |
+| 256 | 36.71–44.13% | 8.853 |
+| All | 81.83–96.41% | 19.648 |
+
+Each duplicate saves at most 256 warp multiplies per 256-position launch. Divide by the corresponding v90 Nsight Compute instruction count and multiply by v154 elapsed time. The sensitivity assumes zero overhead, equal instruction prices and one representative layer per phase. It does not predict a measured speedup. Materializing every distinct scaled FP32 vector across all 256 positions would require 799–1,489 MiB per sampled projection, before indexing or addressing. Only four rows currently share registers in a warp.
+
+## v157 static row permutation
+
+The [greedy test](../tools/permutation157.py) starts each group with the first unassigned row and adds the row sharing the most scales already present at matching column groups. It uses weights alone and fixes that grouping across the entire reduction. Every permutation inverted exactly. This checks the layout, with no engine dispatch or changed arithmetic.
+
+Reused scale fractions rose to 5.51–5.74% for GDN, 5.37–5.49% for query and 3.11–3.35% for output. Even with free selection that prices at 1.050 s across the three shapes. Charging one instruction to decide reuse per additional row and 16 positions leaves 0.056 s. Output alone goes negative in all three phases. That excludes metadata, scatter, register pressure and packing. Reject the proposed dynamic selection in a four-row warp. A larger sharing scheme needs its own accounting of movement and synchronization before implementation.

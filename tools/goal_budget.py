@@ -1,4 +1,4 @@
-"""Compare v57, the v89 control and paired trials through v149 with the goal, without running inference."""
+"""Compare v57, the v89 control and paired trials through v154 with the goal, without running inference."""
 import csv
 from pathlib import Path
 from statistics import mean
@@ -71,7 +71,7 @@ def development(fixed, agent, version, tag, flag, value, description, *, detail=
     replies = cases["fixed"]
     rates = [intervals([r]) / stream([r]) for r in replies]
     print(f"Fixed pooled {intervals(replies)/stream(replies):.3f} / 316 tok/s, "
-          f"minimum {min(rates):.3f}, {sum(rate >= 300 for rate in rates)}/12 at 300 or higher")
+          f"minimum {min(rates):.6f}, {sum(rate >= 300 for rate in rates)}/12 at 300 or higher")
     print(f"Review {intervals(review)/stream(review):.3f} / 300 tok/s, "
           f"follow-ups {tokens/wait_inclusive:.3f} / 200 tok/s")
     if detail:
@@ -154,12 +154,21 @@ def main(latest_only=False):
     development(fixed, agent, 147, "147-eight147", "eight_chunks", "1", "v147 eight-chunk experts")
     development(fixed, agent, 148, "147-keep148", "bounded_values", "0", "v147 settings in v148")
     development(fixed, agent, 148, "148-bound148", "bounded_values", "1", "v148 compact attention on eight chunks")
+    development(fixed, agent, 149, "147-keep149", "signed_prompt", "0", "v147 settings in v149")
+    development(fixed, agent, 149, "149-signed149", "signed_prompt", "1", "v149 signed Q8 on eight chunks")
     latest(fixed, agent)
 
 
 def latest_series():
-    from trials149 import PAIRS
+    from trials154 import PAIRS
     return PAIRS
+
+
+def minimum_reply(rates):
+    """Report decisions before formatting. A displayed 300.00 can still miss the floor."""
+    assert len(rates)==12
+    passed = sum(rate>=300 for rate in rates)
+    return f"{min(rates):.6f} tok/s minimum, {passed}/12 replies at or above 300"
 
 
 def restart_results(series, checkpoint):
@@ -186,7 +195,7 @@ def restart_results(series, checkpoint):
             if agent:
                 extra = f'{follow([r for r in turns if int(r["cached"])]):.3f} tok/s on follow-ups'
             else:
-                extra = f'{min(stream([r]) for r in turns):.3f} tok/s minimum across 12 replies'
+                extra = minimum_reply([stream([r]) for r in turns])
             yield f"{case} {arm} averaged {mean(fresh):.3f} s prefill, {stream(turns):.3f} tok/s pooled, {extra}."
 
 
@@ -195,7 +204,7 @@ def latest(fixed, agent):
     from request_pairs import summarize
     PAIRS = latest_series()
     summarize(PAIRS)
-    for enabled, name in enumerate(("v147 eight-chunk experts", "eight chunks with signed Q8")):
+    for enabled, name in enumerate(("v147 eight-chunk experts", "ten-chunk experts")):
         labels = [label for label,is_agent,on in PAIRS.runs if not is_agent and on==enabled]
         assert labels==[labels[0], labels[0]+"b"] and labels[0].startswith("v")
         tag = labels[0][1:]

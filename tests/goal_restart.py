@@ -4,13 +4,18 @@ import sys
 import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
-from goal_budget import B, latest_series, restart_results
+from goal_budget import B, latest_series, minimum_reply, restart_results
 
 
 class Restart(unittest.TestCase):
     def test_outdated_checkpoint(self):
         with self.assertRaisesRegex(AssertionError,"restart checkpoint"):
             list(restart_results(latest_series(),"Read the old results."))
+
+    def test_reply_floor(self):
+        # Both values round to 300.00 on a two-decimal dashboard.
+        self.assertIn("11/12",minimum_reply([299.995494]+[316.0]*11))
+        self.assertIn("12/12",minimum_reply([300.0]+[316.0]*11))
 
     def test_paired_report(self):
         checkpoint = (B.parent/"docs/PERFORMANCE_GOAL.md").read_text(encoding="utf-8").split(

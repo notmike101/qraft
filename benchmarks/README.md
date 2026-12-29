@@ -1836,3 +1836,31 @@ To use the v44 configuration, append `--tile-norm --group-three --shift-gate --t
 The harness writes `results/<label>/turns.csv` and `agent.json`. Adding `--count` selects the input count path. The source files have evolved since the frozen 192,574-token opening history. A newly assembled conversation will have a different length and may exceed the configured capacity. Use `--history <previous-label>` to reuse a locally prepared opening history with a new label.
 
 The published data omit raw session transcripts, external model files, executable archives and binary profiler captures. Some historical scripts, including the original frozen `workday` and `qualify-spec150.ps1` workflows, expect those local archives. The direct commands above avoid the saved-prefix sidecar and historical control executables.
+
+## v154 ten-chunk integration
+
+[Storage and results](../docs/TEN_CHUNKS.md#v154-integration) · [Paired requests](v154-trials.csv) · [Executable and audit hashes](v154-checks.csv) · [Thermal samples](v154-clocks.csv) · [Window timings](v154-stages.csv)
+
+Check the published data offline with assertions enabled. With no step the launcher only lists the plan.
+
+```powershell
+python tools/isa154.py
+python tools/sweep154.py
+python tools/session154.py
+python tools/route154.py
+python tools/trials154.py
+python tools/request_pairs.py 154
+python tools/sweep121.py 154
+python tools/variation142.py 154
+.\tools\paired99.ps1 -Version 154
+```
+
+Use the [v147 procedure](#v147-mixed-expert-windows) with `build/ten154/spec150.exe` and [the v154 order](../tools/trials154.py). Both arms use this executable with the v147 flags. Only the treatment adds `--ten-chunks` after `--eight-chunks`. The binary hash and kernel fingerprints describe this build. Keep new builds and labels separate. Use `python tools/isa154.py export` on the original binary to regenerate its instruction table. The capture requires the original v147 review and local Nsight artifacts. Run `python tools/session154.py capture` on an idle GPU, then `python tools/session154.py export` and `python tools/route154.py export`. Check output, draw and route parity before unprofiled timing.
+
+Run `.\tools\paired99.ps1 -Version 154 -Step N` for each unused step from 1 through 8 in order. Preserve attempts, stop on validation failure and export with `python tools/trials154.py export` only after all eight succeed. Across different sweep boundaries compare elapsed intervals at equal token counts. The [stage audit](../tools/route154.py) reports summed work separately from exclusive routed time.
+
+## v155 through v157 offline experiments
+
+Run `python tools/placement155.py`, `python tools/scales156.py` and `python tools/permutation157.py` for the published counts and estimates. With `export`, placement needs the private v126 route audit and calibration file. The scale tests need all nine hashed v90 binary samples. No server or new prompt run is involved. Keep recorded routes and model weights private.
+
+[Layer placement](../docs/EXPERT_INTERSECTIONS.md#v155-redistributing-expert-slots) · [Q8 scale analysis](../docs/PROJECTION_ISSUE.md#v156-exact-scale-reuse)

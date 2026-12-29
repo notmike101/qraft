@@ -91,3 +91,20 @@ Of 889 width-two rounds, 332 have no expert fills. Sort those 332 by total disti
 Across individual captures the lowest-reuse group spent 110–120 µs longer in the gate and 46–48 µs longer in down. Copy kernel time differed by less than 0.3 µs. The single-fill group had median busy time of 7.669 ms, compared with 7.328 ms for all resident and 8.320 ms for multiple fills. Different inputs, context positions and KV demand remain possible confounders.
 
 The [v121 exclusive cost](../benchmarks/v121-verification.csv) of the width-two weighted sum was only 63.96 ms across 35,560 calls. Eliminating that launch alone has little leverage on the 8.30 s streaming gap. Preserve reuse across matching rows in any direct reduction experiment. A stronger change would reduce the cost of the main projection on both resident paths or reduce the number of verification rounds.
+
+## v155 redistributing expert slots
+
+[Replay](../tools/placement155.py) · [All layers and turns](../benchmarks/v155-placement.csv) · [Reproduction](../benchmarks/README.md#v155-through-v157-offline-experiments)
+
+[Basalt PR 5343](https://github.com/jesdga95/basalt/pull/5343) prompted a test of layer-level scarcity. That change uses separate decode data and a different model profile. Qraft tested a causal alternative using only the existing calibration prior and the opening prompt counts. No third-party code or profile was imported.
+
+For each layer, count opening assignments outside the initial resident set. Pair the highest count with the lowest within each equal-size, equal-placement pool. Transfer at most 4, 8 or 16 slots per pair. Preserve the original expert ranking, active-rank protection, 160–256 slots per layer, 13 host layers, 17,225,211,904 bytes and ordinary heat decay. Freeze the allocation before reading subsequent requests in the replay. The v126 recording has the same target draw fingerprint as v154. The zero-shift control reproduces all per-turn and per-layer fills.
+
+| Shift limit | Slots moved | Tool input GB | Verification GB | Total GB |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 0 | 8.612 | 10.162 | 18.774 |
+| 4 | 76 | 8.806 | 10.183 | 18.989 |
+| 8 | 152 | 9.119 | 10.306 | 19.425 |
+| 16 | 304 | 10.297 | 11.191 | 21.489 |
+
+The smallest shift saved 22.6 MB on the last turn but increased traffic on the first three. Reject this proxy. High uncovered demand alone does not tell us the incremental benefit of another slot. These are requested bytes on recorded routes. No live speedup, PCIe timing or conclusion about Basalt's own allocator follows from the replay.

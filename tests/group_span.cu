@@ -26,12 +26,6 @@
 #endif
 
 #ifdef EIGHT_WINDOW
-#ifdef TEN_WINDOW
-namespace ten_window {
-using G = RouteGroups<2560>;
-#include "../src/window_products.inl"
-}
-#endif
 #ifdef QUAD_DOWN
 #include "quad_down.cuh"
 #endif

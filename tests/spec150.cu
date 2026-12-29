@@ -127,7 +127,7 @@ int main(int argc, char **argv) try {
     string promptText, promptTrace, auditPath, drawPath, choicePath, pagePath, session;
     int Prefix = 150000, Reserve = 512, suffix = 512;
     bool leanReserve = false, q6Blocks = false, packNorm = false, quadIndex = false, prefillSelect = false;
-    bool eightChunks = false;
+    bool eightChunks = false, tenChunks = false;
     bool retirePrefill = false, sixChunks = false, drainSweep = false, compactDown = false, quadGate = false;
     bool tripleGate = false;
     bool promptTaps = false, laneDelta = false, foldQ6 = false, foldMixer = false, injectMixer = false;
@@ -272,6 +272,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--drain-sweep") {
             drainSweep = true;
+            continue;
+        }
+        if (s == "--ten-chunks") {
+            tenChunks = true;
             continue;
         }
         if (s == "--eight-chunks") {
@@ -984,6 +988,10 @@ int main(int argc, char **argv) try {
         fprintf(stderr, "compact_down=1\n");
     require(!eightChunks || (sixChunks && drainSweep && quadGate && !tripleGate && !q6Blocks && !foldQ6),
             "eight chunks require drained six-chunk prefill and the ordinary quad gate and compact down");
+    require(!tenChunks || eightChunks, "ten chunks require eight-chunk prefill");
+    e.tenChunks = tenChunks;
+    if (tenChunks)
+        fprintf(stderr, "ten_chunks=1\n");
     e.eightChunks = eightChunks;
     if (eightChunks)
         fprintf(stderr, "eight_chunks=1\n");
@@ -1254,6 +1262,8 @@ int main(int argc, char **argv) try {
                     e.sweepPayload);
             if (e.fourChunks)
                 fprintf(stderr, "four_windows=%zu\n", e.fourWindows);
+            if (e.tenChunks)
+                fprintf(stderr, "ten_windows=%zu\n", e.tenWindows);
             if (e.eightChunks)
                 fprintf(stderr, "eight_windows=%zu\n", e.eightWindows);
             if (e.sixChunks)
