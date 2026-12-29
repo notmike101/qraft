@@ -1,14 +1,15 @@
 """Compare verification costs and actual streaming on matched full requests."""
 from statistics import mean
+import sys
 
 from opening58 import B,read
 from request_pairs import starts,stream,follow
 from trials161 import PAIRS
 
 
-def main():
-    runs = list(starts(PAIRS))
-    widths = read(B/"v161-rounds.csv")
+def main(series=PAIRS):
+    runs = list(starts(series))
+    widths = read(B/f"v{series.version}-rounds.csv")
     assert len(runs)==8
     for i in range(0,8,2):
         (base,agent,off,old),(test,other,on,new) = sorted(runs[i:i+2],key=lambda x:x[2])
@@ -42,6 +43,10 @@ def main():
 
 
 if __name__=="__main__":
-    if not __debug__:
-        raise SystemExit("Enable assertions")
-    main()
+    if not __debug__ or sys.argv[1:] not in ([],["162"]):
+        raise SystemExit("Enable assertions. Optionally select 162.")
+    if sys.argv[1:]:
+        from trials162 import PAIRS as combined
+        main(combined)
+    else:
+        main()

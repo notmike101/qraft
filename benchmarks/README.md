@@ -1901,3 +1901,39 @@ $base = "profiles/v158-narrow-$arm"
 ncu --profile-from-start off --clock-control none --metrics $fields --export $base $exe $arm
 ncu --import "$base.ncu-rep" --page raw --csv --print-units base > "$base-raw.csv"
 ```
+
+## v162 ten chunks with streaming verification
+
+[Full comparison](../docs/TEN_CHUNKS.md#v162-matched-requests) · [Checksums](v162-checks.csv) · [Launch order](../tools/trials162.py) · [All replies](v162-trials.csv)
+
+To verify the published tables offline, use Python with assertions enabled. The launcher lists the plan when called without a step.
+
+```powershell
+python tools/session162.py
+python tools/route162.py
+python tools/overlap162.py
+python tools/trials162.py
+python tools/request_pairs.py 162
+python tools/sweep121.py 162
+python tools/verification161.py 162
+python tools/interaction162.py
+.\tools\paired99.ps1 -Version 162
+```
+
+For a private reproduction, keep the [v161 executable](#v158-through-v161-narrow-inputs-and-sharing) and its original eight-chunk streaming review. Both v162 arms use that executable and end their common options with `--eight-chunks --stream-narrow`. Only the candidate appends `--ten-chunks`. Use distinct output paths for rebuilds and fresh labels for repeats.
+
+1. On an idle GPU run `python tools/session162.py capture` and then `python tools/session162.py export`. Check the draw, route and binary hashes. Run `python tools/route162.py export` using the v161 and v162 Systems SQLite traces. Compare `python tools/sweep121.py 162 trace` at aligned token boundaries. Run `python tools/overlap162.py export` with the v147, v154, v161 and v162 SQLite files to audit individual transfers. Profiled timings stay separate from the benchmark.
+2. Run `.\tools\paired99.ps1 -Version 162 -Step N` for unused steps 1 through 8 in sequence. Stop on failure and keep every attempt. After successful validation run `python tools/trials162.py export`. Use the offline commands above to check both orders, including the individual fixed reply floor. The interaction report compares adjacent starts within each experiment. Its clock sensitivity assumes inverse scaling and never replaces measured times.
+
+## v163 residual mixer placement
+
+[Method and results](../docs/FOLDED_MIXER.md#v163-packing-the-last-four-output-columns) · [Placement tests](../tests/placed_mixer.cu) · [Activation stripes](../tests/stripe_mixer.cu)
+
+Run `python tools/placement163.py` and `python tools/placement163.py 164` with assertions enabled to verify the published data. For a local reproduction use the release build and the original GGUFs. Keep the benchmark machine idle. Use new folders for new binaries and retain their hashes. Both compare the complete mixer with the same v161 kernels. No CLI flag enables the probes.
+
+| Series | Build directory | Target | Seeds | Report argument before mode |
+| --- | --- | --- | --- | --- |
+| 163 | `build/placed163` | `placed_mixer` | 163–166 | omit |
+| 164 | `build/stripe164` | `stripe_mixer` | 164–167 | `164` |
+
+Use `isa` mode to verify the original binaries and SM 86 instructions. For each seed run the executable with that seed as its only argument, saving stdout, stderr and PowerShell `Get-FileHash` JSON under `results/vVERSION-mixer-SEED` with extensions `.csv`, `.err` and `.hash`. Use the first seed and a second argument `profile` in a separate Compute Sanitizer memcheck and Nsight Compute run. The profiler API brackets one 256-position example per arm. Use the command pattern above with metrics from `counters78.METRICS.values()`. Save the report, raw counters, hash JSON and two string arguments as a JSON array under `profiles/vVERSION-mixer` with suffixes `.ncu-rep`, `-raw.csv`, `.hash` and `.args`. Run the appropriate report command with `export` appended after all timings and profiles are complete.

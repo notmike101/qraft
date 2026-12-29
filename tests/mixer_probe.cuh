@@ -51,7 +51,15 @@ void measure(Weights &model, int seed, int b, bool capture) {
                     }
                     continue;
                 }
-                if (k==1) continue; // transient product scratch
+                if (k==1) {
+                    if (writesGate(0)) continue; // layouts differ across the original folding test
+                    size = b*256; // all arms expose the same folded activation
+                    for (int i=size;i<lengths[k];++i) {
+                        unsigned word;
+                        memcpy(&word,&got[i],4);
+                        require(word==~0u,"folded panel overrun");
+                    }
+                }
                 for (int i=0;i<size;++i) {
                     int idx = k==0 && packedInput(arm) ? (i/features/4*features+i%features)*4+i/features%4 : i;
                     require(std::isfinite(got[idx]),"missing mixer output");
@@ -59,7 +67,7 @@ void measure(Weights &model, int seed, int b, bool capture) {
                 }
             }
             if (!arm) reference.swap(out);
-            else if (writesGate(arm)) {
+            else if (writesGate(arm)==writesGate(0)) {
                 require(reference.size()==out.size() && !memcmp(reference.data(),out.data(),out.size()*4),
                         "mixer mismatch");
             } else {
@@ -90,7 +98,8 @@ void measure(Weights &model, int seed, int b, bool capture) {
             float ms;
             CHECK(cudaEventElapsedTime(&ms,begin,end));
             if (pass>=0)
-                printf("%d,%d,%d,%d,%d,%d,%.6f\n",seed,b,pass,arm,i,b*((1+int(writesGate(arm)))*features+260+width),ms/8);
+                printf("%d,%d,%d,%d,%d,%d,%.6f\n",seed,b,pass,arm,i,
+                       b*((1+int(writesGate(arm)))*features+260+width+(writesGate(0)?0:256)),ms/8);
         }
     }
     CHECK(cudaEventDestroy(begin));

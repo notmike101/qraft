@@ -55,8 +55,8 @@ def timeline(db,start,stop):
         prev = b
 
 
-def export():
-    for version,base in VERSIONS.items():
+def export(versions=VERSIONS):
+    for version,base in versions.items():
         uri = base.with_suffix(".sqlite").resolve().as_uri()+"?mode=ro"
         with closing(sqlite3.connect(uri,uri=True)) as db:
             scans = list(db.execute("""SELECT start,end FROM NVTX_EVENTS
@@ -66,9 +66,9 @@ def export():
                     yield dict(version=version,start_token=span["start_token"],**row)
 
 
-def check():
-    data = iter(read(B/"v76-overlap.csv"))
-    for version in VERSIONS:
+def check(versions=VERSIONS,table="v76-overlap.csv"):
+    data = iter(read(B/table))
+    for version in versions:
         for span in read(B/f"v{version}-sweeps.csv"):
             group = []
             for i in range(16):

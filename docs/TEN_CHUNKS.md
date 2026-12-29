@@ -143,3 +143,64 @@ Both fixed pairs saved time, averaging 0.505 s of prefill and 0.532 s through ex
 [Hardware samples](../benchmarks/v154-hardware.csv) recorded peak candidate device use of 23,549 MiB fixed and 23,427 MiB review. The candidate had software thermal slowdown in 1,042 of 1,049 prefill samples, with no hardware thermal or brake flags. No clock or power setting changed.
 
 **Keep v154 opt-in.** Preserve v147 as the development control and v57 as the qualified build. Real agent generation, both prefill targets, individual fixed replies and independent validation remain open. The near-capacity planner test cannot establish actual inference headroom.
+
+## v162 testing ten chunks with streaming verification
+
+[Launch order](../tools/trials162.py) · [Reproduction](../benchmarks/README.md#v162-ten-chunks-with-streaming-verification) · [Systems timeline](../benchmarks/v162-timeline.csv) · [Checksums](../benchmarks/v162-checks.csv)
+
+The v154 prefill experiment saved wall time in both orders on both tasks. It also missed the fixed reply floor twice. The [v161 streaming experiment](NARROW_INPUTS.md#v161-matched-requests) passed the fixed thresholds with eight chunks. To see whether the effects coexist, use the same v161 executable and `--eight-chunks --stream-narrow` in both arms. Append only `--ten-chunks` to the candidate. Require faster prefill, first token and process exit in both orders, plus the pooled and per-reply fixed thresholds. The original qualification goals still apply.
+
+### What changed in the review trace
+
+The [control](../benchmarks/v162-control.csv) and [ten-chunk windows](../benchmarks/v162-stages.csv) cover the same 750 grouped chunks per eligible layer. Both also run a singleton. The second sweep ends at 153,088 and 152,320 tokens respectively. Compare the first 79,872 positions together, then combine the next two full sweeps. The trace excludes the 318 final positions from these sweep sums. Both requests evaluated all 192,574 positions. Every one of the 61,623,680 expert IDs and the complete target draw log matched. The [verification trace](../benchmarks/v162-targets.csv) retained the same widths and node counts over 2,429 rounds.
+
+| Systems measurement in seconds | Eight | Ten |
+| --- | ---: | ---: |
+| Seven routed grids, summed | 38.131 | 37.440 |
+| Exclusive routing including singles | 42.407 | 41.711 |
+| Exclusive Q8 | 72.701 | 72.425 |
+| Exclusive attention | 9.374 | 9.374 |
+| H2D total | 3.469 | 3.468 |
+| H2D outside kernels | 1.015 | 0.639 |
+| Full sweep spans | 150.927 | 149.531 |
+
+The largest gate and down grids together grew by 0.564 s. The smaller grids saved 1.255 s. Exclusive routing already includes those grids. Kernel durations can overlap copies. The [sweeps](../benchmarks/v162-sweeps.csv) still moved 22.338 GB H2D and 185.266 GB D2D. The measured 1.396 s span difference includes movement, compute and gaps. The two profiles have different clock histories. Only the unprofiled pairs below measure request latency.
+
+The [per-copy audit](../benchmarks/v162-overlap.csv) places 371.902 of the 376.341 ms reduction in exposed H2D in the first sweep. Of the exposed time there, 375.767 ms in the control coincided with graph instantiation. In the candidate none did. The earlier v147/v154 comparison showed 371.275 ms less exposure in that sweep and a 376.827 ms difference during instantiation. These are intersections of CPU API and GPU copy intervals. They cannot establish how much of the graph setup time was saved. Both arms still retire 33 fixed graphs and 43 review graphs.
+
+### v162 matched requests
+
+Eight independent unprofiled starts used the same executable. Each fixed process opened with 150,000 tokens and produced six replies. Each four-turn review started with 192,574 tokens across 74 files and finished at 199,194 occupied. Cold TTFT uses the request timer. Whole process includes model loading and teardown. Streaming pools first-to-last visible intervals. Follow-up rates include waits for the three tool responses.
+
+| Metric | Fixed control | Fixed v162 | Review control | Review v162 |
+| --- | ---: | ---: | ---: | ---: |
+| Load, s | 8.857 | 8.881 | 7.355 | 7.462 |
+| Tokenization, ms | 24.431 | 24.687 | 95.058 | 97.548 |
+| Fresh prefill, s | 117.308 | 116.622 | 153.896 | 153.099 |
+| Cold TTFT, s | 118.622 | 117.938 | 155.317 | 154.524 |
+| Warm TTFT mean, ms | 10.535 | 10.513 | 1,671.111 | 1,665.170 |
+| Warm TTFT worst, ms | 10.616 | 10.572 | 1,746.986 | 1,740.699 |
+| Whole process, s | 138.121 | 137.617 | 195.601 | 195.101 |
+| Pooled visible tok/s | 317.362 | 316.355 | 193.676 | 193.832 |
+| Slowest reply, tok/s | 301.396 | 298.756 | 182.786 | 182.122 |
+| Follow-ups with waits, tok/s | — | — | 149.607 | 149.938 |
+| Minimum reported free MiB | 707.332 | 679.332 | 831.332 | 801.332 |
+
+Positive savings favor the candidate. Clocks and energy cover the observed prefill polling window. They are sensitive to start order and thermal conditions.
+
+| Pair in execution order | Prefill control → test, s | Saved prefill / TTFT / process, s | Mean SM MHz | Board kJ |
+| --- | ---: | ---: | ---: | ---: |
+| Review, candidate first | 153.150 → 150.926 | +2.224 / +2.222 / +1.851 | 1,342 → 1,357 | 44.95 → 44.62 |
+| Fixed, control first | 117.364 → 116.817 | +0.547 / +0.545 / +0.412 | 1,327 → 1,328 | 33.95 → 33.79 |
+| Fixed, candidate first | 117.253 → 116.428 | +0.826 / +0.825 / +0.598 | 1,328 → 1,333 | 33.91 → 33.67 |
+| Review, control first | 154.643 → 155.273 | -0.630 / -0.635 / -0.850 | 1,326 → 1,313 | 45.14 → 45.02 |
+
+[Every request](../benchmarks/v162-trials.csv) · [Process records](../benchmarks/v162-attempts.csv) · [Thermal samples](../benchmarks/v162-clocks.csv) · [Power windows](../benchmarks/v162-power.csv) · [Verification widths](../benchmarks/v162-rounds.csv)
+
+### Decision after both launch orders
+
+Keep both switches opt-in. The fixed mean improved by 0.686 s in prefill and 0.505 s through exit. However, seed 17 streamed at 298.755800 tok/s in the first candidate start. Eleven of twelve passed, against twelve of twelve in the control. The first fixed pair spent 43.74 ms more on verification wider than two. The other pair saved 0.35 ms there. Both arms use exactly the same generation code. The observations do not establish a causal slowdown.
+
+The reverse review gave back 0.326 s through 79,872 positions and 0.304 s over the remaining full chunks. Its mean SM clock was 12.93 MHz lower. The [sensitivity calculation](../tools/interaction162.py) gives a 0.31–0.57% drop in the product of elapsed time and mean clock across the four comparisons if the entire prefill scales inversely with clock. The measured regression still counts. [Hardware polling](../benchmarks/v162-hardware.csv) showed peak device readings of 23,549 MiB fixed and 23,427 MiB review for ten chunks. Software thermal slowdown appeared in 1,036 of 1,043 candidate prefill samples. Hardware thermal and brake flags stayed clear. No clock or power settings changed.
+
+All 40 replies matched their references on IDs, bytes and stops. Per review, 2,085 of 3,012 proposals were accepted with 615 rollbacks and no fallbacks. Expert and KV demand remained 18.774 and 3.649 GB. Per fixed start the engine accepted 1,624 of 1,944 proposals with 160 rollbacks. Each review still delivered 1.857 visible intervals per round versus 4.191 on fixed. This comparison changes prefill scheduling only. Keep v147 for development, v57 qualified and v4-slim available for rollback.

@@ -104,3 +104,43 @@ Savings use unrounded timings. At 150K the prefill mean improved by 1.527 s (1.2
 Every review used 2,429 rounds, accepted 2,085 of 3,012 proposals, rolled back 615 times and requested 18.774 GB of expert and 3.649 GB of KV transfers. This yielded 1.857 visible intervals per round against 4.191 fixed. In the folded starts average review verification took 20.496 s and drafting 2.706 s. The [1,833 width-one and width-two target ranges](../benchmarks/v114-targets.csv) occupied 13.079 s of GPU time in the separate profile. The review streaming change was only +0.164 tok/s, and the two fixed streaming deltas differed in sign. There is no established decode improvement.
 
 **Decision.** Retain v114 as an opt-in prefill improvement. Keep v105 as the comparison configuration that cleared both fixed speed gates. The first folded start missed 300 tok/s on fixed seed 17 by 1.848 ms of streaming time, leaving 11 of 12 passing. The 317.199 pooled result cannot compensate for that miss. Keep v57 qualified and v4-slim available. No independent transfer or unseen evaluation tasks have been used to tune this candidate.
+
+## v163 packing the last four output columns
+
+[Standalone test](../tests/placed_mixer.cu) · [Per-pass events](../benchmarks/v163-mixer.csv) · [Paired medians](../benchmarks/v163-summary.csv) · [Compute counters](../benchmarks/v163-compute.csv) · [Reproduction](../benchmarks/README.md#v163-residual-mixer-placement)
+
+The [v162 review](../benchmarks/v162-products.csv) used 8.849 summed seconds over 60,080 down projections from 8,192 to 260 features. At 256 positions the current grid launches 544 blocks of four warps. Only one warp does useful work in each of the last 32 blocks. The first 256 columns feed the activation and the last four bypass it. Test whether packing those last blocks or sharing weight reads across position tiles saves elapsed time for the complete mixer. The idle warps return early, so their fraction of launched warps overstates the amount of arithmetic that could disappear.
+
+1. Keep the first 512 blocks in their original order. Pack the 32 injection tiles into eight blocks.
+2. Assign each block one quartet of weights and four sets of eight positions. Visit adjacent positions in neighboring blocks.
+3. Keep that assignment and visit adjacent output quartets in neighboring blocks.
+
+All three launch 520 blocks for 256 positions. At 240 positions the first candidate launches 488 and the others 520 against 510 for the control. Check this tail separately. Every live warp retains its original 8 × 4 output tile, FP32 products and lane reduction tree. The [ownership check](../tools/placement163.py) enumerates all tiles and rejects a missing or duplicate writer.
+
+Use four fresh processes, each with a separate input seed and four real mixer weight sets. Each event averages eight complete normalization, down, activation, up and combination operations. Alternate forward and reverse arm order for 20 passes after two warm-ups. Compare the medians of ten passes per order and seed. Use the 256-position results for the bulk prefill decision and report any 240-position regression separately. Require consistent savings in both orders before integration.
+
+The three control kernel instruction hashes matched v161. All alternatives reproduced the packed normalization, folded panel, all 260 low outputs and combined result bitwise. Each comparison covered 2,753,536 FP32 values at 256 positions or 2,581,440 at 240. All fences and the unused gate buffer stayed intact. Compute Sanitizer memcheck reported zero errors for the 256-position probe.
+
+| Placement | 256 median change | Forward / reverse | 240 median change | L2 read sectors | Long scoreboard | Issue active |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Current mixer | reference | — | reference | 6,433,239 | 21.90% | 70.41% |
+| Pack only the last four columns | +0.221% | +0.203 / +0.238% | +0.375% | 6,417,912 | 22.23% | 70.68% |
+| Same weights, positions first | +68.386% | +68.475 / +68.386% | +66.771% | 16,004,838 | 81.67% | 35.73% |
+| Same weights, outputs first | +36.996% | +36.900 / +37.036% | +39.175% | 11,735,125 | 73.13% | 48.01% |
+
+Positive changes mean slower complete mixers. The counters cover only the 256-position down kernel in a separate Nsight Compute pass. All four used 96 registers per thread with no local loads. Reading the same weights across four warps cut DRAM reads from 23.84 MB to 20.25 or 13.50 MB, while the larger activation footprint increased L2 traffic and dependency stalls. Packing only the tail saved blocks but increased executed warp instructions by 9,472. Each alternative lost all eight comparisons at each size. Reject all three before integration.
+
+## v164 ordering blocks by activation tile
+
+[Standalone test](../tests/stripe_mixer.cu) · [All events](../benchmarks/v164-mixer.csv) · [Paired medians](../benchmarks/v164-summary.csv) · [Compute counters](../benchmarks/v164-compute.csv)
+
+The two v163 weight-sharing variants raised L2 traffic substantially. Keep the original four warps on the same eight activation positions and test whether reusing those inputs in adjacent blocks helps. Each block owns 16 output columns. Group 17, four or eight blocks before advancing to the next tile. For four and eight leave the injection quartet at the end. The grid still launches 544 blocks at 256 positions. Use the same four-process, two-order protocol with fresh seeds 164–167. The three control fingerprints matched v161, all checked FP32 words and fences passed and the 256-position memcheck reported zero errors.
+
+| Adjacent blocks per tile | 256 median change | Forward / reverse | 240 median change | Down DRAM read MB | Down time in Compute, µs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Control | reference | — | reference | 24.00 | 119.872 |
+| 17 | +0.471% | +0.471 / +0.452% | +0.962% | 11.60 | 118.592 |
+| 4 | +2.149% | +2.218 / +2.099% | +2.595% | 24.39 | 124.608 |
+| 8 | +3.152% | +3.390 / +3.097% | +3.790% | 22.26 | 127.232 |
+
+Grouping 17 blocks more than halved DRAM reads and the sampled kernel was 1.280 µs faster. Yet all eight unprofiled comparisons of the complete mixer were slower at each size. The other two placements also lost all comparisons. Keep the current production grid. Neither placement study changed the engine or established an end-to-end improvement.

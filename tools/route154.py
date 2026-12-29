@@ -9,11 +9,13 @@ from session154 import BASE
 from window152 import proposed
 
 
-def measured(version):
-    rows = read(B/f"v{version}-stages.csv")
+def measured(version,comparison=154):
+    assert (comparison,version) in ((154,147),(154,154),(162,161),(162,162))
+    source = "v162-control.csv" if version==161 else f"v{version}-stages.csv"
+    rows = read(B/source)
     route_cost.verify(rows,version,mixed=True)
     data = iter(rows)
-    for sweep,sizes in proposed(True,version==154):
+    for sweep,sizes in proposed(True,version==comparison):
         batches = [n for n in sizes if n>1]
         order = [(l,n) for l in range(2,14) for n in batches]
         order += [(l,n) for n in batches for l in range(14,40)]
@@ -27,7 +29,7 @@ def measured(version):
     for r in rows:
         total.update({k[:-3]:int(x) for k,x in r.items() if k.endswith("_ns")})
     assert sum(total[k] for k in route_cost.STAGES)+total["gap"]-total["overlap"]==total["span"]
-    timeline = read(B/"v154-timeline.csv")
+    timeline = read(B/f"v{comparison}-timeline.csv")
     families = ("route_lists","gate_panel","down","single_lists","single_gate","single_down")
     total["exclusive"] = sum(int(r["wall_ns"]) for r in timeline
                              if int(r["version"])==version and r["family"] in families)

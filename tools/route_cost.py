@@ -121,7 +121,7 @@ def verify(windows,version=105,fold_q6=False,triple=False,*,mixed=False):
         times = Counter()
         chunks = int(sweep["chunks"])
         expected = Counter({6:chunks//6})
-        if mixed and version==154:
+        if mixed and version in (154,162):
             from window152 import windows as split
             expected = Counter(n for n in split(chunks) if n>1)
         elif mixed:
@@ -153,7 +153,7 @@ def verify(windows,version=105,fold_q6=False,triple=False,*,mixed=False):
                 assert int(saved[key]["calls"])==calls and int(saved[key]["elapsed_ns"])==times[key]
     assert next(data,None) is None
     if mixed:
-        count = 77 if version==154 else 94
+        count = 77 if version in (154,162) else 94
         assert {p:t['windows'] for p,t in totals.items()}=={(4,5):14*count,(4,6):8*count,(5,6):16*count}
         return totals
     assert {p:t["windows"] for p,t in totals.items()}=={(4,5):1750,(4,6):1000,(5,6):2000}
