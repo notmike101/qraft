@@ -111,14 +111,14 @@ def screen(case):
                        skips=skips,updates=updates,**{f"w{w}":visits[w] for w in WIDTHS})
 
 
-def cost(rows):
-    tasks = read(B/"v68-trials.csv")
-    raw = read(B/"v68-rounds.csv")
+def cost(rows,version=68,flag="host_overlap"):
+    tasks = read(B/f"v{version}-trials.csv")
+    raw = read(B/f"v{version}-rounds.csv")
     for row in rows:
         case,turn = row["case"],int(row["turn"])
         labels = list(dict.fromkeys(item["label"] for item in tasks
-                                    if item["case"]==case and int(item["host_overlap"])))
-        assert len(labels)==2
+                                    if item["case"]==case and (flag is None or int(item[flag]))))
+        assert len(labels)==(4 if flag is None else 2)
         for label in labels:
             reply = [r for r in tasks if r["label"]==label][turn]
             data = [r for r in raw if r["label"]==label and int(r["run"])==turn]

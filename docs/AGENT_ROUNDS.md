@@ -52,3 +52,24 @@ Even halving all four named matrix groups would account for only 2.94 s at these
 ## Decision
 
 Keep the current target sampler, skip rule and verification policy. Prioritize changes that reduce weight visits per committed token in both narrow verification and the width-eight known-input graph. Measure work per width, cache fills, rejected tokens and total time including draft and rollback. Test tool-input changes separately from generation. A scheduling change needs a live comparison using information available before the draw, with the same seeds and identical target IDs.
+
+## v115 reusing unused draft positions
+
+[Replay](../tools/reuse115.py) · [Counts by turn](../benchmarks/v115-suffix.csv) · [Cost estimates for all eight starts](../benchmarks/v115-prices.csv) · [Instructions](../benchmarks/README.md#v115-draft-reuse)
+
+The [original scalar skip](DRAFT_SKIPS.md) estimates whether an old draft warrants another proposal. When the estimate is poor, the engine can run one full target position without calling the draft model again. The v115 question was whether the opposite case could help. When every earlier draft prediction up to the newly committed anchor matched, could we reuse the remaining positions to save a draft pass?
+
+The replay keeps the original scalar skip, low-yield condition, token cap and draw preview. It resets at each reply. A draft can supply unused positions only when one to six tokens have elapsed and all predictions through the current anchor match the committed prefix. The ranker conditions on that anchor, then on its own predictions. The width must fit the leftover slots and be at least two. Only after selecting a width does the replay reveal acceptance through the first rejection. Policy decisions never use future replies or benchmark prices.
+
+The review proposal audit matched the v114 sampler audit byte for byte. The control reproduced all 2,429 live widths or skips and retained counts, plus the per-turn width, proposal acceptance and skip totals on both tasks. For each workload we priced each turn independently against all four v114 starts, using their observed total time per width. We first restore skipped draft costs to the width-one price, then subtract a credit per simulated skip. These estimates omit any extra ranking work. New schedules can change later draft scores and cache costs.
+
+| Review rule | Verification rounds | Scalar skips | Reused batches | Accepted / proposed from old draft | Estimated extra time at 1.25 ms credit | Extra time at 1.50 ms credit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Control | 2,429 | 504 | 0 | — | 0 | 0 |
+| At most one reuse per fresh draft | 2,471 | 516 | 196 | 174 / 307 | 101–102 ms | 47–49 ms |
+| Reuse again while aligned | 2,476 | 516 | 210 | 185 / 323 | 119–121 ms | 62–64 ms |
+| Reuse only at width two | 2,468 | 519 | 155 | 84 / 155 | 90–92 ms | 46–48 ms |
+
+The first two policies each reused two fixed batches and accepted all seven proposals, saving an estimated 3.7–3.9 ms across six replies at the nominal credit. Restricting reuse to width two made no change there. An initial checker assumed zero fixed reuse because the live control skipped no drafts. Reuse above width one has a different condition. Replacing that assumption with per-width and prefix checks left both exported tables byte-identical.
+
+**Reject these proposals for live integration.** Reusing the tail reduced draft work while adding 39–47 target rounds on the review. Even the largest credit left all four review estimates worse for every policy. Preserve the existing sampler, verification and rollback behavior. Reducing the cost of narrow target work remains more promising.

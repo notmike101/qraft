@@ -2,7 +2,7 @@
 
 [Recorded rates](../README.md#benchmarks) · [Protocol and raw data](../benchmarks/README.md) · [Architecture](ARCHITECTURE.md) · [Paired warp test](PAIRED_WARPS.md)
 
-The [v113 folded residual mixer](FOLDED_MIXER.md) shortened the complete isolated mixer by 11.81% at 256 positions and 10.69% at 240. It removed two launches and the intermediate gate write and read. The 2.35 s potential reduction on review is an extrapolation from the v112 trace. No request timing includes this change.
+The [v114 folded mixer](FOLDED_MIXER.md#v114-paired-requests) removed 120,160 launches across the profiled sweeps. The isolated mixer improved by 11.81% at 256 positions. Exclusive mixer time in the engine fell by 1.913 s. Matched unprofiled prefill improved by 1.527 s at 150K and 2.245 s on review. The 119.387 s and 157.244 s means are the latest prefill candidate. Keep v105 as the comparison control because one fixed reply missed 300 tok/s. [v115 draft reuse](AGENT_ROUNDS.md#v115-reusing-unused-draft-positions) added 39–47 target rounds on review and remains offline.
 
 [v112 integrated Q6_K gate stores](ROUTE_FOLD.md#v112-paired-requests) saved 0.298 s inside the eligible profiled windows. The whole-request changes reversed with order on both workloads. Pooled fixed throughput was 316.948 tok/s with a 299.663 minimum. Review throughput reached 193.691 tok/s and follow-ups 149.861. [Narrow verification](AGENT_ROUNDS.md#rechecking-narrow-targets-after-v112) still consumed 13.073 s of GPU time. Keep this switch experimental.
 

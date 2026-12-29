@@ -1,6 +1,6 @@
 # Folded Q8 products in the packed residual mixer
 
-[Probe](../tests/fold_mixer.cu) Â· [Timing samples](../benchmarks/v113-mixer.csv) Â· [Paired summaries](../benchmarks/v113-summary.csv) Â· [Nsight Compute](../benchmarks/v113-compute.csv) Â· [Reproduction](../benchmarks/README.md#v113-folded-residual-mixer)
+[Probe](../tests/fold_mixer.cu) · [Timing samples](../benchmarks/v113-mixer.csv) · [Paired summaries](../benchmarks/v113-summary.csv) · [Nsight Compute](../benchmarks/v113-compute.csv) · [Reproduction](../benchmarks/README.md#v113-folded-residual-mixer)
 
 ## Why test the mixer again?
 
@@ -15,9 +15,9 @@ Each row adds one change to the previous row. Time changes compare each arm with
 | Arm | Operation | 256 positions, median (range) | 240 positions, median (range) |
 | ---: | --- | ---: | ---: |
 | 0 | v105 packed normalization and ordinary products | Reference | Reference |
-| 1 | Permute the activated panel and use the three-stage folded up reduction | âˆ’2.12% (âˆ’2.39 to âˆ’1.98%) | âˆ’1.87% (âˆ’2.03 to âˆ’1.72%) |
-| 2 | Produce both the activated panel and normal low record inside the down projection | âˆ’4.31% (âˆ’4.73 to âˆ’4.11%) | âˆ’4.15% (âˆ’4.32 to âˆ’3.79%) |
-| 3 | Evaluate the gates and combine the four branches in one block | **âˆ’11.81%** (âˆ’11.91 to âˆ’11.73%) | **âˆ’10.69%** (âˆ’10.92 to âˆ’10.41%) |
+| 1 | Permute the activated panel and use the three-stage folded up reduction | −2.12% (−2.39 to −1.98%) | −1.87% (−2.03 to −1.72%) |
+| 2 | Produce both the activated panel and normal low record inside the down projection | −4.31% (−4.73 to −4.11%) | −4.15% (−4.32 to −3.79%) |
+| 3 | Evaluate the gates and combine the four branches in one block | **−11.81%** (−11.91 to −11.73%) | **−10.69%** (−10.92 to −10.41%) |
 
 Arm 3 won all 16 comparisons. At 256 positions the median reductions in time were 11.77% with the control first and 11.85% with the candidate first. Its incremental saving over arm 2 was 7.83%. Multiplying the 256-position median by 19.907 s suggests a **2.35 s** opportunity on review. This projection ignores different clocks, graph overhead, surrounding cache state and concurrency. No v113 request has been measured.
 
@@ -31,14 +31,14 @@ All five [control kernel fingerprints](../benchmarks/v113-instructions.csv) and 
 
 ### Nsight Compute at 256 positions
 
-| Arm | Launches | Time Î¼s | Warp instructions, millions | DRAM read MB | DRAM write MB |
+| Arm | Launches | Time μs | Warp instructions, millions | DRAM read MB | DRAM write MB |
 | ---: | ---: | ---: | ---: | ---: | ---: |
 | 0 | 5 | 281.184 | 93.964 | 51.972 | 12.533 |
 | 1 | 5 | 274.304 | 90.042 | 52.037 | 12.587 |
 | 2 | 4 | 269.760 | 90.042 | 53.118 | 12.712 |
 | 3 | 3 | 250.112 | 90.456 | 43.427 | 8.055 |
 
-The combined up kernel used 128 registers per thread, the same as the control up projection. Its long-scoreboard stall fraction rose from 3.45% to 8.78%. The combined kernel took 111.136 Î¼s against 111.328 Î¼s for the original up kernel plus 26.720 Î¼s to combine. All 17 launches recorded zero local load sectors. These counters are from a separate profiling process. Cache effects mean that the logical traffic avoided need not equal the measured DRAM change.
+The combined up kernel used 128 registers per thread, the same as the control up projection. Its long-scoreboard stall fraction rose from 3.45% to 8.78%. The combined kernel took 111.136 μs against 111.328 μs for the original up kernel plus 26.720 μs to combine. All 17 launches recorded zero local load sectors. These counters are from a separate profiling process. Cache effects mean that the logical traffic avoided need not equal the measured DRAM change.
 
 ## Engine trial
 
@@ -74,3 +74,33 @@ The profile covered all four turns. The 61,623,680 prefill route bytes and 879,5
 The three mixer rows overlap. The [partition](../tools/sweep114.py) counts each interval only once, with folded products charged to the mixer. Product timings for 8,192 → 260 and 256 → 8,192 now include activation and combination respectively. The unchanged query and expansion shared a grid in the control. Demangled names distinguish them. The first, middle and last sweeps saved 0.785, 0.734 and 0.394 s of exclusive mixer time. In the ten-second samples the folded down median went from 142.24 to 146.53 to 147.01 μs. Combined up went from 132.83 to 136.38 to 136.70 μs.
 
 Host-to-device traffic stayed at 22.338 GB and device-to-device traffic at 185.266 GB. Host copies outside all kernels occupied 1.007 s in v105 and 1.008 s in v114. Other operations absorbed over half the mixer difference in these two profiled starts. Only the matched unprofiled pairs can establish a full-request improvement.
+
+### v114 paired requests
+
+[All 40 replies](../benchmarks/v114-trials.csv) · [Process starts](../benchmarks/v114-attempts.csv) · [Settings](../benchmarks/v114-settings.csv) · [Follow-up waits](../benchmarks/v114-waits.csv) · [Widths](../benchmarks/v114-rounds.csv) · [Chunk times](../benchmarks/v114-chunks.csv)
+
+Eight independent starts used one binary, toggling only `--fold-mixer`. The review started from an empty state, evaluated the full 192,574-token opening and continued through three frozen tool responses. Each fixed process evaluated 150,000 tokens from empty state and restored its host checkpoint for the remaining five seeds. All 40 replies matched the reference IDs, rendered bytes, stops and task checks. Prefill, cold TTFT and full process time improved in both orders on both workloads.
+
+| Workload and setting | Model s | Load s | Tokenize ms | Prefill s | Cold TTFT s | Warm TTFT ms | Process s | Pooled tok/s | Minimum tok/s | Follow-ups tok/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fixed control | 6.290 | 9.206 | 24.28 | 120.915 | 122.229 | 10.59 | 142.120 | 317.244 | 301.113 | |
+| Fixed folded | 6.262 | 9.173 | 24.72 | 119.387 | 120.698 | 10.52 | 140.507 | 317.199 | 299.655 | |
+| Review control | 5.949 | 7.569 | 114.90 | 159.489 | 160.906 | 1,670.61 | 201.637 | 193.171 | 182.026 | 149.405 |
+| Review folded | 5.934 | 7.426 | 95.39 | 157.244 | 158.675 | 1,670.46 | 199.074 | 193.335 | 182.118 | 149.453 |
+
+Times are means. Load includes model setup. TTFT starts at the request after setup. Warm TTFT covers later replies. Worst review follow-up TTFT fell from 1,760.06 to 1,745.33 ms. Process time includes startup, all requests and exit. Pooled rates divide total visible intervals by total streaming time. Follow-ups include first-token waits. Minimum rates cover entire replies. The slowest 64-interval windows with folding reached 221.97 tok/s fixed and 121.92 on review.
+
+| Order | Control / folded prefill s | Saved prefill s | Saved TTFT s | Saved process s | Folded minus control SM clock |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Review, folded first | 158.883 / 155.545 | 3.339 | 3.312 | 3.640 | +10.32 MHz |
+| Fixed, control first | 120.569 / 119.177 | 1.392 | 1.391 | 1.688 | −2.85 MHz |
+| Fixed, folded first | 121.260 / 119.597 | 1.663 | 1.670 | 1.537 | +2.56 MHz |
+| Review, control first | 160.094 / 158.944 | 1.150 | 1.150 | 1.485 | −9.41 MHz |
+
+Savings use unrounded timings. At 150K the prefill mean improved by 1.527 s (1.26%). On review it improved by 2.245 s (1.41%). Every complete sweep improved, including the first fixed and second review pairs with lower sampled clocks. Two pairs per workload cannot establish the size of the effect precisely. The control and candidate review prefill ranges overlap.
+
+[Hardware logs](../benchmarks/v114-hardware.csv) report peak device use of 23,488 MiB, at least 66.70 GiB available host RAM and a PCIe Gen3 ×8 link. The largest sampled RX and TX rates were 11,118,896 and 1,358,837 KiB/s. Minimum free device memory at reply boundaries was 739.71 / 749.71 MiB fixed and 865.71 / 877.71 MiB review for control / candidate. The 640 MiB guard stayed active. [Mean prefill activity](../benchmarks/v114-power.csv) ranged from 99.69 to 99.81% at 298.26–303.52 W. [Software thermal slowdown](../benchmarks/v114-clock-summary.csv) was present in 2,137 of 2,156 samples. No clock or power overrides were applied.
+
+Every review used 2,429 rounds, accepted 2,085 of 3,012 proposals, rolled back 615 times and requested 18.774 GB of expert and 3.649 GB of KV transfers. This yielded 1.857 visible intervals per round against 4.191 fixed. In the folded starts average review verification took 20.496 s and drafting 2.706 s. The [1,833 width-one and width-two target ranges](../benchmarks/v114-targets.csv) occupied 13.079 s of GPU time in the separate profile. The review streaming change was only +0.164 tok/s, and the two fixed streaming deltas differed in sign. There is no established decode improvement.
+
+**Decision.** Retain v114 as an opt-in prefill improvement. Keep v105 as the comparison configuration that cleared both fixed speed gates. The first folded start missed 300 tok/s on fixed seed 17 by 1.848 ms of streaming time, leaving 11 of 12 passing. The 317.199 pooled result cannot compensate for that miss. Keep v57 qualified and v4-slim available. No independent transfer or unseen evaluation tasks have been used to tune this candidate.
