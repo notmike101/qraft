@@ -670,7 +670,7 @@ struct Engine {
     bool overlapDown = false, byteGate = false;
     bool laneUp = false, laneDown = false;
     bool interleaveGate = false, multiRow = false;
-    bool rowQ8 = false, scorePanel = false;
+    bool rowQ8 = false, scorePanel = false, quadIndex = false;
     bool packMix = false, packOutput = false, warpCombine = false;
     bool mixedPanel(int b) const {
         return packMix && mixBatch && blockHc == 2 && verifyOutput && decoding && !laneUp && blockWidth(b);
@@ -1461,7 +1461,10 @@ struct Engine {
                     indexQuery<<<4 * b, 128, 0, s>>>(tokens, a.iq, get(n + "indexer.q_norm.weight").fp());
                 if (indexProbes)
                     copyIndexProbes<<<b, 512, 0, s>>>(tokens, a.iq, indexProbes, probePrompt, l);
-                if (scorePanel && groupScores && b >= 16)
+                if (quadIndex && scorePanel && groupScores && !decoding && b == 256)
+                    indexPanel<16, 4, 2, 0, 1>
+                        <<<dim3(16, 128), 128, 0, s>>>(tokens, a.iq, c, scores, stride, b);
+                else if (scorePanel && groupScores && b >= 16)
                     indexPanel<16, 2, 2, 0, 1>
                         <<<dim3(16, (b + 1) / 2), 128, 0, s>>>(tokens, a.iq, c, scores, stride, b);
                 else if (scorePanel && groupScores && verifyOutput && decoding && b >= 2 && b <= 8) {
@@ -1525,6 +1528,12 @@ struct Engine {
                     parallelSelect<<<b, 512, 0, s>>>(tokens, scores, stride, a.sel);
                 else
                     selectBlocks<<<b, 256, 0, s>>>(tokens, scores, stride, a.sel, warpSelect);
+#ifdef QRAFT_CAPTURE_INDEX
+                if (probe.layer>=0 && (probe.layer==3 || probe.layer==19 || probe.layer==39)) {
+                    require(!overlap && blockSelect && scorePanel && groupScores,"unexpected index dispatch");
+                    probe.index(s,tokens,a.iq,c.index,scores,a.sel,stride,b,l);
+                }
+#endif
                 if (compactKVRows && !overlap) {
                     if (pageAudit)
                         recordPages<<<b, 512, 0, s>>>(pageAudit + (l - kvfifo::first) * 4096 * 512,
@@ -1579,7 +1588,7 @@ struct Engine {
             attendTile<4><<<dim3(chunks, 4, b), 256, 0, s>>>(tokens, a.x, c, a.sel, partial, chunks);
         else
             attend<<<dim3(chunks, 16, b), 256, 0, s>>>(tokens, a.x, c, a.sel, partial, chunks);
-#ifdef QRAFT_CAPTURE_SELECTION
+#if defined(QRAFT_CAPTURE_SELECTION) && !defined(QRAFT_CAPTURE_INDEX)
         if (probe.layer>=0) probe.save(s,tokens,a.sel,b,l);
 #endif
         auto &out = get(n + "attn_output.weight");

@@ -170,6 +170,8 @@ For the [v92 gate study](docs/BALANCED_GATE.md), check `python tools/critical92.
 
 For [sparse query locality](docs/QUERY_LOCALITY.md), follow the [v93–96 reproduction](benchmarks/README.md#v93-through-v96-sparse-attention). Keep selections private. Check `python tools/selection93.py`, `python tools/tiles94.py` and `python tools/isa95.py`. Keep the split index unsigned in the normal path. The signed control is retained only to reproduce the initial probe. Compare complete attention and combine time before considering any change to the prefill grid.
 
+For [v97–99](docs/INDEX_REUSE.md), check `python tools/index98.py`, `python tools/reuse97.py` and `python tools/isa99.py`. Run `.\tools\paired99.ps1` without arguments to inspect pending work. Follow the [paired sequence](benchmarks/README.md#v97-through-v99-projection-and-index-reuse) on the original workstation. Use the same executable on both sides. Only the candidate gets `--quad-index`. Protect all capture data and keep profiler runs separate from timings.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

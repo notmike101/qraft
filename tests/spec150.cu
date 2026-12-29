@@ -126,7 +126,7 @@ int main(int argc, char **argv) try {
     bool profile = false, adaptive = false, split = false, vectorHead = false, phase = false, rank = false;
     string promptText, promptTrace, auditPath, drawPath, choicePath, pagePath, session;
     int Prefix = 150000, Reserve = 512, suffix = 512;
-    bool leanReserve = false, q6Blocks = false, packNorm = false;
+    bool leanReserve = false, q6Blocks = false, packNorm = false, quadIndex = false;
     bool retirePrefill = false, sixChunks = false, drainSweep = false, compactDown = false, quadGate = false;
     bool pairRoutes = false, routeWindow = false, fourChunks = false, groupDelta = false, eightHeads = false;
     bool residualQ8 = false, narrowQ8 = false, foldQ8 = false;
@@ -362,6 +362,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--panel-down") {
             downPanels = true;
+            continue;
+        }
+        if (s == "--quad-index") {
+            quadIndex = true;
             continue;
         }
         if (s == "--score-panel") {
@@ -762,6 +766,10 @@ int main(int argc, char **argv) try {
         fprintf(stderr, "route_panel=1\n");
     if (downPanels)
         fprintf(stderr, "panel_down=1\n");
+    require(!quadIndex || (fresh && scorePanel), "quad index requires fresh prefill and score panel");
+    e.quadIndex = quadIndex;
+    if (quadIndex)
+        fprintf(stderr, "quad_index=1\n");
     e.scorePanel = scorePanel;
     if (scorePanel)
         fprintf(stderr, "score_panel=1\n");

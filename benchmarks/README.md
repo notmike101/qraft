@@ -148,6 +148,40 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v97 through v99 projection and index reuse
+
+[Study](../docs/INDEX_REUSE.md) · [Q8 observations](v97-span.csv) · [Q8 summary](v97-summary.csv) · [Synthetic profile](v97-index.csv) · [Captured samples](v98-samples.csv) · [Index observations](v98-score.csv) · [Index summary](v98-summary.csv) · [Compute counters](v98-compute.csv) · [Candidate instructions](v99-instructions.csv)
+
+### Restart the paired comparison
+
+Use the [original workstation and preflight](../docs/PERFORMANCE_GOAL.md#correctness-safety-and-publication). The checked-in instructions and original local binary are pinned in [isa99.py](../tools/isa99.py). A rebuild on a different toolchain requires a new fingerprint and fresh control. The [launcher](../tools/paired99.ps1) uses v89 settings, 8 workers, process clock logging, a 640 MiB GPU floor, 16 GiB RAM floor and the original frozen inputs. Its default only displays the trial order and existing result directories.
+
+```powershell
+python tools/goal_budget.py
+python tools/isa99.py
+.\tools\paired99.ps1
+```
+
+When ready, run `.\tools\paired99.ps1 -Step 1` for the candidate review. Use steps 2 through 8 one at a time. Each step checks all preceding results and refuses to overwrite its own artifacts. Stop on failures and preserve partial runs. Check any existing step with `python tools/trials99.py LABEL` before proceeding. After all eight, run `python tools/trials99.py export` and then `python tools/trials99.py`. This series has **no published request results yet**.
+
+| Steps | Workload | Order |
+| --- | --- | --- |
+| 1–2 | Frozen 74-file review, four turns per start | Four keys, then v89 |
+| 3–4 | 150,000-token fixed, six replies per start | v89, then four keys |
+| 5–6 | Same fixed workload | Four keys, then v89 |
+| 7–8 | Same review | v89, then four keys |
+
+Use one process at a time. Compare both directions, full wall time and all replies. Separately profile a candidate review with Nsight Systems using the [v89 audit procedure](../tools/session89.py), new output paths and the candidate switch after `--pack-norm`. Compare full prefill routing and draw bytes to v89. Check the actual dispatch and exposed time by sweep before deciding. Keep v57 as the qualified reference.
+
+### Replay evidence
+
+Run `python tools/index98.py`, `python tools/reuse97.py` and `python tools/isa99.py` offline with assertions enabled. For local reproduction, use CUDA 13.3, Release SM 86 builds with NVML, the [v90 private samples](#v90-and-v91-projection-replay-and-shared-gate-inputs) and [v93 selections](#v93-through-v96-sparse-attention). Keep all captured weights, activations, queries, keys, scores, IDs and text local. The original exports bind to the exact binaries and original capture paths. Use a new tag and recheck hashes for a fresh build.
+
+- Build `index_panel` in `build/index97` and profile `index_panel.exe 256 POS 16 35` at 38400, 116736 and 190464. Use the two launches after the profiler marker. Build `span_q8` in `build/span97`.
+- The v98 capture used `capture_index` from `build/index98` and `python tools/index98.py capture`, followed by `python tools/index98.py export`. It refuses to overwrite recordings. Build `score_strip` in `build/score98`. For the integrated candidate build `spec150` in `build/quad99`.
+- For each replay executable run `compute-sanitizer --tool memcheck --error-exitcode 13 EXE check`. Time `span_q8.exe` separately with 97 and 98, and `score_strip.exe` with 98 and 99. These integers change execution order only. Preserve CSV stdout, stderr, executable hashes and logs. Run Nsight Compute separately with argument `profile`, clock control none, profile from start off, 36 and 72 launches respectively, and [the v92 metrics](../tools/order92.py). Export raw CSV in base units.
+- The local `python tools/reuse97.py export 97` and `export 98` paths verify source hashes, trials, memcheck logs, compiled instructions and profiles. The [Q8](v97-estimate.csv) and [index](v98-estimate.csv) estimates use sweep counts. Neither is a request measurement.
+
 ## v93 through v96 sparse attention
 
 [Study](../docs/QUERY_LOCALITY.md) · [Selection statistics](v93-locality.csv) · [Signed replay](v94-summary.csv) · [Matched replay](v95-summary.csv) · [Matched counters](v95-compute.csv) · [Wider groups](v96-summary.csv) · [Wider counters](v96-compute.csv) · [Rebuild](v95-rebuild.csv)

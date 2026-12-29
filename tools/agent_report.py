@@ -157,6 +157,7 @@ def summary(name, *, persist=True):
                   quad_gate="--quad-gate" in meta["args"],
                   q6_blocks="--q6-blocks" in meta["args"],
                   pack_norm="--pack-norm" in meta["args"],
+                  quad_index="--quad-index" in meta["args"],
                   retire_prefill="--retire-prefill" in meta["args"],
                   q8_pairs="--q8-pairs" in meta["args"],
                   group_delta="--group-delta" in meta["args"],

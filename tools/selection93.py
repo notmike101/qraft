@@ -20,25 +20,25 @@ POSITIONS = [base+256*j for base,indices in SWEEPS for j in indices]
 LAYERS = range(3,40,4)
 
 
-def options():
+def options(cap=CAP):
     args = session89.options()
     assert args==json.loads(session89.BASE.with_suffix(".args").read_bytes())
-    return [arg.replace(str(session89.BASE),str(CAP)) for arg in args]
+    return [arg.replace(str(session89.BASE),str(cap)) for arg in args]
 
 
-def capture():
-    assert not list(CAP.parent.glob(CAP.name+".*"))
-    assert digest(EXE.read_bytes())==CAP_SHA
-    args = options()
+def capture(exe=EXE,cap=CAP,sha=CAP_SHA,samples=SAMPLES,count=90):
+    assert not list(cap.parent.glob(cap.name+".*"))
+    assert digest(exe.read_bytes())==sha
+    args = options(cap)
     idle()
-    SAMPLES.mkdir()
-    CAP.with_suffix(".args").write_text(json.dumps(args))
-    CAP.with_suffix(".sha").write_text(digest(EXE.read_bytes()))
-    with CAP.with_suffix(".log").open("xb") as out:
-        subprocess.run([EXE,*args],input=b"next\n"*3,stdout=out,stderr=subprocess.STDOUT,check=True)
+    samples.mkdir()
+    cap.with_suffix(".args").write_text(json.dumps(args))
+    cap.with_suffix(".sha").write_text(digest(exe.read_bytes()))
+    with cap.with_suffix(".log").open("xb") as out:
+        subprocess.run([exe,*args],input=b"next\n"*3,stdout=out,stderr=subprocess.STDOUT,check=True)
     for ext in (".bin",".csv"):
-        assert CAP.with_suffix(ext).read_bytes()==session89.BASE.with_suffix(ext).read_bytes()
-    assert len(list(SAMPLES.glob("*.bin")))==90
+        assert cap.with_suffix(ext).read_bytes()==session89.BASE.with_suffix(ext).read_bytes()
+    assert len(list(samples.glob("*.bin")))==count
 
 
 def save(name,rows):

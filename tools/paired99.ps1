@@ -1,0 +1,67 @@
+# No launch without an explicit step. Preserve completed runs and partial evidence.
+param([ValidateRange(0,8)][int]$Step = 0)
+$ErrorActionPreference = 'Stop'
+Push-Location "$PSScriptRoot\.."
+$oldClock = $env:QRAFT_CLOCK_LOG
+$oldExe = $env:QWEN_EXE
+try {
+    $plan = python -c "import sys,json;sys.path.insert(0,'tools');from trials99 import RUNS;print(json.dumps(RUNS))"
+    if ($LASTEXITCODE) { throw 'Cannot read the trial order' }
+    $runs = $plan | ConvertFrom-Json
+    if (!$Step) {
+        for ($i = 0; $i -lt $runs.Count; $i++) {
+            $label = $runs[$i][0]
+            [pscustomobject]@{Step=$i+1; Label=$label; QuadIndex=$runs[$i][2]; Existing=(Test-Path "results/$label")}
+        }
+        return
+    }
+    $label, $agent, $on = $runs[$Step-1]
+    if ((Test-Path "results/$label") -or (Test-Path "results/$label-inputs") -or (Test-Path "build/v4-$label.exe")) {
+        throw "Existing artifacts for $label. Preserve and inspect them before proceeding."
+    }
+    for ($i = 0; $i -lt $Step-1; $i++) {
+        python tools/trials99.py $runs[$i][0]
+        if ($LASTEXITCODE) { throw "Earlier step $($i+1) did not validate" }
+    }
+    $common = @{
+        Case='cache'; Candidate='build/quad99/spec150.exe'; SourceRanks='benchmarks/python314.ids'
+        DraftRows=26624; WidthMs='8,9.25,11.25,13,15.5,17.75'; MarginalRate=250
+        RotateState=$true; FutureKV=$true; PleRows=$true; MixRows=$true
+        QueueReplay=$true; LaneSelector=$true; DirectJournal=$true; PrimeGraphs=$true
+        ShortGate=$true; VectorGate=$true; SplitPages=$true; PackMix=$true
+        PackOutput=$true; WarpCombine=$true; Frozen=$true
+        HistoryLabel='agent57-cache-packed'; ProtectedExperts=0; ShapeQ8=$true
+        WideQ4=$true; DrawWeight=0.5; ZipQ8=$true; ZipDown=$true; TailSkip=$true
+        ResidualQ8=$true; NarrowQ8=$true; PairRoutes=$true; RouteWindow=$true
+        GroupDelta=$true; HostOverlap=$true; FourChunks=$true; FusedPanel=$true; RetirePrefill=$true; SixChunks=$true; DrainSweep=$true; CompactDown=$true; LeanReserve=$true; QuadGate=$true
+    }
+    $env:QRAFT_CLOCK_LOG='1'
+    $env:QWEN_EXE = (Resolve-Path $common.Candidate).Path
+    $opts = @(Get-Content benchmarks/v69-fixed.args) + '--four-chunks' + '--fused-panel' + '--retire-prefill' + '--six-chunks'
+    $opts += '--drain-sweep'
+    $opts += '--compact-down'
+    $opts += '--lean-reserve'
+    $opts += '--quad-gate'
+    $opts += '--pack-norm'
+    $common.PackNorm=$true
+    if ((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory -lt 16*1MB) { throw 'Free RAM below 16 GiB' }
+    if (Get-Process -Name nsys,ncu,compute-sanitizer,score_strip,span_q8,capture_index -ErrorAction SilentlyContinue) {
+        throw 'Finish profiling first'
+    }
+    python -c "import sys;sys.path.insert(0,'tools');from isa99 import NATIVE,BINARY,check;from opening58 import digest;from session59 import idle;assert __debug__ and digest(NATIVE.read_bytes())==BINARY;check();idle()"
+    if ($LASTEXITCODE) { throw 'Check candidate identity and GPU availability' }
+    if ($agent) {
+        $tag = $label.Split('-')[-1]
+        .\tools\bench-agent.ps1 @common -Tag $tag -QuadIndex:$on
+    } else {
+        if ($on) { $opts += '--quad-index' }
+        python tools/spec150.py $label @opts
+    }
+    if ($LASTEXITCODE) { throw "Run failed for $label" }
+    python tools/trials99.py $label
+    if ($LASTEXITCODE) { throw "Validation failed for $label" }
+} finally {
+    $env:QRAFT_CLOCK_LOG = $oldClock
+    $env:QWEN_EXE = $oldExe
+    Pop-Location
+}
