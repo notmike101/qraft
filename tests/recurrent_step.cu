@@ -2,7 +2,11 @@
 // All timed arms include preparation, the state transition and output gating.
 #include "replay_products.cuh"
 #include "balanced_order.cuh"
+#ifdef QRAFT_LANE_DELTA
+#include "lane_delta.cuh"
+#else
 #include "prompt_taps.cuh"
+#endif
 
 namespace {
 constexpr int batch=256, guard=64, reps=8, nx=batch*12288, nb=batch*64;
@@ -13,6 +17,37 @@ struct Step {
     C w, A, bias, norm;
 
     void run(cudaStream_t s,int arm) {
+#ifdef QRAFT_LANE_DELTA
+        CHECK(cudaMemcpyAsync(before,history,nh*4,cudaMemcpyDeviceToDevice,s));
+        switch (arm) {
+            case 0:
+            case 4:
+                prepareJournal<<<dim3(64,batch),128,0,s>>>(raw,ba,before,history,w,A,bias,tmp,ba);
+                recurrent::deltaGroup<16,2,4><<<256,128,0,s>>>(tmp,ba,state,output,batch);
+                break;
+#ifdef QRAFT_UNROLL_DELTA
+            case 1:
+            case 2:
+                prepareJournal<<<dim3(64,batch),128,0,s>>>(raw,ba,before,history,w,A,bias,tmp,ba);
+                if (arm==1)
+                    recurrent::deltaGroup<16,2,8><<<256,128,0,s>>>(tmp,ba,state,output,batch);
+                else
+                    recurrent::deltaGroup<16,2,16><<<256,128,0,s>>>(tmp,ba,state,output,batch);
+                break;
+            case 3: lane_delta::launch<4,true,false,8>(s,*this); break;
+            case 5: lane_delta::launch<4,false,false,8>(s,*this); break;
+            case 6: lane_delta::launch<4,true,false,16>(s,*this); break;
+            case 7: lane_delta::launch<4,true,false,32>(s,*this); break;
+#else
+            case 1: lane_delta::launch<2,false,false,4>(s,*this); break;
+            case 2: lane_delta::launch<4,false,false,4>(s,*this); break;
+            case 3: lane_delta::launch<4,true,false,4>(s,*this); break;
+            case 5: lane_delta::launch<4,true,true,4>(s,*this); break;
+            case 6: lane_delta::launch<4,true,false,2>(s,*this); break;
+            case 7: lane_delta::launch<4,true,false,8>(s,*this); break;
+#endif
+        }
+#else
         F x=raw;
         if (arm<5) {
             if (arm==0 || arm==4)
@@ -32,6 +67,7 @@ struct Step {
                 taps::strip<4><<<dim3(64,batch/4),128,0,s>>>(raw,before,history,w,A,bias,x,ba);
         }
         recurrent::deltaGroup<16,2,4><<<256,128,0,s>>>(x,ba,state,output,batch);
+#endif
         gated<false><<<32*batch,128,0,s>>>(output,raw,norm);
     }
 };
@@ -113,6 +149,14 @@ struct Trial {
                 CHECK(cudaStreamSynchronize(stream));
                 auto x=fetch(r.raw,nx),y=fetch(r.tmp,nx);
                 auto scratch=fetch(r.before,nh);
+#ifdef QRAFT_LANE_DELTA
+                require(!memcmp(x.data(),product.ref.data(),nx*4),"mutated projection");
+#ifdef QRAFT_UNROLL_DELTA
+                lane_delta::unpack(arm<=2 || arm==4 ? 0 : 3,y,x);
+#else
+                lane_delta::unpack(arm,y,x);
+#endif
+#else
                 if (arm>=5) {
                     require(!memcmp(x.data(),product.ref.data(),nx*4),"mutated projection");
                     for (int j=0;j<batch;j++) {
@@ -121,6 +165,7 @@ struct Trial {
                         for (int k=8192;k<12288;k++) require(y[off+k]==~0u,"overwritten gate");
                     }
                 }
+#endif
                 for (int j=0;j<batch;j++) {
                     int off=j*12288+8192;
                     require(!memcmp(x.data()+off,product.ref.data()+off,4096*4),"gate input changed");
@@ -158,9 +203,19 @@ struct Trial {
 }
 
 int main(int argc,char **argv) try {
+#ifdef QRAFT_UNROLL_DELTA
+    require(argc==2,"usage: unroll_delta check|profile|107|108");
+    string mode=argv[1];
+    require(mode=="check" || mode=="profile" || mode=="107" || mode=="108","bad mode");
+#elif defined(QRAFT_LANE_DELTA)
+    require(argc==2,"usage: lane_delta check|profile|106|107");
+    string mode=argv[1];
+    require(mode=="check" || mode=="profile" || mode=="106" || mode=="107","bad mode");
+#else
     require(argc==2,"usage: recurrent_step check|profile|104|105");
     string mode=argv[1];
     require(mode=="check" || mode=="profile" || mode=="104" || mode=="105","bad mode");
+#endif
     size_t free,total;
     CHECK(cudaMemGetInfo(&free,&total));
     require(free>=23000*MiB,"busy GPU");

@@ -18,24 +18,24 @@ SYMBOLS = ("convolutionILi1E","prepareJournal","gatedILb0E","_Z7preparePf","delt
 WORDS = 256*(12288+64+4096)+3*8192+4096*128
 
 
-def samples():
-    assert digest(EXE.read_bytes())==BINARY
-    log = Path("results/v104-memcheck.log").read_text()
+def samples(version=104,exe=EXE,binary=BINARY):
+    assert digest(exe.read_bytes())==binary
+    log = Path(f"results/v{version}-memcheck.log").read_text()
     assert "ERROR SUMMARY: 0 errors" in log
     for t,l in CASES:
         ref, = [r for r in read(B/"v90-compute.csv") if (int(r["token"]),int(r["layer"]),int(r["outputs"]))==(t,l,12288)]
         assert digest((issue90.SAMPLES/f"{t}-{l}-2048-12288.bin").read_bytes())==ref["sample_sha256"]
         assert f"{t},{l},{WORDS}" in log
-    for seed in (104,105):
-        base = Path(f"results/v104-step-{seed}")
-        identity(base,BINARY)
+    for seed in (version,version+1):
+        base = Path(f"results/v{version}-step-{seed}")
+        identity(base,binary)
         assert not base.with_suffix(".err").read_bytes().strip()
         yield from read(base.with_suffix(".csv"))
 
 
-def summary(rows):
+def summary(rows,version=104):
     data = iter(rows)
-    for seed in (104,105):
+    for seed in (version,version+1):
         groups = {(t,l,g):[] for t,l in CASES for g in (0,1)}
         for p in range(24):
             k = (seed+p)%4

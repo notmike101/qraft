@@ -135,6 +135,16 @@ if(TARGET CUDA::nvml)
     target_compile_options(score_strip PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
     target_link_libraries(score_strip PRIVATE CUDA::nvml)
 
+    add_executable(unroll_delta EXCLUDE_FROM_ALL tests/recurrent_step.cu)
+    target_compile_definitions(unroll_delta PRIVATE QRAFT_LANE_DELTA QRAFT_UNROLL_DELTA)
+    target_compile_options(unroll_delta PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+    target_link_libraries(unroll_delta PRIVATE CUDA::nvml)
+
+    add_executable(lane_delta EXCLUDE_FROM_ALL tests/recurrent_step.cu)
+    target_compile_definitions(lane_delta PRIVATE QRAFT_LANE_DELTA)
+    target_compile_options(lane_delta PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+    target_link_libraries(lane_delta PRIVATE CUDA::nvml)
+
     add_executable(recurrent_step EXCLUDE_FROM_ALL tests/recurrent_step.cu)
     target_compile_options(recurrent_step PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
     target_link_libraries(recurrent_step PRIVATE CUDA::nvml)

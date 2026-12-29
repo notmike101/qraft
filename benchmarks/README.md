@@ -148,6 +148,14 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v106 and v107 recurrent inputs
+
+[Designs, results and counter interpretation](../docs/LANE_DELTA.md) · [v104 replay protocol](#v104-recurrent-step-replay)
+
+Use the same checkpoint, private projection samples and NVML setup as v104. Build `lane_delta` under `build/lane106` and `unroll_delta` under `build/unroll107`. Repeat the v104 check, memcheck, timing and Nsight Compute commands with the corresponding executable and version in the output paths. Use seeds 106 and 107 for v106, then 107 and 108 for v107. Each Compute report covers 72 launches. The harness checks both consecutive steps before timing.
+
+Run `python tools/lane106.py export` and `python tools/unroll107.py export` with the original binaries and captures, or omit `export` to validate the published results offline. The analysis checks the inverse layout, order and timing of all 1,152 observations per version, kernel shapes and shared instruction hashes.
+
 ## v105 parallel prompt taps
 
 [Engine path](../docs/PARALLEL_TAPS.md#v105-integration) · [Matched comparison](../docs/PARALLEL_TAPS.md#paired-requests)
