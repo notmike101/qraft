@@ -94,7 +94,7 @@ def check(version=69, previous=68, binary=BINARY, fused=False, schedule=plan, ba
             kernel = r["kernel"]
             # The v137 selector shares its short name with the old route
             # compactor. Its 256 one-query blocks have a different grid.
-            if v==137 and kernel=="compact" and (r["grid_x"],r["block_x"])==("256","512"):
+            if v in (137,143) and kernel=="compact" and (r["grid_x"],r["block_x"])==("256","512"):
                 kernel = "short_list::compact"
             if fold_q6 and v==version:
                 kernel = {"storeGrid":"gateGrid","foldedPair":"project"}.get(kernel,kernel)

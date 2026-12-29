@@ -1,5 +1,5 @@
 # No launch without an explicit step. Preserve completed runs and partial evidence.
-param([ValidateRange(0,8)][int]$Step = 0, [ValidateSet(99,103,105,108,112,114,117,121,131,133,137,142)][int]$Version = 99)
+param([ValidateRange(0,8)][int]$Step = 0, [ValidateSet(99,103,105,108,112,114,117,121,131,133,137,142,143)][int]$Version = 99)
 $ErrorActionPreference = 'Stop'
 Push-Location "$PSScriptRoot\.."
 $oldClock = $env:QRAFT_CLOCK_LOG
@@ -12,6 +12,7 @@ try {
         108 { 'lane108', '--lane-delta', 'LaneDelta' }
         112 { 'fold112', '--fold-q6', 'FoldQ6' }
         114 { 'mix114', '--fold-mixer', 'FoldMixer' }
+        143 { 'signed142', '--signed-prompt', 'SignedPrompt' }
         142 { 'signed142', '--signed-prompt', 'SignedPrompt' }
         137 { 'bound137', '--bounded-values', 'BoundedValues' }
         133 { 'quads133', '--quad-values', 'QuadValues' }
@@ -19,6 +20,10 @@ try {
         121 { 'gate121', '--triple-gate', 'TripleGate' }
         117 { 'inject117', '--inject-mixer', 'InjectMixer' }
     }
+    $flags = @($flag)
+    if ($Version -eq 143) { $flags += '--bounded-values' }
+    if ($Version -in 137,143) { $flags += '--prompt-filter' }
+    $identityVersion = if ($Version -eq 143) { 142 } else { $Version }
     $exe = "build/$folder/spec150.exe"
     $plan = python -c "import sys,json;sys.path.insert(0,'tools');from trials$Version import RUNS;print(json.dumps(RUNS))"
     if ($LASTEXITCODE) { throw 'Cannot read the trial order' }
@@ -26,7 +31,7 @@ try {
     if (!$Step) {
         for ($i = 0; $i -lt $runs.Count; $i++) {
             $label = $runs[$i][0]
-            [pscustomobject]@{Step=$i+1; Label=$label; Flag=$(if ($Version -eq 137) { '--bounded-values --prompt-filter' } else { $flag }); Enabled=$runs[$i][2]; Existing=(Test-Path "results/$label")}
+            [pscustomobject]@{Step=$i+1; Label=$label; Flag=($flags -join ' '); Enabled=$runs[$i][2]; Existing=(Test-Path "results/$label")}
         }
         return
     }
@@ -59,19 +64,19 @@ try {
     $opts += '--quad-gate'
     $opts += '--pack-norm'
     $common.PackNorm=$true
-    if ($Version -in 108,112,114,117,121,131,133,137,142) {
+    if ($Version -in 108,112,114,117,121,131,133,137,142,143) {
         $opts += '--prompt-taps'
         $common.PromptTaps=$true
     }
-    if ($Version -in 117,121,131,133,137,142) {
+    if ($Version -in 117,121,131,133,137,142,143) {
         $opts += '--fold-mixer'
         $common.FoldMixer=$true
     }
-    if ($Version -in 121,131,133,137,142) {
+    if ($Version -in 121,131,133,137,142,143) {
         $opts += '--inject-mixer'
         $common.InjectMixer=$true
     }
-    if ($Version -in 133,137,142) {
+    if ($Version -in 133,137,142,143) {
         $opts += '--pair-values'
         $common.PairValues=$true
     }
@@ -79,7 +84,7 @@ try {
     if (Get-Process -Name nsys,ncu,compute-sanitizer,score_strip,span_q8,capture_index -ErrorAction SilentlyContinue) {
         throw 'Finish profiling first'
     }
-    python -c "import sys;sys.path.insert(0,'tools');from isa$Version import NATIVE,BINARY,check;from opening58 import digest;from session59 import idle;assert __debug__ and digest(NATIVE.read_bytes())==BINARY;check();idle()"
+    python -c "import sys;sys.path.insert(0,'tools');from isa$identityVersion import NATIVE,BINARY,check;from opening58 import digest;from session59 import idle;assert __debug__ and digest(NATIVE.read_bytes())==BINARY;check();idle()"
     if ($LASTEXITCODE) { throw 'Check candidate identity and GPU availability' }
     # Hash the archived paths once per series. Each process must also prove which DLLs it loaded.
     $manifest = "results/v$Version-files.json"
@@ -105,13 +110,11 @@ try {
         if ($agent) {
             $tag = $label.Split('-')[-1]
             $common[$switchName]=$on
-            if ($Version -eq 137) { $common.PromptFilter=$on }
+            if ($Version -eq 143) { $common.BoundedValues=$on }
+            if ($Version -in 137,143) { $common.PromptFilter=$on }
             .\tools\bench-agent.ps1 @common -Tag $tag
         } else {
-            if ($on) {
-                $opts += $flag
-                if ($Version -eq 137) { $opts += '--prompt-filter' }
-            }
+            if ($on) { $opts += $flags }
             python tools/spec150.py $label @opts
         }
         if ($LASTEXITCODE) { throw "Run failed for $label" }

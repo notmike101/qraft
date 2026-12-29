@@ -20,11 +20,11 @@ def save(name,rows):
         writer.writerows(rows)
 
 
-def budget(agent,reserve,drain):
+def budget(agent,reserve,drain,*,space_mib=166):
     cap,late,count = (200960,7,751) if agent else (150512,8,585)
     # Directly fit one residual at a time. A plane is dead once copied
     # into scratch at the start of its final stage, before any KV writes.
-    space = 166*2**20
+    space = space_mib*2**20
     slots = space//PLANE+SHADOW//PLANE+JOURNAL//PLANE-reserve
     limit = reserve*PLANE//(INPUT*CHUNK)
     assert 0<reserve*PLANE<=SHADOW and slots>0

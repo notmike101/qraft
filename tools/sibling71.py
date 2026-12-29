@@ -97,13 +97,13 @@ def screen(case):
                        **{f"w{w}":visits[w] for w in WIDTHS},**{f"base{w}":original[w] for w in WIDTHS})
 
 
-def costs(rows,version):
+def costs(rows,version,*,flag=None,enabled_value=1):
     timings = read(B/f"v{version}-rounds.csv")
     trials = read(B/f"v{version}-trials.csv")
-    switch = "four_chunks" if version==69 else "fused_panel"
+    switch = flag or ("four_chunks" if version==69 else "fused_panel")
     for r in rows:
         case,turn = r["case"],int(r["turn"])
-        enabled = [t for t in trials if t["case"]==case and int(t[switch])]
+        enabled = [t for t in trials if t["case"]==case and int(t[switch])==enabled_value]
         labels = list(dict.fromkeys(t["label"] for t in enabled))
         assert len(labels)==2
         for label in labels:

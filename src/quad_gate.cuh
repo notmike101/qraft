@@ -12,7 +12,8 @@ struct Schedule {
 static_assert((sizeof(Schedule)+255)/256 == (sizeof(Pairs)+255)/256);
 constexpr int maxQuad = Pairs::maxPair/2;
 
-__global__ void group(const G *g, Schedule *s) {
+template<class List, class Index>
+__device__ __forceinline__ void buildGroups(const List *g, Index *s) {
     // Each expert has at most one residual pair and one residual single.
     __shared__ int residual[256];
     int lane = threadIdx.x, quads = 0, pairs = 0, singles = 0;
@@ -50,8 +51,12 @@ __global__ void group(const G *g, Schedule *s) {
     }
 }
 
-template<int Width>
-__device__ __forceinline__ int index(const Schedule *s) {
+__global__ void group(const G *g, Schedule *s) {
+    buildGroups(g,s);
+}
+
+template<int Width, class Index>
+__device__ __forceinline__ int index(const Index *s) {
     int i = blockIdx.y;
     if constexpr (Width==32)
         return i<s->quads ? s->base.pair[2*i] : -1;

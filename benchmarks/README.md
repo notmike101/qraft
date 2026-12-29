@@ -147,6 +147,59 @@ The [v43 router and expert study](../docs/EXPERT_PANELS.md) includes [timings by
 The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v42-index.csv), [Nsight counters](v42-counters.txt), [saved-prefix results](v42-saved.txt), [verification widths](v42-widths.csv), [prefill segments](v42-prefill.csv), [round costs](v42-cost.txt) and [hardware samples](v42-host.txt). Use `python tools/check42.py` and `python tools/check42.py timing` to inspect both the isolated and integrated results without a GPU.
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
+## v145 and v146 larger expert windows
+
+[Analysis](../docs/EIGHT_CHUNKS.md) · [Replay](../tools/window145.py) · [Probe](../tests/eight_window.cuh) · [Matched CUDA events](v146-strip.csv) · [Compute counters](v146-compute.csv)
+
+Run `python tools/window145.py` and `python tools/strip146.py` offline with assertions enabled. For exact regeneration, preserve the original paths below and use separate labels for subsequent experiments.
+
+1. Use the private v143 routing record and Nsight Systems database with `python tools/window145.py export`. Check the seven costs against [the full six-chunk stages](v145-stages.csv) and [the grouped counts](v145-groups.csv). The projection estimates assume cost proportional to live tiles.
+2. Configure `build/eight146` as SM 86 Release and build `spec150` and `eight_window`. Check the SHA-256 values in [strip146.py](../tools/strip146.py) before using the original export. Verify `results/v64-route.bin` against the route hash in [v143 checks](v143-checks.csv). Keep other GPU processes stopped.
+3. For B equal to 4 then 5, run `compute-sanitizer --tool memcheck --error-exitcode 13 build/eight146/eight_window.exe 146 B` and save combined output to `results/v146-memcheck-B.log`. Each isolated run checks one complete 6,144-position strip in both arms. Use the regular seeds below to include all boundary cases.
+4. Run the executable without instrumentation using seeds 146 and 147 as its single argument in separate processes. Keep stdout, stderr and Get-FileHash JSON as `results/v146-strip-SEED` with `.csv`, `.err`, `.hash` extensions.
+5. Run Nsight Compute separately with `--profile-from-start off --clock-control none` and the metrics in `order92.FIELDS`. Use arguments `146 4` and `146 5` with prefixes `profiles/v146-strip-B`. Preserve the reports, JSON string argument arrays in `.args` and Get-FileHash JSON in `.hash`. Export `--page raw --csv --print-units base` to the prefix plus `-raw.csv`. Run `python tools/strip146.py export` for the [ten-pass comparisons](v146-summary.csv), [control disassembly](v146-engine.csv), [strip fingerprints](v146-strip-isa.csv) and [counter checks](v146-compute.csv). These strip measurements exclude model setup, attention and verification.
+
+
+## v144 alternate draft positions
+
+[Analysis](../docs/DRAFT_ALTERNATES.md) · [Per-turn replay](v144-sibling.csv) · [Independent timing estimates](v144-sibling-cost.csv)
+
+Run `python tests/side144_case.py` and `python tools/side144.py` offline. Reproduction requires the private v62 fixed and v65 review proposal archives. Build the CPU target `proposal_replay` in Release mode. From the repository root run the following once with unused output names in a private results directory.
+
+```powershell
+./build/eight146/proposal_replay.exe results/v62-audit-fixed/proposals.bin siblings > results/v144-fixed.csv
+./build/eight146/proposal_replay.exe results/v65-audit-agent/proposals.bin siblings > results/v144-agent.csv
+python tools/side144.py export
+```
+
+The rank files stay private. The offline replay requires the original predecessor and successor codebooks plus each recording's `draws.csv`, `first.csv`, `pred.csv` and `reuse.csv`. It checks all seven original leaders and confidences before scoring alternate decisions. The request durations are estimated using each of four measured v131 control starts from v142 and v143. There is no live branch in the engine.
+
+
+## v143 combined prefill
+
+[Results](../docs/COMBINED_PREFILL.md) · [Flags and run order](../tools/trials143.py) · [Every request](v143-trials.csv) · [Verification widths](v143-rounds.csv) · [Temperature and power](v143-power.csv)
+
+With Python assertions enabled, check the published measurements offline.
+
+```powershell
+python tools/isa142.py
+python tools/session143.py
+python tools/phase142.py 143
+python tools/joint143.py
+python tools/trials143.py
+python tools/sweep121.py 143
+python tools/request_pairs.py 143
+python tools/variation142.py 143
+python tools/goal_budget.py --latest
+```
+
+Use new labels for replication. Use the exact v142 SM 86 executable for both arms in this series. Confirm its [hash](v143-checks.csv), the archived v131 inputs, GPU availability and the host and device budgets. Keep [v142's packed checks](v142-packed.csv) and the [v137 selector checks](../docs/COMPACT_ATTENTION.md) available.
+
+1. For a separate four-turn Systems trace, use `python tools/session143.py capture` followed by `python tools/session143.py export`. Reconcile the old and new [projection windows](v143-phase.csv) with `python tools/phase142.py 143 export`. Run `python tools/joint143.py export` on the checked CSV files for v131, v137, v142 and v143. Check the disjoint [sweep budgets](v143-joint.csv) separately from summed launch times.
+2. Preview `./tools/paired99.ps1 -Version 143`. Use `-Step 1` through `-Step 8` in order, once each. Stop on any failed validation. The control uses v131 settings. The candidate adds `--signed-prompt --bounded-values --prompt-filter`. No restoration, row aging or profiler runs enter these timings.
+3. Run `python tools/trials143.py export` against the original local archives. Preserve all [attempts](v143-attempts.csv), [clocks](v143-clocks.csv), [resource samples](v143-hardware.csv), [sweeps](v143-chunks.csv) and [tool waits](v143-waits.csv). Keep private model inputs, generated text, binary files and trace databases out of the repository.
+
+
 ## v140 through v142 signed Q8 projections
 
 [Analysis](../docs/SIGNED_PROMPT.md) · [Production path](../src/signed_prompt.cuh) · [Probe](../tests/byte_q8.cuh) · [Run order](../tools/trials142.py)

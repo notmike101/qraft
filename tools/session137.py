@@ -55,17 +55,21 @@ def export():
 
 def check():
     session131.compare_profiles(131,137,BINARY,VERSIONS,("pairedValues",17),("boundedValues",9),filter_rows=True)
-    counts = read(B/"v137-shapes.csv")
-    for s in read(B/"v137-sweeps.csv"):
+    check_selection(137)
+
+
+def check_selection(version):
+    counts = read(B/f"v{version}-shapes.csv")
+    for s in read(B/f"v{version}-sweeps.csv"):
         part = [r for r in counts if r["start_token"]==s["start_token"]]
         for name,block in (("compact",512),("parallelSelect",256)):
             group = [r for r in part if r["kernel"]==name]
             assert sum(int(r["calls"]) for r in group)==10*int(s["chunks"])
             assert all([int(r[k]) for k in ("grid_x","grid_y","grid_z","block_x")]==
                        [256,1,1,block] for r in group)
-    timeline = read(B/"v137-timeline.csv")
+    timeline = read(B/f"v{version}-timeline.csv")
     for name,n in (("select",15020),("attention",7510)):
-        assert sum(int(r["calls"]) for r in timeline if r["version"]=="137" and r["family"]==name)==n
+        assert sum(int(r["calls"]) for r in timeline if int(r["version"])==version and r["family"]==name)==n
 
 
 if __name__=="__main__":

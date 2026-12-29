@@ -1,4 +1,4 @@
-"""Compare v57, the v89 control and paired trials through v142 with the goal, without running inference."""
+"""Compare v57, the v89 control and paired trials through v143 with the goal, without running inference."""
 import csv
 from pathlib import Path
 from statistics import mean
@@ -146,15 +146,17 @@ def main(latest_only=False):
     development(fixed, agent, 133, "133-quads133", "quad_values", "1", "v133 four-component values")
     development(fixed, agent, 137, "131-keep137", "bounded_values", "0", "v131 settings in v137")
     development(fixed, agent, 137, "137-bound137", "bounded_values", "1", "v137 compact attention")
+    development(fixed, agent, 142, "131-keep142", "signed_prompt", "0", "v131 settings in v142")
+    development(fixed, agent, 142, "142-signed142", "signed_prompt", "1", "v142 signed Q8 projections")
     latest(fixed, agent)
 
 
 def latest(fixed, agent):
     """Keep both sides tied to the same experiment and report all misses."""
     from request_pairs import summarize
-    from trials142 import PAIRS
+    from trials143 import PAIRS
     summarize(PAIRS)
-    for enabled, name in enumerate(("v131 paired values", "signed Q8 projections")):
+    for enabled, name in enumerate(("v131 paired values", "signed Q8 with compact attention")):
         labels = [label for label,is_agent,on in PAIRS.runs if not is_agent and on==enabled]
         assert labels==[labels[0], labels[0]+"b"] and labels[0].startswith("v")
         tag = labels[0][1:]

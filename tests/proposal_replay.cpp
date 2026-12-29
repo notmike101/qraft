@@ -107,9 +107,27 @@ static void reuse(const Codes &codes,const Frame &f,int start,int anchor) {
 }
 
 int main(int argc, char **argv) try {
-    check(argc==3,"usage: proposal_replay proposals.bin first-ranks.csv|reuse");
+    check(argc==3,"usage: proposal_replay proposals.bin first-ranks.csv|reuse|siblings");
     Recording frames(argv[1]);
     Codes codes;
+    if (std::string(argv[2])=="siblings") {
+        // Each alternate is a leaf off the greedy path. Rank it against
+        // the same predecessor, without consulting later target frames.
+        for (const Frame &f : frames.frames) {
+            std::printf("%d,%d",f.turn,f.pos);
+            int prev = f.anchor;
+            for (int t=0; t<7; ++t) {
+                Ranking r(codes,f,t,prev,1.);
+                auto second = r.sorted[1];
+                double p = r.lead * std::exp(double(second.value-r.sorted[0].value));
+                std::printf(",%d,%.17g,%d,%.17g",r.greedy,r.lead,second.id,p);
+                prev = r.greedy;
+            }
+            std::printf("\n");
+        }
+        check(!std::ferror(stdout),"sibling output");
+        return 0;
+    }
     if (std::string(argv[2])=="reuse") {
         for (size_t i=0; i<frames.frames.size(); ++i)
             for (int k=1; k<7 && i+k<frames.frames.size(); ++k) {

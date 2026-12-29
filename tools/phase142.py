@@ -6,7 +6,7 @@ from statistics import median
 import sys
 
 from opening58 import B, read
-from session142 import VERSIONS, save
+import session142
 
 SHAPES = ((2048,12288,30),(2048,8192,10),(4096,2048,40))
 
@@ -47,8 +47,8 @@ def periods(version,base):
                            median_ns=median(times),p10_ns=times[len(times)//10],p90_ns=times[len(times)*9//10])
 
 
-def check(data):
-    runs = [(v,phase,n,m) for v in (131,142) for phase in ("early","middle","late") for n,m,_ in SHAPES]
+def check(data,version=142):
+    runs = [(v,phase,n,m) for v in (131,version) for phase in ("early","middle","late") for n,m,_ in SHAPES]
     for (v,phase,n,m),r in zip(runs,data,strict=True):
         assert (int(r["version"]),r["phase"],int(r["inputs"]),int(r["outputs"]))==(v,phase,n,m)
         assert int(r["calls"])>0 and 0<float(r["p10_ns"])<=float(r["median_ns"])<=float(r["p90_ns"])
@@ -57,11 +57,15 @@ def check(data):
 
 
 if __name__=="__main__":
-    if not __debug__ or sys.argv[1:] not in ([],["export"]):
-        raise SystemExit("Enable assertions. Export requires the archived Systems traces.")
-    if sys.argv[1:]:
-        data = [r for v,base in VERSIONS.items() for r in periods(v,base)]
-        check(data)
-        save("phase",data)
+    if not __debug__ or sys.argv[1:] not in ([],["export"],["143"],["143","export"]):
+        raise SystemExit("Enable assertions. Use [143] [export] with archived Systems traces for export.")
+    session = session142
+    if sys.argv[1:2]==["143"]:
+        import session143 as session
+    version = max(session.VERSIONS)
+    if "export" in sys.argv:
+        data = [r for v,base in session.VERSIONS.items() for r in periods(v,base)]
+        check(data,version)
+        session.save("phase",data)
     else:
-        check(read(B/"v142-phase.csv"))
+        check(read(B/f"v{version}-phase.csv"),version)

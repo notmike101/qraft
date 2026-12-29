@@ -14,6 +14,8 @@ On the measured system, v57 streamed **316.32 visible tokens/s** on a fixed 150,
 
 ### Next performance goal
 
+[v143 combined prefill](docs/COMBINED_PREFILL.md#matched-requests) averaged **115.93 s at 150K** and **152.67 s at 192,574 tokens**, down from 117.16 and 154.81 s with the v131 settings in the same binary. All four pairs improved TTFT and whole-process time. Fixed pooled speed reached **317.44 tok/s**, but one reply missed 300. The review reached **193.49 tok/s** and follow-ups **149.60 tok/s**. Keep this experimental. The separate [eight-chunk expert test](docs/EIGHT_CHUNKS.md) reduced median routed strip time by 2.82%. Its full-request impact is still unknown.
+
 [v142 signed Q8 projections](docs/SIGNED_PROMPT.md#matched-requests) reduced mean fresh prefill from **117.70 to 117.16 s at 150K** and **155.05 to 153.34 s at 192,574 tokens** against v131 settings in the same executable. Review savings varied from 0.17 to 3.27 s with GPU clocks. Fixed generation pooled at **316.74 tok/s**, but one reply missed the required 300 at 299.33. Review generation reached **193.52 tok/s** and follow-ups **149.59 tok/s**. This option remains experimental.
 
 [v137 compact attention](docs/COMPACT_ATTENTION.md#matched-requests) reduced mean empty-state prefill from **117.30 to 116.67 s at 150K** and **155.13 to 153.29 s at 192,574 tokens** against v131 settings in the same build. All four pairs improved time to first token. One full review process took 0.10 s longer. Fixed generation pooled at **316.82 tok/s** with all 12 replies above 300. The coding review reached **193.61 tok/s** and follow-ups including waits reached **149.71 tok/s**. Both changes remain opt-in.
