@@ -30,7 +30,7 @@ Omit the key source to disable auth; set `QRAFT_API_KEY` or pass `--api-key-file
 
 - `GET /v1/models`: returns single configured model ID.
 - `POST /v1/chat/completions`: accepts a text-only messages array (system/developer/user/assistant), `max_tokens` or `max_completion_tokens`, `temperature` (0–2), `top_p` (0–1 exclusive at zero), `seed` (uint32), up to four `stop` strings, `n: 1`, `stream`, and `stream_options.include_usage`. Text parts are accepted; tool/function calls, images/audio, logprobs, structured output, nonzero penalties and multiple choices are explicitly rejected. In particular, not all coding-agent clients can use tools until native tool calling is implemented and validated.
-- Nonstream responses include choices, finish reason and prompt/completion usage. SSE responses provide assistant role, UTF-8 text deltas, finish reason, optional usage, then `[DONE]` on success.
+- Nonstream responses include choices, finish reason and prompt/completion usage. Completion usage counts every sampled token, including a sampled EOS, even though EOS is not emitted as text. SSE responses provide assistant role, UTF-8 text deltas, finish reason, optional usage, then `[DONE]` on success.
 - Worker runs a single request at a time (overlap returns 429). Client disconnects drain the current native response before releasing the engine; this version does not cancel generation early. A native worker failure returns an error and requires restarting the server. Errors do not include prompt text.
 
 For example, from PowerShell:

@@ -11,6 +11,9 @@ for line in sys.stdin:
         print('ERROR context_length_exceeded ' + 'too many tokens'.encode().hex(), flush=True)
         continue
     print('BEGIN 7', flush=True)
+    if content == 'immediate_eos':
+        print('END stop 1', flush=True)
+        continue
     if content == 'slow':
         time.sleep(0.5)
     for value in (b'\xe2', b'\x82\xac', content.encode()):

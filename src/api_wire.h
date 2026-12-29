@@ -1,4 +1,5 @@
 #pragma once
+#include "speculation.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -10,6 +11,21 @@
 #include <vector>
 
 namespace qraft_api {
+// Separate the token loop from CUDA so termination and usage are testable.
+struct GenerationResult {
+    int count = 0;
+    bool stopped = false;
+};
+template<class Draw, class Emit> GenerationResult generate(int limit, Draw draw, Emit emit) {
+    GenerationResult result;
+    for (int k=0; k<limit; ++k) {
+        int token = draw(k);
+        ++result.count; // Sampled EOS counts toward usage even though it is not emitted.
+        if (stopToken(token)) { result.stopped = true; break; }
+        if (emit(token)) { result.stopped = true; break; }
+    }
+    return result;
+}
 struct Message {
     std::string role, content;
 };

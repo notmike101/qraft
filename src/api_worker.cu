@@ -97,17 +97,15 @@ int main(int argc,char **argv) try {
         std::mt19937 rng(r.seed);
         qraft_api::StopBuffer buffer(r.stops);
         auto emit=[](const string &piece) { if(!piece.empty()) std::cout<<"TOKEN "<<qraft_api::hex(piece)<<std::endl; };
-        bool stopped=false;
-        int count=0;
-        for(int k=0;k<r.maxTokens;k++) {
+        auto result=qraft_api::generate(r.maxTokens,[&](int k) {
             if(k) engine.run(ids,int(ids.size())-1,1,true);
-            int token=draw(engine,r,rng,logits);
-            if(stopToken(token)) { stopped=true; break; }
-            ids.push_back(token); ++count;
-            if(buffer.push(tok.piece.at(token),emit)) { stopped=true; break; }
-        }
+            return draw(engine,r,rng,logits);
+        },[&](int token) {
+            ids.push_back(token);
+            return buffer.push(tok.piece.at(token),emit);
+        });
         buffer.finish(emit);
-        std::cout<<"END "<<(stopped?"stop":"length")<<' '<<count<<std::endl;
+        std::cout<<"END "<<(result.stopped?"stop":"length")<<' '<<result.count<<std::endl;
     }
     return 0;
 } catch(const std::exception &e) {

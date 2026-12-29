@@ -66,6 +66,20 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(chunks[-2]['choices'][0]['finish_reason'],'stop')
         self.assertEqual(chunks[-1]['usage']['total_tokens'],10)
 
+    def test_immediate_eos_usage(self):
+        status,_,raw=self.request('/v1/chat/completions',self.chat('immediate_eos'))
+        self.assertEqual(status,200)
+        d=json.loads(raw)
+        self.assertEqual(d['choices'][0]['message']['content'],'')
+        self.assertEqual(d['choices'][0]['finish_reason'],'stop')
+        self.assertEqual(d['usage'],{'prompt_tokens':7,'completion_tokens':1,'total_tokens':8})
+        status,_,raw=self.request('/v1/chat/completions',self.chat('immediate_eos',stream=True,stream_options={'include_usage':True}))
+        self.assertEqual(status,200)
+        rows=[json.loads(x[6:]) for x in raw.splitlines() if x.startswith('data: {')]
+        self.assertEqual(rows[-2]['choices'][0]['finish_reason'],'stop')
+        self.assertTrue(all(not c['choices'] or not c['choices'][0]['delta'].get('content') for c in rows))
+        self.assertEqual(rows[-1]['usage'],{'prompt_tokens':7,'completion_tokens':1,'total_tokens':8})
+
     def test_bad_requests(self):
         for payload in (self.chat(model='wrong'),self.chat(max_tokens=-1),self.chat(messages=[{'role':'tool','content':'x'}]),
                         self.chat(n=2),self.chat(n=True),self.chat(temperature=3),self.chat(max_tokens=10**1000),self.chat(stream_options=[]),self.chat(tools=[{'type':'function'}]),self.chat('too_long')):
