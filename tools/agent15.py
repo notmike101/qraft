@@ -291,6 +291,7 @@ def main():
     p.add_argument("--eight-chunks", action="store_true")
     p.add_argument("--stream-narrow", action="store_true")
     p.add_argument("--ten-chunks", action="store_true")
+    p.add_argument("--parity-prompt", action="store_true")
     p.add_argument("--signed-prompt", action="store_true")
     p.add_argument("--bounded-values", action="store_true")
     p.add_argument("--prompt-filter", action="store_true")
@@ -369,6 +370,8 @@ def main():
         p.error("--stream-narrow requires --narrow-q8 --finish-panel --pack-mix")
     if a.ten_chunks and not a.eight_chunks:
         p.error("--ten-chunks requires --eight-chunks")
+    if a.parity_prompt and (not a.zip_q8 or a.q8_pairs or a.signed_prompt):
+        p.error("--parity-prompt requires --zip-q8 without --q8-pairs or --signed-prompt")
     if a.signed_prompt and (not a.zip_q8 or a.q8_pairs):
         p.error("--signed-prompt requires --zip-q8 without --q8-pairs")
     if a.bounded_values and (not a.pair_values or a.quad_values):
@@ -507,6 +510,8 @@ def main():
         opts.append("--stream-narrow")
     if a.ten_chunks:
         opts.append("--ten-chunks")
+    if a.parity_prompt:
+        opts.append("--parity-prompt")
     if a.signed_prompt:
         opts.append("--signed-prompt")
     if a.bounded_values:

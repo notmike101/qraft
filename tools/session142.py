@@ -58,10 +58,10 @@ def check():
     check_projections(142)
 
 
-def check_projections(version,control=131):
+def check_projections(version,control=131,kernel="product"):
     counts = read(B/f"v{version}-shapes.csv")
     for s in read(B/f"v{version}-sweeps.csv"):
-        part = [r for r in counts if r["start_token"]==s["start_token"] and r["kernel"]=="product"]
+        part = [r for r in counts if r["start_token"]==s["start_token"] and r["kernel"]==kernel]
         assert len(part)==3
         for z,n in ((192,30),(128,10),(32,40)):
             row, = (r for r in part if int(r["grid_z"])==z)

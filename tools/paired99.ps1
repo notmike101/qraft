@@ -1,5 +1,5 @@
 # No launch without an explicit step. Preserve completed runs and partial evidence.
-param([ValidateRange(0,8)][int]$Step = 0, [ValidateSet(99,103,105,108,112,114,117,121,131,133,137,142,143,147,148,149,154,161,162,169)][int]$Version = 99)
+param([ValidateRange(0,8)][int]$Step = 0, [ValidateSet(99,103,105,108,112,114,117,121,131,133,137,142,143,147,148,149,154,161,162,169,179)][int]$Version = 99)
 $ErrorActionPreference = 'Stop'
 Push-Location "$PSScriptRoot\.."
 $oldClock = $env:QRAFT_CLOCK_LOG
@@ -12,6 +12,7 @@ try {
         108 { 'lane108', '--lane-delta', 'LaneDelta' }
         112 { 'fold112', '--fold-q6', 'FoldQ6' }
         114 { 'mix114', '--fold-mixer', 'FoldMixer' }
+        179 { 'parity179', '--parity-prompt', 'ParityPrompt' }
         169 { 'stream161', '--signed-prompt', 'SignedPrompt' }
         162 { 'stream161', '--ten-chunks', 'TenChunks' }
         161 { 'stream161', '--stream-narrow', 'StreamNarrow' }
@@ -71,23 +72,23 @@ try {
     $opts += '--quad-gate'
     $opts += '--pack-norm'
     $common.PackNorm=$true
-    if ($Version -in 108,112,114,117,121,131,133,137,142,143,147,148,149,154,161,162,169) {
+    if ($Version -in 108,112,114,117,121,131,133,137,142,143,147,148,149,154,161,162,169,179) {
         $opts += '--prompt-taps'
         $common.PromptTaps=$true
     }
-    if ($Version -in 117,121,131,133,137,142,143,147,148,149,154,161,162,169) {
+    if ($Version -in 117,121,131,133,137,142,143,147,148,149,154,161,162,169,179) {
         $opts += '--fold-mixer'
         $common.FoldMixer=$true
     }
-    if ($Version -in 121,131,133,137,142,143,147,148,149,154,161,162,169) {
+    if ($Version -in 121,131,133,137,142,143,147,148,149,154,161,162,169,179) {
         $opts += '--inject-mixer'
         $common.InjectMixer=$true
     }
-    if ($Version -in 133,137,142,143,147,148,149,154,161,162,169) {
+    if ($Version -in 133,137,142,143,147,148,149,154,161,162,169,179) {
         $opts += '--pair-values'
         $common.PairValues=$true
     }
-    if ($Version -in 148,149,154,161,162,169) {
+    if ($Version -in 148,149,154,161,162,169,179) {
         $opts += '--eight-chunks'
         $common.EightChunks=$true
     }

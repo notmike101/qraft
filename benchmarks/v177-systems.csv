@@ -1,0 +1,73 @@
+arm,kernel,grid,ns,gap_ns
+0,"void zipPositions<4, 2048, 2048>","(8, 64, 1)",5856,0
+0,"void zippedPrompt<2048, 4, 4, 16, 4, 3, 0, 128, 0>","(4, 16, 192)",1075683,15616
+1,"void zipPositions<4, 2048, 2048>","(8, 64, 1)",4608,1568
+1,"void byte_q8::product<2048, 5>","(4, 16, 192)",1064132,1568
+2,"void prompt_fold::pack<2048, 2048, 2>","(8, 64, 1)",4832,1856
+2,"void signed_fold::signedFold<2048, 2>","(4, 16, 192)",1054051,1408
+3,"void prompt_fold::pack<2048, 2048, 3>","(8, 64, 1)",4736,1440
+3,"void signed_fold::signedFold<2048, 3>","(4, 16, 192)",1053924,1568
+0,"void zipPositions<4, 4096, 4096>","(16, 64, 1)",10432,1888
+0,"void zippedPrompt<4096, 4, 4, 16, 4, 3, 0, 128, 0>","(4, 16, 32)",359681,1632
+1,"void zipPositions<4, 4096, 4096>","(16, 64, 1)",8832,1536
+1,"void byte_q8::product<4096, 5>","(4, 16, 32)",355841,1472
+2,"void prompt_fold::pack<4096, 4096, 2>","(16, 64, 1)",9152,1856
+2,"void signed_fold::signedFold<4096, 2>","(4, 16, 32)",353953,1504
+3,"void prompt_fold::pack<4096, 4096, 3>","(16, 64, 1)",9184,1408
+3,"void signed_fold::signedFold<4096, 3>","(4, 16, 32)",354530,1600
+0,"void zipPositions<4, 2048, 2048>","(8, 64, 1)",5664,1920
+0,"void zippedPrompt<2048, 4, 4, 16, 4, 3, 0, 128, 0>","(4, 16, 128)",719234,1664
+1,"void zipPositions<4, 2048, 2048>","(8, 64, 1)",4512,1440
+1,"void byte_q8::product<2048, 5>","(4, 16, 128)",712194,1504
+2,"void prompt_fold::pack<2048, 2048, 2>","(8, 64, 1)",4672,1824
+2,"void signed_fold::signedFold<2048, 2>","(4, 16, 128)",706115,1408
+3,"void prompt_fold::pack<2048, 2048, 3>","(8, 64, 1)",4704,1568
+3,"void signed_fold::signedFold<2048, 3>","(4, 16, 128)",706562,1568
+0,"void zipPositions<4, 2048, 2048>","(8, 64, 1)",5696,1984
+0,"void zippedPrompt<2048, 4, 4, 16, 4, 3, 0, 128, 0>","(4, 16, 192)",1073059,1504
+1,"void zipPositions<4, 2048, 2048>","(8, 64, 1)",4576,1472
+1,"void byte_q8::product<2048, 5>","(4, 16, 192)",1062340,1440
+2,"void prompt_fold::pack<2048, 2048, 2>","(8, 64, 1)",4704,1920
+2,"void signed_fold::signedFold<2048, 2>","(4, 16, 192)",1054371,1408
+3,"void prompt_fold::pack<2048, 2048, 3>","(8, 64, 1)",4896,1600
+3,"void signed_fold::signedFold<2048, 3>","(4, 16, 192)",1054148,1472
+0,"void zipPositions<4, 4096, 4096>","(16, 64, 1)",10816,1920
+0,"void zippedPrompt<4096, 4, 4, 16, 4, 3, 0, 128, 0>","(4, 16, 32)",359105,1440
+1,"void zipPositions<4, 4096, 4096>","(16, 64, 1)",8992,1568
+1,"void byte_q8::product<4096, 5>","(4, 16, 32)",356321,1568
+2,"void prompt_fold::pack<4096, 4096, 2>","(16, 64, 1)",9280,1920
+2,"void signed_fold::signedFold<4096, 2>","(4, 16, 32)",354561,1472
+3,"void prompt_fold::pack<4096, 4096, 3>","(16, 64, 1)",9152,1440
+3,"void signed_fold::signedFold<4096, 3>","(4, 16, 32)",353922,1504
+0,"void zipPositions<4, 2048, 2048>","(8, 64, 1)",5376,1824
+0,"void zippedPrompt<2048, 4, 4, 16, 4, 3, 0, 128, 0>","(4, 16, 128)",719394,1568
+1,"void zipPositions<4, 2048, 2048>","(8, 64, 1)",4512,1568
+1,"void byte_q8::product<2048, 5>","(4, 16, 128)",712546,1600
+2,"void prompt_fold::pack<2048, 2048, 2>","(8, 64, 1)",4704,1920
+2,"void signed_fold::signedFold<2048, 2>","(4, 16, 128)",706339,1472
+3,"void prompt_fold::pack<2048, 2048, 3>","(8, 64, 1)",4608,1568
+3,"void signed_fold::signedFold<2048, 3>","(4, 16, 128)",706818,4896
+0,"void zipPositions<4, 2048, 2048>","(8, 64, 1)",5792,1856
+0,"void zippedPrompt<2048, 4, 4, 16, 4, 3, 0, 128, 0>","(4, 16, 192)",1075363,1472
+1,"void zipPositions<4, 2048, 2048>","(8, 64, 1)",4640,1504
+1,"void byte_q8::product<2048, 5>","(4, 16, 192)",1065348,1504
+2,"void prompt_fold::pack<2048, 2048, 2>","(8, 64, 1)",4672,1824
+2,"void signed_fold::signedFold<2048, 2>","(4, 16, 192)",1056003,1472
+3,"void prompt_fold::pack<2048, 2048, 3>","(8, 64, 1)",4608,1472
+3,"void signed_fold::signedFold<2048, 3>","(4, 16, 192)",1055364,1504
+0,"void zipPositions<4, 4096, 4096>","(16, 64, 1)",10848,1824
+0,"void zippedPrompt<4096, 4, 4, 16, 4, 3, 0, 128, 0>","(4, 16, 32)",359521,1504
+1,"void zipPositions<4, 4096, 4096>","(16, 64, 1)",9088,1504
+1,"void byte_q8::product<4096, 5>","(4, 16, 32)",356705,3168
+2,"void prompt_fold::pack<4096, 4096, 2>","(16, 64, 1)",9216,1824
+2,"void signed_fold::signedFold<4096, 2>","(4, 16, 32)",353153,1568
+3,"void prompt_fold::pack<4096, 4096, 3>","(16, 64, 1)",9184,1536
+3,"void signed_fold::signedFold<4096, 3>","(4, 16, 32)",354114,1472
+0,"void zipPositions<4, 2048, 2048>","(8, 64, 1)",5344,1792
+0,"void zippedPrompt<2048, 4, 4, 16, 4, 3, 0, 128, 0>","(4, 16, 128)",718722,1536
+1,"void zipPositions<4, 2048, 2048>","(8, 64, 1)",4544,1504
+1,"void byte_q8::product<2048, 5>","(4, 16, 128)",711106,1568
+2,"void prompt_fold::pack<2048, 2048, 2>","(8, 64, 1)",4640,1824
+2,"void signed_fold::signedFold<2048, 2>","(4, 16, 128)",706275,1440
+3,"void prompt_fold::pack<2048, 2048, 3>","(8, 64, 1)",4832,1536
+3,"void signed_fold::signedFold<2048, 3>","(4, 16, 128)",705282,1504

@@ -14,6 +14,8 @@ from strip73 import identity
 from tiles94 import save
 
 SERIES = {
+    178: ("parity",Path("build/six173/parity_fold.exe"),"514ab84aae2f58fdafe3f0ea2dde756447ad2be5fa47e317ed28485ac71e1447"),
+    177: ("fold",Path("build/six173/signed_fold.exe"),"5441cb77fe132308f459ffc535e7090f53c47721fc95dffab4b20ee2e461f953"),
     171: ("row",Path("build/row171/row_words.exe"),"6c76c3d641f32d178ad2dc25c14c651b277fed31d6020cab37a3c4a3ece33dc2"),
     167: ("unroll",Path("build/unroll167/unroll_q8.exe"),"ec6cb85ed1f68169d1322a5efd92d3c66fe6b69fc69016caade4e518975a6412"),
     166: ("cache",Path("build/control166/cache_control.exe"),"1d5e3ae231f00cb7469a9cecf8d6fa6f90ea7405ae2b3dfd7bf0152b9d3a99b6"),
@@ -33,6 +35,7 @@ CASES = {97:[(t,l,n,m) for _,_,t,l,n,m in issue90.SAMPLES_ORDER],
          98:[(t,l,0,0) for t,l in index98.CASES]}
 CASES[171] = CASES[167] = CASES[166] = CASES[165] = CASES[100] = CASES[140] = CASES[141] = CASES[97]
 CASES[136] = CASES[98]
+CASES[178] = CASES[177] = CASES[97]
 
 
 def samples(v):
@@ -97,7 +100,7 @@ def summary(v,rows):
 
 
 def estimate(v,stats):
-    source = 147 if v in (165,166,167,171) else 131 if v in (136,140,141) else 89
+    source = 147 if v in (165,166,167,171,177,178) else 131 if v in (136,140,141) else 89
     sweeps = read(B/f"v{source}-sweeps.csv")
     products = {(int(r["start_token"]),int(r["inputs"]),int(r["outputs"])):int(r["calls"])
                 for r in read(B/f"v{source}-products.csv")}
@@ -134,7 +137,7 @@ def counters(v):
     rows = raw(exe,sha,Path(f"profiles/v{v}-{tag}"),"profile")
     for t,l,n,m in CASES[v]:
         for arm in range(4):
-            calls = 2+int(bool(arm)) if v==136 else 2 if v==98 or (v in (100,171) and arm) else 1
+            calls = 2+int(bool(arm)) if v==136 else 2 if v in (98,177,178) or (v in (100,171) and arm) else 1
             for _ in range(calls):
                 yield dict(token=t,layer=l,inputs=n,outputs=m,arm=arm,**next(rows))
     assert next(rows,None) is None
@@ -159,7 +162,16 @@ def check_counters(v):
                 r = next(rows)
                 assert [int(r[k]) for k in ("token","layer","inputs","outputs","arm")]==[t,l,n,m,arm]
                 return r
-            if v==171 and arm:
+            if v in (177,178):
+                bits = 4 if v==178 else arm
+                pack = (f"zipPositions<4, {n}, {n}>" if arm<2 else f"prompt_fold::pack<{n}, {n}, {bits}>")
+                check(take(),pack,(n//256,64,1),256)
+                name = (f"zippedPrompt<{n}, 4, 4, 16, 4, 3, 0, 128, 0>",f"byte_q8::product<{n}, 5>",
+                        f"signed_fold::signedFold<{n}, 2>",f"signed_fold::signedFold<{n}, {bits}>")[arm]
+                if v==178 and arm==2:
+                    name = f"prompt_fold::projection<{n}, 16, 4, 3, 0, 4>"
+                check(take(),name,(4,16,m//64))
+            elif v==171 and arm:
                 check(take(),f"row_words::repack<{arm}>",(n*m//(131072 if arm==2 else 4096),1,1),256)
                 check(take(),f"row_words::project<{n}, {arm}>",(4,16,m//64))
             elif v==100 and arm:
@@ -197,6 +209,12 @@ def check_counters(v):
 
 
 def references(v):
+    if v in (177,178):
+        known = references(171)
+        known.update(references(167))
+        known.update({r["symbol"]:r["sha256"] for r in read(B/"v147-instructions.csv")
+                      if r["symbol"].startswith(("_Z12zipPositionsILi4ELi2048E","_Z12zipPositionsILi4ELi4096E"))})
+        return known
     if v==167:
         return {r["symbol"]:r["sha256"] for r in read(B/"v147-instructions.csv")
                 if "byte_q87product" in r["symbol"]}
@@ -230,6 +248,11 @@ def compare(v):
         tags = ("expand_q8",)
     if v==171:
         tags = ("row_words",)
+    if v in (177,178):
+        tags = ("signedFoldILi","prompt_fold4packILi2048E","prompt_fold4packILi4096E")
+        if v==178:
+            tags += ("prompt_fold10projectionILi2048ELi16ELi4ELi3ELb0ELi4E",
+                     "prompt_fold10projectionILi4096ELi16ELi4ELi3ELb0ELi4E")
     names = sorted(n for n in functions(exe) if n in prior or any(t in n for t in tags))
     for name,(count,h) in sorted(instructions(exe,names).items()):
         yield dict(symbol=name,count=count,sha256=h,binary=sha)
@@ -246,8 +269,15 @@ def check(v):
     for name,rows in (("summary",stats),("estimate",expected)):
         assert [{k:str(x) for k,x in r.items()} for r in rows]==read(B/f"v{v}-{name}.csv")
     prior = references(v)
-    assert len(prior)==2
-    if v==97:
+    assert len(prior)==(6 if v in (177,178) else 2)
+    if v==178:
+        pending = {f"signedFoldILi{n}ELi4E" for n in (2048,4096)}
+        pending.update(f"prompt_fold4packILi{n}ELi{n}ELi4E" for n in (2048,4096))
+        pending.update(f"prompt_fold10projectionILi{n}ELi16ELi4ELi3ELb0ELi4E" for n in (2048,4096))
+    elif v==177:
+        pending = {f"signedFoldILi{n}ELi{i}E" for n in (2048,4096) for i in (2,3)}
+        pending.update(f"prompt_fold4packILi{n}ELi{n}ELi{i}E" for n in (2048,4096) for i in (2,3))
+    elif v==97:
         prior.update({k:h for k,h in index98.reference().items() if index98.SCORER in k})
         pending = {f"zippedPromptILi{n}ELi4ELi{a}ELi{b}ELi{u}ELi{c}ELb0ELi128ELb0E"
                    for n in (2048,4096) for a,b,u,c in Q8[1:]}

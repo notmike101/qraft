@@ -132,7 +132,7 @@ int main(int argc, char **argv) try {
     bool tripleGate = false;
     bool promptTaps = false, laneDelta = false, foldQ6 = false, foldMixer = false, injectMixer = false;
     bool pairRoutes = false, routeWindow = false, fourChunks = false, groupDelta = false, eightHeads = false;
-    bool signedPrompt = false;
+    bool signedPrompt = false, parityPrompt = false;
     bool promptFilter = false, boundedValues = false;
     bool pairValues = false, quadValues = false;
     bool residualQ8 = false, narrowQ8 = false, foldQ8 = false;
@@ -196,6 +196,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--min-free-ram-mib" && i + 1 < argc) {
             budget.hostFloor(argv[++i]);
+            continue;
+        }
+        if (s == "--parity-prompt") {
+            parityPrompt = true;
             continue;
         }
         if (s == "--signed-prompt") {
@@ -940,6 +944,14 @@ int main(int argc, char **argv) try {
         fprintf(stderr, "residual_q8=1\n");
     if (narrowQ8)
         fprintf(stderr, "narrow_q8=1\n");
+    require(!parityPrompt || (zipQ8 && !q8Pairs && !signedPrompt),
+            "parity prompt needs --zip-q8 without --q8-pairs or --signed-prompt");
+#ifdef QRAFT_CAPTURE_Q8
+    require(!parityPrompt, "Q8 capture expects ordinary packed activations");
+#endif
+    e.parityPrompt = parityPrompt;
+    if (parityPrompt)
+        fprintf(stderr, "parity_prompt=1\n");
     e.signedPrompt = signedPrompt;
     require(!signedPrompt || (zipQ8 && !q8Pairs), "signed prompt needs --zip-q8 without --q8-pairs");
     if (signedPrompt)

@@ -240,3 +240,95 @@ Positive savings favor the candidate. Clocks and energy cover the observed prefi
 The first review pair had a 166.39 s gap between process exit and the next start while releases were published. This gave the control extra cooling time. Its mean prefill clock was still 16.29 MHz below the candidate. In the reverse pair the candidate clock was 15.69 MHz lower. The [sensitivity check](../tools/interaction162.py) shows a 0.20–0.94% drop across all pairs in elapsed prefill multiplied by mean SM clock. This assumes inverse clock scaling and cannot replace the actual elapsed measurements. Software thermal slowdown appeared in 1,050 of the 1,056 candidate prefill samples. No hardware thermal or brake flags appeared. [Device samples](../benchmarks/v169-hardware.csv) peaked at 23,521 MiB fixed and 23,397 MiB review in both arms.
 
 All 40 replies matched their references on token IDs, bytes and stops. Expert and KV demand, verification decisions and rollback counts matched. Review generation remained near 193 tok/s on both sides. Both reverse pairs lost time in prefill, TTFT and full process duration. The candidate passed all 12 individual fixed checks but missed 316 tok/s pooled. The control missed an individual check. **Keep the combination experimental.** Preserve v147 as the development control and v57 as the qualified release. No new release is warranted.
+
+## v177 and v178 combining signed conversion with folding
+
+[Replay and methodology](../benchmarks/README.md#v176-through-v178-mixer-and-q8-replays) · [Q8 implementation](../src/parity_prompt.cuh) · [Test harness](../tests/signed_fold.cu) · [v177 comparisons](../benchmarks/v177-summary.csv) · [v178 comparisons](../benchmarks/v178-summary.csv)
+
+The [v77 study](FOLDED_Q8.md#hypothesis) reported a 1.66% loss folding three stages in the large DeltaNet input. Reviewing [all seven arms](../benchmarks/v77-fold.csv) also revealed a 0.81% gain with four stages at 256 positions. That version used a different register layout. It reduces even and odd output columns separately, then stores a pair of adjacent results per lane. Test whether reducing the shuffle and select work this way adds to the saving from signed second-byte conversion.
+
+The [v90 samples](PROJECTION_ISSUE.md#capturing-the-correct-projection) cover three actual Q8 inputs per sweep at 38,400, 116,736 and 181,248 tokens. Recover the unpacked input on the CPU. For every arm include packing and projection together inside the GPU timer. Folding permutes activation positions within the tile and changes the final reduction instructions. The signed conversion preserves every code. Products keep the same rounded FP32 activation times scale, code multiplication and accumulation, followed by the same XOR operand pairs in the same order. Both executables matched all six reference kernels in v147. Check every packed word, all 17,301,504 output words at 256 positions and the first 240 positions independently, including guards. Both memchecks reported zero errors.
+
+Each executable ran twice in independent processes with opposite case order. For each of nine cases per process use 24 balanced passes and 12 pack/product pairs per event. Compare medians against the original arm in that process. Also compare the folded results against the signed-only arm, separating their own relative launch orders in [v177](../benchmarks/v177-increments.csv) and [v178](../benchmarks/v178-increments.csv).
+
+| Candidate | Wins vs original | Median change | Range | Wins vs signed only | Median vs signed only | Estimated seconds saved by run |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| v177 signed only | 18/18 | −1.29% | −2.17 to −0.71% | — | — | 0.639 / 0.929 |
+| v177 signed + two stages | 18/18 | −1.72% | −3.07 to −0.97% | 16/18 | −0.49% | 1.052 / 1.158 |
+| v177 signed + three stages | 18/18 | −1.68% | −2.84 to −0.98% | 16/18 | −0.43% | 1.097 / 1.091 |
+| v178 signed only | 18/18 | −1.23% | −1.39 to −0.67% | — | — | 0.584 / 0.636 |
+| v178 four stages only | 17/18 | −0.55% | −0.67 to 0.00% | 0/18 | +0.67% | 0.264 / 0.289 |
+| v178 signed + four stages | 18/18 | −1.76% | −2.08 to −1.45% | 18/18 | −0.62% | 0.875 / 0.984 |
+
+The [v177](../benchmarks/v177-estimate.csv) and [v178](../benchmarks/v178-estimate.csv) estimates apply each sweep’s medians to its v147 projection counts. Clocks differ between sessions. The estimates cannot rank results across processes reliably. Choose the four-stage combination for integration because it beat both controls at every sampled shape and phase. Relative to signed only it saved 0.61% with signed first and 0.55% in reverse order.
+
+[Compute](../benchmarks/v178-compute.csv) counted 2.870 billion warp instructions in the original nine projections, 2.849 billion with signed conversion and 2.815 billion with both changes. Median registers stayed at 167 and local load and store sectors remained zero. The four-stage pack increased global load sectors from 786,432 to 3,145,728. The [Systems trace](../benchmarks/v178-systems.csv) measured 6.458 versus 6.342 ms summed projection time, with 66 versus 57 µs of packing. These are single observations in fixed order. Neither profiler measures the gain over a complete request.
+
+## v179 integrating four folded stages
+
+[Engine implementation](../src/parity_prompt.cuh) · [Instruction audit](../benchmarks/v179-instructions.csv) · [Route and draw hashes](../benchmarks/v179-checks.csv) · [Profiled turns](../benchmarks/v179-profile-turns.csv) · [Paired packs and projections](../benchmarks/v179-packs.csv) · [GPU timeline](../benchmarks/v179-timeline.csv)
+
+The opt-in `--parity-prompt` path in `spec150` uses the v178 signed combination for packed Q8 prefill at 240 and 256 positions. It handles 2,048 inputs to 12,288 or 8,192 outputs and 4,096 inputs to 2,048 outputs. It reuses the existing input workspace. Decode, verification, shorter tails, auxiliary projections and the default path keep their previous dispatch. The option requires `--zip-q8` and excludes `--q8-pairs` and `--signed-prompt`. The private Q8 sample recorder expects the ordinary input layout and rejects this option.
+
+The integrated build matched all 565 v161 GPU functions and both new pack/product pairs from v178. Compare with the v147 eight-chunk schedule. Streaming narrow kernels are present in the binary but disabled on both sides. Both profiles produced identical files covering 61,623,680 opening router selections and the [draw audit](../benchmarks/v179-audit.csv) for all 4,515 visible tokens. All 2,429 verification widths and graph node counts matched. The minimum reported free memory in the candidate profile was 783.45 MiB.
+
+### Full review trace
+
+Pair every large projection launch with the immediately preceding kernel on its CUDA stream. Check its demangled signature, input width and launch grid. Grid dimensions alone would mix the 4,096-input output projection with a 512-input shared down projection. Include exactly 60,080 pairs per trace across the [three sweeps](../benchmarks/v179-sweeps.csv). Exclude setup, the short tail outside those sweeps and generation from the table.
+
+| Seconds | v147 | v179 | Saved |
+| --- | ---: | ---: | ---: |
+| Large projections, summed | 49.313 | 49.163 | 0.150 |
+| Their input packs, summed | 0.337 | 0.364 | −0.028 |
+| Large projections and packs running without another kernel | 49.637 | 49.515 | 0.121 |
+| All Q8 products running without another kernel | 71.339 | 71.536 | −0.196 |
+| All three sweeps, wall time | 148.525 | 149.745 | −1.219 |
+
+The rows overlap. The sole-kernel rows include simultaneous copies and exclude portions with any second kernel. The raw timestamps include slight overlap between consecutive same-stream launches, 4.12 ms and 3.68 ms summed. Keep these intervals separate from positive gaps. A single pair of profiles gives no firm latency conclusion. The unchanged routed gate and down paths also took 0.529 s longer together in v179. Use unprofiled starts in both orders to decide.
+
+### v179 paired requests
+
+[Run order and attempts](../benchmarks/v179-attempts.csv) · [All 40 replies](../benchmarks/v179-trials.csv) · [Sweep intervals](../benchmarks/v179-chunks.csv) · [Verification widths](../benchmarks/v179-rounds.csv) · [Reproduction](../benchmarks/README.md#v179-four-stage-signed-q8-prefill)
+
+Run eight unprofiled independent starts on the same executable. Toggle only `--parity-prompt`. Keep the eight-chunk v147 settings, all input tokens, tool feedback and sampling. Fixed evaluates 150,000 tokens followed by six replies. Review starts with 192,574 tokens and reaches 199,194 occupied positions over four replies. Each control and candidate generated identical IDs, rendered bytes and stops for its workload.
+
+| Order | Task and arm | Fresh prefill s | Cold TTFT s | Through exit s | Stream tok/s | Follow-ups tok/s |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | Review candidate | 151.548 | 152.999 | 193.761 | 193.30 | 149.59 |
+| 2 | Review control | 155.869 | 157.304 | 197.934 | 193.10 | 149.28 |
+| 3 | Fixed control | 118.515 | 119.837 | 139.626 | 316.78 | — |
+| 4 | Fixed candidate | 118.048 | 119.368 | 139.302 | 310.59 | — |
+| 5 | Fixed candidate | 117.503 | 118.818 | 138.934 | 316.17 | — |
+| 6 | Fixed control | 118.320 | 119.634 | 139.577 | 316.70 | — |
+| 7 | Review control | 156.252 | 157.673 | 198.340 | 192.83 | 149.30 |
+| 8 | Review candidate | 156.291 | 157.715 | 197.971 | 192.67 | 149.03 |
+
+Cold TTFT starts at request entry. Process time includes setup, all turns and exit. Stream rates use visible intervals from first to last. Follow-ups include tool input evaluation and the first-token wait. Means use the two processes per setting. Rates below pool intervals or visible tokens over time.
+
+| Metric | Fixed control | Fixed candidate | Review control | Review candidate |
+| --- | ---: | ---: | ---: | ---: |
+| Load s | 9.088 | 9.299 | 7.583 | 7.494 |
+| Tokenization ms | 24.74 | 26.89 | 123.79 | 106.10 |
+| Fresh prefill s | 118.418 | 117.776 | 156.060 | 153.919 |
+| Cold TTFT s | 119.735 | 119.093 | 157.488 | 155.357 |
+| Later TTFT mean / worst ms | 10.52 / 10.58 | 10.54 / 10.73 | 1,671 / 1,747 | 1,669 / 1,747 |
+| Through exit s | 139.601 | 139.118 | 198.137 | 195.866 |
+| Stream tok/s | 316.739 | 313.359 | 192.964 | 192.982 |
+| Worst reply tok/s | 301.340 | 289.503 | 181.893 | 181.803 |
+| Worst 64 intervals tok/s | 222.84 | 164.84 | 121.79 | 121.66 |
+| Follow-ups tok/s | — | — | 149.292 | 149.308 |
+
+The fixed opening saved 0.467 and 0.817 s. Most of that came before position 79,872. Review prefill saved 4.320 s then lost 0.039 s. Through exit the review saved 4.173 and 0.369 s. The candidate’s [mean prefill SM clock](../benchmarks/v179-power.csv) differed from its paired control by +34.65 MHz and −9.69 MHz on review, −2.19 and −1.45 MHz on fixed. Ten v147-setting starts across v147, v148, v149, v154 and v179 show sample standard deviations of 1.159 s on review and 0.597 s on fixed. This variation limits the effect we can attribute to the kernel.
+
+The [clock samples](../benchmarks/v179-clock-summary.csv) showed software thermal slowdown in 2,101 of 2,115 prefill observations. Cumulative hardware thermal counters advanced 0.480 s across those windows. Keep hardware protections intact. The minimum free memory at reply boundaries was 707.33 MiB fixed and 831.33 MiB review on both paths. Available host RAM stayed above 64 GiB. [Sampled PCIe peaks](../benchmarks/v179-hardware.csv) reached 11,097,656 KiB/s RX and 1,386,914 KiB/s TX. The review requested 18.774 GB in expert weights and 3.649 GB in KV per start on both settings. These are logical requests. The [profiled sweep transfers](../benchmarks/v179-sweeps.csv) also matched v147 in bytes and counts.
+
+### Why the fixed floor failed
+
+The [per-reply audit](../benchmarks/v179-floor.csv) compares the two candidate starts with 12 v147-setting starts from six studies. It checks the identities, accepted tokens and rounds at each width, rollbacks and transfer demand. The timing margin is the budget for 300 tok/s minus measured first-to-last time. Compare each seed only with its matching reference seed.
+
+* Seed 17 produced 483 tokens. Two of 12 reference replies already missed the floor and the median margin was just 7.62 ms. Both v179 replies missed, at 297.250 and 298.623 tok/s. They spent 21.32 and 13.87 ms more in target verification than the reference median, including 15.30 and 8.57 ms more at width eight.
+* Seed 19 produced 284 tokens. All 12 reference replies passed. The first candidate fell to 289.503 tok/s, 34.20 ms beyond its budget. Width two alone took 67.77 ms longer than its historical median. The repeat reached 323.987 tok/s. Keep both starts. The per-width totals cannot identify an individual slow kernel or establish a cause.
+
+Acceptance remained 1,624/1,944 proposals over 507 fixed rounds and 2,085/3,012 over 2,429 review rounds. That yields 4.191 and 1.857 visible intervals per round. The new code runs only during prefill. The slower generation requires independent investigation.
+
+**Decision.** Keep four-stage signed Q8 opt-in. Fixed prefill improved twice, but only nine of 12 fixed replies cleared 300 tok/s and pooled throughput missed 316. The reverse review lost prefill and streaming speed. Retain v147 as development control, v57 qualified and v4-slim available. No release or qualification claim. Reserve near-capacity and unseen tasks for a candidate that passes the initial comparisons.

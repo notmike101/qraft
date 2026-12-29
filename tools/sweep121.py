@@ -11,7 +11,7 @@ def trace(version=121):
     groups = {"gate":("gate_panel",),"down":("down",),"q8":("q8",),
               "attention":("attention","index_2","select"),
               "parallel":("concurrent_kernels",),"empty":("no_kernel",)}
-    if version in (131,133,137,142,143,147,148,149,154,161,162,169):
+    if version in (131,133,137,142,143,147,148,149,154,161,162,169,179):
         groups["attention"]=("attention",)
         groups["selection"]=("index_2","select")
     print("Exclusive seconds including concurrent copies. All columns after span partition it.")
@@ -37,9 +37,11 @@ def trace(version=121):
 
 
 if __name__=="__main__":
-    if not __debug__ or sys.argv[1:] not in ([],["trace"],["131"],["131","trace"],["133"],["133","trace"],["137"],["137","trace"],["142"],["142","trace"],["143"],["143","trace"],["147"],["147","trace"],["148"],["148","trace"],["149"],["149","trace"],["154"],["154","trace"],["161"],["161","trace"],["162"],["162","trace"],["169"],["169","trace"]):
+    if not __debug__ or sys.argv[1:] not in ([],["trace"],["131"],["131","trace"],["133"],["133","trace"],["137"],["137","trace"],["142"],["142","trace"],["143"],["143","trace"],["147"],["147","trace"],["148"],["148","trace"],["149"],["149","trace"],["154"],["154","trace"],["161"],["161","trace"],["162"],["162","trace"],["169"],["169","trace"],["179"],["179","trace"]):
         raise SystemExit("Enable assertions. Use trace for just the profiles.")
-    if "169" in sys.argv:
+    if "179" in sys.argv:
+        from trials179 import PAIRS
+    elif "169" in sys.argv:
         from trials169 import PAIRS
     elif "162" in sys.argv:
         from trials162 import PAIRS

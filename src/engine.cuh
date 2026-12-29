@@ -33,6 +33,7 @@
 #include "zipped_prompt.cuh"
 #include "packed_norm.cuh"
 #include "folded_prompt.cuh"
+#include "parity_prompt.cuh"
 #include "folded_mixer.cuh"
 #include "paired_prompt.cuh"
 #include "subwarp_q8.cuh"
@@ -685,7 +686,7 @@ struct Engine {
     bool wide = false, regSelect = false, warmMixer = false, queryReuse = false;
     bool directKernels = false;
     bool tileKV = false, fastAttention = false, hcVectors = false, eightHeads = false;
-    bool signedPrompt = false;
+    bool signedPrompt = false, parityPrompt = false;
     bool promptFilter = false, boundedValues = false;
     bool pairValues = false, quadValues = false;
     bool fusedHc = false, fusedExperts = false;
@@ -1403,7 +1404,9 @@ struct Engine {
             if (w.cols == 2048 && (w.rows == 12288 || w.rows == 8192)) {
                 if (q8Pairs)
                     return pair_words::project(s, w.gpu, input, output, work->routed, w.rows, b);
-                if (signedPrompt)
+                if (parityPrompt)
+                    signed_fold::project<2048>(s, w.gpu, input, output, work->routed, w.rows, b);
+                else if (signedPrompt)
                     byte_q8::project<2048>(s, w.gpu, input, output, work->routed, w.rows, b);
                 else
                     zipProjection<2048, 4, 4, 16, 4, 3, 4>(s, w.gpu, input, output, work->routed, w.rows, b);
@@ -1413,7 +1416,9 @@ struct Engine {
                 return;
             }
             if (w.cols == 4096 && w.rows == 2048) {
-                if (signedPrompt)
+                if (parityPrompt)
+                    signed_fold::project<4096>(s, w.gpu, input, output, work->routed, w.rows, b);
+                else if (signedPrompt)
                     byte_q8::project<4096>(s, w.gpu, input, output, work->routed, w.rows, b);
                 else
                     zipProjection<4096, 4, 4, 16, 4, 3, 4>(s, w.gpu, input, output, work->routed, w.rows, b);

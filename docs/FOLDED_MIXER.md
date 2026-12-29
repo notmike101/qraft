@@ -163,3 +163,20 @@ Keep the packed normalization, four branch combination, 260-column output, folde
 The percentages compare unprofiled whole mixers. The final three columns describe the down projection alone in a separate 256-position Compute capture. The four-block variant roughly halved DRAM reads and executed 40.18 million warp instructions against 43.93 million. It still took 14.91 µs longer in the capture. Its long scoreboard stalls rose from 21.67% to 31.29%. No arm showed local loads.
 
 All 48 paired comparisons lost. All arms matched the control bit for bit across the normalized values, activated panel, full low record and final output. All buffer guards passed. Compute Sanitizer reported zero memory errors in the profiled shape. Retain the current down tile. The [up projection](../src/folded_mixer.cuh) remains a separate opportunity at 8.210 summed seconds in the review. Test when the four residual values are loaded relative to the block barrier, preserving the branch accumulation order.
+
+## v176 loading residuals before the barrier
+
+[Kernel](../tests/early_mixer.cu) · [SASS positions](../benchmarks/v176-schedule.csv) · [Timings](../benchmarks/v176-mixer.csv) · [Comparisons](../benchmarks/v176-summary.csv) · [Systems](../benchmarks/v176-systems.csv) · [Compute](../benchmarks/v176-compute.csv)
+
+Can we hide the four normalized branch reads behind the final reduction of the up projection? The [review trace](../benchmarks/v162-products.csv) had 60,080 such calls taking 8.210 summed seconds. Use the same complete mixer test as v175, with seeds 176–179 and the original down tile. Verify all three control kernels against v161. The two consumer warps read the same values once each. Retain the barrier before consuming the four gates from shared memory. Preserve the FP32 branch accumulation order.
+
+| Read schedule | Last read relative to barrier, instruction slots | Long scoreboard | Up projection, µs | Mixer at 256 | Mixer at 240 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original | +29 | 9.04% | 111.584 | Reference | Reference |
+| After gate calculation | −3 | 6.23% | 112.192 | +0.341% | +0.451% |
+| Before gate reduction | −327 | 6.42% | 111.680 | +0.267% | +0.379% |
+| Before product loop in source | −1,344 | 4.34% | 111.872 | +0.306% | +0.385% |
+
+The schedule reports instruction slots by dividing byte offsets by 16. Cycle counts may differ. The stall fraction and up projection time come from one Nsight Compute capture at 256 positions per arm. Registers stayed at 128 per thread. The earliest version issued 46,137,344 warp instructions versus 45,940,736 in the original. Its long scoreboard stalls fell by more than half. The separate Systems sample showed 111.36 versus 112.00 µs in the up projection but a slower down projection, even though the latter was identical.
+
+The last two columns are median changes in unprofiled whole mixer times. Every one of the 48 paired comparisons lost, ranging from +0.046% to +0.609%. All normalized values, folded panels, low records, outputs and guards matched. Memcheck reported zero errors. Keep the original load schedule.

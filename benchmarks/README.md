@@ -2086,3 +2086,88 @@ After both exports, `python tools/price174.py export` reconstructs the route cou
 [Results](../docs/FOLDED_MIXER.md#v175-doubling-the-mixer-tile) · [Timing harness](../tests/mixer_probe.cuh) · [Kernels](../tests/wide_mixer.cu)
 
 Run `python tools/placement163.py 175` offline. For a separate reproduction use the [v163 mixer procedure](#v163-residual-mixer-placement) with target `wide_mixer`, original build path `build/six173`, version 175, executable `wide_mixer.exe` and seeds 175–178. Before timing run `python tools/placement163.py 175 isa` on the matching build. Use `175 profile` for the separate Nsight Compute and sanitizer runs. Set the sample stem to `v175-mixer` and export with `python tools/placement163.py 175 export`.
+
+## v176 through v178 mixer and Q8 replays
+
+[Residual load schedules](../docs/FOLDED_MIXER.md#v176-loading-residuals-before-the-barrier) · [Signed and folded Q8](../docs/SIGNED_PROMPT.md#v177-and-v178-combining-signed-conversion-with-folding)
+
+Run the offline checks from the repository root with Python assertions enabled.
+
+```powershell
+python tools/early176.py
+python tools/fold77.py
+python tools/reuse97.py
+python tools/trace177.py
+```
+
+| Version | Target | Seeds | Profile arguments | Raw events | Compute | Systems |
+| --- | --- | --- | --- | --- | --- | --- |
+| 176 | early_mixer | 176–179 | `176 profile` | [events](v176-mixer.csv) | [counters](v176-compute.csv) | [timeline](v176-systems.csv) |
+| 177 | signed_fold | 177–178 | `profile` | [events](v177-fold.csv) | [counters](v177-compute.csv) | [timeline](v177-systems.csv) |
+| 178 | parity_fold | 178–179 | `profile` | [events](v178-parity.csv) | [counters](v178-compute.csv) | [timeline](v178-systems.csv) |
+
+The archived executables used the Release build in `build/six173`. Use new paths and new run labels for independent reproductions. The export scripts require the archived hashes. Verify each new build against the original machine code before timing. Keep private weights and samples outside Git.
+
+For v176 use the [v163 mixer procedure](#v163-residual-mixer-placement) with `early_mixer` and the seeds above. Use `python tools/early176.py isa` before timing and `python tools/early176.py export` after memcheck and Compute. The [schedule](v176-schedule.csv) records instruction indices. Read 0 through read 3 are the four scalar branch loads in issue order. Check the [shared kernel fingerprints](v176-instructions.csv).
+
+For v177 and v178 use the [v90 samples](#v90-and-v91-projection-replay-and-shared-gate-inputs). The tests need NVML. Arm 0 always uses v147 and arm 1 uses signed conversion. In v177, arms 2 and 3 combine signed conversion with two or three folded stages respectively. In v178, both fold four stages. Arm 2 keeps ordinary conversion and arm 3 uses signed conversion. The two executables share a harness. The winning kernel moved to [parity_prompt.cuh](../src/parity_prompt.cuh) for integration. Recheck the [v177](v177-replay-isa.csv) and [v178](v178-replay-isa.csv) fingerprints on rebuild.
+
+```powershell
+# In the archived workspace, with an idle GPU and the original binaries.
+foreach ($v in 177,178) {
+    python tools/trace177.py verify $v
+    if ($LASTEXITCODE) { throw 'Changed sample or kernel' }
+}
+```
+
+Run each executable in its own process for each seed. Store events, stderr and the JSON from `Get-FileHash` in `results/vVERSION-TAG-SEED` with suffixes `.csv`, `.err` and `.hash`. Use tags `mixer`, `fold` and `parity`, respectively. Run a separate `compute-sanitizer --tool memcheck --error-exitcode 7` using the v176 profile arguments or `check` for v177 and v178. Save `results/vVERSION-memcheck.log`.
+
+For each version set `$base` to `profiles/vVERSION-TAG` and `$exe` to the executable path. Pass the table’s arguments in `$profileArgs`. Save the same hash JSON and the arguments as JSON under `.hash` and `.args` next to both reports. Use a JSON string for a single argument. Collect these separately from timing.
+
+```powershell
+nsys profile --sample=none --cpuctxsw=none --capture-range=cudaProfilerApi --capture-range-end=stop -t cuda -o $base $exe @profileArgs
+nsys export --type sqlite -o "$base.sqlite" "$base.nsys-rep"
+$fields = python -c "import sys;sys.path.insert(0,'tools');from order92 import FIELDS;from counters78 import METRICS;print(','.join((METRICS if $v==176 else FIELDS).values()))"
+ncu --profile-from-start off --clock-control none --metrics $fields --export $base $exe @profileArgs
+ncu --import "$base.ncu-rep" --page raw --csv --print-units base > "$base-raw.csv"
+```
+
+After the private runs, export Q8 samples with `python tools/reuse97.py export 177` and `python tools/reuse97.py export 178`. Use `python tools/trace177.py export` to align all 156 launches by signature, grid and block and to calculate the incremental changes relative to signed conversion.
+
+## v179 four-stage signed Q8 prefill
+
+[Study](../docs/SIGNED_PROMPT.md#v179-integrating-four-folded-stages) · [Compiled kernels](v179-instructions.csv) · [GPU traces](v179-timeline.csv) · [Matched pack timing](v179-packs.csv) · [Turn checks](v179-profile-turns.csv)
+
+The development control is [v147](#v147-mixed-expert-windows). Add only `--parity-prompt` to the verifier or `-ParityPrompt` to the agent launcher. Use the same executable for all unprofiled starts. The new projection is opt-in. Keep the v57 and v4-slim rollback configurations.
+
+```powershell
+python tools/isa179.py
+python tools/session179.py
+python tools/packs179.py
+python tools/sweep121.py 179 trace
+```
+
+To reproduce privately, build Release `spec150` under `build/parity179` and audit the new executable separately. The original hashes, profiles, run names and sample files are immutable inputs to the published checks. Use fresh labels and paths for a repeat. The following commands describe the original capture and trial sequence.
+
+```powershell
+python tools/isa179.py export
+python tools/session179.py capture
+python tools/session179.py export
+python tools/packs179.py export
+.\tools\paired99.ps1 -Version 179
+```
+
+Review the fingerprints and the unused labels before launching steps individually with `.\tools\paired99.ps1 -Version 179 -Step N` in order from 1 through 8. The launcher validates previous runs, preserves separate processes, records module identity and gathers the ordinary clock and transfer logs. It uses the frozen v57 tool feedback and the v147 expert layout.
+
+All eight launches are complete. Do not reuse them. After a complete independent run, `python tools/trials179.py export` reads the private logs and `python tools/floors179.py export` reconstructs the reply margins. The following checks use only the published tables.
+
+```powershell
+python tools/trials179.py
+python tools/request_pairs.py 179
+python tools/sweep121.py 179
+python tools/variation142.py 179
+python tools/verification161.py 179
+python tools/floors179.py
+```
+
+[All replies](v179-trials.csv) · [Hardware samples](v179-hardware.csv) · [Clock log](v179-clocks.csv) · [Clock summary](v179-clock-summary.csv) · [Verification rounds](v179-rounds.csv) · [Fixed margin](v179-floor.csv) · [Paired results](../docs/SIGNED_PROMPT.md#v179-paired-requests)

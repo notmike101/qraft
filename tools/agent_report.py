@@ -167,6 +167,7 @@ def summary(name, *, persist=True):
                   eight_chunks="--eight-chunks" in meta["args"],
                   stream_narrow="--stream-narrow" in meta["args"],
                   ten_chunks="--ten-chunks" in meta["args"],
+                  parity_prompt="--parity-prompt" in meta["args"],
                   signed_prompt="--signed-prompt" in meta["args"],
                   bounded_values="--bounded-values" in meta["args"],
                   prompt_filter="--prompt-filter" in meta["args"],

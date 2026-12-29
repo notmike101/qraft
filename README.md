@@ -63,6 +63,8 @@ All token IDs, rendered bytes and stops matched the v4-slim baseline, including 
 
 A separate [four-turn review](docs/PACKED_ACTIVATIONS.md#four-turn-agent-session) grew from 192,574 to 199,194 tokens. It streamed **186.73 tok/s** and delivered **17.88 tok/s** over the full process including startup and prefill. The first answer hit its token cap and contained a calculation error. See the [session results and task outcomes](docs/BENCHMARKS_V57.md#coding-sessions-with-tool-feedback) for the other workloads.
 
+Run `python tools/goal_budget.py --latest` to compare the latest development build and its control using the archived benchmarks. This works without a GPU or model files.
+
 ## Further reading
 
 - [Stable releases and performance previews](https://github.com/notmike101/qraft/releases) · [Engine architecture](docs/ARCHITECTURE.md)
