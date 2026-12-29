@@ -148,6 +148,15 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v104 recurrent step replay
+
+Use the [v90 inputs](#v90-and-v91-projection-replay-and-shared-gate-inputs) and local checkpoint. [Experimental method and results](../docs/PARALLEL_TAPS.md). Build `recurrent_step` under `build/taps104` with NVML. The original samples, traces and model data stay private.
+
+1. Run `recurrent_step.exe check` and repeat under `compute-sanitizer --tool memcheck --error-exitcode 61`. Save the combined sanitizer output as `results/v104-memcheck.log`.
+2. Time `recurrent_step.exe 104` and `recurrent_step.exe 105` separately. Record stdout, stderr and Get-FileHash JSON under `results/v104-step-<seed>` with extensions `.csv`, `.err` and `.hash`.
+3. Profile `recurrent_step.exe profile` with Nsight Compute, `--profile-from-start off` and the comma-separated metric names in `tools/order92.py`'s `FIELDS.values()`. Keep all 87 captured launches. Save the report, executable hash JSON and argument JSON string `"profile"` under `profiles/v104-step` with extensions `.ncu-rep`, `.hash` and `.args`. Export `--page raw --csv --print-units base` to `profiles/v104-step-raw.csv`.
+4. Use `python tools/taps104.py export` on the original verified build and captures. Run `python tools/taps104.py` for offline checks.
+
 ## v103 parallel prefill selection
 
 [Implementation and analysis](../docs/QUERY_JOIN.md#v103-engine-integration) · [Score to first consumer](v103-joined.csv)
