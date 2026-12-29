@@ -1,6 +1,12 @@
 // Equal 3,072-position strips (6,144 for the eight-chunk probe). All arms build lists, stage both tile types,
 // compute activated gate/up and write every down result at its source rank.
 #include "../src/engine.cuh"
+#ifdef LINKED_GATE
+#include "linked_gate.cuh"
+#ifdef EXPANDED_GATE
+#include "expanded_gate.cuh"
+#endif
+#endif
 #ifdef SHARED_CPU
 #include "shared_expert.cuh"
 #endif
@@ -148,6 +154,17 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
     const bool wideSchedule = layout!=0;
 #endif
 #endif
+#ifdef LINKED_GATE
+#ifdef EXPANDED_GATE
+    auto runs = loan.get<expanded_gate::Runs>(1);
+    auto endGuard = loan.get<float>(fence);
+    if (record) CHECK(cudaMemset(endGuard,255,fence*4));
+#else
+    auto runs = loan.get<linked_gate::Runs>(1);
+#endif
+    static_assert(Batch==2048);
+    require(loan.used<=loan.size,"run list exceeds panel");
+#endif
 #ifdef HOT_SIX
     int limit = layout==2 ? 4 : 15;
     auto pick = loan.get<prepared_six::Selection>(1);
@@ -180,6 +197,10 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
         else
 #endif
 #ifdef EIGHT_WINDOW
+#if defined(LINKED_GATE) && !defined(EXPANDED_GATE)
+        if (layout) linked_gate::schedule<<<1,32>>>(list,wide,runs);
+        else
+#endif
         if constexpr (big)
             eight_window::group<<<1,32>>>(list,wide);
         else
@@ -196,6 +217,44 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
             ten_window::gate<T>(nullptr,list,wide,a.gate,a.up,input,base,act);
         else
             eight_window::gate<T>(nullptr,list,wide,a.gate,a.up,input,base,act);
+#elif defined(LINKED_GATE)
+        if (layout) {
+            // Atomic route insertion can change the order. Use one list for
+            // both gates, then check the independent final scatter by rank.
+            vector<float> expected;
+            if (record) {
+                expected.resize(activation);
+                CHECK(cudaMemset(act,255,activation*sizeof(float)));
+                eight_window::gate<T>(nullptr,list,wide,a.gate,a.up,input,base,act);
+                CHECK(cudaMemcpy(expected.data(),act,activation*sizeof(float),cudaMemcpyDeviceToHost));
+                CHECK(cudaMemset(act,255,activation*sizeof(float)));
+                stageGateWindow(nullptr,list,input,base,false);
+            }
+#ifdef EXPANDED_GATE
+            expanded_gate::mainGrid<T>(layout,list,wide,runs,a.gate,a.up,base,act);
+#else
+            linked_gate::mainGrid<T>(layout,list,runs,a.gate,a.up,base,act);
+#endif
+            linked_gate::remainder<T>(list,wide,a.gate,a.up,input,base,act);
+            if (record) {
+                vector<float> observed(activation);
+                CHECK(cudaMemcpy(observed.data(),act,activation*sizeof(float),cudaMemcpyDeviceToHost));
+                require(!memcmp(observed.data(),expected.data(),activation*sizeof(float)),"gate mismatch");
+#ifdef EXPANDED_GATE
+                expanded_gate::verify(list,wide,runs);
+                checkGuard(endGuard);
+#else
+                linked_gate::Runs host;
+                int q;
+                CHECK(cudaMemcpy(&host,runs,sizeof(host),cudaMemcpyDeviceToHost));
+                CHECK(cudaMemcpy(&q,&wide->quads,sizeof(q),cudaMemcpyDeviceToHost));
+                require(host.joined<=linked_gate::capacity && host.left<=256 && host.joined>=0 &&
+                            host.left>=0 && host.joined*2+host.left==q,"linked schedule");
+#endif
+            }
+        } else {
+            eight_window::gate<T>(nullptr,list,wide,a.gate,a.up,input,base,act);
+        }
 #elif defined(EIGHT_WINDOW)
         if constexpr (big)
             eight_window::gate<T>(nullptr,list,wide,a.gate,a.up,input,base,act);
@@ -421,6 +480,19 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
             if (parts==10) strip<2560,T,D>(a,nullptr,0,1);
             else strip<2048,T,D>(a,nullptr,0,1);
         };
+#elif defined(LINKED_GATE)
+        constexpr int count = 3;
+        constexpr int order[] = {0,1,2};
+        strip<2048,T,D>(a,ref.data(),start,0);
+        for (float v : ref) if (!std::isfinite(v)) throw std::runtime_error("missing reference rank");
+        for (int arm : {1,2}) {
+            strip<2048,T,D>(a,test.data(),start,arm);
+            require(!memcmp(ref.data(),test.data(),ref.size()*4),"linked rank mismatch");
+        }
+        size_t free,total;
+        CHECK(cudaMemGetInfo(&free,&total));
+        require(free>=640*MiB,"linked replay headroom");
+        auto run = [&](int arm) { strip<2048,T,D>(a,nullptr,0,arm); };
 #elif defined(QUAD_DOWN)
         constexpr int count = 3;
         constexpr int order[] = {0,2,4};
@@ -539,14 +611,17 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
         }
         // Each observation covers a whole strip. Include clear, list
         // construction, down, tail staging and host launch overhead.
-#if defined(BALANCED_GATE) || defined(QUAD_DOWN)
+#if defined(BALANCED_GATE) || defined(QUAD_DOWN) || defined(LINKED_GATE)
         constexpr int passes = 12;
 #else
         constexpr int passes = 10;
 #endif
         for (int pass=-1;pass<passes;pass++) {
             for (int j=0;j<count;j++) {
-#ifdef QUAD_DOWN
+#ifdef LINKED_GATE
+                int cycle = (pass+seed)%6;
+                int parts = (cycle/2+(cycle%2 ? 2-j : j))%3;
+#elif defined(QUAD_DOWN)
                 int parts = quad_down::choose(pass,j,seed);
 #elif defined(BALANCED_GATE)
                 int parts = stage_quads::choose(pass,j,seed);

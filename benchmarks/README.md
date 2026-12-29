@@ -2134,6 +2134,30 @@ ncu --import "$base.ncu-rep" --page raw --csv --print-units base > "$base-raw.cs
 
 After the private runs, export Q8 samples with `python tools/reuse97.py export 177` and `python tools/reuse97.py export 178`. Use `python tools/trace177.py export` to align all 156 launches by signature, grid and block and to calculate the incremental changes relative to signed conversion.
 
+## v183 through v186 routed gate reuse
+
+[Results and decisions](../docs/GATE_REUSE.md) · [Window counts](v183-tiles.csv) · [Static load order](v185-issue.csv)
+
+Run the offline checks with Python assertions enabled.
+
+```powershell
+python tools/tiles183.py
+python tools/linked184.py
+python tools/order184.py
+python tools/coverage186.py
+python tests/gate_panels.py
+```
+
+| Test target | Timings | Matched cells | Nsight Compute | GPU code |
+| --- | --- | --- | --- | --- |
+| `linked_gate` | [v184 strip](v184-strip.csv) | [summary](v184-summary.csv) | [counters](v184-compute.csv) | [instructions](v184-instructions.csv) |
+| `pipe_gate` | [v185 strip](v185-strip.csv) | [summary](v185-summary.csv) | [counters](v185-compute.csv) | [instructions](v185-instructions.csv) |
+| `expanded_gate` | [v186 strip](v186-strip.csv) | [summary](v186-summary.csv) | [counters](v186-compute.csv) | [instructions](v186-instructions.csv) |
+
+Build the three optional CMake targets in Release mode. Each requires the original GGUF weights and the local v64 routing file identified in [v147 checks](v147-checks.csv). Run each executable with seed `184` and then `185`, in separate processes on an idle GPU. For Compute Sanitizer and Nsight Compute use `184 4` and `184 5` for the two formats. Use `--tool memcheck --error-exitcode 9` for Sanitizer. Use `--profile-from-start off --clock-control none` and the metrics from `tools/order92.py` for Compute. Compare only the unprofiled event samples for speed. A pass of −1 records a correctness case without timing. In the matched cells, `candidate_first` is −1 for all orders, 0 for control first and 1 for candidate first.
+
+`python tools/linked184.py 184 export` regenerates the archived comparison from the original binary, hashes, process logs and raw Compute exports. Substitute 185 or 186 for the other two builds. `python tools/order184.py export` reads the two joined-panel binaries. `python tools/tiles183.py export` needs the original v143 review capture. Rebuilds and new measurements should use fresh labels. Keep weights, routes and local profiler reports private.
+
 ## v180 and v181 verification and gate order
 
 Check the [verification traces and gate comparison](../docs/VERIFICATION_TRACES.md) and [Q8 sharing estimate](../docs/PROJECTION_ISSUE.md#v182-sharing-scales-across-exponents) offline with assertions enabled.

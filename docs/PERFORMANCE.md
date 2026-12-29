@@ -2,6 +2,8 @@
 
 [Recorded rates](../README.md#benchmarks) · [Protocol and raw data](../benchmarks/README.md) · [Architecture](ARCHITECTURE.md) · [Paired warp test](PAIRED_WARPS.md)
 
+[v183–186](GATE_REUSE.md) found 618,396 pairs of 32-route panels within the eight-chunk windows. Six ways to reuse decoded gate weights missed the full-strip performance threshold. Preserve v147 dispatch. The v179 measurements below remain the latest matched requests.
+
 [v180–181](VERIFICATION_TRACES.md) measured every target verification round in both fixed traces and the review. Reordering expert gate blocks helped wider batches but the estimated recovery on the second fixed reply was under 2 ms. [v182](PROJECTION_ISSUE.md#v182-sharing-scales-across-exponents) priced sharing Q8 products across exponents. The modeled 64-row schedule lost after communication and decisions. These studies leave the last matched comparison unchanged.
 
 [v179](SIGNED_PROMPT.md#v179-paired-requests) combined signed byte conversion and four folded reduction stages. Fresh prefill at 150K fell from 118.418 to 117.776 s against matched v147 settings. The review fell from 156.060 to 153.919 s with one reverse-order loss. Fixed throughput fell from 316.739 to 313.359 tok/s with three replies below 300. Review streaming reached 192.982 tok/s and follow-ups 149.308. Keep the option experimental. The [reply audit](SIGNED_PROMPT.md#why-the-fixed-floor-failed) identifies the narrow margin on the second fixed reply. The [mixer read schedules](FOLDED_MIXER.md#v176-loading-residuals-before-the-barrier) also failed the standalone tests.
