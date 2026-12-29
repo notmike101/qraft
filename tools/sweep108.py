@@ -42,12 +42,27 @@ def trace():
         display("total",sums)
 
 
+def equal_work(control, candidate):
+    """Difference of elapsed intervals ending at the same number of tokens."""
+    for clock in (control,candidate):
+        assert next(iter(clock.items()))==(0,0)
+        assert list(clock)==sorted(clock)
+        readings = list(clock.values())
+        assert all(a<b for a,b in zip(readings,readings[1:]))
+    assert next(reversed(control))==next(reversed(candidate))
+    common = sorted(control.keys() & candidate.keys())
+    deltas = {b:(control[b]-control[a])-(candidate[b]-candidate[a])
+              for a,b in zip(common,common[1:])}
+    assert abs(sum(deltas.values())-(control[common[-1]]-candidate[common[-1]]))<1e-8
+    return deltas
+
+
 def unprofiled(series):
     from request_pairs import starts
     chunks = read(B/f"v{series.version}-chunks.csv")
     runs = list(starts(series))
     assert len(runs)==8
-    print("Unprofiled time saved in seconds by sweep, then tail and remainder of prefill")
+    print("Unprofiled seconds saved by interval, labeled by common end position")
     for i in range(0,8,2):
         control,candidate = sorted(runs[i:i+2],key=lambda run:run[2])
         assert control[1]==candidate[1] and not control[2] and candidate[2]
@@ -60,11 +75,13 @@ def unprofiled(series):
             assert [int(r["pos"]) for r in parts]==expected
             # The log is rounded to milliseconds. Combine partial chunks
             # with prefill completion to avoid interpreting logging noise.
-            times = [0,*[float(r["time"]) for r in parts[:3]],end]
-            assert all(x<y for x,y in zip(times,times[1:]))
-            return [y-x for x,y in zip(times,times[1:])]
-        savings = [a-b for a,b in zip(windows(control),windows(candidate),strict=True)]
-        print(candidate[0],*(round(x,4) for x in savings),"total",round(sum(savings),4))
+            # The review tail consists of 128 and 190 positions.
+            full = parts[:-2] if agent else parts[:-1]
+            assert int(full[-1]["pos"])==(192256 if agent else 149760)
+            return {0:0, **{int(r["pos"]):float(r["time"]) for r in full}, expected[-1]:end}
+        savings = equal_work(windows(control),windows(candidate))
+        print(candidate[0],*(f"{pos}={delta:+.4f}" for pos,delta in savings.items()),
+              "total",round(sum(savings.values()),4))
 
 
 if __name__=="__main__":

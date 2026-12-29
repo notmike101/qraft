@@ -136,7 +136,7 @@ static void checkDrainSweep() {
     // through 262K. The final stage reads the window before writing KV.
     // Check row-level safety even for the stricter one-by-one ordering.
     for (int stop = 0; stop <= 39; ++stop)
-        for (int base : {63, 85, 107})
+        for (int base : {63, 83, 85, 107})
             for (int remaining = 0; remaining <= 1024; ++remaining) {
                 int cap = 262144, pos = cap - remaining * 256;
                 int limit = std::min(312, remaining);
@@ -153,10 +153,10 @@ static void checkDrainSweep() {
                     next[l] = row + 4096;
                 }
             }
-    auto check = [](int cap, int chunks, int stop, std::vector<int> expected) {
+    auto check = [](int cap, int chunks, int stop, int permanent, std::vector<int> expected) {
         int pos = 0;
         for (int n : expected) {
-            auto plan = cacheSweep(pos, cap, 256, stop, 85, std::min(312, chunks), true);
+            auto plan = cacheSweep(pos, cap, 256, stop, permanent, std::min(312, chunks), true);
             if (plan.count != n)
                 throw std::runtime_error("drain sweep length");
             pos += n * 256;
@@ -165,8 +165,25 @@ static void checkDrainSweep() {
         if (chunks)
             throw std::runtime_error("drain sweep incomplete");
     };
-    check(150512, 585, 11, {312, 213, 60});
-    check(200960, 751, 14, {312, 288, 151});
+    check(150512, 585, 11, 85, {312, 213, 60});
+    check(200960, 751, 14, 85, {312, 288, 151});
+    // Allow 64 MiB instead of 44 MiB for eight-chunk windows. The
+    // parked verifier inputs and journal leave 83 permanent planes.
+    check(150512, 585, 11, 83, {312, 211, 62});
+    check(200960, 751, 14, 83, {312, 286, 153});
+    // Historical transfer-task capacities and a completely full arena
+    // with an 8192-position continuation reserve. These are host planner
+    // cases at 16 offloaded layers, not inference on the held-out tasks.
+    for (int prefix : {251669, 248830, 251633, 253952}) {
+        int cap = (prefix + 8192 + 255) / 256 * 256;
+        int chunks = (prefillPlan(prefix, 256, true).sweepInput - 1) / 256;
+        if (prefix == 248830)
+            check(cap, chunks, 17, 83, {312, 312, 221, 126});
+        else if (prefix == 253952)
+            check(cap, chunks, 17, 83, {312, 312, 227, 140});
+        else
+            check(cap, chunks, 17, 83, {312, 312, 227, 131});
+    }
 }
 
 static void checkPrefillPlan() {

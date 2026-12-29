@@ -91,7 +91,7 @@ The 134 MiB panel alone exceeds the 133.03 MiB partial buffer. After attention, 
 
 ### Integrated checks
 
-All [524 prior kernel fingerprints and 19 additions](../benchmarks/v147-instructions.csv) matched v146. Both isolated format checks passed Compute Sanitizer with seed 147. The full review ran under Nsight Systems with graph node tracing. It retired 43 prefill graphs. Its [route and draw hashes](../benchmarks/v147-checks.csv) matched [v131](../benchmarks/v131-checks.csv). The audit checked 61,623,680 route choices, all 4,515 visible IDs, rendered bytes, stopping points and [2,429 verification rounds](../benchmarks/v147-targets.csv). The [four turns](../benchmarks/v147-profile-turns.csv) had 2,085 accepted proposals out of 3,012, 615 rollbacks and no fallback. The lowest reported free VRAM at a reply boundary was 780.76 MiB. These checks cover the review path. Fixed and near-capacity validation remain open.
+All [524 prior kernel fingerprints and 19 additions](../benchmarks/v147-instructions.csv) matched v146. Both isolated format checks passed Compute Sanitizer with seed 147. The full review ran under Nsight Systems with graph node tracing. It retired 43 prefill graphs. Its [route and draw hashes](../benchmarks/v147-checks.csv) matched [v131](../benchmarks/v131-checks.csv). The audit checked 61,623,680 route choices, all 4,515 visible IDs, rendered bytes, stopping points and [2,429 verification rounds](../benchmarks/v147-targets.csv). The [four turns](../benchmarks/v147-profile-turns.csv) had 2,085 accepted proposals out of 3,012, 615 rollbacks and no fallback. The lowest reported free VRAM at a reply boundary was 780.76 MiB. These checks cover the review path. The separate unprofiled runs below cover fixed. Near-capacity inference remains open.
 
 ### Profile results
 
@@ -112,4 +112,53 @@ Each trace covers the same 751 full chunks, or 192,256 positions. The final 318 
 
 [Control windows](../benchmarks/v147-control.csv) and [candidate windows](../benchmarks/v147-stages.csv) each cover 12 launches per full window. Total time from list creation through ranked scatter fell from 40.090 to 38.836 s. The 32-route gate and 16-route down kernels together grew by 0.896 summed seconds. Smaller gate and down grids more than offset that increase. The [exclusive partition](../benchmarks/v147-timeline.csv) also includes singles and separates concurrent kernels. Copy time overlaps kernels. The [sweep totals](../benchmarks/v147-sweeps.csv) include all H2D, including inputs beyond the 21,894,266,880 bytes logged for 45 weight copies.
 
-The trace supports testing the switch in complete requests. It provides no evidence of PCIe relief. Unchanged Q8 code also ran faster, so the full 1.973 s sweep difference cannot be attributed to routing. Keep the six-chunk control and [run the matched comparison](PERFORMANCE_GOAL.md#resume-here) before assigning any end-to-end gain.
+The trace supports testing the switch in complete requests. It provides no evidence of PCIe relief. Unchanged Q8 code also ran faster, so the full 1.973 s sweep difference cannot be attributed to routing. The unprofiled comparison below measures request time directly.
+
+### Matched requests
+
+Eight independent unprofiled starts used the same executable. Each fixed process opened with 150,000 tokens and produced six replies. Each four-turn review started with 192,574 tokens across 74 files and finished at 199,194 occupied. Cold TTFT uses the request timer. Whole process includes model loading and teardown. Streaming pools first-to-last visible intervals. Follow-up rates include waits for the three tool responses.
+
+| Metric | Fixed control | Fixed v147 | Review control | Review v147 |
+| --- | ---: | ---: | ---: | ---: |
+| Load, s | 8.940 | 9.034 | 7.521 | 7.502 |
+| Tokenization, ms | 24.556 | 27.400 | 95.831 | 94.415 |
+| Fresh prefill, s | 117.927 | 116.866 | 155.214 | 153.765 |
+| Cold TTFT, s | 119.242 | 118.180 | 156.641 | 155.203 |
+| Warm TTFT mean, ms | 10.590 | 10.534 | 1,666.377 | 1,666.627 |
+| Warm TTFT worst, ms | 11.107 | 10.628 | 1,747.199 | 1,750.336 |
+| Whole process, s | 138.971 | 137.897 | 197.124 | 195.833 |
+| Pooled visible tok/s | 316.591 | 317.326 | 193.322 | 193.660 |
+| Slowest reply, tok/s | 300.805 | 300.906 | 182.302 | 182.378 |
+| Follow-ups with waits, tok/s | — | — | 149.590 | 149.741 |
+| Minimum reported free MiB | 753.332 | 707.332 | 877.332 | 831.332 |
+
+Positive savings favor the candidate. Clocks and energy cover the observed prefill polling window. They are sensitive to start order and thermal conditions.
+
+| Pair in execution order | Prefill control → test, s | Saved prefill / TTFT / process, s | Mean SM MHz | Board kJ |
+| --- | ---: | ---: | ---: | ---: |
+| Review, candidate first | 154.599 → 152.120 | +2.479 / +2.459 / +2.459 | 1,340 → 1,353 | 45.40 → 44.89 |
+| Fixed, control first | 118.267 → 116.889 | +1.378 / +1.384 / +1.476 | 1,323 → 1,333 | 34.19 → 33.89 |
+| Fixed, candidate first | 117.587 → 116.842 | +0.745 / +0.740 / +0.672 | 1,332 → 1,333 | 34.15 → 33.99 |
+| Review, control first | 155.829 → 155.410 | +0.419 / +0.416 / +0.122 | 1,325 → 1,320 | 45.53 → 45.26 |
+
+[Every request](../benchmarks/v147-trials.csv) · [Process records](../benchmarks/v147-attempts.csv) · [Thermal samples](../benchmarks/v147-clocks.csv) · [Power windows](../benchmarks/v147-power.csv) · [Verification widths](../benchmarks/v147-rounds.csv)
+
+### Where the time went
+
+The [equal-position comparison](../tools/sweep108.py) combines the last two sweeps because their boundary moves by 512 tokens. Up to 79,872 tokens the two fixed pairs saved 0.778 and 0.530 s. From there through 149,760 they saved 0.600 and 0.217 s. In review order the first interval saved 0.210 s then lost 0.040 s. From there through 192,256 it saved 2.274 and 0.463 s. The partial tails and remaining prefill work changed by less than 6 ms in every pair. [Raw positions](../benchmarks/v147-chunks.csv)
+
+The [layer analysis](../tools/window_cost147.py) connects the profile to [real routing counts](../benchmarks/v145-groups.csv). Both arms cover 58,368,000 assignments in full windows. Width-32 gate tiles rose from 1,450,231 to 1,529,033. Four-route tails fell from 600,437 to 451,851. Across the seven gate and down grids, holding cost per live tile constant within each layer predicts 0.986 summed seconds saved. The profiles recorded 1.263 s. Neither quantity can be added to the request gains.
+
+The [clock samples](../benchmarks/v147-clock-summary.csv) reported software thermal slowdown at 2,088 of 2,105 prefill polls. None reported hardware slowdown or power brake at the poll. Mean GPU utilization was 99.69–99.88%. In the reverse review the candidate ran 5.16 MHz slower and still finished sooner. Multiplying elapsed prefill time by mean SM frequency as a sensitivity check gave decreases of 0.42–0.66% across the four pairs. This calculation assumes all work scales inversely with frequency. Only the elapsed measurements count. Board energy covers the sampled prefill interval only. With just two starts per arm, the 0.122 s reverse review process saving is particularly uncertain.
+
+### Correctness and costs
+
+The 40 replies across all starts matched the reference IDs, bytes, seeds, stops and task checks. Each six-reply fixed start had 2,131 visible tokens, 507 rounds, 1,624 accepted of 1,944 proposals and 160 rollbacks. The review repeated the profiled counts in both arms. Effective visible intervals per round were 4.191 fixed and 1.857 review. Mean review target verification was 20.501 s for six chunks and 20.462 s for eight. Warm review TTFT rose 0.25 ms on average and 3.14 ms at worst. The observed generation differences are too small to claim a decode improvement.
+
+[Hardware](../benchmarks/v147-hardware.csv) and [graph records](../benchmarks/v147-settings.csv) show the cost of another window size. Graphs retired rose from 23 to 33 on fixed and 30 to 43 on review. Minimum free VRAM at reply boundaries fell 46 MiB on each task. The fixed margin above the 640 MiB guard was 67.33 MiB. Peak sampled device use was 23,521 MiB. Available physical RAM stayed above 65 GiB. PCIe ran at Gen3 ×8. Each review requested the same 18,773,786,624 expert and 3,649,323,008 KV bytes across generation. These counters measure requested bytes separately from sampled PCIe rates.
+
+### Development decision
+
+Use **v147 eight chunks as the next opt-in prefill control**. It improved prefill, cold TTFT and process time in all four comparisons and cleared the fixed throughput gates. Seed 17 was the slowest fixed reply at 300.906 tok/s. Keep v131 as the smaller fallback for comparisons and v57 as the qualified reference. The previous v143 combination had lower absolute prefill means in a separate session and missed the fixed minimum. No same-session comparison ranks v143 against v147.
+
+The new [planner checks](../tests/verify.cpp) cover the 83-plane budget at all layer splits and historical transfer-task capacities through 262,144 positions. They cannot show actual VRAM headroom or output correctness at those sizes. Require fresh transfer and unseen coding tests before promotion. Continue at the [working objective](PERFORMANCE_GOAL.md#resume-here).

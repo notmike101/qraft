@@ -151,20 +151,25 @@ The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41
 
 [Experiment](../docs/EIGHT_CHUNKS.md#v147-integration) · [Instructions](v147-instructions.csv) · [Identity](v147-checks.csv) · [Sweeps](v147-sweeps.csv) · [Timeline](v147-timeline.csv) · [Control](v147-control.csv) · [Candidate](v147-stages.csv)
 
-Check the published evidence offline with assertions enabled. The last command only lists the eight reserved labels and checks for existing results.
+Check the published evidence offline with assertions enabled. The last command only lists the eight original labels and checks for existing results.
 
 ```powershell
 python tools/isa147.py
 python tools/sweep147.py
 python tools/session147.py
 python tools/route147.py
-python tools/sweep121.py 147 trace
+python tools/window_cost147.py
+python tools/trials147.py
+python tools/request_pairs.py 147
+python tools/sweep121.py 147
+python tools/variation142.py 147
+python tests/sweep_intervals.py
 .\tools\paired99.ps1 -Version 147
 ```
 
 For original capture, build SM 86 Release targets `spec150` and `eight_window` under `build/eight147`. Use the v146 route hash and isolated memcheck procedure with seed 147 and both formats. Check the exact executable hash in [isa147.py](../tools/isa147.py) before `python tools/isa147.py export`. Use the frozen v131 review and private v131 Systems database. With the GPU idle and the [resource checks](../docs/PERFORMANCE_GOAL.md#correctness-safety-and-publication) satisfied, run `python tools/session147.py capture` once, then `python tools/session147.py export` and `python tools/route147.py export`. Preserve the original trace and use new labels for repeats. Compare equal total positions across all sweeps because the second boundary shifts by 512 tokens.
 
-**Pending unprofiled comparison.** Use the [v147 order](../tools/trials147.py) with one process at a time. Check existing labels before starting. Validate any completed step using `python tools/trials147.py LABEL` and preserve incomplete attempts. Run `.\tools\paired99.ps1 -Version 147 -Step N` for each unused step in order from 1 to 8. Stop on any mismatch. Only after all eight pass, run `python tools/trials147.py export`, `python tools/request_pairs.py 147` and `python tools/sweep121.py 147`. Report the fixed minimum, both orders of both workloads and the cost through process exit.
+**All eight starts are complete.** [Measured requests](../docs/EIGHT_CHUNKS.md#matched-requests) · [Every reply](v147-trials.csv) · [Launch order](v147-attempts.csv) · [Settings](v147-settings.csv). Do not overwrite the original runs. For regeneration use the [v147 order](../tools/trials147.py) with one process at a time. Check existing labels before starting. Validate any completed step using `python tools/trials147.py LABEL` and preserve incomplete attempts. Run `.\tools\paired99.ps1 -Version 147 -Step N` for each unused step in order from 1 to 8. Stop on any mismatch. Only after all eight pass, run `python tools/trials147.py export`, `python tools/request_pairs.py 147` and `python tools/sweep121.py 147`. Report the fixed minimum, both orders of both workloads and the cost through process exit.
 
 ## v145 and v146 larger expert windows
 

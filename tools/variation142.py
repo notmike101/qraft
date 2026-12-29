@@ -9,6 +9,7 @@ import trials133
 import trials137
 import trials142
 import trials143
+import trials147
 
 
 def report(series):
@@ -56,9 +57,11 @@ def report(series):
 
 
 if __name__=="__main__":
-    if not __debug__ or sys.argv[1:] not in ([],["143"]):
-        raise SystemExit("Enable assertions. Append 143 to include the combined test.")
+    if not __debug__ or sys.argv[1:] not in ([],["143"],["147"]):
+        raise SystemExit("Enable assertions. Append 143 or 147 to include comparisons up to that version.")
     series = [t.PAIRS for t in (trials131,trials133,trials137,trials142)]
     if sys.argv[1:]:
         series.append(trials143.PAIRS)
+    if sys.argv[1:]==["147"]:
+        series.append(trials147.PAIRS)
     report(series)
