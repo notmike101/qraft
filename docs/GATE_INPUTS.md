@@ -85,3 +85,42 @@ The following [phase totals](../benchmarks/v198-phase.csv) include all short rem
 The blend saved 1,499,709,440 requested bytes (7.99%) versus control and 278,044,672 versus row aging. Its first reply added 27.66 MB. Across the three follow-ups the first eight batches of each input and verification phase together needed 720 fills versus 688 for control and 683 for row aging. This suggests a risk of slower first tokens despite lower total traffic. No hardware counters or latency claims apply to the simulated policies.
 
 **Decision.** Reject split because it increases verification traffic and loses on two turns. Advance blend to an isolated GPU lookup test with row aging and the original control. Pass the phase explicitly, since the last input batch can be a full eight rows and verification can also use width eight. Preserve one physical slot map and independent phase histories across turns. Include phase transitions, scalar lookups, short input remainders, discarded proposals and reset behavior. Compare every per-layer miss count and measure the cost of both score updates before live integration. Keep this separate from the gate experiment.
+
+## v199 and v200 GPU lookup replay
+
+[Reproduction](../benchmarks/README.md#v199-and-v200-gpu-lookup-replay) · [Harness](../tests/lookup_phase.cu) · [Checker](../tools/lookup199.py)
+
+Can the second heat update fit under existing work? Test the ranking separately from any expert payload. The [lookup kernel](../src/residency.cuh) accepts a phase pointer only in these two test builds. Both histories begin with the same prior as global heat. The two extra arrays cost 2 × 40 × 256 FP32 values, **80 KiB**. The physical directory, capacities and active protection are unchanged.
+
+* v199 reads the active phase score after building the demand list.
+* v200 issues that read before router selection and the block barriers. The global update, phase update and ranking arithmetic stay the same.
+
+### What the replay covers
+
+Use all 2,696 batches from the v126 audit in order, including rejected drafts. Each batch runs 40 serial, single-block lookups in a CUDA graph selected by width, mode and phase. For the 946 scalar batches, pass the recorded IDs directly. For the rest, assign synthetic logits of 8 through 1 at the eight original expert IDs, with zeros elsewhere. This exercises selection, remapping, partition descriptors and eviction in the same kernel. It does not validate real router logits, expert outputs or sampling.
+
+Before timing, copy the directory and remapped slots back after **every batch**. For each of the 107,840 layer calls per arm, compare the miss count to the independent replay. Verify the full missing list against the pre-lookup slots, every active ID against its remapped slot, unchanged active hits, unique and in-range assignments, capacity, accumulated positions and faults, and frozen inactive histories. All four independent starts passed. Every reset restored the expected per-layer totals. All arms retained the 640 MiB guard. Compute Sanitizer memcheck reported zero errors on the v200 profile pass over all three modes.
+
+| Mode | Control | Row aging | Blend |
+| --- | ---: | ---: | ---: |
+| Fills every pass | 8,972 | 8,391 | 8,256 |
+| Requested payload GB from replay | 18.774 | 17.552 | 17.274 |
+
+The rebuilt ordinary `spec150.exe` (SHA-256 `4c0022e46016c77ffba0a104d67b605a353c763af0158ba010acfae7bbdb7efa`) retained all 577 reference SM86 instruction fingerprints. All five native model-free tests and 15 Python tests passed. The replay targets are excluded from normal builds.
+
+### Lookup cost
+
+Two independent starts per build reverse the order within every round. Each start validates all three policies, warms them once and then covers all six permutations. The [v199](../benchmarks/v199-lookup.csv) and [v200](../benchmarks/v200-lookup.csv) records include validation (−2) and warmup (−1), excluded below. CUDA event intervals span input preparation, graph submission gaps and the lookup kernels. No expert weights move, and no other inference work runs in parallel.
+
+| Build and start | Control median ms | Row aging median ms | Blend median ms |
+| --- | ---: | ---: | ---: |
+| v199 forward | 344.388 | 343.982 | 358.190 |
+| v199 reverse | 344.319 | 343.912 | 358.222 |
+| v200 reverse | 346.994 | 346.733 | 346.911 |
+| v200 forward | 346.944 | 346.646 | 346.871 |
+
+Across 12 paired rounds per build, the median extra time for blend versus row aging fell from **14.295 ms** (14.132–14.862) to **0.169 ms** (0.095–0.341). Against the control in v200, blend was 0.093 ms faster at the median, ranging from 0.240 ms faster to 0.065 ms slower. The control itself slowed from 344.358 to 346.969 ms between builds. Both control modes pass a null phase pointer, so these tests include the conditional path. A live candidate needs a separate specialization to preserve the existing control.
+
+Independent Nsight Systems captures recorded 323,520 lookup nodes per build. The [v199 trace](../benchmarks/v199-kernels.csv) summed to 342.776 ms for row aging and 357.365 ms for blend. The [v200 trace](../benchmarks/v200-kernels.csv) summed to 346.490 and 346.958 ms. Each capture ran the control first without warmup. Its totals of 371.825 and 346.740 ms illustrate why those traces do not replace the unprofiled comparisons. The sums exclude preparation and gaps. Adjacent serial node timestamps overlapped by at most 160 ns, totaling 960 ns in v199 and 480 ns in v200. These are summed durations, not exclusive request time.
+
+**Decision.** Reject the late read. Retain the early read as the candidate for a separate live comparison. It preserved all 716 avoided fills relative to control and all 135 relative to row aging. It still increases misses near phase changes. Require matched cold and warm TTFT, streaming, tool waits, transfer counters and full sessions before any promotion. No release or claimed end-to-end gain.

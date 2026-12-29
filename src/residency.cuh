@@ -78,8 +78,16 @@ __device__ __forceinline__ void selectRoutes(C logits, int *ids, F weights) {
 template <bool Pair = false, bool Quad = false, bool Select = false, bool Mask = false,
           bool Once = false, bool Partition = false>
 __global__ void lookupBank(Directory *d, int *ids, float decay = .985f, int active = 8, int *peer = nullptr,
-                           C logits = nullptr, F coeff = nullptr, Byte *audit = nullptr) {
+                           C logits = nullptr, F coeff = nullptr, Byte *audit = nullptr
+#ifdef QRAFT_PHASE_REPLAY
+                           , F phase = nullptr
+#endif
+                           ) {
     int e = threadIdx.x;
+#ifdef QRAFT_PHASE_EARLY
+    // Issue the independent score read before the router and demand barriers.
+    float previous = phase ? phase[e] : 0.f;
+#endif
     // A warp owns one token. The first block barrier below publishes
     // every logical expert before any warp can remap it to a bank slot.
     if constexpr (Select) {
@@ -122,6 +130,17 @@ __global__ void lookupBank(Directory *d, int *ids, float decay = .985f, int acti
         hits = wanted[e];
     float h = d->heat[e] * decay + hits;
     d->heat[e] = h;
+#ifdef QRAFT_PHASE_REPLAY
+    // Replay-only second history. The caller passes the current phase explicitly.
+    if (phase) {
+#ifndef QRAFT_PHASE_EARLY
+        float previous = phase[e];
+#endif
+        float local = previous * decay + hits;
+        phase[e] = local;
+        h += local;
+    }
+#endif
     // Vacant slots are backed by immutable CPU data only. A miss assigns
     // a physical slot here and loadPackedBank fills its three planes before use.
     int assigned = 0;

@@ -10,7 +10,9 @@ Finish active experiments first. Use Nsight Systems and Compute to prioritize ex
 
 ## Resume here
 
-**Next action on restart.** Test the [v198 blended eviction score](GATE_INPUTS.md#entire-review-replay) on the GPU in isolation. Use the v126 private routes, original prior and slot budgets. Compare the normal control, row aging and blend on the same exact stream. Explicitly select input or verification for every batch, including the last input group, scalar positions and rejected drafts. Validate all 160 layer and turn counts per arm, active slot protection, reset and guards. Measure update cost and memory before any integration. Do not couple the cache test to a prefill change.
+**Next action on restart.** Evaluate the [v200 early phase read](GATE_INPUTS.md#v199-and-v200-gpu-lookup-replay) in an opt-in live build against v147 and row aging. Use a dedicated specialization to preserve control code and a separate 80 KiB allocation. Select the phase explicitly for every graph and scalar call. Reset both histories from the prior. Start with one diagnostic review per arm. Require matching routes, exact IDs and bytes, all 160 layer and turn counts, original slot budgets and the 640 MiB guard. Check new transfer counters, early misses and waits. Only advance to opposite-order clean sessions if those checks pass. Keep the prefill path fixed.
+
+[v199 and v200](GATE_INPUTS.md#lookup-cost) completed GPU lookup replay. Reject the late read. The early read preserved 8,256 fills and added a median 0.169 ms versus row aging. This is lookup-only evidence. No new request speed or release. Continue prioritizing changes to large Q8 and routed products that can affect several seconds of prefill.
 
 The [v197 CUDA screen](GATE_INPUTS.md#matched-strips) passed parity. Keep the two-stage permutation for a larger combined experiment. Its modeled review saving was only 91–95 ms against a 1.115 s historical sample deviation. One stage regressed in one order. v198 lowered requested bytes in replay but increased early misses. No new request results or release. The 150K and 192K prefill objectives remain open.
 

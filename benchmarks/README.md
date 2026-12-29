@@ -2134,6 +2134,32 @@ ncu --import "$base.ncu-rep" --page raw --csv --print-units base > "$base-raw.cs
 
 After the private runs, export Q8 samples with `python tools/reuse97.py export 177` and `python tools/reuse97.py export 178`. Use `python tools/trace177.py export` to align all 156 launches by signature, grid and block and to calculate the incremental changes relative to signed conversion.
 
+## v199 and v200 GPU lookup replay
+
+[Results and limitations](../docs/GATE_INPUTS.md#v199-and-v200-gpu-lookup-replay) · [v199 event intervals](v199-lookup.csv) · [v200 event intervals](v200-lookup.csv)
+
+Run `python tools/lookup199.py` to check the saved measurements. For fresh measurements, use the same private v126 audit and calibration as v198. The fixture never belongs in Git. Use the Release developer shell, an idle GPU and fresh output names. Run each process separately. Replace `$build` with the build directory.
+
+```powershell
+python tools/lookup199.py fixture
+cmake --build $build --target lookup_phase lookup_early
+foreach ($v in 199,200) {
+    $exe = if ($v -eq 199) { "$build/lookup_phase.exe" } else { "$build/lookup_early.exe" }
+    $orders = if ($v -eq 199) { 'forward','reverse' } else { 'reverse','forward' }
+    foreach ($order in $orders) {
+        & $exe results/lookup199.bin $order | Set-Content -Encoding ascii results/v$v-$order.csv
+        if ($LASTEXITCODE) { throw "Replay failed" }
+    }
+    nsys profile --trace=cuda --sample=none --cpuctxsw=none --cuda-graph-trace=node --export=sqlite --output=results/v$v-lookup $exe results/lookup199.bin profile
+    if ($LASTEXITCODE) { throw "Capture failed" }
+}
+compute-sanitizer --tool memcheck --error-exitcode 71 "$build/lookup_early.exe" results/lookup199.bin profile
+if ($LASTEXITCODE) { throw "Memory check failed" }
+python tools/lookup199.py export
+```
+
+Modes 0, 1 and 2 are control, row aging and blend. The two tested executable SHA-256 values were `60783aa2cb28f6d1afb8fc6718ba0a234bc4f4455969ac959a0854dba6c4ca89` and `bd52cf9ea8a6f32bf6f776d7e34e48a6720c15943a1d1041337bdb43fd4ba6ed`. The reader checks the fixture fingerprint before writing. Do not use synthetic logits for live inference.
+
 ## v197 gate input replay and v198 expert retention
 
 [Study](../docs/GATE_INPUTS.md) · [Kernel hashes](v197-instructions.csv) · [Nsight Compute](v197-compute.csv) · [Timings](v197-strip.csv) · [Matched medians](v197-summary.csv) · [Review estimates](v197-price.csv) · [Cache replay](v198-phase.csv) · [Cold calls](v198-branches.csv)

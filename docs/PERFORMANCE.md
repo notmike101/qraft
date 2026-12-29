@@ -2,6 +2,8 @@
 
 [Recorded rates](../README.md#benchmarks) · [Protocol and raw data](../benchmarks/README.md) · [Architecture](ARCHITECTURE.md) · [Paired warp test](PAIRED_WARPS.md)
 
+[v199 and v200](GATE_INPUTS.md#v199-and-v200-gpu-lookup-replay) reproduced the exact expert miss counts on the GPU. Reading the phase score early reduced the median extra lookup cost versus row aging from 14.295 ms to 0.169 ms across the entire replay. The control also slowed by 2.61 ms across builds. Actual PCIe traffic and end-to-end latency remain unmeasured for the blend.
+
 [v197 gate inputs and v198 expert retention](GATE_INPUTS.md) produced two separate leads. Two-stage input folding projects a 91–95 ms review saving on the eight-chunk grids. The blended retention replay requested 1.50 GB less expert data but increased fills early in follow-ups. Neither has measured end-to-end gains. Keep the last matched results and qualified configurations.
 
 [v194–197 expert work](DOWN_ADDRESS.md) isolated about 10 s of Q6_K down products in each review. Two prepared addressing formats failed to improve full routed strips consistently. Missing-expert work finished more than 50 µs after resident work in 28.54% of multi-position tool-input layer calls and 6.27% of multi-position verification layer calls. These findings leave the matched request results unchanged.

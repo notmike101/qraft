@@ -61,6 +61,14 @@ target_compile_options(batches PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 add_executable(kvfifo tests/kvfifo.cu)
 add_test(NAME kvfifo COMMAND kvfifo)
 
+add_executable(lookup_phase EXCLUDE_FROM_ALL tests/lookup_phase.cu)
+target_compile_definitions(lookup_phase PRIVATE QRAFT_PHASE_REPLAY)
+target_compile_options(lookup_phase PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+
+add_executable(lookup_early EXCLUDE_FROM_ALL tests/lookup_phase.cu)
+target_compile_definitions(lookup_early PRIVATE QRAFT_PHASE_REPLAY QRAFT_PHASE_EARLY)
+target_compile_options(lookup_early PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+
 add_executable(router tests/router.cu)
 add_test(NAME router COMMAND router)
 add_executable(sweep EXCLUDE_FROM_ALL tests/sweep.cu)
