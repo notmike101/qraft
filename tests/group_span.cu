@@ -8,6 +8,9 @@
 #endif
 #ifdef QUAD_ROUTES
 #include "quad_routes.cuh"
+#ifdef TRIPLE_GATE
+#include "triple_gate.cuh"
+#endif
 #ifdef STAGE_QUADS
 #include "stage_quads.cuh"
 #ifdef STRIDE_GRID
@@ -52,7 +55,12 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
     F base = loan.get<float>(inputSize), act = loan.get<float>(activation);
     auto list = loan.get<List>(1);
 #ifdef QUAD_ROUTES
+#ifdef TRIPLE_GATE
+    auto combined = loan.get<triple_gate::Schedule>(1);
+    auto wide = &combined->down;
+#else
     auto wide = loan.get<quad_routes::Schedule>(1);
+#endif
     auto index = &wide->base;
 #else
     auto index = loan.get<Schedule>(1);
@@ -78,13 +86,23 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
         distribute<<<Batch*8/256,256>>>(list,a.ids+p*8,Batch*8);
         scheduleTails<<<1,256>>>(list);
 #ifdef QUAD_ROUTES
+#ifdef TRIPLE_GATE
+        if (layout)
+            triple_gate::group<<<1,32>>>(list,combined);
+        else
+#endif
         if (wideSchedule)
             quad_routes::group<<<1,32>>>(list,wide);
         else
 #endif
             fusion_window::compact<<<1,32>>>(list,index);
         stageGateWindow(nullptr,list,input,base,!delayed);
-#ifdef STRIDE_GRID
+#ifdef TRIPLE_GATE
+        if (layout)
+            triple_gate::apply<T,TRIPLE_GATE>(list,combined,a.gate,a.up,input,base,act);
+        else
+            quad_routes::apply<T>(nullptr,list,wide,a.gate,a.up,input,base,act);
+#elif defined(STRIDE_GRID)
         stride_grid::gate<T>(layout,list,wide,a.gate,a.up,input,base,act);
 #elif defined(STAGE_QUADS)
         stage_quads::apply<T>(layout,list,wide,a.gate,a.up,input,base,act);
@@ -120,13 +138,23 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
                 int q;
                 CHECK(cudaMemcpy(&q,&wide->quads,sizeof(q),cudaMemcpyDeviceToHost));
                 require(q>=0 && 2*q<=h.pairs && h.pairs-2*q<=256,"wide schedule capacity");
+#ifdef TRIPLE_GATE
+                if (layout) {
+                    int n;
+                    CHECK(cudaMemcpy(&n,&combined->triples,sizeof(n),cudaMemcpyDeviceToHost));
+                    require(n>=0 && n<=h.singles && n<=h.pairs-2*q,"triple capacity");
+                    for (int j=0;j<n;++j)
+                        require(h.pair[h.pairs-n+j]+2==h.single[h.singles-n+j],"triple order");
+                    if (boundary==-7) require(n==256,"expected maximal triples");
+                }
+#endif
                 if (boundary==-6) require(q==quad_routes::maxQuad,"expected maximal quads");
             }
 #endif
         }
 #ifdef STRIDE_GRID
         stride_grid::down<D>(layout,list,index,a.down,act,base);
-#elif defined(STAGE_QUADS)
+#elif defined(STAGE_QUADS) || defined(TRIPLE_GATE)
         compact_down::apply<D>(nullptr,list,index,a.down,act,base);
 #elif defined(FOLD_STORE)
         if (layout)
@@ -189,7 +217,9 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
     cudaEvent_t begin, end;
     CHECK(cudaEventCreate(&begin));
     CHECK(cudaEventCreate(&end));
-#ifdef QUAD_ROUTES
+#ifdef TRIPLE_GATE
+    constexpr int starts[] = {0,68864,130816,174336,189184,-1,-2,-3,-4,-5,-6,-7};
+#elif defined(QUAD_ROUTES)
     constexpr int starts[] = {0,68864,130816,174336,189184,-1,-2,-3,-4,-5,-6};
 #else
     constexpr int starts[] = {0,68864,130816,174336,189184,-1,-2,-3,-4,-5};
@@ -210,6 +240,10 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
                 int expert = start>=0 ? trace[(l*length+start)*8+k] : start==-1 ? j :
                     start==-2 || slot<256*n ? slot%256 :
                     start==-6 ? ((i/32)*8+j)%256 : ((i/16)*8+j)%256;
+#ifdef TRIPLE_GATE
+                // 192 experts receive 56 assignments each and 64 receive 24.
+                if (start==-7) expert = slot<24*256 ? slot%256 : (slot-24*256)%192;
+#endif
                 require(!used[expert],"duplicate route");
                 used[expert] = true;
                 routes[k] = expert;
@@ -219,7 +253,7 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
         CHECK(cudaMemcpy(x,input.data(),input.size()*sizeof(float),cudaMemcpyHostToDevice));
 #ifdef COMPACT_DOWN
         strip<1536,T,D>(a,ref.data(),start);
-        for (float v : ref) require(std::isfinite(v),"missing reference rank");
+        for (float v : ref) if (!std::isfinite(v)) throw std::runtime_error("missing reference rank");
 #ifdef BALANCED_GATE
         constexpr int count = 4;
         constexpr int order[] = {0,1,2,3};

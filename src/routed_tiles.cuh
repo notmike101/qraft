@@ -16,7 +16,7 @@ template<int Type, int Rows, bool Bias, int Width, bool Zipped, bool Pair,
 __device__ __forceinline__ void routedProduct(const G *groups, B weights, Input x, F y, int groupX,
                                                B up = nullptr, F out = nullptr, int index = 0) {
     static_assert(!FoldStore || (Fused && Indexed && Pair && Rows==4 && (Width==16 || Width==32)));
-    constexpr bool wide = Width==32 && Fused && Indexed && Pair && Zipped && Rows<=4;
+    constexpr bool wide = (Width==32 || (Width==24 && Rows==4)) && Fused && Indexed && Pair && Zipped && Rows<=4;
     static_assert(!Fused || (Joint && (Rows * Width <= 64 || wide)));
     // Preserve the original unsigned CUDA index for the legacy grids.
     // The compact lists store signed indices in the same type as Tile.
@@ -148,7 +148,26 @@ __device__ __forceinline__ void routedProduct(const G *groups, B weights, Input 
             }
         }
     }
-    if constexpr (wide && Rows==4) {
+    if constexpr (Width==24) {
+        // Reproduce a 16-route panel followed by an 8-route panel.
+        // For the last eight rows the upper lanes reduce the up projection.
+        float gates[32], values[32], last[32];
+#pragma unroll
+        for (int j=0; j<32; ++j) {
+            int i = (j/8)*4+j%4, col = j/4%2;
+            gates[j] = sums[i][col];
+            values[j] = sums[i][2+col];
+            last[j] = sums[16+i%8][col+2*(j/16)];
+        }
+        float gate = reduceScatter<16>(gates,lane);
+        float value = reduceScatter<16>(values,lane);
+        float g = reduceScatter<16>(last,lane);
+        float v = __shfl_xor_sync(0xffffffff,g,16);
+        int group = 2*tileIndex + lane/8, col = row + lane/4%2;
+        y[(group*512+col)*4+lane%4] = silu(gate)*value;
+        if (lane<16)
+            y[((group+4)*512+col)*4+lane%4] = silu(g)*v;
+    } else if constexpr (wide && Rows==4) {
         // Publish the same two 16-route activation panels as two ordinary
         // warps. Each half retains its own XOR tree and original columns.
 #pragma unroll

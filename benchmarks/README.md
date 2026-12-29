@@ -147,6 +147,16 @@ The [v43 router and expert study](../docs/EXPERT_PANELS.md) includes [timings by
 The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v42-index.csv), [Nsight counters](v42-counters.txt), [saved-prefix results](v42-saved.txt), [verification widths](v42-widths.csv), [prefill segments](v42-prefill.csv), [round costs](v42-cost.txt) and [hardware samples](v42-host.txt). Use `python tools/check42.py` and `python tools/check42.py timing` to inspect both the isolated and integrated results without a GPU.
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
+## v119 and v120 three-tile gate probes
+
+[Design and results](../docs/TRIPLE_GATE.md) · [Initial timings](v119-strip.csv) · [Revised timings](v120-strip.csv)
+
+Build Release SM 86 `triple_gate` in `build/triple119` and `relaxed_gate` in `build/relaxed120`. The former requests three blocks per SM and the latter two. Follow the [v118 route check](#v118-three-tile-gate-counts) and verify `results/v64-route.bin` against the v117 route hash. Keep each binary and its hash with the raw results. Rebuilds need separate artifact labels and identities.
+
+Run each probe with its version number and the next integer as separate seeds, redirecting stdout and stderr to `results/vVERSION-strip-SEED.csv` and `.err`. Save executable Get-FileHash JSON as `.hash`. Before timing, run Compute Sanitizer memcheck with the version as seed and a second argument of 4 then 5, using `--error-exitcode 61` and saving `results/vVERSION-memcheck-BITS.log`. Collect those two cases separately under Nsight Compute using `--profile-from-start off` and the metrics from `tools/order92.py` FIELDS. Save `profiles/vVERSION-strip-BITS.ncu-rep`, JSON argument list `.args` and binary `.hash`. Export the raw page in base units to the matching `-raw.csv`.
+
+Use `python tools/triple119.py 119 export` and then `python tools/triple119.py 120 export` with original private artifacts. Run `python tools/triple119.py` offline on the checked-in evidence.
+
 ## v118 three-tile gate counts
 
 See the [method and estimates](../docs/OPTIMIZATION_ROADMAP.md#v118-three-tile-gate-screen) and [table](v118-tail.csv). Run `python tools/tail118.py` offline. Regeneration with `export` requires the original v117 private route data and Systems SQLite export. These are counts and modeled costs. There is no width-24 production flag.
