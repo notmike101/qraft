@@ -2,6 +2,9 @@
 // prefill combine and production tile body stay identical for all arms.
 #include "../src/engine.cuh"
 #include "balanced_order.cuh"
+#ifdef QRAFT_VALUE_PAIRS
+#include "value_pairs.cuh"
+#endif
 #include <cuda_profiler_api.h>
 #include <fstream>
 #include <random>
@@ -47,6 +50,12 @@ template<int Group> void tile(Data d) {
 }
 
 void run(Data d,int arm) {
+#ifdef QRAFT_VALUE_PAIRS
+    if (!arm) tile<1>(d);
+    else if (arm==1) value_pairs::launch<1>(d.tokens,d.q,d.cache,d.ids,d.partial,batch);
+    else if (arm==2) value_pairs::launch<2>(d.tokens,d.q,d.cache,d.ids,d.partial,batch);
+    else value_pairs::launch<3>(d.tokens,d.q,d.cache,d.ids,d.partial,batch);
+#else
 #ifdef QRAFT_WIDE_TILES
     constexpr int group = 16;
 #else
@@ -56,6 +65,7 @@ void run(Data d,int arm) {
     else if (arm==1) tile<group>(d);
     else if (arm==2) tile<group*2>(d);
     else tile<group*4>(d);
+#endif
     combine<><<<dim3(16,batch),256>>>(d.tokens,d.q,d.partial,chunks,d.out);
 }
 

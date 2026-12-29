@@ -16,11 +16,18 @@ from strip73 import identity
 SERIES = {
     94: (Path("build/query94/query_tiles.exe"),"43deccf2258ac43df41d5e5ee9311bec6c4bd62d0f2989234d77f1cd72187cd0"),
     95: (Path("build/tiles95/unsigned_tiles.exe"),"7f29d488c0179043689f8f4e394f02722bda655173eb478cc3e7c9bf046a72f6"),
+    130: (Path("build/values130/value_pairs.exe"),"7b919c926e36abef4c4a24ee6613c553eee1f1042c631acb6de2f8d60e27709b"),
     96: (Path("build/wide96/wide_tiles.exe"),"a54bf98c8270d86df674b3791e9ea4a7bf6efbfef4d035d925d67a1533883a06"),
 }
 
 
+def variant(v):
+    return "arm" if v==130 else "width"
+
+
 def widths(v):
+    if v==130:
+        return (0,1,2,3)
     return (1,16,32,64) if v==96 else (1,2,4,8)
 
 
@@ -74,7 +81,7 @@ def summary(v,rows):
                         a,b = (median(t[i] for t in kept) for i in (0,arm))
                         return a,b,round(100*(b/a-1),6)
                     a,b,pct = pair(None)
-                    yield dict(seed=seed,token=pos,layer=layer,width=widths(v)[arm],baseline_us=a,candidate_us=b,
+                    yield dict(seed=seed,token=pos,layer=layer,**{variant(v):widths(v)[arm]},baseline_us=a,candidate_us=b,
                                change_pct=pct,control_first_pct=pair(False)[2],candidate_first_pct=pair(True)[2])
     assert next(data,None) is None
 
@@ -93,21 +100,24 @@ def counters(v):
             for j in range(2):
                 r = rows[offset+2*arm+j]
                 name = "combine" if j else f"nearby<{widths(v)[arm]}>" if arm else "attendTile<4, 0, 16, 1>"
+                if v==130 and arm and not j:
+                    name = f"pairedValues<{arm}>"
                 assert name in r["Kernel Name"] and r["CC"]=="8.6" and r["Process Name"]==exe.name,r["Kernel Name"]
-                yield dict(token=pos,layer=l,width=widths(v)[arm],kernel="combine" if j else "tile",
+                yield dict(token=pos,layer=l,**{variant(v):widths(v)[arm]},kernel="combine" if j else "tile",
                            grid=r["Grid Size"],block=r["Block Size"],
                            **{k:r[v].replace(",","") for k,v in FIELDS.items()})
 
 
-def reference():
-    return {r["symbol"]:r["sha256"] for r in read(B/"v89-instructions.csv")
+def reference(v=94):
+    return {r["symbol"]:r["sha256"] for r in read(B/("v121-instructions.csv" if v==130 else "v89-instructions.csv"))
             if "attendTileILi4ELb0ELi16ELi1E" in r["symbol"] or "combineILb0ELb0E" in r["symbol"]}
 
 
 def compare(v):
     exe,binary = SERIES[v]
     assert digest(exe.read_bytes())==binary
-    names = sorted(n for n in functions(exe) if n in reference() or "nearbyILi" in n)
+    marker = "pairedValuesILi" if v==130 else "nearbyILi"
+    names = sorted(n for n in functions(exe) if n in reference(v) or marker in n)
     for name,(count,sha) in sorted(instructions(exe,names).items()):
         yield dict(symbol=name,count=count,sha256=sha)
 
@@ -115,17 +125,17 @@ def compare(v):
 def estimate(v,stats):
     # Scale differences of paired sample medians by actual sweep counts.
     # This sizes the opportunity only. Clock and cache state differ in-process.
-    sweeps = read(B/"v89-sweeps.csv")
+    sweeps = read(B/("v121-sweeps.csv" if v==130 else "v89-sweeps.csv"))
     assert [int(r["chunks"]) for r in sweeps]==[312,288,151]
     for seed in (v,v+1):
         for width in widths(v)[1:]:
             for i,sweep in enumerate(sweeps):
-                subset = [r for r in stats if r["seed"]==seed and r["width"]==width
+                subset = [r for r in stats if r["seed"]==seed and r[variant(v)]==width
                           and r["token"] in POSITIONS[3*i:3*i+3]]
                 assert len(subset)==30
                 calls = int(sweep["chunks"])*10
                 us = mean(r["candidate_us"]-r["baseline_us"] for r in subset)
-                yield dict(seed=seed,width=width,start=sweep["start_token"],calls=calls,
+                yield dict(seed=seed,**{variant(v):width},start=sweep["start_token"],calls=calls,
                            median_pct=round(median(r["change_pct"] for r in subset),6),
                            mean_delta_us=round(us,6),estimated_delta_ms=round(us*calls/1000,6))
 
@@ -137,7 +147,7 @@ def check(v):
     expected = list(estimate(v,stats))
     assert [{k:str(val) for k,val in r.items()} for r in expected]==read(B/f"v{v}-estimate.csv")
     for width in widths(v)[1:]:
-        cells = [r for r in stats if r["width"]==width]
+        cells = [r for r in stats if r[variant(v)]==width]
         pct = [r["change_pct"] for r in cells]
         assert len(pct)==180
         print(width,"wins",sum(a<0 for a in pct),"min/median/max",
@@ -150,20 +160,24 @@ def check(v):
         for width in widths(v):
             for kernel in ("tile","combine"):
                 r = next(rows)
-                grid = (33,4,256) if width==1 else (4*width,33,256//width)
-                assert [int(r[k]) for k in ("token","layer","width")]==[pos,l,width]
+                if v==130:
+                    grid = (17 if width else 33,4,256)
+                else:
+                    grid = (33,4,256) if width==1 else (4*width,33,256//width)
+                assert [int(r[k]) for k in ("token","layer",variant(v))]==[pos,l,width]
                 assert r["kernel"]==kernel and r["block"]=="(256, 1, 1)"
                 assert r["grid"]==str(grid if kernel=="tile" else (16,256,1))
                 assert int(r["elapsed_ns"])>0 and all(float(r[k])>=0 for k in FIELDS)
     assert next(rows,None) is None
     for width in widths(v):
-        group = [r for r in raw if r["kernel"]=="tile" and int(r["width"])==width]
+        group = [r for r in raw if r["kernel"]=="tile" and int(r[variant(v)])==width]
         print(width,"DRAM MB, L2 read M, instructions M, registers, occupancy",
               *(round(sum(float(r[k]) for r in group)/9/1e6,3) for k in ("dram_read","l2_read","inst")),
               *(round(median(float(r[k]) for r in group),3) for k in ("registers","occupancy_pct")))
-    prior = reference()
+    prior = reference(v)
     assert len(prior)==2
-    pending = {f"nearbyILi{w}E" for w in widths(v)[1:]}
+    marker = "pairedValues" if v==130 else "nearby"
+    pending = {f"{marker}ILi{w}E" for w in widths(v)[1:]}
     for r in read(B/f"v{v}-instructions.csv"):
         name = r["symbol"]
         assert int(r["count"])>0 and len(r["sha256"])==64
