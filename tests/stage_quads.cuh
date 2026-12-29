@@ -1,5 +1,8 @@
 #pragma once
 #include <cuda_pipeline.h>
+#ifdef BALANCED_GATE
+#include "balanced_gate.cuh"
+#endif
 
 namespace stage_quads {
 using namespace quad_routes;
@@ -60,6 +63,14 @@ stagedGate(const G *g, const Schedule *s, B w, B up, C x, F y) {
 template<int T>
 void apply(int arm, const G *g, const Schedule *s, B w, B up, C x, F panel, F y) {
     if (!arm) return quad_routes::apply<T>(nullptr,g,s,w,up,x,panel,y);
+#ifdef BALANCED_GATE
+    if (arm==1)
+        directGate<T,false><<<dim3(32,maxQuad),256>>>(g,s,w,up,panel,y);
+    else if (arm==2)
+        stagedGate<T,256,4,2><<<dim3(32,maxQuad),256>>>(g,s,w,up,panel,y);
+    else
+        directGate<T,true><<<dim3(32,maxQuad),256>>>(g,s,w,up,panel,y);
+#else
     if (arm==1)
         stagedGate<T,128,2,2><<<dim3(64,maxQuad),128>>>(g,s,w,up,panel,y);
     else if (arm==2)
@@ -68,6 +79,7 @@ void apply(int arm, const G *g, const Schedule *s, B w, B up, C x, F panel, F y)
         stagedGate<T,256,4,2><<<dim3(32,maxQuad),256>>>(g,s,w,up,panel,y);
     else
         stagedGate<T,256,4,3><<<dim3(32,maxQuad),256>>>(g,s,w,up,panel,y);
+#endif
     gateGrid<T,4,16,3,T==Q4K?2:1><<<dim3(64,256),128>>>(g,s,w,up,panel,y);
     constexpr int rows = T==Q4K ? 8 : 4;
     fusion_window::panelProjection<T,rows,8,T==Q4K?2:4,false,1,true,true>

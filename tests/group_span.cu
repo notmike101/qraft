@@ -172,6 +172,10 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
 #else
     constexpr int starts[] = {0,68864,130816,174336,189184,-1,-2,-3,-4,-5};
 #endif
+#ifdef BALANCED_GATE
+    stage_quads::Clocks clocks;
+    unsigned before = 0, after = 0;
+#endif
     for (int start : starts) {
         if (capture && start!=130816) continue;
         std::mt19937 rng(seed+l+start);
@@ -194,7 +198,10 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
 #ifdef COMPACT_DOWN
         strip<1536,T,D>(a,ref.data(),start);
         for (float v : ref) require(std::isfinite(v),"missing reference rank");
-#ifdef STAGE_QUADS
+#ifdef BALANCED_GATE
+        constexpr int count = 4;
+        constexpr int order[] = {0,1,2,3};
+#elif defined(STAGE_QUADS)
         constexpr int count = 5;
         constexpr int order[] = {0,1,2,3,4};
 #elif defined(FORMAT_DOWN)
@@ -225,8 +232,13 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
         };
 #endif
         auto report = [&](int pass,int parts,int order,float ms) {
+#ifdef BALANCED_GATE
+            printf("%d,%d,%d,%d,%d,%d,%d,%d,%d,%.6f,%u,%u\n",seed,l,T==Q4K?4:5,D==Q5K?5:6,start,
+                   int(ref.size()),pass,parts,order,ms,pass<0 ? 0 : before,pass<0 ? 0 : after);
+#else
             printf("%d,%d,%d,%d,%d,%d,%d,%d,%d,%.6f\n",seed,l,T==Q4K?4:5,D==Q5K?5:6,start,
                    int(ref.size()),pass,parts,order,ms);
+#endif
         };
         if (capture) {
             CHECK(cudaProfilerStart());
@@ -250,13 +262,26 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
         }
         // Each observation covers a whole strip. Include clear, list
         // construction, down, tail staging and host launch overhead.
-        for (int pass=-1;pass<10;pass++) {
+#ifdef BALANCED_GATE
+        constexpr int passes = 12;
+#else
+        constexpr int passes = 10;
+#endif
+        for (int pass=-1;pass<passes;pass++) {
             for (int j=0;j<count;j++) {
+#ifdef BALANCED_GATE
+                int parts = stage_quads::choose(pass,j,seed);
+                before = clocks.sm();
+#else
                 int parts = order[(pass+seed)%2 ? count-1-j : j];
+#endif
                 CHECK(cudaEventRecord(begin));
                 for (int rep=0;rep<3;rep++) run(parts);
                 CHECK(cudaEventRecord(end));
                 CHECK(cudaEventSynchronize(end));
+#ifdef BALANCED_GATE
+                after = clocks.sm();
+#endif
                 float ms;
                 CHECK(cudaEventElapsedTime(&ms,begin,end));
                 if (pass>=0) report(pass,parts,j,ms/3);
@@ -281,7 +306,9 @@ int main(int argc, char **argv) try {
     std::ifstream f("results/v64-route.bin",std::ios::binary);
     f.read(reinterpret_cast<char *>(trace.data()),trace.size());
     require(f.good() && f.peek()==EOF,"invalid route file");
-#ifdef COMPACT_DOWN
+#ifdef BALANCED_GATE
+    puts("seed,layer,gate,down,start,exact,pass,arm,order,strip_ms,before_mhz,after_mhz");
+#elif defined(COMPACT_DOWN)
     puts("seed,layer,gate,down,start,exact,pass,arm,order,strip_ms");
 #else
     puts("seed,layer,gate,down,start,exact,pass,parts,order,strip_ms");

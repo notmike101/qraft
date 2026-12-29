@@ -34,16 +34,19 @@ def family(symbol):
     return "other"
 
 
-def partition(db,start,end,classify=family):
+def partition(db,start,end,classify=family,*,by_grid=False):
     names = {}
     totals = defaultdict(Counter)
     points = []
-    for a,b,key in db.execute("""SELECT start,end,demangledName FROM CUPTI_ACTIVITY_KIND_KERNEL
-                                 WHERE start>=? AND end<=?""",(start,end)):
-        if key not in names:
+    columns = ",gridX,gridY,gridZ" if by_grid else ""
+    query = f"""SELECT start,end,demangledName{columns} FROM CUPTI_ACTIVITY_KIND_KERNEL
+                WHERE start>=? AND end<=?"""
+    for a,b,key,*grid in db.execute(query,(start,end)):
+        signature = (key,*grid)
+        if signature not in names:
             name, = db.execute("SELECT value FROM StringIds WHERE id=?",(key,)).fetchone()
-            names[key] = classify(name)
-        tag = names[key]
+            names[signature] = classify(name,*grid)
+        tag = names[signature]
         totals[tag].update(calls=1,summed_ns=b-a)
         points.extend(((a,1,tag),(b,-1,tag)))
     for a,b,kind in db.execute("""SELECT start,end,copyKind FROM CUPTI_ACTIVITY_KIND_MEMCPY
@@ -83,7 +86,7 @@ def partition(db,start,end,classify=family):
     return totals
 
 
-def compute(versions=VERSIONS,classify=family):
+def compute(versions=VERSIONS,classify=family,*,by_grid=False):
     for version,base in versions.items():
         uri = base.with_suffix(".sqlite").resolve().as_uri()+"?mode=ro"
         spans = read(B/f"v{version}-sweeps.csv")
@@ -92,7 +95,7 @@ def compute(versions=VERSIONS,classify=family):
                                         WHERE text='prefill layer sweep' ORDER BY start"""))
             for (start,end),span in zip(windows,spans,strict=True):
                 assert end-start==int(span["span_ns"])
-                for name,row in sorted(partition(db,start,end,classify).items()):
+                for name,row in sorted(partition(db,start,end,classify,by_grid=by_grid).items()):
                     yield dict(version=version,start_token=span["start_token"],family=name,
                                **{field:row[field] for field in FIELDS})
 

@@ -164,6 +164,10 @@ For [v86–87](docs/FORMAT_DOWN.md) and [v88–89](docs/PACKED_NORM.md), use [se
 
 For [Q8 replay](docs/PROJECTION_ISSUE.md), use the [v90 instructions](benchmarks/README.md#v90-and-v91-projection-replay-and-shared-gate-inputs). `capture_q8` is a diagnostic. Its samples include model weights and private user state and must stay under ignored results. Match demangled specializations as well as grids. Compare compiled hashes, route and draw bytes, output IDs and fences. For [shared gate experiments](docs/SHARED_GATE.md), test the entire strip under both orders and both gate formats. Check `tools/issue90.py`, `tools/stage91.py`, `tools/known91.py` and `tools/isa91.py`. Separate the known-input graph and its transfer kernels from speculative verification. Do not infer higher throughput from width frequencies alone.
 
+For a restart, use the [current objective and next test](docs/PERFORMANCE_GOAL.md#resume-here). Run `python tools/goal_budget.py` to compare the last accepted reference with the paired development control. Keep this calculation and the checkpoint together when advancing the control. Diagnostics alone do not change it.
+
+For the [v92 gate study](docs/BALANCED_GATE.md), check `python tools/critical92.py` and `python tools/order92.py`. The optional `balanced_gate` target requires NVML. Preserve all 12 passes per case, the relative-order splits and clock endpoints. Use the [exposure table](benchmarks/v92-exposure.csv) to distinguish the two 32-route gate grids from the rest of the panel. It subdivides the existing v89 trace. Do not add its durations to v89.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

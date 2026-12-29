@@ -14,6 +14,8 @@ On the measured system, v57 streamed **316.32 visible tokens/s** on a fixed 150,
 
 ### Next performance goal
 
+The [restart objective](docs/PERFORMANCE_GOAL.md#restart-objective) tracks the gap from both v57 and v89. Recalculate it offline with `python tools/goal_budget.py`. The [v92 expert gate comparison](docs/BALANCED_GATE.md) found no repeatable gain from larger blocks, shared staging or L1 prefetch. The next test measures how often nearby queries read the same sparse attention rows.
+
 [New profiling results](docs/PROJECTION_ISSUE.md) cover nine real Q8 products from early, middle and late prefill. [Sharing expert inputs](docs/SHARED_GATE.md) cut global load sectors by about 86% in the main test grid but failed to reduce elapsed time consistently. The [agent breakdown](docs/AGENT_ROUNDS.md) explains the difference between fixed and coding throughput. v89 remains the latest measured prefill configuration.
 
 [Keeping normalized residuals packed](docs/PACKED_NORM.md) brought experimental v89 fresh prefill to **121.73 s at 150K** and **160.16 s on the 192,574-token review**. That is 21.9% and 23.6% less time than v57. Against the same executable with packing disabled, mean prefill fell by 1.09 and 1.39 seconds. Both orders improved first-token and total process time. The review streamed at **193.03 tok/s**, with **149.27 tok/s** on follow-ups including waits. Fixed generation missed both requirements at **315.46 tok/s pooled** and **296.90 tok/s minimum**. All 40 replies matched. Keep v57 qualified. See the [current goal](docs/PERFORMANCE_GOAL.md) and [raw results](benchmarks/v89-trials.csv).

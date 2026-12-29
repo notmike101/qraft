@@ -1,14 +1,20 @@
 # Faster fresh prefill and long coding sessions
 
-**Goal set from v57, commit `ba2c2ac`.** Use Qraft's standalone CUDA verifier on one RTX 3090 with Qwen4-35B-A3B `UD-Q4_K_XL`. One configuration must meet the prefill, generation and follow-up targets together. These are proposed targets. The [v57 study](PACKED_ACTIVATIONS.md) contains the measured results.
+## Restart objective
+
+Continue optimizing Qraft’s standalone C++17/CUDA engine on the RTX 3090 with Qwen4-35B-A3B `UD-Q4_K_XL`. **Start from the latest decision in [Resume here](#resume-here) and the [roadmap](OPTIMIZATION_ROADMAP.md#next-projection-experiment).** Run `python tools/goal_budget.py` to refresh the gaps from saved requests. Use the last paired configuration as the engineering control. Keep v57 (`ba2c2ac`) as the qualified reference and v4-slim as the fallback. Repeat baseline runs for matched qualification or after a material environment change. Retain prior profiling and rejected experiments.
+
+First reduce mean cold prefill to **≤100 s at 150,000 tokens** and **≤135 s at 192,574**. Stretch to 78 and 105 s. Use empty state and account for all work through first token and process exit. In the **same configuration**, reach **≥300 tok/s** on the frozen four-turn review, **≥200 tok/s** on follow-ups including waits and **≥316 tok/s** pooled on fixed with **all 12 replies ≥300 tok/s**. Push review throughput toward 316.32. Keep the 250K transfer tasks and unseen coding workloads separate from tuning. Improve speed and wall time on at least two transfer tasks and report every outcome.
+
+Use Nsight Systems to locate exposed work and Nsight Compute to test mechanisms. Implement opt-in candidates, compare independent unprofiled starts in opposite orders and preserve raw results including failures. Protect the full context, exact routing, state, target draws, rejection, rollback, outputs and 640 MiB free-VRAM floor. Apply the [full qualification protocol](#frozen-workloads) before changing defaults. Run standalone tests only, leave processes stopped, and update the checkpoint and benchmark guides. Commit each turn and push verified changes through the configured bot.
 
 ## Resume here
 
-Continue the custom engine on the RTX 3090 from the latest measured checkpoint below. Keep `ba2c2ac` (v57) as the qualification reference and v4-slim as the fallback. Use the most recent comparable experiment as the engineering control. Advance this section after each decision so a restart retains the evidence and the next test.
+Advance this section after each decision. Earlier checkpoints record what was known at the time.
 
 1. [Use v89 as the experimental prefill control](PACKED_NORM.md). Start from the [paired run instructions](../benchmarks/README.md#v86-through-v89-down-projections-and-residual-mixing) with `--compact-down --lean-reserve --quad-gate --pack-norm`. Keep folding and [Q6 launch bounds](FORMAT_DOWN.md) off. Disable only `--pack-norm` to recover v85 settings. All guards stay on. v89 failed both fixed speed requirements. Keep v57 qualified.
-2. Recover **21.73 s at 150K and 25.16 s at 192,574**. In [the v89 trace](../benchmarks/v89-timeline.csv) Q8 took 71.20 s and routed stages 42.68 s of exclusive kernel time. Follow the [next experiment](OPTIMIZATION_ROADMAP.md#next-projection-experiment). Separate the effect of thread count from shared staging in the 32-route gate. Check complete strips, clocks and both orders before integration. Keep exact FP32 products, reduction order and ranked scatter. Compare full prefill, cold TTFT, process time and fixed generation in both orders.
-3. Raise coding review generation from 193.03 to 300 tok/s and follow-ups from 149.27 to 200. [Widths one and two](../benchmarks/v89-verification.csv) used 13.15 s of exclusive kernel time. Target verification alone averaged 20.52 s unprofiled against a total streaming budget of 15.04 s. Test fewer repeated weight reads per committed token, including draft, cache, sampling and rollback costs. Measure missed experts, wasted prefetch bytes and exposed copies before changing residency. Exercise all selected experts.
+2. Recover **21.73 s at 150K and 25.16 s at 192,574**. In [the v89 trace](../benchmarks/v89-timeline.csv) Q8 took 71.20 s and routed stages 42.68 s of exclusive kernel time. Follow the [next experiment](OPTIMIZATION_ROADMAP.md#next-projection-experiment). The [balanced gate comparison](BALANCED_GATE.md) separates block size from staging. Next, measure reuse of the actual sparse KV selections across adjacent queries. Keep working on exact instruction reductions across the three largest Q8 products, which occupy 49.09 s with no other kernel active. Keep exact FP32 products, reduction order and ranked scatter. Compare full prefill, cold TTFT, process time and fixed generation in both orders.
+3. Raise coding review generation from 193.03 to 300 tok/s and follow-ups from 149.27 to 200. [Widths one and two](../benchmarks/v89-verification.csv) used 13.15 s of exclusive kernel time. At 2,429 rounds the per-round budget is 6.190 ms including draft and rollback, down from 9.621 ms. Target verification alone averaged 20.52 s unprofiled against a total streaming budget of 15.04 s. Test fewer repeated weight reads per committed token, including draft, cache, sampling and rollback costs. Measure missed experts, wasted prefetch bytes and exposed copies before changing residency. Exercise all selected experts.
 4. Require all gates below in a single build. Freeze it before independent validation, including previously unseen code investigation, multi-file edits, debugging, tool use and long reasoning. Report task correctness separately from replay parity. Keep experiments opt-in and defer serving until the performance work warrants it.
 
 ## What counts as a win
@@ -22,12 +28,27 @@ Continue the custom engine on the RTX 3090 from the latest measured checkpoint b
 | Fixed 150K generation, pooled | 316.32 tok/s | ≥316 tok/s | Improve on v57 |
 | Slowest fixed reply | 300.95 tok/s | ≥300 tok/s on all 12 | Increase the minimum margin |
 
-Recalculate the [published](../benchmarks/coding150k.csv) [time budgets](../benchmarks/sessions.csv) with `python tools/goal_budget.py`. This offline calculation measures the gap. It cannot qualify a new build.
+### Current development gaps
+
+| Metric | v89 experimental | Still needed |
+| --- | ---: | ---: |
+| 150K fresh prefill | 121.734 s | Save 21.734 s (17.85%) |
+| Review fresh prefill | 160.163 s | Save 25.163 s (15.71%) |
+| Review streaming | 193.029 tok/s | Save 8.333 of 23.370 s |
+| Follow-ups including waits | 149.272 tok/s | Save 5.062 of 19.957 s |
+| Fixed pooled | 315.463 tok/s | Gain 0.537 tok/s |
+| Fixed minimum | 296.902 tok/s | Raise the one miss by 3.098 tok/s |
+
+Run `python tools/goal_budget.py` without a GPU to recompute both tables from [fixed v57](../benchmarks/coding150k.csv), [agent v57](../benchmarks/sessions.csv) and [paired v89](../benchmarks/v89-trials.csv). The calculation checks the v89 binary fingerprint, input counts, cached lengths, all 20 packed replies against the reference ID hashes and stops, and boundary headroom. It excludes both unpacked controls. A timing budget alone cannot qualify a build. Review streaming and follow-up durations overlap.
 
 - Fresh input starts with empty model state. Average the measured prefill seconds per independent start for each workload. Process all input tokens. Time process launch, model load, tokenization, transfer, prefill, transition to decode, first token and final output. Require lower fresh TTFT and lower full session time than matched controls. Include preparatory work in the wall clock.
 - Visible generation counts the intervals between the first and last visible tokens of each reply. Pool by dividing the sum of interval counts by total streaming seconds. For the 74-file review, 4,511 intervals must fit in **15.037 s** at 300 tok/s, down from 24.157 s. Use unrounded values for decisions. This closes 87.4% of the gap to v57's fixed-prompt rate.
 - Follow-up speed counts all 2,979 visible tokens on turns two through four. Divide by summed request-start to last-token time, including processing tool results and waiting for the first token. The budget is **14.895 s**, down from 20.722 s. Follow-up time overlaps generation time.
 - Keep the 150K exercise and the realistic conversations separate. Show the minimum, median, spread and individual rates, fresh and warm TTFT, p50/p95 token gaps, slowest 64-interval window and full-process rate. Exclude hidden work and rejected drafts from visible output counts.
+
+## v92 checkpoint
+
+The [balanced 32-route gate experiment](BALANCED_GATE.md) is complete. All 176 cases matched bitwise. Doubling the block size, staging inputs or prefetching into L1 failed to improve both formats against the existing gate. No change advanced to full requests. The [Nsight Systems breakdown](../benchmarks/v92-exposure.csv) attributes 15.15 s to the specific grids tested. At long context, index scoring and selection together approach the cost of reading the selected KV rows. Measure those operations separately. Keep v89 as the control.
 
 ## v90 and v91 checkpoint
 
@@ -135,7 +156,7 @@ Keep prompts, order, target sampling, parser behavior, tool replies, output caps
 
 ## Engineering sequence
 
-1. **Reproduce and measure.** Verify v57 with `python tools/check57.py` and fresh controls. Use NVIDIA Nsight Systems on actual early, middle and tail prefill chunks, the prefill-to-decode transition and representative whole agent turns. Separate CPU gaps, GPU work, copy overlap and waits. Check the binary and CUDA event counts. Use Nsight Compute on the largest costs by total time, checking bandwidth, occupancy, instructions, register pressure and memory sectors. Keep all profiler timings separate from qualification.
+1. **Verify comparability.** [The v57 starting point](PACKED_ACTIVATIONS.md) and [the first fresh controls](../benchmarks/v58-trials.csv) are recorded. For new qualification runs verify v57 with `python tools/check57.py` and fresh controls. Use NVIDIA Nsight Systems on actual early, middle and tail prefill chunks, the prefill-to-decode transition and representative whole agent turns. Separate CPU gaps, GPU work, copy overlap and waits. Check the binary and CUDA event counts. Use Nsight Compute on the largest costs by total time, checking bandwidth, occupancy, instructions, register pressure and memory sectors. Keep all profiler timings separate from qualification.
 2. **Reduce prefill time.** Compare batched Q8 and routed expert matrix products, grouping by expert, chunk sizes, scratch reuse and scheduling across layer sweeps. Measure exact prefill work per segment. Test CPU row gathering, pinned double buffers, asynchronous PCIe transfers and GPU reuse against measured host and device bandwidth. Include the cost of preparing weights. Verify accumulation order and sampled outputs before scaling up.
 3. **Make agent rounds cheaper.** [Widths one and two](../benchmarks/v57-session-widths.csv) account for 1,843 of 2,404 rounds and 66.58% of agent verification time. At the same round count, 300 tok/s allows 6.255 ms per round. Test narrow projections, router and gate kernels, graph submission, sampling and rollback overlap. Trace the 22.36 GB of expert requests and 3.64 GB of KV requests. Test protected hot experts, retention and prefetch against misses and wasted transfers. Execute every routed and shared expert.
 4. **Increase useful tokens per round.** The review averages 1.88 visible intervals per round versus 4.17 on the fixed prompt. Measure draft acceptance by position, proposal cost, rejected work and correction latency. Test confidence-based scheduling and draft coverage. Check the selector, target shortlist, every rollback length and an immediate divergent continuation. Reprofile after each material change. Use Strix, Magnitude and other runtimes for ideas and verify results locally.

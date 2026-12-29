@@ -148,6 +148,28 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v92 balanced gate comparison
+
+[Study](../docs/BALANCED_GATE.md) · [Timings](v92-strip.csv) · [Twelve passes](v92-balanced.csv) · [Order sensitivity](v92-summary.csv) · [Counters](v92-compute.csv) · [Instruction fingerprints](v92-instructions.csv) · [v89 time by shape](v92-exposure.csv)
+
+Use `python tools/goal_budget.py`, `python tools/critical92.py` and `python tools/order92.py` to check the published measurements offline with assertions enabled. Only the optional export steps need local artifacts.
+
+On the original workstation use the [same route capture and weights](#v90-and-v91-projection-replay-and-shared-gate-inputs), Release SM 86, CUDA Toolkit 13.3 and NVML. Follow the [preflight](../docs/PERFORMANCE_GOAL.md#correctness-safety-and-publication) before each process. Keep timing and profiling separate. Use fresh filenames, stop on any error and retain the executable fingerprint.
+
+```powershell
+cmake -S . -B build/order92 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/order92 --parallel 2 --target balanced_gate
+$exe = 'build/order92/balanced_gate.exe'
+compute-sanitizer --tool memcheck --error-exitcode 13 $exe 92 4
+compute-sanitizer --tool memcheck --error-exitcode 13 $exe 92 5
+& $exe 92
+& $exe 93
+```
+
+- For each seed, keep stdout, stderr and `Get-FileHash $exe | ConvertTo-Json` as `results/v92-strip-<seed>.csv`, `.err` and `.hash`. Keep combined sanitizer logs as `results/v92-memcheck-<bits>.log`. The two-argument mode checks one span at 130,816 in layer 2 or 25. It uses the same seed for both formats.
+- Use Nsight Compute separately on `$exe 92 4` and `$exe 92 5` with `--clock-control none --profile-from-start off --launch-count 96` and the comma-separated values of `order92.FIELDS`. Keep `profiles/v92-strip-<bits>` as the report stem. Save `.hash` as above and `.args` as a JSON array of argument strings. Import each report with `--page raw --csv --print-units base` to `<stem>-raw.csv`.
+- `python tools/order92.py export` verifies the original binary and route hashes before reconstructing the evidence. `python tools/critical92.py export` reads `profiles/v89-session.sqlite` in read-only mode and partitions the original three sweep ranges. New executables may differ in binary hash. Preserve their results separately and compare compiled kernels before attributing a difference to dispatch.
+
 ## v90 and v91 projection replay and shared gate inputs
 
 [Q8 counter study](../docs/PROJECTION_ISSUE.md) · [Systems windows](v90-systems.csv) · [Compute counters](v90-compute.csv) · [Instruction hashes](v90-instructions.csv) · [Gate screen](../docs/SHARED_GATE.md) · [Timings](v91-strip.csv) · [Pairs](v91-summary.csv) · [Gate counters](v91-compute.csv) · [Agent analysis](../docs/AGENT_ROUNDS.md)

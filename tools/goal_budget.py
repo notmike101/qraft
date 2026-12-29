@@ -1,4 +1,4 @@
-"""Derive the new time budgets from the published v57 rows, without running inference."""
+"""Compare v57 and the v89 development control with the goal, without running inference."""
 import csv
 from pathlib import Path
 from statistics import mean
@@ -16,6 +16,61 @@ def rows(name, key, value):
 def budget(label, seconds, target):
     print(f"{label:26s} {seconds:9.3f} {target:9.3f} {seconds-target:9.3f} "
           f"{100*(1-target/seconds):8.2f}%")
+
+
+def development(fixed, agent):
+    """Use only the two packed starts per workload, excluding the paired controls."""
+    data = rows("v89-trials.csv", "pack_norm", "1")
+    engine, = rows("v89-checks.csv", "item", "engine")
+    assert {r["binary_sha256"] for r in data} == {engine["sha256"]}
+    assert len(data) == 20 and all(int(r["free"]) >= 640 * 2**20 for r in data)
+    cases = {}
+    for case, label, reference in (("fixed", "v89-norm89", fixed[:6]),
+                                   ("agent", "agent89-cache-norm89", agent)):
+        group = []
+        for suffix in ("", "b"):
+            start = [r for r in data if r["label"] == label + suffix]
+            assert len(start) == len(reference)
+            for i, (r, ref) in enumerate(zip(start, reference)):
+                assert r["case"] == case and int(r["seed"]) == 16 + i
+                occupied = int(ref["input"] if case == "agent" else ref["prompt_tokens"])
+                assert r["cached"] == ref["cached"]
+                assert int(r["evaluated"]) + int(r["cached"]) == occupied
+                assert r["visible"] == ref["visible"] and r["output_ids_sha256"] == ref["output_ids_sha256"]
+                assert int(r["eos"]) == int(ref["eos"] in ("True", "1"))
+                assert float(r["last_ms"]) > float(r["ttft_ms"]) > 0
+            group.extend(start)
+        cases[case] = group
+
+    print("\nv89 experimental control. Each time is per process. Streaming and follow-ups overlap.")
+    print(f"{'Workload':26s} {'Current':>9s} {'Target':>9s} {'Save':>9s} {'Cut':>9s}")
+    for case, label, target in (("fixed", "150K fresh mean", 100), ("agent", "192,574 fresh mean", 135)):
+        fresh = [r for r in cases[case] if int(r["cached"]) == 0]
+        assert len(fresh) == 2
+        budget(label, mean(float(r["prefill_ms"]) for r in fresh) / 1000, target)
+
+    def stream(group):
+        return sum(float(r["last_ms"]) - float(r["ttft_ms"]) for r in group) / 1000
+
+    def intervals(group):
+        return sum(int(r["visible"]) - 1 for r in group)
+
+    review = cases["agent"]
+    follow = [r for r in review if int(r["cached"])]
+    wait_inclusive = sum(float(r["last_ms"]) for r in follow) / 1000
+    tokens = sum(int(r["visible"]) for r in follow)
+    assert intervals(review) == 2 * 4511 and tokens == 2 * 2979
+    budget("Agent streaming at 300", stream(review) / 2, intervals(review) / 2 / 300)
+    budget("Follow-ups at 200", wait_inclusive / 2, tokens / 2 / 200)
+    replies = cases["fixed"]
+    rates = [intervals([r]) / stream([r]) for r in replies]
+    print(f"Fixed pooled {intervals(replies)/stream(replies):.3f} / 316 tok/s, "
+          f"minimum {min(rates):.3f}, {sum(rate >= 300 for rate in rates)}/12 at 300 or higher")
+    print(f"Review {intervals(review)/stream(review):.3f} / 300 tok/s, "
+          f"follow-ups {tokens/wait_inclusive:.3f} / 200 tok/s")
+    rounds = sum(int(r["rounds"]) for r in review)
+    print(f"At {rounds/2:g} rounds per review, {stream(review)*1000/rounds:.3f} ms/round "
+          f"must fall to {1000*intervals(review)/300/rounds:.3f} at the same round count.")
 
 
 def main():
@@ -54,6 +109,7 @@ def main():
     print(f"Follow-ups including TTFT: {followup_tokens/followup:.3f} tok/s")
     print(f"Widths 1 and 2: {100*narrow/verification:.2f}% of target verification time")
     print(f"Time budget at {rounds} rounds: {1000*intervals/300/rounds:.3f} ms/round for 300 tok/s")
+    development(fixed, agent)
 
 
 if __name__ == "__main__":
