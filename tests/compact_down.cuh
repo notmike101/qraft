@@ -8,7 +8,12 @@ __global__ void __launch_bounds__(128,3)
 foldedPair(const List *g, const Schedule *idx, B w, C input, F out) {
     if (blockIdx.y>=idx->pairs) return;
     constexpr bool five = D==Q5K;
-    expertProduct<D,4,five,16,true,1,false,false,five?2:3,512,five?2:5,true,true,128,List,true,true>(
+#ifdef FOLD_STORE
+    constexpr int bits = 3;
+#else
+    constexpr int bits = 1;
+#endif
+    expertProduct<D,4,five,16,true,1,false,false,five?2:3,512,five?2:5,true,true,128,List,true,bits>(
         g,w,input,out,512,2048,five?352:420,true,idx->pair[blockIdx.y]);
 }
 

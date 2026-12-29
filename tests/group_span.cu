@@ -88,6 +88,11 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
         stride_grid::gate<T>(layout,list,wide,a.gate,a.up,input,base,act);
 #elif defined(STAGE_QUADS)
         stage_quads::apply<T>(layout,list,wide,a.gate,a.up,input,base,act);
+#elif defined(FOLD_STORE)
+        if (layout)
+            quad_routes::storeGate<T>(list,wide,a.gate,a.up,input,base,act);
+        else
+            quad_routes::apply<T>(nullptr,list,wide,a.gate,a.up,input,base,act);
 #elif defined(FORMAT_DOWN)
         quad_routes::apply<T>(nullptr,list,wide,a.gate,a.up,input,base,act);
 #elif defined(QUAD_ROUTES)

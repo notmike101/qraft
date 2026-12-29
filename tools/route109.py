@@ -79,13 +79,23 @@ def compare(exe):
         yield dict(symbol=name,count=count,sha256=sha)
 
 
-def fingerprints(v):
+def fingerprints(v,drift=None):
     old = {r["symbol"]:r for r in read(B/"v105-instructions.csv") if "RouteGroupsILi1536E" in r["symbol"]}
     rows = read(B/f"v{v}-instructions.csv")
     assert len({r["symbol"] for r in rows})==len(rows)
     common = [r for r in rows if r["symbol"] in old]
+    # v110 is an archived failed control. Only the two specific changed
+    # hashes from that binary may be recorded as drift.
+    changes = {}
     for r in common:
-        assert old[r["symbol"]]==r,r["symbol"]
+        previous = old[r["symbol"]]
+        if previous!=r:
+            assert v==110 and "gateGrid" in r["symbol"] and "ELi32E" in r["symbol"]
+            assert previous["count"]==r["count"]
+            changes[previous["sha256"]] = r["sha256"]
+    assert changes==(drift or {})
+    if changes:
+        print("Invalid v105 control. Preserved",len(changes),"changed gate kernels. Diagnostic timings only.")
     assert len(common)==25
     for d in (13,14):
         assert any(f"compact_down7projectILi{d}ELi4ELi16ELi3E" in r["symbol"] for r in common)
@@ -100,9 +110,9 @@ def check_names(names):
         assert any(f"compact_down10foldedPairILi{d}E" in n for n in names)
 
 
-def analyze(v,design,check_new):
+def analyze(v,design,check_new,drift):
     coverage()
-    check_new(fingerprints(v))
+    check_new(fingerprints(v,drift))
     stats = list(summary(read(B/f"v{v}-strip.csv"),(v,v+1),2,(*STARTS,-6)))
     assert [{k:str(x) for k,x in r.items()} for r in stats]==read(B/f"v{v}-summary.csv")
     report(stats,2)
@@ -127,7 +137,7 @@ def analyze(v,design,check_new):
                   main[0]["registers"],*(sum(int(r[k]) for r in main) for k in ("local_ld","local_st")))
 
 
-def run(v,exe,binary,design,check_new):
+def run(v,exe,binary,design,check_new,drift=None):
     if not __debug__:
         raise SystemExit("enable assertions")
     if sys.argv[1:]==["export"]:
@@ -140,7 +150,7 @@ def run(v,exe,binary,design,check_new):
             save(v,key,rows)
     else:
         assert len(sys.argv)==1
-    analyze(v,design,check_new)
+    analyze(v,design,check_new,drift)
 
 
 if __name__=="__main__":

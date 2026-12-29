@@ -147,6 +147,14 @@ The [v43 router and expert study](../docs/EXPERT_PANELS.md) includes [timings by
 The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v42-index.csv), [Nsight counters](v42-counters.txt), [saved-prefix results](v42-saved.txt), [verification widths](v42-widths.csv), [prefill segments](v42-prefill.csv), [round costs](v42-cost.txt) and [hardware samples](v42-host.txt). Use `python tools/check42.py` and `python tools/check42.py timing` to inspect both the isolated and integrated results without a GPU.
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
+## v110 routed gate stores
+
+[Producer and reader](../docs/ROUTE_FOLD.md#v110-permuting-the-gate-stores) · [v109 procedure](#v109-routed-down-reduction)
+
+Build `fold_store` in `build/store110`. Repeat the v109 procedure with version 110, seeds 110 and 111, and `tools/route110.py`. The two sanitizer and Compute calls use argument pairs `110 4` and `110 5`. The host layout check in `tools/fold_routes.py` covers both versions.
+
+Use `python tools/route_cost.py export` with the original local v105 Systems SQLite file to extract the interval from route distribution through the last down kernel of every full six-chunk window. Run `python tools/route_cost.py` offline to check the sequence totals against `v105-shapes.csv` and price both experiments by weight format. These are projections from standalone event timings. Full-request trials remain necessary.
+
 ## v109 routed down reduction
 
 [Method and results](../docs/ROUTE_FOLD.md) · [Frozen route inputs](#v86-through-v89-down-projections-and-residual-mixing)

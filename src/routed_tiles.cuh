@@ -3,9 +3,10 @@
 // regular tiles from one expert. The default path reads eight raw inputs.
 template<int Type, int Rows, bool Bias, int Width, bool Zipped, bool Pair,
          int Threads, int Unroll, bool Cooperative, bool Joint, bool Fused = false,
-         bool Indexed = false, class G, class Input>
+         bool Indexed = false, class G, class Input, bool FoldStore = false>
 __device__ __forceinline__ void routedProduct(const G *groups, B weights, Input x, F y, int groupX,
                                                B up = nullptr, F out = nullptr, int index = 0) {
+    static_assert(!FoldStore || (Fused && Indexed && Pair && Rows==4 && (Width==16 || Width==32)));
     constexpr bool wide = Width==32 && Fused && Indexed && Pair && Zipped && Rows<=4;
     static_assert(!Fused || (Joint && (Rows * Width <= 64 || wide)));
     // Preserve the original unsigned CUDA index for the legacy grids.
@@ -154,7 +155,14 @@ __device__ __forceinline__ void routedProduct(const G *groups, B weights, Input 
             float value = reduceScatter<16>(values,lane);
             int group = 2*tileIndex + 4*halfTile + lane/8;
             int col = row + lane/4%2;
-            y[(group*512+col)*4+lane%4] = silu(gate)*value;
+            // Each eight-route tile stays within its own two float4 groups.
+            // Down consumes feature col in lane col % 32.
+            int component = lane%4;
+            if constexpr (FoldStore) {
+                group ^= (col >> 4) & 1;
+                component ^= (col >> 2) & 3;
+            }
+            y[(group*512+col)*4+component] = silu(gate)*value;
         }
     } else if constexpr (Fused) {
         // Assign adjacent lanes to the four components read together by down.
@@ -181,7 +189,14 @@ __device__ __forceinline__ void routedProduct(const G *groups, B weights, Input 
             int group = (tail ? G::longRows+tileIndex : 2*tileIndex) + lane/(4*channels);
             int col = row + lane/4%channels;
             // Down never publishes padded routes. Fill those components too.
-            y[(group*512+col)*4+lane%4] = silu(gate)*value;
+            // Each eight-route tile stays within its own two float4 groups.
+            // Down consumes feature col in lane col % 32.
+            int component = lane%4;
+            if constexpr (FoldStore) {
+                group ^= (col >> 4) & 1;
+                component ^= (col >> 2) & 3;
+            }
+            y[(group*512+col)*4+component] = silu(gate)*value;
         }
     } else {
 #pragma unroll

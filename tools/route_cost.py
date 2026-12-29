@@ -1,0 +1,125 @@
+"""Locate the window costs the 16-route probe can change in a v105 review."""
+from collections import Counter, defaultdict
+from contextlib import closing
+import re
+import sqlite3
+from statistics import median
+import sys
+
+from opening58 import B, read
+from session105 import BASE
+from tiles94 import save
+
+ORDER = ("distribute","scheduleTails","group","stageGate","gateGrid","gateGrid",
+         "panelProjection","stageGate","panelProjection","project","project","matrixExpert")
+STAGES = ("list","tails","group","inputs","gate32","gate16","gate8","tail_inputs","gate4",
+          "down16","down8","down4")
+FORMATS = ((4,5),(4,6),(5,5),(5,6))
+
+
+def shapes(gate,down):
+    return ((48,1,256),(1,1,256),(1,1,32),(8,3264,256),(64,408,128),(64,256,128),
+            (32 if gate==4 else 64,256,128),(8,256,256),(32,256,128),(128,816,128),
+            (64 if down==5 else 128,256,128),(64,256,128))
+
+
+def capture():
+    uri = BASE.with_suffix(".sqlite").resolve().as_uri()+"?mode=ro"
+    with closing(sqlite3.connect(uri,uri=True)) as db:
+        names = dict(db.execute("SELECT id,value FROM StringIds"))
+        ids = [i for i,name in names.items() if name in ORDER]
+        sweeps = db.execute("SELECT start,end FROM NVTX_EVENTS WHERE text='prefill layer sweep' ORDER BY start")
+        for (a,b),sweep in zip(sweeps,read(B/"v105-sweeps.csv"),strict=True):
+            assert b-a==int(sweep["span_ns"])
+            query = """SELECT start,end,streamId,shortName,demangledName,gridX,gridY,gridZ,blockX
+                      FROM CUPTI_ACTIVITY_KIND_KERNEL WHERE start>=? AND end<=? AND shortName IN ("""
+            query += ",".join("?" for _ in ids)+") ORDER BY start"
+            active = {}
+            ordinal = 0
+            last = a
+            for start,end,stream,short,long,x,y,z,threads in db.execute(query,(a,b,*ids)):
+                if names[short]=="distribute" and x==48:
+                    assert not active and start>=last
+                    active[stream] = []
+                if stream not in active:
+                    continue
+                group = active[stream]
+                assert names[short]==ORDER[len(group)] and end>=last and end>start and z==1
+                last = end
+                group.append((start,end,names[long],(x,y,threads)))
+                if len(group)<len(ORDER):
+                    continue
+                def kind(i,prefix):
+                    symbol = group[i][2]
+                    assert symbol.startswith("void "+prefix+"<")
+                    return int(re.findall(r"\(int\)(\d+)",symbol)[0])-8
+                gate = kind(4,"quad_routes::gateGrid")
+                down = kind(9,"compact_down::project")
+                assert (gate,down) in FORMATS
+                assert kind(5,"quad_routes::gateGrid")==gate and kind(10,"compact_down::project")==down
+                assert tuple(k[3] for k in group)==shapes(gate,down)
+                yield dict(start_token=sweep["start_token"],ordinal=ordinal,gate=gate,down=down,
+                           span_ns=end-group[0][0],
+                           overlap_ns=sum(max(0,b[1]-c[0]) for b,c in zip(group,group[1:])),
+                           gap_ns=sum(max(0,c[0]-b[1]) for b,c in zip(group,group[1:])),
+                           **{k+"_ns":r-l for k,(l,r,_,_) in zip(STAGES,group,strict=True)})
+                ordinal += 1
+                del active[stream]
+            assert not active
+
+
+def verify(windows):
+    data = iter(windows)
+    # Only full windows use the 48-block list launch. These grids are
+    # unique to full windows in the v105 shape summary.
+    unique = {"distribute","group","stageGate","gateGrid","project"}
+    totals = defaultdict(Counter)
+    for sweep in read(B/"v105-sweeps.csv"):
+        start = sweep["start_token"]
+        counts = Counter()
+        times = Counter()
+        for ordinal in range(int(sweep["chunks"])//6*38):
+            r = next(data)
+            assert r["start_token"]==start and int(r["ordinal"])==ordinal
+            pair = int(r["gate"]),int(r["down"])
+            assert pair in FORMATS
+            durations = [int(r[k+"_ns"]) for k in STAGES]
+            assert min(durations)>0 and min(int(r["gap_ns"]),int(r["overlap_ns"]))>=0
+            assert sum(durations)-int(r["overlap_ns"])+int(r["gap_ns"])==int(r["span_ns"])
+            totals[pair].update(windows=1,span=int(r["span_ns"]),down=durations[9],gate=sum(durations[4:6]))
+            for name,shape,ns in zip(ORDER,shapes(*pair),durations,strict=True):
+                counts[name,shape]+=1
+                times[name,shape]+=ns
+        assert sum(times.values())<=int(sweep["busy_ns"])
+        saved = {(r["kernel"],tuple(int(r[k]) for k in ("grid_x","grid_y","block_x"))):r
+                 for r in read(B/"v105-shapes.csv") if r["start_token"]==start}
+        for key,calls in counts.items():
+            if key[0] in unique:
+                assert int(saved[key]["calls"])==calls and int(saved[key]["elapsed_ns"])==times[key]
+    assert next(data,None) is None
+    return totals
+
+
+def report(totals,v):
+    stats = read(B/f"v{v}-summary.csv")
+    if v==110:
+        print("v110 failed control identity. Exclude its timing estimates.")
+    print("v",v,"gate/down, windows, joined s, gate32+16 s, down16 s, estimated savings by order s")
+    for pair,t in sorted(totals.items()):
+        rows = [r for r in stats if (int(r["gate"]),int(r["down"]))==pair]
+        savings = [-t["span"]*median(float(r["change_pct"]) for r in rows if int(r["reverse"])==order)/1e11
+                   for order in (0,1)] if rows else []
+        print(pair,t["windows"],*(round(t[k]/1e9,4) for k in ("span","gate","down")),
+              [round(x,4) for x in savings] if rows else "untested")
+
+
+if __name__=="__main__":
+    if not __debug__ or sys.argv[1:] not in ([],["export"]):
+        raise SystemExit("Enable assertions and optionally specify export")
+    if sys.argv[1:]:
+        windows = list(capture())
+        verify(windows)
+        save(110,"windows",windows)
+    totals = verify(read(B/"v110-windows.csv"))
+    for version in (109,110):
+        report(totals,version)

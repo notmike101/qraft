@@ -42,3 +42,29 @@ All output and fence checks passed. Compute Sanitizer reported zero errors. All 
 | Mean issue activity | 68.08% | 62.95% | 75.12% | 73.37% |
 
 **Decision.** Reject the Q5_K load swap. It lowered instruction count but introduced local memory traffic and lost every comparison. Preserve the Q6_K result for comparison. It saved a median 0.255% on the full strip and won 111/120 comparisons across the two gate types. Its two profiled down kernels alone ran slightly longer. The profile and event measurements have different scopes and workloads. No fresh-request savings are claimed. Test moving the permutation into gate output stores to recover ordinary down loads while simplifying more of the reduction. Leave v105 unchanged.
+
+## v110 permuting the gate stores
+
+[Gate stores](../src/routed_tiles.cuh) · [Gate launcher](../tests/quad_routes.cuh) · [Strip results](../benchmarks/v110-strip.csv) · [Paired summaries](../benchmarks/v110-summary.csv) · [Compute counters](../benchmarks/v110-compute.csv) · [Instruction hashes](../benchmarks/v110-instructions.csv)
+
+The earlier load swap introduced extra address calculations on the consumer. A gate output serves many down warps. Move the permutation to the 32-route and 16-route gate stores and leave the consumer's load addresses unchanged. For feature `col`, store each activation at its original route index XOR `(col % 32) / 4` using integer division. This maps each group of eight routes onto itself, including unused positions. At distances 16, 8 and 4 the partner lane now supplies the matching route from its upper registers. Distances 2 and 1 still use the original scatter. All levels keep lower-lane operands first.
+
+The width-eight and short grids retain their original layout. Every consumer can read the existing buffer at its usual address. The host test also checks all 512 feature positions, both producer widths and every starting tile alignment modulo four. Both seeded runs use the same strip protocol as v109, with seeds 110 and 111.
+
+**Control mismatch.** Both sanitizer probes reported zero errors. All 176 full-strip comparisons passed bitwise. The v110 load addresses and stores avoided the Q5_K local traffic. However, introducing a temporary component variable in the shared writer changed the compiled control's two 32-route gate kernels. Their static instruction counts remained at 2,192 and 2,240, yet disassembly differed at 362 and 348 instruction positions. The other 23 shared kernels matched v105. The [checker](../tools/route110.py) records only these exact hash differences and identifies the control as invalid.
+
+The diagnostic Q5_K median changed by +0.009% (16/40 wins) and Q6_K by −0.779% (118/120 wins). **Exclude these numbers from performance claims.** Rebuild with the original store expression intact and require all 25 control kernels to match before repeating the screen.
+
+### Measuring the available time
+
+[Full window intervals](../benchmarks/v110-windows.csv) · [Nsight Systems extraction and replay pricing](../tools/route_cost.py)
+
+The existing v105 trace contains 4,750 full six-chunk windows. Each starts at the first distribution kernel and ends at the last down grid. This excludes the preceding count clear and includes internal gaps and overlap. The trace showed 1.683 ms of overlapping adjacent timestamps and 1.576 ms of gaps across these windows. The extraction checks each twelve-kernel sequence, both weight types, all launch dimensions and the disjoint window endpoints. Gate and down columns sum kernel durations inside the intervals.
+
+| Gate / down | Windows | Joined s | 32- and 16-route gates s | 16-route down s |
+| --- | ---: | ---: | ---: | ---: |
+| Q4_K / Q5_K | 1,750 | 13.452 | 6.493 | 4.271 |
+| Q4_K / Q6_K | 1,000 | 8.655 | 3.736 | 3.240 |
+| Q5_K / Q6_K | 2,000 | 17.653 | 7.696 | 6.478 |
+
+Multiplying these joined times by the corresponding median strip change per order gives a rough scale for prioritization. The samples use synthetic inputs and only eight layers. Clock state and scheduling differ between standalone probes and the full engine. The calculation cannot establish request savings.
