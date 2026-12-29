@@ -37,6 +37,9 @@
 #include <chrono>
 #include <memory>
 #include <map>
+#ifdef QRAFT_CAPTURE_Q8
+#include "../tests/capture_q8.cuh"
+#endif
 inline double now() {
     using namespace std::chrono;
     return duration<double>(steady_clock::now().time_since_epoch()).count();
@@ -1312,16 +1315,29 @@ struct Engine {
     bool groupedPrompt(int b) const {
         return residualQ8 && !decoding && prefill.packed && (b == 256 || b == 240);
     }
+#ifdef QRAFT_CAPTURE_Q8
+    capture_q8::Window probe;
+    bool observeWindow = false;
+#endif
     void attentionProjection(const Tensor &w, C input, F output, int b) {
         if (zipQ8 && !decoding && prefill.packed && (b == 256 || b == 240) &&
             w.type == Q8 && w.planes == 1) {
             if (w.cols == 2048 && (w.rows == 12288 || w.rows == 8192)) {
                 if (q8Pairs)
                     return pair_words::project(s, w.gpu, input, output, work->routed, w.rows, b);
-                return zipProjection<2048, 4, 4, 16, 4, 3, 4>(s, w.gpu, input, output, work->routed, w.rows, b);
+                zipProjection<2048, 4, 4, 16, 4, 3, 4>(s, w.gpu, input, output, work->routed, w.rows, b);
+#ifdef QRAFT_CAPTURE_Q8
+                if (probe.layer>=0) probe.save(s,w,work->routed,output);
+#endif
+                return;
             }
-            if (w.cols == 4096 && w.rows == 2048)
-                return zipProjection<4096, 4, 4, 16, 4, 3, 4>(s, w.gpu, input, output, work->routed, w.rows, b);
+            if (w.cols == 4096 && w.rows == 2048) {
+                zipProjection<4096, 4, 4, 16, 4, 3, 4>(s, w.gpu, input, output, work->routed, w.rows, b);
+#ifdef QRAFT_CAPTURE_Q8
+                if (probe.layer>=0 && probe.layer%4==2) probe.save(s,w,work->routed,output);
+#endif
+                return;
+            }
         }
         linear(s, w, input, output, b);
     }
@@ -2358,7 +2374,13 @@ struct Engine {
             halfWork.input = inputs + i*b*2048;
             halfWork.lo = scratch.act + i*b*260;
             work = &halfWork;
+#ifdef QRAFT_CAPTURE_Q8
+            probe.layer = observeWindow && !i && l<=15 ? l : -1;
+#endif
             layerInput(n,l,b,false);
+#ifdef QRAFT_CAPTURE_Q8
+            probe.layer = -1;
+#endif
         }
         // Attention no longer reads partial on this stream. Retain the
         // original 12 MiB x allocation for 512-position down activation.
@@ -2598,6 +2620,15 @@ struct Engine {
                         for (int i = l; i < 40; i++)
                             layer(i, b);
                 };
+#ifdef QRAFT_CAPTURE_Q8
+                // Observe one real window without capturing host I/O in a CUDA graph.
+                if (probe.request(pos,l,j,stop,parts)) {
+                    probe.token = pos + j*b;
+                    observeWindow = true;
+                    step();
+                    observeWindow = false;
+                } else
+#endif
                 if (graph) {
                     auto &exec = graphs[(parts == 6 ? 13000 : parts == 4 ? 12000 : parts == 2 ? 11000 : 10000) + l];
                     if (!exec) {
