@@ -148,6 +148,14 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v102 graph overlap
+
+Use the [early, middle and late query captures](#v90-and-v91-projection-replay-and-shared-gate-inputs) and [index capture files](#v97-through-v99-projection-and-index-reuse). The [joined interval study](../docs/QUERY_JOIN.md) identifies mismatched layers and positions. Build `join_query` and `score_strip` under `build/join102` with NVML.
+
+1. Run `score_strip.exe check` and then `compute-sanitizer --tool memcheck --error-exitcode 61 build/join102/join_query.exe check`. Keep combined sanitizer output in `results/v102-memcheck.log`.
+2. Run `join_query.exe 102` and `join_query.exe 103` in separate processes. Record stdout, stderr and the executable's Get-FileHash JSON under `results/v102-join-<seed>` with extensions `.csv`, `.err` and `.hash`.
+3. Profile `join_query.exe profile` separately with Nsight Systems using `--trace=cuda --cuda-graph-trace=node --sample=none --cpuctxsw=none --capture-range=cudaProfilerApi --capture-range-end=stop`. Keep report, executable hash JSON and SQLite export under `profiles/v102-join`. Run `python tools/join102.py export` only on the original private captures and verified binary. Use `python tools/join102.py` to check the published timings and timeline.
+
 ## v100 and v101 projection and grid tests
 
 [Study](../docs/WEIGHT_AND_GRID.md) · [Q8 comparison](v100-summary.csv) · [Q8 counters](v100-compute.csv) · [Routed schedule](v101-grid-counts.csv) · [Routed comparison](v101-balanced.csv) · [Routed counters](v101-compute.csv)

@@ -135,6 +135,10 @@ if(TARGET CUDA::nvml)
     target_compile_options(score_strip PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
     target_link_libraries(score_strip PRIVATE CUDA::nvml)
 
+    add_executable(join_query EXCLUDE_FROM_ALL tests/join_query.cu)
+    target_compile_options(join_query PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+    target_link_libraries(join_query PRIVATE CUDA::nvml)
+
     add_executable(expand_q8 EXCLUDE_FROM_ALL tests/expand_q8.cu)
     target_compile_options(expand_q8 PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
     target_link_libraries(expand_q8 PRIVATE CUDA::nvml)
