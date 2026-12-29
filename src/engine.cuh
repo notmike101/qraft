@@ -1,5 +1,6 @@
 #pragma once
 #include "qsa.cuh"
+#include "short_list.cuh"
 #include "value_pairs.cuh"
 #include "value_quads.cuh"
 #include "index_panel.cuh"
@@ -649,6 +650,7 @@ struct Engine {
     bool wide = false, regSelect = false, warmMixer = false, queryReuse = false;
     bool directKernels = false;
     bool tileKV = false, fastAttention = false, hcVectors = false, eightHeads = false;
+    bool promptFilter = false, boundedValues = false;
     bool pairValues = false, quadValues = false;
     bool fusedHc = false, fusedExperts = false;
     bool blockSelect = false, sweepMode = false, bankMode = false, decoding = false;
@@ -1590,6 +1592,13 @@ struct Engine {
                                                            (uint4 *)kvLocal(l));
                     }
                     CHECK(cudaEventRecord(joinEvent, side));
+                } else if (promptFilter && blockSelect && !decoding && b == 256 && stride <= 65536) {
+                    // The split has not started. Reuse the first 1 KiB of its
+                    // output for fallback counts and consume it on this stream.
+                    static_assert(sizeof(short_list::Status) == sizeof(float));
+                    auto status = reinterpret_cast<short_list::Status *>(partial);
+                    short_list::compact<1><<<b, 512, 0, s>>>(tokens, scores, stride, a.sel, status);
+                    parallelSelect<256><<<b, 256, 0, s>>>(tokens, scores, stride, a.sel, status);
                 } else if (blockSelect)
                     parallelSelect<<<b, 512, 0, s>>>(tokens, scores, stride, a.sel);
                 else
@@ -1646,7 +1655,9 @@ struct Engine {
         else if (overlap)
             CHECK(cudaStreamWaitEvent(s, joinEvent));
         if (tileKV && fastAttention && pairValues && !decoding && chunks==33) {
-            if (quadValues)
+            if (boundedValues)
+                value_quads::boundedValues<<<dim3(9, 4, b), 256, 0, s>>>(tokens, a.x, c, a.sel, partial);
+            else if (quadValues)
                 value_quads::launch<0>(tokens, a.x, c, a.sel, partial, b, s);
             else
                 value_pairs::launch<0>(tokens, a.x, c, a.sel, partial, b, s);

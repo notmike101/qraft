@@ -40,9 +40,9 @@ def check(version=131):
 
 
 if __name__=="__main__":
-    if not __debug__ or sys.argv[1:] not in ([],["export"],["133"],["133","export"]):
-        raise SystemExit("Use [133] [export] with assertions enabled.")
-    version = 133 if "133" in sys.argv else 131
+    if not __debug__ or sys.argv[1:] not in ([],["export"],["133"],["133","export"],["137"],["137","export"]):
+        raise SystemExit("Use [133 or 137] [export] with assertions enabled.")
+    version = int(sys.argv[1]) if sys.argv[1:2] in (["133"],["137"]) else 131
     if "export" in sys.argv:
         export(version)
     check(version)

@@ -147,6 +147,37 @@ The [v43 router and expert study](../docs/EXPERT_PANELS.md) includes [timings by
 The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v42-index.csv), [Nsight counters](v42-counters.txt), [saved-prefix results](v42-saved.txt), [verification widths](v42-widths.csv), [prefill segments](v42-prefill.csv), [round costs](v42-cost.txt) and [hardware samples](v42-host.txt). Use `python tools/check42.py` and `python tools/check42.py timing` to inspect both the isolated and integrated results without a GPU.
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
+## v138 gate occupancy
+
+Read [the resource screen](../docs/LIVE_GATE.md#v138-resident-warps) and run `python tools/warps138.py` offline. To reproduce on an idle SM 86 device, build the `gate_residency` target in `build/warps138`. Run `build/warps138/gate_residency.exe > results/v138-gate.csv` in PowerShell 7.4+ and `python tools/warps138.py export` with the matching binary. The [probe](../tests/gate_residency.cu) queries CUDA function attributes and the occupancy API without launching the gate. The export uses cuobjdump for the [instruction counts and fingerprints](v138-gate.csv). No weights or private route captures are required.
+
+## v134 through v137 compact attention
+
+[Evidence and decisions](../docs/COMPACT_ATTENTION.md) · [Selector](../src/short_list.cuh) · [Value split](../src/value_quads.cuh) · [Profile comparison](../tools/session137.py) · [Start order](../tools/trials137.py)
+
+Check the published tables without running inference. Leave assertions enabled.
+
+```powershell
+python tools/tiles94.py
+python tools/filters135.py
+python tools/reuse97.py
+python tools/edges131.py 137
+python tools/isa137.py
+python tools/session137.py
+python tools/trials137.py
+python tools/sweep121.py 137
+python tools/request_pairs.py 137
+python tools/goal_budget.py --latest
+```
+
+The following export steps use private captures, local binary hashes and new output paths. Keep the GPU idle before each step and the 640 MiB guard intact. Use commit `5656f4a` for the two probe binaries. Each timing pass saves stdout, stderr and Get-FileHash JSON under `results/<prefix>-<seed>` with extensions `.csv`, `.err` and `.hash`. Store memcheck output under `results/v<version>-memcheck.log`. Use the v130 Nsight Compute procedure with each indicated profile prefix and separate profiler invocations.
+
+1. Build `value_limits` in `build/limits134`. Use the v93 selections with seeds 134 and 135, then `134 memcheck` under Compute Sanitizer and `134 profile` under Compute. Prefix `v134-tiles`. Run `python tools/tiles94.py export 134`. The diagnostic arm has a different instruction hash from v133. Preserve both binaries.
+2. With NumPy and the v98 captured score panels, run `python tools/filters135.py export` to reconstruct [filter counts](v135-filters.csv). Build `short_list` in `build/short136` and use the same panels. Run `check` normally and under memcheck, time seeds 136 and 137 and collect `profile` under Compute. Prefix `v136-short`. Run `python tools/reuse97.py export 136`.
+3. Build `spec150`, `edge_bounded` and `short_list` in `build/bound137`. Follow the v131 boundary procedure with seeds 137 and 138, memcheck `137 --boundaries` and prefix `v137-edge`. Repeat `short_list.exe check`. Export with `python tools/edges131.py 137 export` and `python tools/isa137.py export`.
+4. Run `python tools/session137.py capture`, then `python tools/session137.py export` and `python tools/sweep121.py 137 trace`. Compare [sweeps](v137-sweeps.csv) and [disjoint times](v137-timeline.csv) against the archived v131 review. Check the two selector grids and the 33 splits including the tail.
+5. Preview `./tools/paired99.ps1 -Version 137`. Use `-Step 1` through `-Step 8` once each in order. Check each exit status. The same executable uses v131 settings on both sides. Only the candidate adds `--bounded-values --prompt-filter`. Both leave `--quad-values` and `--row-aging` off. Use `python tools/trials137.py export` to save [requests](v137-trials.csv), [rounds](v137-rounds.csv), [clock samples](v137-clocks.csv) and [board estimates](v137-power.csv).
+
 ## v132 and v133 four value components
 
 [Measurements](../docs/VALUE_QUADS.md) · [Replay kernel](../src/value_quads.cuh) · [Full profile](../tools/session133.py) · [Run order](../tools/trials133.py)

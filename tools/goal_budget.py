@@ -1,4 +1,4 @@
-"""Compare v57, the v89 control and paired trials through v133 with the goal, without running inference."""
+"""Compare v57, the v89 control and paired trials through v137 with the goal, without running inference."""
 import csv
 from pathlib import Path
 from statistics import mean
@@ -142,19 +142,21 @@ def main(latest_only=False):
     development(fixed, agent, 121, "121-triple121", "triple_gate", "1", "v121 three-tile gate")
     development(fixed, agent, 131, "117-keep131", "pair_values", "0", "v117 settings in v131")
     development(fixed, agent, 131, "131-values131", "pair_values", "1", "v131 paired values")
+    development(fixed, agent, 133, "131-keep133", "quad_values", "0", "v131 settings in v133")
+    development(fixed, agent, 133, "133-quads133", "quad_values", "1", "v133 four-component values")
     latest(fixed, agent)
 
 
 def latest(fixed, agent):
     """Keep both sides tied to the same experiment and report all misses."""
     from request_pairs import summarize
-    from trials133 import PAIRS
+    from trials137 import PAIRS
     summarize(PAIRS)
-    for enabled, name in enumerate(("v131 paired values", "four-component values")):
+    for enabled, name in enumerate(("v131 paired values", "bounded values and compact selection")):
         labels = [label for label,is_agent,on in PAIRS.runs if not is_agent and on==enabled]
         assert labels==[labels[0], labels[0]+"b"] and labels[0].startswith("v")
         tag = labels[0][1:]
-        flag, = PAIRS.flags
+        flag = PAIRS.flags[0]
         development(fixed, agent, PAIRS.version, tag, flag[2:].replace("-", "_"),
                     str(enabled), f"v{PAIRS.version} {name}", detail=True)
     print("Development comparison only. Require repeatable matched gains, exact validation,"

@@ -131,6 +131,7 @@ int main(int argc, char **argv) try {
     bool tripleGate = false;
     bool promptTaps = false, laneDelta = false, foldQ6 = false, foldMixer = false, injectMixer = false;
     bool pairRoutes = false, routeWindow = false, fourChunks = false, groupDelta = false, eightHeads = false;
+    bool promptFilter = false, boundedValues = false;
     bool pairValues = false, quadValues = false;
     bool residualQ8 = false, narrowQ8 = false, foldQ8 = false;
     bool tailSkip = false, wideQ4 = false, zipQ8 = false, zipDown = false, q8Pairs = false, fusedPanel = false;
@@ -193,6 +194,14 @@ int main(int argc, char **argv) try {
         }
         if (s == "--min-free-ram-mib" && i + 1 < argc) {
             budget.hostFloor(argv[++i]);
+            continue;
+        }
+        if (s == "--bounded-values") {
+            boundedValues = true;
+            continue;
+        }
+        if (s == "--prompt-filter") {
+            promptFilter = true;
             continue;
         }
         if (s == "--quad-values") {
@@ -988,6 +997,15 @@ int main(int argc, char **argv) try {
     require(!pairValues || (fresh && fastAttention && !eightHeads && e.chunks==33),
             "paired values need fresh long-context fast attention without eight heads");
     require(!quadValues || pairValues, "four-component values require --pair-values");
+    require(!boundedValues || (pairValues && !quadValues), "bounded values require paired values alone");
+    require(!promptFilter || (fresh && scorePanel && !prefillSelect && e.stride <= 65536),
+            "prompt filter requires fresh in-stream score panels and at most 65536 keys");
+    e.boundedValues = boundedValues;
+    e.promptFilter = promptFilter;
+    if (boundedValues)
+        fprintf(stderr, "bounded_values=1\n");
+    if (promptFilter)
+        fprintf(stderr, "prompt_filter=1\n");
     e.quadValues = quadValues;
     if (quadValues)
         fprintf(stderr, "quad_values=1\n");

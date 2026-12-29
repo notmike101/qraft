@@ -23,7 +23,9 @@ __global__ void fillKV(half *data) {
 
 template <bool Eight> void split(Inputs a, int batch) {
     if constexpr (Eight)
-#ifdef QRAFT_EDGE_QUADS
+#ifdef QRAFT_EDGE_BOUNDED
+        value_quads::boundedValues<<<dim3(9,4,batch),256>>>(a.positions,a.q,a.c,a.ids,a.partial);
+#elif defined(QRAFT_EDGE_QUADS)
         value_quads::launch<0>(a.positions,a.q,a.c,a.ids,a.partial,batch);
 #elif defined(QRAFT_EDGE_PAIRS)
         value_pairs::launch<0>(a.positions,a.q,a.c,a.ids,a.partial,batch);

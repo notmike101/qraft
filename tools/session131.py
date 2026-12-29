@@ -52,16 +52,16 @@ def check():
     compare_profiles(117,131,BINARY,VERSIONS,("attendTile",33),("pairedValues",17))
 
 
-def compare_profiles(previous,version,binary,versions,control,candidate_shape):
+def compare_profiles(previous,version,binary,versions,control,candidate_shape,*,filter_rows=False):
     check_trace(version,previous,binary,fused=True,schedule=plan,batch=1536,compact_down=True,quad_gate=True)
     timeline71.check(versions,version)
     check_products(version)
     for a,b in zip(read(B/f"v{previous}-sweeps.csv"),read(B/f"v{version}-sweeps.csv"),strict=True):
         assert all(a[k]==b[k] for k in ("start_token","chunks","d2d_copies","h2d_copies","h2d_bytes","d2d_bytes"))
-        assert a["calls"]==b["calls"]
+        assert int(b["calls"])-int(a["calls"])==(10*int(a["chunks"]) if filter_rows else 0)
     for series,(name,x) in ((previous,control),(version,candidate_shape)):
         counts = read(B/f"v{series}-shapes.csv")
-        alternatives = {"attendTile","pairedValues","quadValues"}-{name}
+        alternatives = {"attendTile","pairedValues","quadValues","boundedValues"}-{name}
         assert not any(r["kernel"] in alternatives for r in counts)
         launches = [r for r in counts if r["kernel"]==name]
         assert sum(int(r["calls"]) for r in launches)==7510

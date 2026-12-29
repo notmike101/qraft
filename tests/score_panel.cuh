@@ -1,7 +1,7 @@
 #pragma once
 #include "../src/index_panel.cuh"
 #ifdef QRAFT_SHORT_LIST
-#include "short_list.cuh"
+#include "../src/short_list.cuh"
 #endif
 #include <fstream>
 

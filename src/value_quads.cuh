@@ -120,6 +120,11 @@ __global__ void quadValues(const Input *in, C q, Cache c, const int *ids, F part
     quadBody<Arm>(in,q,c,ids,partial);
 }
 
+__global__ void __launch_bounds__(256,2)
+boundedValues(const Input *in, C q, Cache c, const int *ids, F partial) {
+    quadBody<0>(in,q,c,ids,partial);
+}
+
 template<int Arm>
 void launch(const Input *in, C q, Cache c, const int *ids, F out, int batch, cudaStream_t stream=nullptr) {
     quadValues<Arm><<<dim3(9,4,batch),256,0,stream>>>(in,q,c,ids,out);

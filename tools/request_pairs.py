@@ -17,11 +17,13 @@ def follow(rows):
 
 def starts(series):
     rows = read(B/f"v{series.version}-trials.csv")
-    flag = series.flags[0][2:].replace("-","_")
+    flags = [name[2:].replace("-","_") for name in series.flags]
+    assert flags
     for label,agent,on in series.runs:
         turns = [r for r in rows if r["label"]==label]
         assert [int(t["seed"]) for t in turns]==list(range(16,20 if agent else 22))
-        assert all(t["binary_sha256"]==series.binary and int(t[flag])==on for t in turns)
+        assert all(t["binary_sha256"]==series.binary for t in turns)
+        assert all(int(t[flag])==on for t in turns for flag in flags)
         assert all(t["case"]==("agent" if agent else "fixed") for t in turns)
         first = turns[0]
         assert int(first["evaluated"])==(192574 if agent else 150000) and not int(first["cached"])
@@ -84,9 +86,11 @@ def summarize(series):
 
 
 if __name__=="__main__":
-    if not __debug__ or sys.argv[1:] not in ([],["99"],["103"],["105"],["108"],["112"],["114"],["117"],["121"],["131"],["133"]):
-        raise SystemExit("Enable assertions and optionally select 99, 103, 105, 108, 112, 114, 117, 121, 131 or 133")
-    if sys.argv[1:]==["133"]:
+    if not __debug__ or sys.argv[1:] not in ([],["99"],["103"],["105"],["108"],["112"],["114"],["117"],["121"],["131"],["133"],["137"]):
+        raise SystemExit("Enable assertions and optionally select 99, 103, 105, 108, 112, 114, 117, 121, 131, 133 or 137")
+    if sys.argv[1:]==["137"]:
+        from trials137 import PAIRS
+    elif sys.argv[1:]==["133"]:
         from trials133 import PAIRS
     elif sys.argv[1:]==["131"]:
         from trials131 import PAIRS

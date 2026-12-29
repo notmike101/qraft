@@ -47,3 +47,20 @@ Nsight Compute replayed two windows on layer 2 for Q4_K and layer 25 for Q5_K at
 | v125 Q5_K | 255 → 249 | 66.56 → 57.22% | 22.89 → 25.96% | 5.298 → 5.696 |
 
 **Decision.** Reject both for integration. The first probe increased peak live inputs in both formats. The second removed about 8% of loop instructions, but issue activity fell and achieved occupancy remained close to 16.5%. Both lost in both orders on both seeds. No full-request speedup is claimed. The experiments leave control weights, arithmetic, routes and production dispatch intact.
+
+## v138 resident warps
+
+[CUDA query](../tests/gate_residency.cu) · [Resource data](../benchmarks/v138-gate.csv) · [Reproduction](../benchmarks/README.md#v138-gate-occupancy)
+
+The [v137 review](../benchmarks/v137-shapes.csv) spent 15.345 summed seconds on 4,750 launches of the 32-route grid. The [attention split](COMPACT_ATTENTION.md#v134-register-pressure) recovered performance by controlling its register budget. Can the expert gate keep its 128 accumulators and add just one or two resident warps without spilling? Keep four rows and 32 assignments per warp. Reduce threads per block and increase the grid width proportionally. Query the resulting kernels with the CUDA occupancy API on the RTX 3090. Both 128-thread reference kernels match the production v137 instruction hashes.
+
+| Threads | Minimum blocks requested | Resident warps allowed | Registers per thread | Local bytes per thread Q4_K / Q5_K |
+| ---: | ---: | ---: | ---: | ---: |
+| 128 | 2 | 8 | 255 | 0 / 0 |
+| 128 | 3 | 12 | 168 | 368 / 400 |
+| 64 | 4 | 8 | 255 | 0 / 0 |
+| 64 | 5 | 12 | 168 | 368 / 400 |
+| 32 | 8 | 8 | 255 | 0 / 0 |
+| 32 | 9 | 12 | 168 | 368 / 400 |
+
+All three stricter bounds produced 269 local load and 246 local store instructions in Q4_K and 237 loads and 221 stores in Q5_K. The loose bounds had none. These are static SASS counts. The API gives maximum resident warps for each compiled kernel. Neither measure gives achieved occupancy, memory traffic or latency. Reject the hypothesis of a spill-free intermediate configuration for these six shapes on this build. Retain the existing grid. A further test must change the number of live values.
