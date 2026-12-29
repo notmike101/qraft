@@ -1,6 +1,9 @@
 // Equal 3,072-position strips (6,144 for the eight-chunk probe). All arms build lists, stage both tile types,
 // compute activated gate/up and write every down result at its source rank.
 #include "../src/engine.cuh"
+#ifdef DOWN_ADDRESS
+#include "down_address.cuh"
+#endif
 #ifdef LINKED_GATE
 #include "linked_gate.cuh"
 #ifdef EXPANDED_GATE
@@ -179,6 +182,12 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
     static_assert(Batch==2048);
     require(loan.used<=loan.size,"run list exceeds panel");
 #endif
+#ifdef DOWN_ADDRESS
+    static_assert(Batch==2048);
+    auto records = loan.get<int4>(down_address::limit);
+    auto recordFence = loan.get<float>(fence);
+    if (record) CHECK(cudaMemset(recordFence,255,fence*4));
+#endif
 #ifdef HOT_SIX
     int limit = layout==2 ? 4 : 15;
     auto pick = loan.get<prepared_six::Selection>(1);
@@ -339,6 +348,13 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
         else
             eight_window::down<D>(nullptr,list,index,a.down,act,base);
 #elif defined(EIGHT_WINDOW)
+#ifdef DOWN_ADDRESS
+        if (layout==1)
+            down_address::apply<D>(list,index,reinterpret_cast<unsigned *>(records),a.down,act,base);
+        else if (layout==2)
+            down_address::apply<D>(list,index,records,a.down,act,base);
+        else
+#endif
 #ifdef QUAD_DOWN
         static_assert(big && D==Q6K);
         if (layout)
@@ -391,6 +407,9 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
         if (record) {
             CHECK(cudaMemcpy(record+p*rankSize,base,Batch*rankSize*sizeof(float),cudaMemcpyDeviceToHost));
             checkGuard(base+Batch*rankSize);
+#ifdef DOWN_ADDRESS
+            checkGuard(recordFence);
+#endif
 #ifdef HOT_SIX
             checkGuard(guard);
 #endif
@@ -505,7 +524,7 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
             if (parts==10) strip<2560,T,D>(a,nullptr,0,1);
             else strip<2048,T,D>(a,nullptr,0,1);
         };
-#elif defined(LINKED_GATE) || defined(SHARED_STRIP)
+#elif defined(LINKED_GATE) || defined(SHARED_STRIP) || defined(DOWN_ADDRESS)
         constexpr int count = 3;
         constexpr int order[] = {0,1,2};
         strip<2048,T,D>(a,ref.data(),start,0);
@@ -636,14 +655,14 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
         }
         // Each observation covers a whole strip. Include clear, list
         // construction, down, tail staging and host launch overhead.
-#if defined(BALANCED_GATE) || defined(QUAD_DOWN) || defined(LINKED_GATE) || defined(SHARED_STRIP)
+#if defined(BALANCED_GATE) || defined(QUAD_DOWN) || defined(LINKED_GATE) || defined(SHARED_STRIP) || defined(DOWN_ADDRESS)
         constexpr int passes = 12;
 #else
         constexpr int passes = 10;
 #endif
         for (int pass=-1;pass<passes;pass++) {
             for (int j=0;j<count;j++) {
-#if defined(LINKED_GATE) || defined(SHARED_STRIP)
+#if defined(LINKED_GATE) || defined(SHARED_STRIP) || defined(DOWN_ADDRESS)
                 int cycle = (pass+seed)%6;
                 int parts = (cycle/2+(cycle%2 ? 2-j : j))%3;
 #elif defined(QUAD_DOWN)

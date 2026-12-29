@@ -10,7 +10,9 @@ Finish active experiments first. Use Nsight Systems and Compute to prioritize ex
 
 ## Resume here
 
-**Next action on restart.** Price the 16-route expert down grid by quantization format and layer in the v147 and v192 traces. It took 14.304 summed seconds across 3,572 grouped windows in [v147](../benchmarks/v147-stages.csv). Check exposed time, address calculations and data reuse before testing a new layout. Keep the current route schedule and FP32 ordering. Avoid repeating [v86](FORMAT_DOWN.md) or widening the grid blindly. Require balanced complete routed timings and bitwise parity before integration.
+**Next action on restart.** Implement the [v197 input permutation](DOWN_ADDRESS.md#v197-gate-input-permutation) in the isolated eight-chunk gate replay. Read `tools/fold_gate197.py` first. Compare one and two folded XOR stages in the 16- and 32-route grids with the original 19 kernels. Keep singles, tails, the gate output layout and down products unchanged. Verify exact ranked FP32 output, staging overhead, Compute counters, both seeds and both launch orders before any integration.
+
+[v194–195](DOWN_ADDRESS.md#unprofiled-comparisons) finished both traces and both seeds. Preparing route addresses failed, including 80 losses for the compact representation. [v196](DOWN_ADDRESS.md#v196-expert-transfer-overlap) measured about 1.06 s of cold-branch delay on the three tool inputs and 1.21 s on multi-position verification. Keep eviction tests separate. Retain v147 as the control and v57 qualified. No release.
 
 All eight [v192 trials](../benchmarks/v192-trials.csv) are complete. Keep v147 as development control and v57 qualified. Review prefill regressed by 1.025 s in reverse order and neither workload improved pooled generation. No release. The [v193 audit](PREFILL_REUSE.md#v193-compiler-exposure) found only one affected kernel active during the sweeps. Keep the split build and use fresh labels for new experiments.
 

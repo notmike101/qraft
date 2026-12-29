@@ -2134,6 +2134,33 @@ ncu --import "$base.ncu-rep" --page raw --csv --print-units base > "$base-raw.cs
 
 After the private runs, export Q8 samples with `python tools/reuse97.py export 177` and `python tools/reuse97.py export 178`. Use `python tools/trace177.py export` to align all 156 launches by signature, grid and block and to calculate the incremental changes relative to signed conversion.
 
+## v194 and v195 routed down addressing
+
+[Findings](../docs/DOWN_ADDRESS.md) · [Paired Systems windows](v194-down.csv) · [GPU instructions](v195-instructions.csv) · [Nsight Compute](v195-compute.csv) · [Raw strip times](v195-strip.csv) · [Matched comparisons](v195-summary.csv)
+
+The [v197 gate permutation](../docs/DOWN_ADDRESS.md#v197-gate-input-permutation) is a host-side arithmetic check. The [v196 expert branch timing](v196-joins.csv) uses the same two Systems exports and no additional model run. Check the published results without the model or a GPU.
+
+```powershell
+python tools/exposure194.py
+python tools/address195.py
+python tools/joins196.py
+python tests/down_timeline.py
+python tools/fold_gate197.py
+```
+
+To regenerate the Systems tables, use `export` on `exposure194.py` and `joins196.py` with the private v147 and v192 review databases under `profiles/`. Keep the original files. Each v194 row represents one grouped layer window. The v196 table groups multi-position expert work by trace, phase, turn, width and layer. Times in ns are sums. The positive tail is the later branch's completion time minus the earlier completion time. A negative difference contributes to the other branch's tail.
+
+The separate v195 executable needs the original GGUF shards, the route file matching [v147](v147-checks.csv), a VS x64 build environment, CUDA 13.3 and an idle GPU. Use fresh labels for each run. Compare the new binary hash and all 19 reference kernels before timing. Archive every command, executable hash and stderr log. Do not overwrite the archived runs.
+
+```powershell
+cmake -S . -B build/address195 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/address195 --target down_address
+$exe = 'build/address195/down_address.exe'
+Get-FileHash $exe
+```
+
+Use `compute-sanitizer --tool memcheck --error-exitcode 9 $exe 195 5` and repeat with the last argument set to 4. Those arguments select layers 25 and 2 at position 130816. Run the same two cases separately under Nsight Compute with `--profile-from-start off --clock-control none` and the metrics from `tools/order92.py`. Export each report as raw CSV in base units. The control projects at index 9. Both alternatives prepare at index 9 and project at index 10. Run `& $exe 195` and `& $exe 196` separately without a profiler, checking the first output before starting the second. Both processes require at least 23,000 MiB of free VRAM before model setup. The private file names, executable fingerprint and export checks are in [address195.py](../tools/address195.py). Use `python tools/address195.py export` only with the corresponding full set of logs.
+
 ## v192 combined prefill
 
 [Implementation and decision](../docs/PREFILL_REUSE.md) · [Compiler comparison](v192-compile.csv) · [Instruction fingerprints](v192-instructions.csv) · [Fallback use](v192-fallback.csv) · [Draw audit](v192-audit.csv) · [Checksums](v192-checks.csv) · [Profile turns](v192-profile-turns.csv) · [Dispatch counts](v192-shapes.csv) · [Sweep intervals](v192-sweeps.csv) · [Critical path](v192-timeline.csv) · [Regions](v192-impact.csv) · [Products](v192-products.csv) · [Period samples](v192-periods.csv) · [Rounds](v192-targets.csv) · [Verification](v192-verification.csv)
