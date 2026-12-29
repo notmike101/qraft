@@ -14,6 +14,8 @@ On the measured system, v57 streamed **316.32 visible tokens/s** on a fixed 150,
 
 ### Next performance goal
 
+[Ten-chunk expert windows](docs/TEN_CHUNKS.md) reduced median routed-strip time by **1.68%** across 80 comparisons. [Wider Q6_K down kernels](docs/EIGHT_CHUNKS.md#v151-testing-a-wider-q6_k-down-projection) lost time. The ten-chunk test is a standalone probe. The latest measured full requests are still v149.
+
 [V149 signed Q8 on eight chunks](docs/SIGNED_PROMPT.md#v149-matched-requests) averaged **116.92 s at 150K** and **152.87 s at 192,574**. Both launch orders improved prefill, TTFT and process time. Fixed generation reached **317.01 tok/s** pooled, but the slowest reply measured **299.994**. Review reached **193.41** and follow-ups **149.59**. Keep v147 for development and v57 qualified. [V150](docs/AGENT_ROUNDS.md#v150-what-can-width-selection-save) found that better width decisions alone appear insufficient at current verification costs. Run `python tools/goal_budget.py --restart` for the next test and the latest matched results.
 
 [V148 compact attention with eight chunks](docs/COMPACT_ATTENTION.md#v148-matched-requests) averaged **116.30 s at 150K** and **152.62 s at 192,574**. It improved fixed prefill in both orders. Review prefill improved by 4.26 s in one order and regressed by 0.41 s in the other. Keep v147 as the experimental control. Generation reached **316.94 tok/s** fixed, **193.53** on review and **149.82** on follow-ups.

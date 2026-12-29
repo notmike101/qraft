@@ -31,33 +31,34 @@ def samples():
         yield from read(base.with_suffix(".csv"))
 
 
-def summary(rows):
+def summary(rows,*,seeds=SEEDS,starts=STARTS,arms=(6,8),positions=6144,fields=("six_ms","eight_ms")):
     data = iter(rows)
-    for seed in SEEDS:
+    old,new = arms
+    for seed in seeds:
         for layer in LAYERS:
             gate,down = (4 if layer<24 else 5),(5 if layer<16 else 6)
-            for start in STARTS:
+            for start in starts:
                 values = defaultdict(list)
                 for p in range(10) if start>=0 else [-1]:
-                    order = (8,6) if p>=0 and (p+seed)%2 else (6,8)
+                    order = arms[::-1] if p>=0 and (p+seed)%2 else arms
                     for i,parts in enumerate(order):
                         r = next(data)
                         assert [int(r[k]) for k in ("seed","layer","gate","down","start","exact",
                                                     "pass","arm","order")]==[
-                            seed,layer,gate,down,start,6144*8*2048,p,parts,i if p>=0 else parts]
+                            seed,layer,gate,down,start,positions*8*2048,p,parts,i if p>=0 else parts]
                         t = float(r["strip_ms"])
                         assert (t>0 if p>=0 else t==0)
                         if p>=0:
                             values[parts,order[0]].append(t)
                 if start<0:
                     continue
-                for first in (6,8,0):
+                for first in (*arms,0):
                     def times(arm):
-                        return values[arm,first] if first else values[arm,6]+values[arm,8]
-                    assert len(times(6))==len(times(8))==(5 if first else 10)
-                    a,b = median(times(6)),median(times(8))
+                        return values[arm,first] if first else values[arm,old]+values[arm,new]
+                    assert len(times(old))==len(times(new))==(5 if first else 10)
+                    a,b = median(times(old)),median(times(new))
                     yield dict(seed=seed,layer=layer,gate=gate,down=down,start=start,first=first,
-                               six_ms=a,eight_ms=b,change_pct=100*(b/a-1))
+                               **{fields[0]:a,fields[1]:b},change_pct=100*(b/a-1))
     assert next(data,None) is None
 
 

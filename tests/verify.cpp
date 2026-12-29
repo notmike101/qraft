@@ -131,12 +131,72 @@ static void checkCacheSweep() {
         throw std::runtime_error("expected three sweeps");
 }
 
+static void checkExpertWindows() {
+    for (int n = 1; n <= 312; ++n) {
+        int tens = 0, singles = 0;
+        for (int left = n; left;) {
+            int parts = nextExpertWindow(left);
+            if ((parts != 1 && parts != 8 && parts != 10) || parts > left)
+                throw std::runtime_error("invalid expert window size");
+            tens += parts == 10;
+            singles += parts == 1;
+            left -= parts;
+        }
+        for (int a = 0; a*10 <= n; ++a)
+            for (int b = 0; a*10 + b*8 <= n; ++b) {
+                int tail = n - a*10 - b*8;
+                if (tail < singles || (tail == singles && a > tens))
+                    throw std::runtime_error("nonminimal singleton schedule");
+            }
+    }
+}
+
+static void checkWindowSweep() {
+    constexpr int bytes = 2308;
+    for (int stop = 0; stop < 40; ++stop)
+        for (int space = 1; space <= 1024; ++space)
+            for (int reserve : {0, 32, 64}) {
+                if (space <= reserve) continue;
+                int cap = 262144, pos = cap - space * 256, available = space - reserve;
+                auto normal = cacheSweep(pos, cap, 256, stop, 80, std::min(available, 312), true);
+                auto allocation = windowSweep(pos, cap, 256, stop, 80, available, bytes);
+                int planes = allocation.inputPlanes;
+                auto plan = allocation.plan;
+                if ((planes != 19 && planes != 22) || plan.permanent + planes != 102 ||
+                    plan.count < normal.count || plan.count > available || plan.count*bytes > planes*32768 ||
+                    (planes == 19 && (plan.count != available || plan.count <= normal.count)))
+                    throw std::runtime_error("ten-chunk parked input budget");
+                int next[10] = {};
+                for (int j = 0; j < plan.borrowed(); ++j) {
+                    int l = plan.layer(j), row = plan.startRow(j, pos, 256);
+                    if (l < 0 || l >= 10 || 4*l+3 < stop || row < pos+(j+1)*256 ||
+                        row < next[l] || row+4096 > cap)
+                        throw std::runtime_error("ten-chunk sweep live row overlap");
+                    next[l] = row + 4096;
+                }
+            }
+    auto check = [bytes](int cap, int left, int stop, std::vector<int> counts, int finalPlanes) {
+        int pos = 0;
+        for (int n : counts) {
+            auto w = windowSweep(pos, cap, 256, stop, 80, left, bytes);
+            if (w.plan.count != n || w.inputPlanes != (left == n ? finalPlanes : 22))
+                throw std::runtime_error("unexpected parked input range");
+            pos += n*256;
+            left -= n;
+        }
+        if (left) throw std::runtime_error("missing sweep chunks");
+    };
+    check(150512, 585, 11, {312, 208, 65}, 22);
+    check(200960, 751, 14, {312, 283, 156}, 22);
+    check(262144, 991, 17, {312, 312, 224, 143}, 19);
+}
+
 static void checkDrainSweep() {
     // Exercise each possible late KV split and every amount of space
     // through 262K. The final stage reads the window before writing KV.
     // Check row-level safety even for the stricter one-by-one ordering.
     for (int stop = 0; stop <= 39; ++stop)
-        for (int base : {63, 83, 85, 107})
+        for (int base : {63, 80, 83, 85, 107})
             for (int remaining = 0; remaining <= 1024; ++remaining) {
                 int cap = 262144, pos = cap - remaining * 256;
                 int limit = std::min(312, remaining);
@@ -171,12 +231,21 @@ static void checkDrainSweep() {
     // parked verifier inputs and journal leave 83 permanent planes.
     check(150512, 585, 11, 83, {312, 211, 62});
     check(200960, 751, 14, 83, {312, 286, 153});
+    // The ten-chunk proposal reserves 90 MiB, leaving 80 planes.
+    check(150512, 585, 11, 80, {312, 208, 65});
+    check(200960, 751, 14, 80, {312, 283, 156});
     // Historical transfer-task capacities and a completely full arena
     // with an 8192-position continuation reserve. These are host planner
     // cases at 16 offloaded layers, not inference on the held-out tasks.
     for (int prefix : {251669, 248830, 251633, 253952}) {
         int cap = (prefix + 8192 + 255) / 256 * 256;
         int chunks = (prefillPlan(prefix, 256, true).sweepInput - 1) / 256;
+        if (prefix == 248830)
+            check(cap, chunks, 17, 80, {312, 312, 218, 129});
+        else if (prefix == 253952)
+            check(cap, chunks, 17, 80, {312, 312, 224, 140, 3});
+        else
+            check(cap, chunks, 17, 80, {312, 312, 224, 134});
         if (prefix == 248830)
             check(cap, chunks, 17, 83, {312, 312, 221, 126});
         else if (prefix == 253952)
@@ -203,6 +272,8 @@ int main() {
     checkCodeRows();
     checkPrefillPlan();
     checkCacheSweep();
+    checkExpertWindows();
+    checkWindowSweep();
     checkDrainSweep();
     auto test = [](std::vector<int> actual, int remaining, int accepted, bool eos, std::vector<int> expected) {
         int draws = 0;

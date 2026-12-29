@@ -13,6 +13,21 @@ constexpr PrefillPlan prefillPlan(int remaining, int chunk, bool packed) {
             remaining <= chunk ? remaining : (split && remaining < 2 * chunk ? chunk / 2 : chunk)};
 }
 
+// Experimental expert windows. Use only two multi-chunk graph sizes.
+// Minimize singleton chunks, then maximize tens. Four more tens equal
+// five eights, so examining four consecutive candidates is sufficient.
+constexpr int nextExpertWindow(int remaining) {
+    int best = 1, singles = remaining;
+    for (int tens = remaining / 10; tens >= 0 && tens > remaining / 10 - 4; --tens) {
+        int left = remaining - 10 * tens;
+        if (left % 8 < singles) {
+            singles = left % 8;
+            best = tens ? 10 : 8;
+        }
+    }
+    return best;
+}
+
 // A residual plane holds one 256-token chunk of 8,192 floats. One
 // attention cache row holds 1,024 halves, so a plane spans 16 chunks.
 // Late attention layers run only while the last sweep stage drains the
@@ -46,4 +61,26 @@ constexpr SweepPlan cacheSweep(int pos, int cap, int chunk, int stop, int perman
         --plan.count;
     }
     return plan;
+}
+
+// Experimental ten-chunk budget. The normal 22-plane input staging
+// range can lend its last three planes to residuals if this finishes
+// the entire remaining sweep. The caller must use inputPlanes for
+// both the input bound and the offset of the first parked residual.
+struct WindowSweep {
+    SweepPlan plan;
+    int inputPlanes;
+};
+
+constexpr WindowSweep windowSweep(int pos, int cap, int chunk, int stop, int permanent, int remaining,
+                                  int inputBytes) {
+    constexpr int rowBytes = 8192 * sizeof(float);
+    int large = 22 * rowBytes / inputBytes;
+    auto usual = cacheSweep(pos, cap, chunk, stop, permanent, remaining < large ? remaining : large, true);
+    if (usual.count < remaining && remaining <= 19 * rowBytes / inputBytes) {
+        auto tail = cacheSweep(pos, cap, chunk, stop, permanent + 3, remaining, true);
+        if (tail.count == remaining)
+            return {tail, 19};
+    }
+    return {usual, 22};
 }

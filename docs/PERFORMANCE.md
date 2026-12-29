@@ -2,6 +2,8 @@
 
 [Recorded rates](../README.md#benchmarks) · [Protocol and raw data](../benchmarks/README.md) · [Architecture](ARCHITECTURE.md) · [Paired warp test](PAIRED_WARPS.md)
 
+[v151](EIGHT_CHUNKS.md#v151-testing-a-wider-q6_k-down-projection) increased median routed-strip time by 2.988% and 0.975% when widening Q6_K down to 32 routes with two or four output rows. [v152–153](TEN_CHUNKS.md) retained the original arithmetic and increased the window to 2,560 positions. Ten chunks won all 80 strip comparisons, saving 1.677% on median. Full-request validation is pending. Keep v147 as the experimental control.
+
 [v149](SIGNED_PROMPT.md#v149-matched-requests) saved 0.313 s fixed and 2.070 s review prefill on average versus the same binary running v147 settings. Review process savings ranged from 0.171 to 3.580 s. Both arms missed the individual fixed threshold on seed 17. Review streaming was 193.408 tok/s and follow-ups 149.592 for signed conversion. [v150](AGENT_ROUNDS.md#v150-what-can-width-selection-save) estimates 16.867–16.901 s of review verification with hindsight against a 15.037 s streaming budget. Keep the existing scheduler and v147 comparison path.
 
 [v148](COMPACT_ATTENTION.md#v148-matched-requests) measured the compact attention pair on v147. The changed intervals saved 1.392 s but full profiled sweeps grew 1.994 s. The independent review pairs saved 4.183 s then lost 0.227 s through process exit. Keep the v147 control. All 12 fixed v148 replies cleared 300 tok/s, with 316.937 pooled and 301.763 minimum.

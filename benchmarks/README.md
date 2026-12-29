@@ -147,6 +147,30 @@ The [v43 router and expert study](../docs/EXPERT_PANELS.md) includes [timings by
 The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v42-index.csv), [Nsight counters](v42-counters.txt), [saved-prefix results](v42-saved.txt), [verification widths](v42-widths.csv), [prefill segments](v42-prefill.csv), [round costs](v42-cost.txt) and [hardware samples](v42-host.txt). Use `python tools/check42.py` and `python tools/check42.py timing` to inspect both the isolated and integrated results without a GPU.
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
+## v151 through v153 routed product experiments
+
+[Wider Q6_K down](../docs/EIGHT_CHUNKS.md#v151-testing-a-wider-q6_k-down-projection) · [Ten chunks](../docs/TEN_CHUNKS.md) · [Full reproduction context](#v145-and-v146-larger-expert-windows)
+
+Run the following checks from the repository root with Python assertions enabled. These commands use published aggregates and do not launch inference.
+
+```powershell
+python tools/route147.py
+python tools/strip151.py
+python tools/window152.py
+python tools/strip153.py
+```
+
+To reproduce the probes, configure a clean Release build for SM 86. Build the `quad_down`, `ten_window` and `verify` targets. Run the host planner test with `ctest --test-dir build -R '^verify$' --output-on-failure`. The GPU probes need the local weights and the private `results/v64-route.bin` matching [v147](v147-checks.csv). The v152 export reads the identical route record from `profiles/v143-session.bin`. Keep the 23,000 MiB initial headroom check. Use an idle GPU and unique paths for all new recordings.
+
+| Version | Original probe | Seeds | Memcheck and profile arguments | Capture layers |
+| --- | --- | --- | --- | --- |
+| 151 | `build/quad151/quad_down.exe` | 151, 152 | `151 4`, `151 5` | 16, 25 |
+| 153 | `build/ten153/ten_window.exe` | 153, 154 | `153 4`, `153 5` | 2, 25 |
+
+Use the [v146 recording protocol](#v145-and-v146-larger-expert-windows) with the corresponding version, paths and arguments from this table. Run Compute Sanitizer memcheck first. Run each timing seed in its own process with no profiler. Then run Nsight Compute on both captures with the original metrics, default protections and no clock changes. Preserve the executable hash, original arguments, unfiltered events, stderr, reports and raw counter CSV files. The `export` argument to each script requires the original files and paths. Both CUDA scripts check binary fingerprints against the recorded version. Use new labels and hashes for a fresh build. Never substitute these timing events for request benchmarks.
+
+[Q6_K events](v151-strip.csv) · [Q6_K counters](v151-compute.csv) · [Route counts](v152-groups.csv) · [Model](v152-cost.csv) · [Eight versus ten events](v153-strip.csv) · [Eight versus ten counters](v153-compute.csv)
+
 ## v150 offline width costs
 
 [Method](../docs/AGENT_ROUNDS.md#v150-what-can-width-selection-save) · [Turn aggregates](v150-frontier.csv) · [Width prices](v149-rounds.csv)

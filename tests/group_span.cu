@@ -26,17 +26,36 @@
 #endif
 
 #ifdef EIGHT_WINDOW
+#ifdef TEN_WINDOW
+namespace ten_window {
+using G = RouteGroups<2560>;
+#include "../src/window_products.inl"
+}
+#endif
+#ifdef QUAD_DOWN
+#include "quad_down.cuh"
+#endif
 #include <type_traits>
 #endif
 
 namespace {
 constexpr int length = 192574;
 #ifdef EIGHT_WINDOW
+#ifdef TEN_WINDOW
+constexpr int positions = 10240;
+#else
 constexpr int positions = 6144;
+#endif
 // The small context has the smaller score buffer. Reserve a separate
 // region for the dead scratch.normalized through scratch.coeff slots.
 constexpr int panelBytes = 256*(16*33*258+150512/4)*sizeof(float);
+#ifdef TEN_WINDOW
+// Use through up and the low part of act. Reserve the top 2600
+// columns of act for the mixer, with the token records in sweep space.
+constexpr int actBytes = 256*(39116+8192-2600)*sizeof(float);
+#else
 constexpr int actBytes = 256*39116*sizeof(float);
+#endif
 constexpr int bank = panelBytes+256+actBytes;
 #else
 constexpr int positions = 3072;
@@ -64,7 +83,7 @@ template<int Batch, int T, int D>
 void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_unused]] int layout = 0, [[maybe_unused]] int window = -1) {
     using List = RouteGroups<Batch>;
     using Schedule = fusion_window::PanelSchedule<List>;
-    static_assert((Batch==1024 || Batch==1536 || Batch==2048) && positions%Batch==0);
+    static_assert((Batch==1024 || Batch==1536 || Batch==2048 || Batch==2560) && positions%Batch==0);
     constexpr bool delayed = Batch>=1536;
     constexpr int inputSize = delayed ? List::longRows*2048*4 : Batch*20480;
     constexpr int activation = (List::longRows+256)*512*4;
@@ -76,7 +95,7 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
     loan.data = a.scratch;
     loan.size = bank;
 #ifdef EIGHT_WINDOW
-    constexpr bool big = Batch==2048;
+    constexpr bool big = Batch>=2048;
     loan.size = big ? panelBytes : 256*16*33*258*sizeof(float);
     F base = loan.get<float>(inputSize);
     static_assert(activation*sizeof(float)<=actBytes);
@@ -88,7 +107,11 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
     auto list = loan.get<List>(1);
 #ifdef QUAD_ROUTES
 #ifdef EIGHT_WINDOW
+#ifdef TEN_WINDOW
+    using Wide = std::conditional_t<Batch==2560,ten_window::Schedule,eight_window::Schedule>;
+#else
     using Wide = std::conditional_t<big,eight_window::Schedule,quad_routes::Schedule>;
+#endif
     auto wide = loan.get<Wide>(1);
 #elif defined(TRIPLE_GATE)
     auto combined = loan.get<triple_gate::Schedule>(1);
@@ -102,12 +125,17 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
 #endif
     // Account for the engine's router output, coefficients, choices and
     // shared gate scalar. Timing uses frozen choices outside the loan.
-    loan.get<float>(Batch*256);
+    // Ten chunks reuse the panel after routing. No live logits are
+    // required by this strip, which starts with the recorded choices.
+    if constexpr (Batch!=2560)
+        loan.get<float>(Batch*256);
     loan.get<float>(Batch*8);
     loan.get<int>(Batch*8);
     loan.get<float>(Batch);
 #ifdef EIGHT_WINDOW
-    if constexpr (big)
+    if constexpr (Batch==2560)
+        require(loan.used==176900608,"ten-chunk panel sizing");
+    else if constexpr (big)
         require(loan.used==144877056,"eight-chunk panel sizing");
     else
 #endif
@@ -131,6 +159,12 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
         CHECK(cudaMemsetAsync(list->count,0,sizeof(list->count)));
         distribute<<<Batch*8/256,256>>>(list,a.ids+p*8,Batch*8);
         scheduleTails<<<1,256>>>(list);
+#ifdef TEN_WINDOW
+        if constexpr (Batch==2560)
+            ten_window::group<<<1,32>>>(list,wide);
+        else
+            eight_window::group<<<1,32>>>(list,wide);
+#else
 #ifdef QUAD_ROUTES
 #ifdef TRIPLE_GATE
         if (layout)
@@ -147,8 +181,14 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
         else
 #endif
             fusion_window::compact<<<1,32>>>(list,index);
+#endif
         stageGateWindow(nullptr,list,input,base,!delayed);
-#ifdef EIGHT_WINDOW
+#ifdef TEN_WINDOW
+        if constexpr (Batch==2560)
+            ten_window::gate<T>(nullptr,list,wide,a.gate,a.up,input,base,act);
+        else
+            eight_window::gate<T>(nullptr,list,wide,a.gate,a.up,input,base,act);
+#elif defined(EIGHT_WINDOW)
         if constexpr (big)
             eight_window::gate<T>(nullptr,list,wide,a.gate,a.up,input,base,act);
         else
@@ -212,7 +252,18 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
             }
 #endif
         }
-#ifdef EIGHT_WINDOW
+#ifdef TEN_WINDOW
+        if constexpr (Batch==2560)
+            ten_window::down<D>(nullptr,list,index,a.down,act,base);
+        else
+            eight_window::down<D>(nullptr,list,index,a.down,act,base);
+#elif defined(EIGHT_WINDOW)
+#ifdef QUAD_DOWN
+        static_assert(big && D==Q6K);
+        if (layout)
+            quad_down::apply(layout,list,wide,a.down,act,base);
+        else
+#endif
         if constexpr (big)
             eight_window::down<D>(nullptr,list,index,a.down,act,base);
         else
@@ -295,7 +346,10 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
     cudaEvent_t begin, end;
     CHECK(cudaEventCreate(&begin));
     CHECK(cudaEventCreate(&end));
-#ifdef EIGHT_WINDOW
+#ifdef TEN_WINDOW
+    constexpr int starts[] = {0,67584,130816,172032,181248,-1,-2,-3,-4,-5,-6};
+    constexpr int skew = 2560;
+#elif defined(EIGHT_WINDOW)
     constexpr int starts[] = {0,67584,130816,172032,186368,-1,-2,-3,-4,-5,-6};
     constexpr int skew = 2048;
 #else
@@ -335,7 +389,28 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
         }
         CHECK(cudaMemcpy(ids,routes.data(),routes.size()*sizeof(int),cudaMemcpyHostToDevice));
         CHECK(cudaMemcpy(x,input.data(),input.size()*sizeof(float),cudaMemcpyHostToDevice));
-#ifdef EIGHT_WINDOW
+#ifdef TEN_WINDOW
+        constexpr int count = 2;
+        constexpr int order[] = {8,10};
+        strip<2048,T,D>(a,ref.data(),0,1);
+        strip<2560,T,D>(a,test.data(),start,1);
+        for (float v : ref) if (!std::isfinite(v)) throw std::runtime_error("missing reference rank");
+        require(!memcmp(ref.data(),test.data(),ref.size()*4),"ten-chunk result mismatch");
+        auto run = [&](int parts) {
+            if (parts==10) strip<2560,T,D>(a,nullptr,0,1);
+            else strip<2048,T,D>(a,nullptr,0,1);
+        };
+#elif defined(QUAD_DOWN)
+        constexpr int count = 3;
+        constexpr int order[] = {0,2,4};
+        strip<2048,T,D>(a,ref.data(),start,0);
+        for (float v : ref) if (!std::isfinite(v)) throw std::runtime_error("missing reference rank");
+        for (int rows : {2,4}) {
+            strip<2048,T,D>(a,test.data(),start,rows);
+            require(!memcmp(ref.data(),test.data(),ref.size()*4),"wide Q6 down result mismatch");
+        }
+        auto run = [&](int rows) { strip<2048,T,D>(a,nullptr,0,rows); };
+#elif defined(EIGHT_WINDOW)
         constexpr int count = 2;
         constexpr int order[] = {6,8};
         strip<1536,T,D>(a,ref.data(),0,1);
@@ -443,14 +518,16 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
         }
         // Each observation covers a whole strip. Include clear, list
         // construction, down, tail staging and host launch overhead.
-#ifdef BALANCED_GATE
+#if defined(BALANCED_GATE) || defined(QUAD_DOWN)
         constexpr int passes = 12;
 #else
         constexpr int passes = 10;
 #endif
         for (int pass=-1;pass<passes;pass++) {
             for (int j=0;j<count;j++) {
-#ifdef BALANCED_GATE
+#ifdef QUAD_DOWN
+                int parts = quad_down::choose(pass,j,seed);
+#elif defined(BALANCED_GATE)
                 int parts = stage_quads::choose(pass,j,seed);
                 before = clocks.sm();
 #else
@@ -497,6 +574,14 @@ int main(int argc, char **argv) try {
 #else
     puts("seed,layer,gate,down,start,exact,pass,parts,order,strip_ms");
 #endif
+#ifdef QUAD_DOWN
+    for (int l : {16,23,24,25,32,39}) {
+        if (bits && l!=(bits==4?16:25)) continue;
+        require(model.a.tensors.at("blk."+std::to_string(l)+".ffn_down_exps.weight").type==Q6K,"expected Q6_K");
+        if (l<24) measure<Q4K,Q6K>(model,trace,l,seed,bits!=0);
+        else measure<Q5K,Q6K>(model,trace,l,seed,bits!=0);
+    }
+#else
     for (int l : {2,7,16,23,24,25,32,39}) {
         if (bits && l!=(bits==4?2:25)) continue;
         auto down = model.a.tensors.at("blk."+std::to_string(l)+".ffn_down_exps.weight").type;
@@ -505,6 +590,7 @@ int main(int argc, char **argv) try {
         else if (down==Q5K) measure<Q5K,Q5K>(model,trace,l,seed,bits!=0);
         else measure<Q5K,Q6K>(model,trace,l,seed,bits!=0);
     }
+#endif
 } catch(const std::exception &e) {
     fprintf(stderr,"%s\n",e.what());
     return 1;

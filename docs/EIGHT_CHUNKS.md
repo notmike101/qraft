@@ -162,3 +162,39 @@ The 40 replies across all starts matched the reference IDs, bytes, seeds, stops 
 Use **v147 eight chunks as the next opt-in prefill control**. It improved prefill, cold TTFT and process time in all four comparisons and cleared the fixed throughput gates. Seed 17 was the slowest fixed reply at 300.906 tok/s. Keep v131 as the smaller fallback for comparisons and v57 as the qualified reference. The previous v143 combination had lower absolute prefill means in a separate session and missed the fixed minimum. No same-session comparison ranks v143 against v147.
 
 The new [planner checks](../tests/verify.cpp) cover the 83-plane budget at all layer splits and historical transfer-task capacities through 262,144 positions. They cannot show actual VRAM headroom or output correctness at those sizes. Require fresh transfer and unseen coding tests before promotion. Continue at the [working objective](PERFORMANCE_GOAL.md#resume-here).
+
+## v151 testing a wider Q6_K down projection
+
+[CUDA probe](../tests/quad_down.cuh) · [Reproduction](../benchmarks/README.md#v151-through-v153-routed-product-experiments) · [Unprofiled events](../benchmarks/v151-strip.csv) · [Pair medians](../benchmarks/v151-summary.csv) · [Nsight Compute](../benchmarks/v151-compute.csv)
+
+### Hypothesis and controls
+
+The [six-chunk experiment](QUAD_ROUTES.md) had already found losses for two output rows and mixed results for four. In v147, the gate grouped 89.35% of eligible Q6_K down pairs into quads. The [route check](../tools/route147.py) counted 954,891 quads and 227,683 residual pairs across 2,232 eight-chunk windows. Their width-16 down kernels took 9.867 summed seconds in the review. Does higher coverage pay for a separate residual dispatch?
+
+Use the gate schedule without rebuilding it. Consume the first of each two consecutive pair indices once at width 32. Compare two output rows to keep 64 accumulators per lane and four rows to avoid doubling activation loads. Both alternatives use the original 16-route arithmetic for residual pairs, then the unchanged single and short kernels. All 517 shared [instruction fingerprints](../benchmarks/v151-instructions.csv) matched the v147 engine.
+
+Each process checked six layers with Q4_K or Q5_K gates, five frozen review offsets and six constructed distributions. The checks included all 100,663,296 ranked FP32 words per 6,144-position strip and boundary fences. Inputs were synthetic, with actual weights and recorded routes on the five timed cases. The CPU list check covers occupancies from zero through 2,048. Compute Sanitizer reported zero errors at offset 130,816 on layers 16 and 25.
+
+Each timing covers three strips per event including grouping, staging, both gate products, activation, down and scatter. Across twelve passes per case the three layouts took every permutation twice. Use per-case medians and keep both seeds and orders. Positive changes mean slower execution.
+
+| 32-route down | Faster | Median change | Seed 151 / 152 | Control / candidate first | Min to max |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Two rows | 0/60 | +2.988% | +3.029 / +2.934% | +3.202 / +2.703% | +2.347 to +10.123% |
+| Four rows | 5/60 | +0.975% | +0.950 / +0.984% | +1.013 / +0.946% | −0.528 to +8.237% |
+
+### Why fewer instructions lost
+
+Nsight Compute captured 228 launches. The first four numeric columns below sum the down grids, including the residuals, over three windows. Registers are per thread. Occupancy and issue activity are medians for the main down grid. Global load sectors measure requests at the load unit. Physical DRAM bytes include the effect of caching.
+
+| Layer and layout | Down ms | Warp instructions, billions | Global load sectors, billions | DRAM read GB | Registers | Occupancy | Issue active |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 control | 11.497 | 4.982 | 1.768 | 1.362 | 166 | 24.07% | 75.32% |
+| 16 two rows | 12.714 | 4.741 | 3.070 | 1.368 | 168 | 24.33% | 62.11% |
+| 16 four rows | 11.803 | 4.599 | 1.718 | 1.372 | 254 | 16.41% | 63.91% |
+| 25 control | 11.525 | 4.987 | 1.768 | 1.401 | 166 | 24.07% | 75.35% |
+| 25 two rows | 12.737 | 4.748 | 3.059 | 1.430 | 168 | 24.33% | 62.17% |
+| 25 four rows | 11.804 | 4.607 | 1.718 | 1.403 | 254 | 16.42% | 64.02% |
+
+The two-row kernel raised global load sectors by 73–74%. Long scoreboard stalls rose from about 12.4% to 31.3–31.4% in the main grid. Four rows reduced instructions further while driving occupancy down. Neither case showed local loads or stores. Reduced weight decoding failed to outweigh the costs in either configuration.
+
+**Decision.** Reject both layouts for integration. Keep width 16 with four output rows. These are routed strip results only. The [next study](TEN_CHUNKS.md) varies the grouping window while keeping that kernel.

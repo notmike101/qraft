@@ -49,15 +49,16 @@ def workspace():
     print("normalized to coeff MiB, activation",reusable/mib,activation/mib)
 
 
-def capture():
+def capture(*,schedule=layouts,maximum=8):
     import numpy as np
     raw = BASE.with_suffix(".bin").read_bytes()
     fingerprint, = (r for r in read(B/"v143-checks.csv") if r["item"]=="routes")
     assert digest(raw)==fingerprint["sha256"]
     routes = np.frombuffer(raw,np.uint8).reshape(40,192574,8)
-    lookup = np.array([visits(n)[:3] for n in range(2049)])
+    lookup = np.array([visits(n)[:3] for n in range(maximum*CHUNK+1)])
     for wide in (False,True):
-        for sweep,sizes in layouts(True,wide):
+        for sweep,sizes in schedule(True,wide):
+            assert max(sizes)<=maximum
             pos = sweep["start"]*CHUNK
             for parts in sorted(set(sizes),reverse=True):
                 n = parts*CHUNK

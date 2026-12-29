@@ -23,10 +23,11 @@ def save(name,rows):
         writer.writerows(rows)
 
 
-def coverage():
+def coverage(batch=1536):
+    assert batch in (1536,2048,2560)
     # Model one expert at every possible count. The GPU preserves the
     # original index into the concatenated regular list for each tile.
-    for n in range(1537):
+    for n in range(batch+1):
         stops = range(0,8*((n+3)//8),8)
         quads = [j for j in stops if j%32==0 and n-j>=29]
         pairs = [j for j in stops if j%32==0 and 13<=n-j<29]
@@ -41,8 +42,8 @@ def coverage():
             ranges += [(j,8) for j in singles]
             actual = [i for j,width in ranges for i in range(j,min(n,j+width))]
             assert len(tail)<=4 and actual+tail==list(range(n))
-    # 1536 * 8 assignments, at most three padded positions per expert.
-    assert (1536*8+256*3)//32==408
+    # Eight assignments per position, at most three padding slots per expert.
+    assert (batch*8+256*3)//32=={1536:408,2048:536,2560:664}[batch]
 
 
 def samples():
