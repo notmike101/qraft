@@ -1,6 +1,6 @@
 #pragma once
 
-// Probe only. Down still visits the original 16 + 8 route slots. The
+// Down still visits the original 16 + 8 route slots. The
 // combined assignments occupy the ends of both lists in the same order.
 namespace triple_gate {
 using G = quad_routes::G;
@@ -81,14 +81,14 @@ residual(const G *g, const Schedule *s, B gate, B up, C x, F y) {
 }
 
 template<int T,int Blocks>
-void apply(const G *g, const Schedule *s, B w, B up, C x, F panel, F y) {
-    quad_routes::gateGrid<T,4,32,2,1><<<dim3(64,quad_routes::maxQuad),128>>>(g,&s->down,w,up,panel,y);
-    residual<T,4,24,Blocks,1><<<dim3(64,256),128>>>(g,s,w,up,panel,y);
-    residual<T,4,16,3,T==Q4K?2:1><<<dim3(64,256),128>>>(g,s,w,up,panel,y);
+void apply(cudaStream_t stream, const G *g, const Schedule *s, B w, B up, C x, F panel, F y) {
+    quad_routes::gateGrid<T,4,32,2,1><<<dim3(64,quad_routes::maxQuad),128,0,stream>>>(g,&s->down,w,up,panel,y);
+    residual<T,4,24,Blocks,1><<<dim3(64,256),128,0,stream>>>(g,s,w,up,panel,y);
+    residual<T,4,16,3,T==Q4K?2:1><<<dim3(64,256),128,0,stream>>>(g,s,w,up,panel,y);
     constexpr int rows = T==Q4K ? 8 : 4;
-    residual<T,rows,8,T==Q4K?2:4,1><<<dim3(256/rows,256),128>>>(g,s,w,up,panel,y);
-    stageGateRows<false,true>(nullptr,g,x,panel);
+    residual<T,rows,8,T==Q4K?2:4,1><<<dim3(256/rows,256),128,0,stream>>>(g,s,w,up,panel,y);
+    stageGateRows<false,true>(stream,g,x,panel);
     fusion_window::panelProjection<T,8,4,4,false,1,true,false>
-        <<<dim3(32,256),128>>>(g,&s->down.base,w,up,panel,y);
+        <<<dim3(32,256),128,0,stream>>>(g,&s->down.base,w,up,panel,y);
 }
 }

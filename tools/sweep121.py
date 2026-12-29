@@ -1,0 +1,40 @@
+"""Separate the exposed gate intervals from the rest of each complete sweep."""
+import sys
+
+from opening58 import B, read
+from sweep108 import unprofiled
+from trials121 import PAIRS
+
+
+def trace():
+    rows = read(B/"v121-timeline.csv")
+    groups = {"gate":("gate_panel",),"down":("down",),"q8":("q8",),
+              "attention":("attention","index_2","select"),
+              "parallel":("concurrent_kernels",),"empty":("no_kernel",)}
+    print("Exclusive seconds including concurrent copies. All columns after span partition it.")
+    print("version start     span",*groups,"other")
+    for v in (117,121):
+        total = [0]*(len(groups)+2)
+        def show(token,values):
+            print(v,token,*(round(t/1e9,5) for t in values))
+        for s in read(B/f"v{v}-sweeps.csv"):
+            token = s["start_token"]
+            times = {r["family"]:int(r["wall_ns"]) for r in rows
+                     if int(r["version"])==v and r["start_token"]==token}
+            assert sum(times.values())==int(s["span_ns"])
+            values = [int(s["span_ns"])]
+            for names in groups.values():
+                values.append(sum(times.pop(k) for k in names))
+            values.append(sum(times.values()))
+            assert sum(values[1:])==values[0]
+            show(token,values)
+            total = [x+y for x,y in zip(total,values,strict=True)]
+        show("total",total)
+
+
+if __name__=="__main__":
+    if not __debug__ or sys.argv[1:] not in ([],["trace"]):
+        raise SystemExit("Enable assertions. Use trace for just the profiles.")
+    trace()
+    if len(sys.argv)==1:
+        unprofiled(PAIRS)

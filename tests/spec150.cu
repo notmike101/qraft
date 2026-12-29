@@ -128,6 +128,7 @@ int main(int argc, char **argv) try {
     int Prefix = 150000, Reserve = 512, suffix = 512;
     bool leanReserve = false, q6Blocks = false, packNorm = false, quadIndex = false, prefillSelect = false;
     bool retirePrefill = false, sixChunks = false, drainSweep = false, compactDown = false, quadGate = false;
+    bool tripleGate = false;
     bool promptTaps = false, laneDelta = false, foldQ6 = false, foldMixer = false, injectMixer = false;
     bool pairRoutes = false, routeWindow = false, fourChunks = false, groupDelta = false, eightHeads = false;
     bool residualQ8 = false, narrowQ8 = false, foldQ8 = false;
@@ -207,6 +208,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--pack-norm") {
             packNorm = true;
+            continue;
+        }
+        if (s == "--triple-gate") {
+            tripleGate = true;
             continue;
         }
         if (s == "--inject-mixer") {
@@ -866,6 +871,10 @@ int main(int argc, char **argv) try {
     require(!packNorm || (fresh && residualQ8 && !foldQ8), "packed norm requires fresh residual Q8 without folding");
     require(!foldMixer || packNorm, "folded mixer requires packed normalization");
     require(!injectMixer || foldMixer, "injected mixer requires folded mixer");
+    require(!tripleGate || (quadGate && !foldQ6), "triple gate requires quad gate without Q6 folding");
+    e.tripleGate = tripleGate;
+    if (tripleGate)
+        fprintf(stderr, "triple_gate=1\n");
     e.injectMixer = injectMixer;
     if (injectMixer)
         fprintf(stderr, "inject_mixer=1\n");

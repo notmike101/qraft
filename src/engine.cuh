@@ -11,6 +11,7 @@
 #include "fusion_window.cuh"
 #include "compact_down.cuh"
 #include "quad_gate.cuh"
+#include "triple_gate.cuh"
 #include "delta_group.cuh"
 #include "lane_delta.cuh"
 #include "decode.cuh"
@@ -1675,7 +1676,7 @@ struct Engine {
     FourGroups *fourGroups = nullptr; // borrowed from attention scratch only inside windowLayer
     bool sixChunks = false;
     bool compactDown = false;
-    bool quadGate = false;
+    bool quadGate = false, tripleGate = false;
     bool q6Blocks = false;
     bool foldQ6 = false;
     // The activation layout is a contract between both launches. Select
@@ -1688,6 +1689,7 @@ struct Engine {
     SixGroups *sixGroups = nullptr;
     SixIndex *sixIndex = nullptr;
     quad_routes::Schedule *wideIndex = nullptr;
+    triple_gate::Schedule *tripleIndex = nullptr;
     size_t fourWindows = 0, sixWindows = 0;
     bool windowBatch(int b) const {
         return routeWindow && (b == 512 || (fourChunks && b == 1024) || (sixChunks && b == 1536));
@@ -1712,7 +1714,11 @@ struct Engine {
                     "six-chunk activation storage");
             if (quadGate) {
                 require(wideIndex && compactDown, "missing quad gate schedule");
-                quad_routes::group<<<1,32,0,s>>>(sixGroups,wideIndex);
+                if (tripleGate) {
+                    require(tripleIndex && !foldQ6, "missing triple gate schedule or incompatible layout");
+                    triple_gate::group<<<1,32,0,s>>>(sixGroups,tripleIndex);
+                } else
+                    quad_routes::group<<<1,32,0,s>>>(sixGroups,wideIndex);
             } else {
                 fusion_window::compact<<<1,32,0,s>>>(sixGroups,sixIndex);
             }
@@ -1851,6 +1857,11 @@ struct Engine {
             require(panel == partial && sixIndex, "missing staged six-chunk inputs");
             if (quadGate) {
                 require(wideIndex, "missing quad gate inputs");
+                if (tripleGate) {
+                    if (gate.type == Q4K)
+                        return triple_gate::apply<Q4K,2>(s,sixGroups,tripleIndex,first,second,a.input,partial,a.x);
+                    return triple_gate::apply<Q5K,2>(s,sixGroups,tripleIndex,first,second,a.input,partial,a.x);
+                }
                 if (foldedWindow(down.type)) {
                     if (gate.type == Q4K)
                         return quad_routes::apply<Q4K,4,true>(s,sixGroups,wideIndex,first,second,a.input,partial,a.x);
@@ -2511,7 +2522,11 @@ struct Engine {
             ff.up = ff.x + batch*2048;
             sixGroups = loan.get<SixGroups>(1);
             if (quadGate) {
-                wideIndex = loan.get<quad_routes::Schedule>(1);
+                if (tripleGate) {
+                    tripleIndex = loan.get<triple_gate::Schedule>(1);
+                    wideIndex = &tripleIndex->down;
+                } else
+                    wideIndex = loan.get<quad_routes::Schedule>(1);
                 sixIndex = &wideIndex->base;
             } else {
                 sixIndex = loan.get<SixIndex>(1);
@@ -2559,6 +2574,7 @@ struct Engine {
         sixGroups = nullptr;
         sixIndex = nullptr;
         wideIndex = nullptr;
+        tripleIndex = nullptr;
         for (int i = 0; i < Parts; ++i) {
             F val = ff.output + i*b*2048, lo = scratch.act + i*b*260;
             inject<<<dim3(32,b),256,0,s>>>(res[i],val,lo);

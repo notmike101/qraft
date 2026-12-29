@@ -147,6 +147,26 @@ The [v43 router and expert study](../docs/EXPERT_PANELS.md) includes [timings by
 The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v42-index.csv), [Nsight counters](v42-counters.txt), [saved-prefix results](v42-saved.txt), [verification widths](v42-widths.csv), [prefill segments](v42-prefill.csv), [round costs](v42-cost.txt) and [hardware samples](v42-host.txt). Use `python tools/check42.py` and `python tools/check42.py timing` to inspect both the isolated and integrated results without a GPU.
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
+## v122 and v123 shared expert overlap
+
+[Method, timing and Nsight results](../docs/SHARED_CPU.md) · [Direct strips](v122-strip.csv) · [Replay strips](v123-strip.csv) · [Direct overlap](v122-overlap.csv) · [Replay overlap](v123-overlap.csv)
+
+Run `python tools/share122.py` offline. This checks both sets of instruction hashes, reconstructs pairs from every timing and audits the copy and callback intervals. These are standalone projection tests. No server or engine flag is needed.
+
+1. Build Release SM 86 targets `shared_cpu` in `build/share122` and `shared_graph` in `build/share123`. Use the frozen model and `results/v64-route.bin` matching the routes SHA-256 in [v105](v105-checks.csv). Check for an idle GPU with at least 23,000 MiB free before each start. Use fresh labels for repeats.
+2. Run each executable at the repository root with its version as the first seed and then version + 1 as the second seed, each in a new process. For example, run `build/share123/shared_graph.exe 123` then `build/share123/shared_graph.exe 124`. Save stdout and stderr separately as `results/vVERSION-strip-SEED.csv` and `.err`. Store the executable's `Get-FileHash` output as JSON in the adjacent `.hash`. Use UTF-8.
+3. For each version, run `compute-sanitizer --tool memcheck --error-exitcode 61 EXE VERSION BITS` for BITS 4 and 5. Preserve combined output in `results/vVERSION-memcheck-BITS.log`. Capture each separately with `nsys profile -t cuda,nvtx --sample=none --cpuctxsw=none --capture-range=cudaProfilerApi --capture-range-end=stop`, adding `--cuda-graph-trace=node` for v123. Pass the same arguments to the probe. Save `profiles/vVERSION-share-BITS.nsys-rep`, export SQLite to the adjacent `.sqlite`, record the executable hash as above and save the two arguments as a JSON string array in `.args`.
+4. `python tools/share122.py 122 export` and `python tools/share122.py 123 export` rebuild the published tables from the archived executables and private input, log and profiler files. The exporter pins the original binary hashes. Keep new runs separate.
+
+## v121 integrated three-tile gate
+
+[Whole-request decision](../docs/TRIPLE_GATE.md#v121-paired-requests) · [Control windows](v121-control.csv) · [Trial windows](v121-windows.csv)
+
+1. Build Release SM 86 `spec150` and `relaxed_gate` in `build/gate121`. Run the rebuilt probe with seed 121 and the individual 4 and 5 arguments under Compute Sanitizer memcheck. Use `python tools/isa121.py export` to check all engine and probe kernels. Exports require the archived binaries and private inputs. Use new labels and fingerprints for rebuilds.
+2. Use v117 settings plus `--triple-gate` (PowerShell `-TripleGate`). Require the quad gate and disable folded Q6_K stores. Run `python tools/session121.py capture` on an idle GPU and `python tools/session121.py export` with the v117 capture available. This checks the order, widths, grids and timing of each six-chunk window.
+3. Stop profiling. Inspect `.\tools\paired99.ps1 -Version 121` and run each unused `-Step` from 1 through 8 in order. Preserve the clocks, input hashes, module observations and all attempts. Use `python tools/trials121.py export`.
+4. Offline run `python tools/isa121.py`, `python tools/session121.py`, `python tools/trials121.py`, `python tools/request_pairs.py 121` and `python tools/sweep121.py`. The last command reports exclusive prefill costs and paired time differences by sweep.
+
 ## v119 and v120 three-tile gate probes
 
 [Design and results](../docs/TRIPLE_GATE.md) · [Initial timings](v119-strip.csv) · [Revised timings](v120-strip.csv)
@@ -159,7 +179,7 @@ Use `python tools/triple119.py 119 export` and then `python tools/triple119.py 1
 
 ## v118 three-tile gate counts
 
-See the [method and estimates](../docs/OPTIMIZATION_ROADMAP.md#v118-three-tile-gate-screen) and [table](v118-tail.csv). Run `python tools/tail118.py` offline. Regeneration with `export` requires the original v117 private route data and Systems SQLite export. These are counts and modeled costs. There is no width-24 production flag.
+See the [method and estimates](../docs/OPTIMIZATION_ROADMAP.md#v118-three-tile-gate-screen) and [table](v118-tail.csv). Run `python tools/tail118.py` offline. Regeneration with `export` requires the original v117 private route data and Systems SQLite export. These are counts and modeled costs. The later [v121 integration](#v121-integrated-three-tile-gate) is opt-in.
 
 ## v116 and v117 post-attention mixer
 

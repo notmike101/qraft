@@ -1,6 +1,9 @@
 // Equal 3,072-position strips. All arms build lists, stage both tile types,
 // compute activated gate/up and write every down result at its source rank.
 #include "../src/engine.cuh"
+#ifdef SHARED_CPU
+#include "shared_expert.cuh"
+#endif
 #include <random>
 #include <cuda_profiler_api.h>
 #ifdef COMPACT_DOWN
@@ -8,9 +11,6 @@
 #endif
 #ifdef QUAD_ROUTES
 #include "quad_routes.cuh"
-#ifdef TRIPLE_GATE
-#include "triple_gate.cuh"
-#endif
 #ifdef STAGE_QUADS
 #include "stage_quads.cuh"
 #ifdef STRIDE_GRID
@@ -29,6 +29,9 @@ struct Layer {
     C inputs;
     const int *ids;
     Byte *scratch;
+#ifdef SHARED_CPU
+    shared_cpu::Probe *shared = nullptr;
+#endif
 };
 
 void checkGuard(C ptr) {
@@ -38,7 +41,7 @@ void checkGuard(C ptr) {
 }
 
 template<int Batch, int T, int D>
-void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_unused]] int layout = 0) {
+void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_unused]] int layout = 0, [[maybe_unused]] int window = -1) {
     using List = RouteGroups<Batch>;
     using Schedule = fusion_window::PanelSchedule<List>;
     static_assert(Batch==1024 || Batch==1536);
@@ -81,7 +84,13 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
 #endif
 #endif
     for (int p=0;p<positions;p+=Batch) {
+#ifdef SHARED_GRAPH
+        if (window>=0 && p/Batch!=window) continue;
+#endif
         C input = a.inputs + p*2048;
+#ifdef SHARED_CPU
+        a.shared->begin(layout,input);
+#endif
         CHECK(cudaMemsetAsync(list->count,0,sizeof(list->count)));
         distribute<<<Batch*8/256,256>>>(list,a.ids+p*8,Batch*8);
         scheduleTails<<<1,256>>>(list);
@@ -99,7 +108,7 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
         stageGateWindow(nullptr,list,input,base,!delayed);
 #ifdef TRIPLE_GATE
         if (layout)
-            triple_gate::apply<T,TRIPLE_GATE>(list,combined,a.gate,a.up,input,base,act);
+            triple_gate::apply<T,TRIPLE_GATE>(nullptr,list,combined,a.gate,a.up,input,base,act);
         else
             quad_routes::apply<T>(nullptr,list,wide,a.gate,a.up,input,base,act);
 #elif defined(STRIDE_GRID)
@@ -152,7 +161,10 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
             }
 #endif
         }
-#ifdef STRIDE_GRID
+#ifdef SHARED_CPU
+        a.shared->release(layout,base,record!=nullptr);
+        compact_down::apply<D>(nullptr,list,index,a.down,act,base);
+#elif defined(STRIDE_GRID)
         stride_grid::down<D>(layout,list,index,a.down,act,base);
 #elif defined(STAGE_QUADS) || defined(TRIPLE_GATE)
         compact_down::apply<D>(nullptr,list,index,a.down,act,base);
@@ -187,6 +199,9 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
             checkGuard(base+Batch*rankSize);
             checkGuard(reinterpret_cast<C>(a.scratch+bank));
         }
+#ifdef SHARED_CPU
+        a.shared->finish(layout,input,base,act,p/Batch,record!=nullptr);
+#endif
     }
 }
 
@@ -212,6 +227,10 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
     auto x = arena.get<float>(positions*2048);
     Layer a{pack("gate",T),pack("up",T),pack("down",D),x,ids,arena.get<Byte>(bank+fence*4)};
     CHECK(cudaMemset(a.scratch+bank,255,fence*4));
+#ifdef SHARED_CPU
+    shared_cpu::Probe shared(model,arena,l,10);
+    a.shared = &shared;
+#endif
     vector<float> ref(positions*rankSize), test(positions*rankSize), input(positions*2048);
     vector<int> routes(positions*8);
     cudaEvent_t begin, end;
@@ -254,7 +273,7 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
 #ifdef COMPACT_DOWN
         strip<1536,T,D>(a,ref.data(),start);
         for (float v : ref) if (!std::isfinite(v)) throw std::runtime_error("missing reference rank");
-#ifdef BALANCED_GATE
+#if defined(BALANCED_GATE) || defined(SHARED_CPU)
         constexpr int count = 4;
         constexpr int order[] = {0,1,2,3};
 #elif defined(STAGE_QUADS)
@@ -274,7 +293,37 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
             strip<1536,T,D>(a,test.data(),start,arm);
             require(!memcmp(ref.data(),test.data(),ref.size()*4),"compact down mismatch");
         }
+#ifdef SHARED_GRAPH
+        // Capture one real-size window at a time so every graph replay
+        // can be checked independently, including the first half of the strip.
+        shared_cpu::Graphs graphs;
+        for (int arm : order) {
+            for (int j=0;j<2;++j) {
+                auto &exec = graphs.exec[arm][j];
+                cudaGraph_t graph;
+                CHECK(cudaStreamBeginCapture(cudaStreamPerThread,cudaStreamCaptureModeThreadLocal));
+                strip<1536,T,D>(a,nullptr,0,arm,j);
+                CHECK(cudaStreamEndCapture(cudaStreamPerThread,&graph));
+                CHECK(cudaGraphInstantiate(&exec,graph,0));
+                CHECK(cudaGraphDestroy(graph));
+                CHECK(cudaMemset(a.scratch,255,bank));
+                CHECK(cudaGraphLaunch(exec,cudaStreamPerThread));
+                CHECK(cudaStreamSynchronize(cudaStreamPerThread));
+                F base = reinterpret_cast<F>(a.scratch);
+                constexpr int words = 1536*rankSize;
+                CHECK(cudaMemcpy(test.data(),base,words*4,cudaMemcpyDeviceToHost));
+                require(!memcmp(ref.data()+j*words,test.data(),words*4),"captured rank mismatch");
+                shared.verify(arm,j,base);
+                checkGuard(reinterpret_cast<C>(a.scratch+bank));
+            }
+        }
+        auto run = [&](int arm) {
+            for (auto exec : graphs.exec[arm])
+                CHECK(cudaGraphLaunch(exec,cudaStreamPerThread));
+        };
+#else
         auto run = [&](int arm) { strip<1536,T,D>(a,nullptr,0,arm); };
+#endif
 #else
         constexpr int count = 2;
         constexpr int order[] = {6,4};
@@ -345,6 +394,9 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
         }
         checkGuard(reinterpret_cast<C>(a.scratch+bank));
     }
+#ifdef SHARED_CPU
+    require(!shared.failed.load(),"worker error during timing");
+#endif
     CHECK(cudaEventDestroy(begin));
     CHECK(cudaEventDestroy(end));
 }
