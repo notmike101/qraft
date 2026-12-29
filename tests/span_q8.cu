@@ -35,9 +35,16 @@ void launch(const replay::Product &p,int arm) {
 }
 
 int main(int argc,char **argv) try {
+#ifdef QRAFT_BYTE_Q8
+    require(argc==2,"usage: byte probe check|packed|profile|seed");
+#else
     require(argc==2,"usage: span_q8 check|profile|seed");
+#endif
     string opt = argv[1];
     bool profile = opt=="profile", test = opt=="check";
+#ifdef QRAFT_BYTE_Q8
+    if (opt=="packed") test = true;
+#endif
     int seed = profile || test ? 0 : std::stoi(opt);
     size_t free,total;
     CHECK(cudaMemGetInfo(&free,&total));
@@ -49,6 +56,14 @@ int main(int argc,char **argv) try {
 #endif
     auto &cases = replay::cases;
     for (auto &p : cases) p.load(arena);
+#ifdef QRAFT_BYTE_Q8
+    if (opt=="packed") {
+        F src = arena.get<float>(4096*256), panel = arena.get<float>(4096*256+64);
+        puts("token,layer,inputs,outputs,batch,packed,exact");
+        for (auto &p : cases) byte_q8::checkPacked(p,src,panel);
+        return 0;
+    }
+#endif
     for (auto &p : cases) {
         for (int arm=0;arm<4;arm++) {
             CHECK(cudaMemset(p.y,255,(p.ref.size()+64)*sizeof(float)));

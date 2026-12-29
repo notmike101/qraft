@@ -72,13 +72,16 @@ def products(base=BASE,version=69):
             for name,x,y,z,calls,ns in db.execute("""SELECT s.value,k.gridX,k.gridY,k.gridZ,
                     count(*),sum(k.end-k.start) FROM CUPTI_ACTIVITY_KIND_KERNEL k
                     JOIN StringIds s ON s.id=k.demangledName WHERE k.start>=? AND k.end<=?
-                    AND (s.value LIKE 'void zippedPrompt%' OR s.value LIKE 'void prompt_fold::projection%'
+                    AND (s.value LIKE 'void byte_q8::product%' OR s.value LIKE 'void zippedPrompt%' OR s.value LIKE 'void prompt_fold::projection%'
                          OR s.value LIKE '%packed_norm::downActivated(%'
                          OR s.value LIKE '%packed_norm::upCombined(%') GROUP BY 1,2,3,4""",(a,b)):
                 params = re.findall(r"\(int\)(\d+)",name)
                 if "packed_norm::downActivated(" in name:
                     assert (x,y,z)==(1,32,17)
                     inputs,outputs,tile = 8192,260,8
+                elif "byte_q8::product<" in name:
+                    assert len(params)==2 and params[1]=="5" and (x,y)==(4,16)
+                    inputs,outputs,tile = int(params[0]),16*x*z,16
                 elif "packed_norm::upCombined(" in name:
                     assert (x,y,z)==(512,16,1)
                     inputs,outputs,tile = 256,8192,16
@@ -98,6 +101,8 @@ def products(base=BASE,version=69):
 def check_products(version=69):
     data = read(B/f"v{version}-products.csv")
     names = ("zippedPrompt","projection","prompt_fold::projection","downActivated","upCombined")
+    if version==142:
+        names += ("product",)
     prior = [r for r in read(B/f"v{version}-shapes.csv") if r["kernel"] in names]
     scans = read(B/f"v{version}-sweeps.csv")
     assert len(data)==len(scans)*len(PROJECTIONS)

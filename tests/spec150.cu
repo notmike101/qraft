@@ -131,6 +131,7 @@ int main(int argc, char **argv) try {
     bool tripleGate = false;
     bool promptTaps = false, laneDelta = false, foldQ6 = false, foldMixer = false, injectMixer = false;
     bool pairRoutes = false, routeWindow = false, fourChunks = false, groupDelta = false, eightHeads = false;
+    bool signedPrompt = false;
     bool promptFilter = false, boundedValues = false;
     bool pairValues = false, quadValues = false;
     bool residualQ8 = false, narrowQ8 = false, foldQ8 = false;
@@ -194,6 +195,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--min-free-ram-mib" && i + 1 < argc) {
             budget.hostFloor(argv[++i]);
+            continue;
+        }
+        if (s == "--signed-prompt") {
+            signedPrompt = true;
             continue;
         }
         if (s == "--bounded-values") {
@@ -911,6 +916,10 @@ int main(int argc, char **argv) try {
         fprintf(stderr, "residual_q8=1\n");
     if (narrowQ8)
         fprintf(stderr, "narrow_q8=1\n");
+    e.signedPrompt = signedPrompt;
+    require(!signedPrompt || (zipQ8 && !q8Pairs), "signed prompt needs --zip-q8 without --q8-pairs");
+    if (signedPrompt)
+        fprintf(stderr, "signed_prompt=1\n");
     require(!q8Pairs || zipQ8, "paired Q8 reads need --zip-q8");
     e.q8Pairs = q8Pairs;
     if (q8Pairs)

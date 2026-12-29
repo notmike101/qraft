@@ -1,0 +1,60 @@
+"""Quantify v131 run-to-run variation and sensitivity to the observed SM clocks."""
+from statistics import mean, stdev
+import sys
+
+from opening58 import B, read
+from request_pairs import starts
+import trials131
+import trials133
+import trials137
+import trials142
+
+
+def report(series):
+    controls = {False:[], True:[]}
+    fingerprints = {}
+    for trial in series:
+        v = trial.version
+        runs = list(starts(trial))
+        power = read(B/f"v{v}-power.csv")
+        assert len(runs)==len(power)==8
+        for i in range(0,8,2):
+            control, test = sorted(runs[i:i+2],key=lambda run:run[2])
+            agent = control[1]
+            assert test[1]==agent and not control[2] and test[2]
+            samples = []
+            for label,case,on,turns in (control,test):
+                row = turns[0]
+                ids = [r["output_ids_sha256"] for r in turns]
+                assert ids==fingerprints.setdefault(case,ids)
+                stats, = (r for r in power if r["label"]==label)
+                t = float(row["prefill_ms"])/1000
+                f = float(stats["mean_mhz"])
+                energy = float(stats["board_kj"])
+                assert row["case"]==stats["case"] and f>0 and energy>0
+                assert 0.95*t<float(stats["observed_s"])<=t
+                samples.append((t,f,energy))
+                # Paired values are the treatment in the first series only.
+                if on==(v==131):
+                    assert int(row["pair_values"])==1
+                    controls[case].append((t,f))
+            if v==131:
+                continue
+            (a,fa,ea),(b,fb,eb) = samples
+            # Stress the interpretation by assuming all wall time scales
+            # inversely with clock. This is not an adjusted benchmark score.
+            print(test[0],f"saved {a-b:+.4f} s, SM {fb-fa:+.2f} MHz, "
+                  f"prefill x mean clock {100*(b*fb/(a*fa)-1):+.3f}%, "
+                  f"observed board energy {100*(eb/ea-1):+.3f}%")
+    for agent,data in controls.items():
+        assert len(data)==2*len(series)
+        times,clocks = zip(*data)
+        print("review" if agent else "fixed",len(data),"v131 starts")
+        for label,values in (("seconds",times),("MHz",clocks)):
+            print(label,"min/mean/max/sample SD",*(round(op(values),4) for op in (min,mean,max,stdev)))
+
+
+if __name__=="__main__":
+    if not __debug__ or sys.argv[1:]:
+        raise SystemExit("Run with assertions enabled and no arguments.")
+    report([t.PAIRS for t in (trials131,trials133,trials137,trials142)])

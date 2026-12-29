@@ -14,6 +14,8 @@ On the measured system, v57 streamed **316.32 visible tokens/s** on a fixed 150,
 
 ### Next performance goal
 
+[v142 signed Q8 projections](docs/SIGNED_PROMPT.md#matched-requests) reduced mean fresh prefill from **117.70 to 117.16 s at 150K** and **155.05 to 153.34 s at 192,574 tokens** against v131 settings in the same executable. Review savings varied from 0.17 to 3.27 s with GPU clocks. Fixed generation pooled at **316.74 tok/s**, but one reply missed the required 300 at 299.33. Review generation reached **193.52 tok/s** and follow-ups **149.59 tok/s**. This option remains experimental.
+
 [v137 compact attention](docs/COMPACT_ATTENTION.md#matched-requests) reduced mean empty-state prefill from **117.30 to 116.67 s at 150K** and **155.13 to 153.29 s at 192,574 tokens** against v131 settings in the same build. All four pairs improved time to first token. One full review process took 0.10 s longer. Fixed generation pooled at **316.82 tok/s** with all 12 replies above 300. The coding review reached **193.61 tok/s** and follow-ups including waits reached **149.71 tok/s**. Both changes remain opt-in.
 
 [v131 paired attention values](docs/VALUE_PAIRS.md#matched-requests) cut fresh prefill from **119.17 to 117.54 s at 150K** and **158.09 to 154.25 s on the 192,574-token review** in the same binary. Both run orders improved time to first token and whole-process time on each workload. Fixed generation reached **317.37 tok/s** with all 12 replies above 300. Review streaming reached **193.37 tok/s**, with **149.65 tok/s** on follow-ups including waits. Generation changed by less than 0.1 tok/s on each workload. This remains the experimental prefill control. v57 remains qualified.

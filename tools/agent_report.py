@@ -164,6 +164,7 @@ def summary(name, *, persist=True):
                   fold_q6="--fold-q6" in meta["args"],
                   fold_mixer="--fold-mixer" in meta["args"],
                   inject_mixer="--inject-mixer" in meta["args"],
+                  signed_prompt="--signed-prompt" in meta["args"],
                   bounded_values="--bounded-values" in meta["args"],
                   prompt_filter="--prompt-filter" in meta["args"],
                   quad_values="--quad-values" in meta["args"],

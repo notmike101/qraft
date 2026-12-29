@@ -1,5 +1,6 @@
 #pragma once
 #include "qsa.cuh"
+#include "signed_prompt.cuh"
 #include "short_list.cuh"
 #include "value_pairs.cuh"
 #include "value_quads.cuh"
@@ -650,6 +651,7 @@ struct Engine {
     bool wide = false, regSelect = false, warmMixer = false, queryReuse = false;
     bool directKernels = false;
     bool tileKV = false, fastAttention = false, hcVectors = false, eightHeads = false;
+    bool signedPrompt = false;
     bool promptFilter = false, boundedValues = false;
     bool pairValues = false, quadValues = false;
     bool fusedHc = false, fusedExperts = false;
@@ -1366,14 +1368,20 @@ struct Engine {
             if (w.cols == 2048 && (w.rows == 12288 || w.rows == 8192)) {
                 if (q8Pairs)
                     return pair_words::project(s, w.gpu, input, output, work->routed, w.rows, b);
-                zipProjection<2048, 4, 4, 16, 4, 3, 4>(s, w.gpu, input, output, work->routed, w.rows, b);
+                if (signedPrompt)
+                    byte_q8::project<2048>(s, w.gpu, input, output, work->routed, w.rows, b);
+                else
+                    zipProjection<2048, 4, 4, 16, 4, 3, 4>(s, w.gpu, input, output, work->routed, w.rows, b);
 #ifdef QRAFT_CAPTURE_Q8
                 if (probe.layer>=0) probe.save(s,w,work->routed,output);
 #endif
                 return;
             }
             if (w.cols == 4096 && w.rows == 2048) {
-                zipProjection<4096, 4, 4, 16, 4, 3, 4>(s, w.gpu, input, output, work->routed, w.rows, b);
+                if (signedPrompt)
+                    byte_q8::project<4096>(s, w.gpu, input, output, work->routed, w.rows, b);
+                else
+                    zipProjection<4096, 4, 4, 16, 4, 3, 4>(s, w.gpu, input, output, work->routed, w.rows, b);
 #ifdef QRAFT_CAPTURE_Q8
                 if (probe.layer>=0 && probe.layer%4==2) probe.save(s,w,work->routed,output);
 #endif

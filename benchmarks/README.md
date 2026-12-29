@@ -147,6 +147,34 @@ The [v43 router and expert study](../docs/EXPERT_PANELS.md) includes [timings by
 The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v42-index.csv), [Nsight counters](v42-counters.txt), [saved-prefix results](v42-saved.txt), [verification widths](v42-widths.csv), [prefill segments](v42-prefill.csv), [round costs](v42-cost.txt) and [hardware samples](v42-host.txt). Use `python tools/check42.py` and `python tools/check42.py timing` to inspect both the isolated and integrated results without a GPU.
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
+## v140 through v142 signed Q8 projections
+
+[Analysis](../docs/SIGNED_PROMPT.md) · [Production path](../src/signed_prompt.cuh) · [Probe](../tests/byte_q8.cuh) · [Run order](../tools/trials142.py)
+
+To check published records offline with Python assertions enabled, use
+
+```powershell
+python tools/reuse97.py
+python tools/mix140.py
+python tools/isa142.py
+python tools/session142.py
+python tools/phase142.py
+python tools/trials142.py
+python tools/sweep121.py 142
+python tools/request_pairs.py 142
+python tools/variation142.py
+python tools/goal_budget.py --latest
+```
+
+For a fresh experiment use new labels and paths. The exports below pin the original executable hashes. Keep private model state, binary archives and profiler reports local. Check idle GPU and host headroom before each process. Retain the 640 MiB floor for all replies.
+
+1. At `0da51d8` build SM 86 Release targets `byte_q8` in `build/bytes140` and `mixed_bytes` in `build/bytes141`. Use the nine verified [v90 inputs](v90-compute.csv) under `results/q8-samples`. Run each executable with `check` under Compute Sanitizer memcheck with `--error-exitcode 13`, saving combined output to `results/v<version>-memcheck.log`.
+2. Run each executable unprofiled with the version number and version + 1 separately as numeric seeds. Save stdout, stderr and Get-FileHash JSON under `results/v<version>-byte-<seed>` with `.csv`, `.err` and `.hash` extensions. Run `profile` separately with Nsight Compute, `--clock-control none --profile-from-start off` and the metrics from `order92.FIELDS`. Keep `.ncu-rep`, `.hash` and `.args` with the JSON string `"profile"` under `profiles/v<version>-byte`. Export `--page raw --csv --print-units base` to the prefix plus `-raw.csv`. Use `python tools/reuse97.py export <version>` then `python tools/mix140.py export <version>` to check times and executed instruction counts.
+3. For v142 build `spec150` and `mixed_bytes` in `build/signed142`. Run `mixed_bytes.exe packed` normally and under memcheck. Keep stdout in `results/v142-packed.csv` and combined sanitizer output in `results/v142-memcheck.log`. Run `python tools/isa142.py export` to check all [packed cases](v142-packed.csv) and [kernel fingerprints](v142-instructions.csv).
+4. Capture an independent four-turn review with `python tools/session142.py capture`. Run `python tools/session142.py export`, `python tools/sweep121.py 142 trace` and `python tools/phase142.py export`. Check all 60,080 replacement launches, [product counts](v142-products.csv), [sweeps](v142-sweeps.csv) and [target rounds](v142-targets.csv) against the v131 capture.
+5. Preview `./tools/paired99.ps1 -Version 142`, then run steps 1–8 once in order with `-Step`. Stop on any validation failure. Both settings use the v131 schedule with paired values. Only the candidate adds `--signed-prompt`. Keep v137 settings and row aging disabled. Use `python tools/trials142.py export` for the [unprofiled requests](v142-trials.csv), [per-width rounds](v142-rounds.csv), [clock log](v142-clocks.csv) and [power windows](v142-power.csv).
+
+
 ## v139 shorter expert loops
 
 Read [the decision](../docs/LIVE_GATE.md#v139-shorter-k-loops) and run `python tools/steps139.py` offline. Build the SM 86 Release target `step_gate` in `build/steps139` with the [model](#model-files) in place. Verify the route file `results/v64-route.bin` against [the v131 hash](v131-checks.csv). Use distinct paths when repeating these steps.

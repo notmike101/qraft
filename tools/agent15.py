@@ -288,6 +288,7 @@ def main():
     p.add_argument("--inject-mixer", action="store_true")
     p.add_argument("--triple-gate", action="store_true")
     p.add_argument("--pair-values", action="store_true")
+    p.add_argument("--signed-prompt", action="store_true")
     p.add_argument("--bounded-values", action="store_true")
     p.add_argument("--prompt-filter", action="store_true")
     p.add_argument("--quad-values", action="store_true")
@@ -359,6 +360,8 @@ def main():
         p.error("--prompt-taps needs --group-delta")
     if a.lane_delta and not a.prompt_taps:
         p.error("--lane-delta needs --prompt-taps")
+    if a.signed_prompt and (not a.zip_q8 or a.q8_pairs):
+        p.error("--signed-prompt requires --zip-q8 without --q8-pairs")
     if a.bounded_values and (not a.pair_values or a.quad_values):
         p.error("--bounded-values requires --pair-values without --quad-values")
     if a.prompt_filter and (not a.score_panel or a.prefill_select):
@@ -489,6 +492,8 @@ def main():
         opts.append("--inject-mixer")
     if a.pair_values:
         opts.append("--pair-values")
+    if a.signed_prompt:
+        opts.append("--signed-prompt")
     if a.bounded_values:
         opts.append("--bounded-values")
     if a.prompt_filter:
