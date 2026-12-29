@@ -27,6 +27,38 @@ def trace():
         print(start,*(round((x-y)/1e9,6) for x,y in zip(partition(original,a),partition(candidate,b),strict=True)))
 
 
+def narrow():
+    """Partition width-one and width-two target ranges without double-counting streams."""
+    groups = {
+        "inputs": ("jointPanel","narrowInput","subwarpInput"),
+        "gates": ("tiledGate","singleGate","coldGate"),
+        "downs": ("teamDown","panelDown"),
+        "heads": ("tileHead","signedHead"),
+        "copyPlanes": ("copyPlanes",),
+        "overlap": ("overlap",),
+    }
+    kernels = [k for names in groups.values() for k in names]
+    assert len(kernels)==len(set(kernels))
+    print("Narrow target ranges, seconds. Only columns after busy partition GPU activity.")
+    print("version width rounds target span busy",*groups,"other")
+    for version in (105,112):
+        targets = read(B/f"v{version}-targets.csv")
+        costs = read(B/f"v{version}-verification.csv")
+        for widths,count in (((1,),944),((2,),889),((1,2),1833)):
+            rows = [r for r in targets if int(r["width"]) in widths]
+            assert len(rows)==count
+            duration,span,busy = (sum(int(r[k]) for r in rows) for k in ("target_ns","span_ns","busy_ns"))
+            selected = [r for r in costs if int(r["width"]) in widths]
+            assert sum(int(r["exclusive_ns"]) for r in selected)==busy
+            if len(widths)==2:
+                assert set(kernels)<={r["kernel"] for r in selected}
+            parts = [sum(int(r["exclusive_ns"]) for r in selected if r["kernel"] in names)
+                     for names in groups.values()]
+            assert sum(parts)<=busy<=span
+            print(version,"+".join(map(str,widths)),count,
+                  *(round(ns/1e9,5) for ns in (duration,span,busy,*parts,busy-sum(parts))))
+
+
 def controls():
     import trials105
     import trials108
@@ -53,5 +85,6 @@ if __name__=="__main__":
     if not __debug__ or sys.argv[1:] not in ([],["trace"]):
         raise SystemExit("Enable assertions. Use trace to inspect only the profiles.")
     trace()
+    narrow()
     if len(sys.argv)==1:
         controls()

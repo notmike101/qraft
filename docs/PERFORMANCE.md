@@ -2,6 +2,10 @@
 
 [Recorded rates](../README.md#benchmarks) · [Protocol and raw data](../benchmarks/README.md) · [Architecture](ARCHITECTURE.md) · [Paired warp test](PAIRED_WARPS.md)
 
+The [v113 folded residual mixer](FOLDED_MIXER.md) shortened the complete isolated mixer by 11.81% at 256 positions and 10.69% at 240. It removed two launches and the intermediate gate write and read. The 2.35 s potential reduction on review is an extrapolation from the v112 trace. No request timing includes this change.
+
+[v112 integrated Q6_K gate stores](ROUTE_FOLD.md#v112-paired-requests) saved 0.298 s inside the eligible profiled windows. The whole-request changes reversed with order on both workloads. Pooled fixed throughput was 316.948 tok/s with a 299.663 minimum. Review throughput reached 193.691 tok/s and follow-ups 149.861. [Narrow verification](AGENT_ROUNDS.md#rechecking-narrow-targets-after-v112) still consumed 13.073 s of GPU time. Keep this switch experimental.
+
 The [v109–111 expert down experiments](ROUTE_FOLD.md) preserved all ranked outputs in 3,072-position strips. v111 saved a median 0.794% on Q6_K across 120 comparisons, with no wins large enough to support a Q5_K change. Two v110 control hashes differed, so those timings were excluded and the corrected screen was repeated. Pricing v111 against the v105 Systems trace gives 0.205–0.215 s of possible review savings. This estimate does not change the measured request rates.
 
 [Packing recurrent query and key components](LANE_DELTA.md) reduced the profiled 22,530-step interval by 1.044 s. The v108 trial averaged 119.939 s at 150K and 157.501 s on the 192,574-token review. Both fixed prefill pairs improved. The review saved 2.498 s in one order and lost 0.235 s in the other. All four pairs reduced process time, with as little as 0.066 s saved in the reverse review. All 40 replies matched. Fixed generation cleared 316 tok/s pooled and 300 on all 12 candidate replies. The review reached 193.553 tok/s and follow-ups 149.828. Keep v105 as the development control.

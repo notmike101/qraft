@@ -34,6 +34,21 @@ The last two columns are counterfactual bounds with streaming held fixed. Even e
 
 [Partitioning the three Nsight Systems ranges](../benchmarks/v91-known.csv) gives 5.010 s in total. Intervals with just one kernel running include 641 ms in `tiledGate`, 583 ms in `panelDown`, 553 ms in `copyPlanes`, 516 ms in `coldGate` and 428 ms in `jointPanel`. Another 402 ms had concurrent kernels and 58 ms had none. For example, `copyPlanes` summed to 836 ms, so adding its whole duration to other kernels would double count overlap. The 261 explicit H2D copies move only 4,819,104 bytes of input records. Expert transfers also use kernels reading mapped backing memory. Explicit CUDA copy counts alone cannot measure that PCIe demand.
 
+## Rechecking narrow targets after v112
+
+[Target ranges](../benchmarks/v112-targets.csv) · [GPU activity](../benchmarks/v112-verification.csv) · [Reproduce the partition](../tools/sweep112.py)
+
+The two profiled reviews each contain 944 width-one and 889 width-two rounds. The v112 change only affects fresh prefill. This gives us a second observation of the same verification path. Run `python tools/sweep112.py trace` to compare both traces. Each row below covers both widths, in seconds.
+
+| Version | Target ranges | GPU busy | Inputs | Expert gates | Expert down | Vocabulary | copyPlanes | Concurrent kernels | Other kernels |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| v105 | 15.214 | 13.071 | 1.892 | 1.767 | 1.347 | 0.868 | 0.531 | 0.738 | 5.928 |
+| v112 | 15.106 | 13.073 | 1.885 | 1.769 | 1.350 | 0.868 | 0.532 | 0.736 | 5.932 |
+
+Columns after GPU busy partition that time. Each named group counts intervals when only one kernel was running. Overlapping kernel intervals count once under concurrency. Inputs combine `narrowInput`, `subwarpInput` and `jointPanel`. Gates combine `singleGate`, `tiledGate` and `coldGate`. Down includes `teamDown` and `panelDown`. Vocabulary covers `signedHead` and `tileHead`. Background transfers may overlap any group. In particular, `copyPlanes` excludes transfers through other kernels. Treat the larger host-side target ranges as instrumented timings.
+
+Even halving all four named matrix groups would account for only 2.94 s at these call counts. That leaves a substantial gap to the roughly 8.28 s needed on the unprofiled review. To get further, test reductions in verification **rounds** alongside kernel changes. Record the incremental draft and target times, proposal position, correction and rollback costs. Reject predictions that require seeing the future answer. Keep the first-token waits for known tool results separate.
+
 ## Decision
 
 Keep the current target sampler, skip rule and verification policy. Prioritize changes that reduce weight visits per committed token in both narrow verification and the width-eight known-input graph. Measure work per width, cache fills, rejected tokens and total time including draft and rollback. Test tool-input changes separately from generation. A scheduling change needs a live comparison using information available before the draw, with the same seeds and identical target IDs.

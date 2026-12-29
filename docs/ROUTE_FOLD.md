@@ -133,3 +133,33 @@ The eligible windows fell from 26.308 to 26.010 s. The unchanged Q5_K windows al
 | 153,600 | 0.006 | 0.061 | 0.032 | 0.099 |
 
 Across all sweeps, 154.867 s became 154.029 s. About 0.540 s of the difference came from work outside the eligible windows. Q8 exclusive kernel time alone moved by 0.331 s. Both traces moved 22.338 GB from host to device and 185.266 GB locally. Host transfers outside kernel activity took 1.007 s and 1.010 s. These historical profiles include instrumentation and represent one run per build. Use the unprofiled same-binary comparison to decide whether to retain the switch.
+
+### v112 paired requests
+
+[All 40 replies](../benchmarks/v112-trials.csv) · [Process starts](../benchmarks/v112-attempts.csv) · [Run settings](../benchmarks/v112-settings.csv) · [TTFT](../benchmarks/v112-waits.csv) · [Per-round statistics](../benchmarks/v112-rounds.csv) · [Reproduction](../benchmarks/README.md#v112-folded-q6-windows)
+
+Eight independent processes ran without profiling, with matching seeds, inputs, tool results and caps. Each workload has two control starts and two candidate starts using the same binary. Each comparison changes only `--fold-q6`. Hash checks finish before the first process. The observer records the five loaded CUDA libraries from each live PID. All 40 replies matched the recorded input and answer IDs, rendered bytes, stop behavior and task checks. Each pair matched proposal, acceptance, rollback, expert and KV counters.
+
+| Workload and setting | Model s | Load s | Tokenize ms | Fresh prefill s | Cold TTFT s | Warm TTFT ms | Process s | Pooled tok/s | Minimum tok/s | Follow-ups tok/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fixed control | 6.172 | 9.255 | 27.60 | 120.517 | 121.829 | 10.55 | 141.843 | 317.701 | 301.264 | |
+| Fixed folded | 6.294 | 9.375 | 24.86 | 120.284 | 121.598 | 10.52 | 141.736 | 316.948 | 299.663 | |
+| Review control | 5.988 | 7.631 | 114.27 | 159.202 | 160.625 | 1,665.57 | 201.157 | 193.161 | 182.225 | 149.451 |
+| Review folded | 5.988 | 7.485 | 104.77 | 158.527 | 159.977 | 1,664.35 | 200.465 | 193.691 | 182.281 | 149.861 |
+
+Load includes the model timer. Cold TTFT excludes startup. Process time covers startup through exit. Each review ran all four turns. Each fixed process evaluated the first prompt from empty state and restored the host checkpoint for five subsequent seeds. Warm TTFT is the mean for subsequent replies. Worst follow-up TTFT rose from 1,738.95 to 1,752.71 ms. Pooled rates use first-to-last visible intervals. Follow-up rates also include the wait for the first token.
+
+| Order | Control / folded prefill s | Saved prefill s | Saved TTFT s | Saved process s | Folded minus control mean SM clock |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Review, folded first | 159.263 / 157.103 | 2.160 | 2.110 | 1.888 | +21.37 MHz |
+| Fixed, control first | 120.461 / 120.592 | −0.131 | −0.135 | −0.083 | −3.12 MHz |
+| Fixed, folded first | 120.572 / 119.976 | 0.597 | 0.597 | 0.295 | +5.91 MHz |
+| Review, control first | 159.142 / 159.952 | −0.810 | −0.812 | −0.504 | −13.01 MHz |
+
+Mean savings were 0.233 s fixed and 0.675 s on review. Both workloads favored the first process of each pair. The faster process also had higher mean SM clocks in all four pairs. In the [reverse review](../benchmarks/v112-chunks.csv), losses of 0.547 and 0.396 s in the first two sweeps outweighed a 0.133 s gain in the third. Six starts with v105 settings across three binaries spanned 0.278 s fixed and 2.288 s on review. These ranges give historical context only. The small sample cannot isolate clock, order and implementation effects. Run `python tools/sweep112.py` to recompute the differences without a clock correction.
+
+Every review used 2,429 rounds, 2,085 accepts from 3,012 proposals and 615 rollbacks. The 4,515 visible tokens yielded 1.857 visible intervals per round, versus 4.191 fixed. Each review requested 18.774 GB of expert and 3.649 GB of KV fills. The [narrow target ranges](AGENT_ROUNDS.md#rechecking-narrow-targets-after-v112) alone contained 13.073 s of GPU work. The switch has no decode dispatch.
+
+[Device use](../benchmarks/v112-hardware.csv) peaked at 23,488 MiB, with at least 66.58 GiB available on the host. The sampled link was PCIe Gen3 ×8. Both settings retained at least 739.71 MiB free at fixed reply boundaries and 865.71 MiB on review. The 640 MiB guard remained enabled. [Mean prefill GPU activity](../benchmarks/v112-power.csv) was 99.70–99.81% at 298.96–304.22 W. The driver flagged [software thermal slowdown](../benchmarks/v112-clock-summary.csv) in 2,147 of 2,163 prefill samples. Median clocks ranged from 1,335 to 1,365 MHz. No hardware limits were changed.
+
+**Decision.** Keep `--fold-q6` off in the v105 control. The whole-request gains failed to repeat. The first folded process also missed 300 tok/s on fixed seed 17. Retain the implementation for combination tests only when a larger change justifies a new matched trial. v57 and v4-slim remain available. Reserve the near-250K and held-out tasks for a candidate that clears the development checks.

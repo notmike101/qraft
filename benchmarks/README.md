@@ -147,6 +147,17 @@ The [v43 router and expert study](../docs/EXPERT_PANELS.md) includes [timings by
 The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v42-index.csv), [Nsight counters](v42-counters.txt), [saved-prefix results](v42-saved.txt), [verification widths](v42-widths.csv), [prefill segments](v42-prefill.csv), [round costs](v42-cost.txt) and [hardware samples](v42-host.txt). Use `python tools/check42.py` and `python tools/check42.py timing` to inspect both the isolated and integrated results without a GPU.
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
+## v113 folded residual mixer
+
+[Analysis and integration conditions](../docs/FOLDED_MIXER.md) · [Events](v113-mixer.csv) · [Order comparisons](v113-summary.csv) · [SM 86 counters](v113-compute.csv) · [Kernel identities](v113-instructions.csv)
+
+Run `python tools/mixer113.py` offline. The saved measurements contain four seeds, two batch sizes, twenty passes and four arms per pass. The 640 rows exclude warm-ups. Each event covers eight calls. For fresh measurements use distinct labels, record the executable identity in each process and keep the original records.
+
+1. Build `fold_mixer` and `packed_norm` using Release C++17 and CUDA 13.3 on SM 86 in `build/mixer113`. Use `python tools/mixer113.py isa` with the original executable to compare five packed control kernels and the folded projection against v112. The export commands bind to the original executable hash. Register rebuilt binaries and new paths separately.
+2. On an idle device, run `compute-sanitizer --tool memcheck --error-exitcode 42` on each executable with argument `113`. This exercises all four layers at both batch sizes.
+3. Run `fold_mixer.exe 113 profile` under Nsight Compute with `--profile-from-start off` and the metrics from `tools/counters78.py`. Export the raw page as CSV with base units. Capture 17 launches. Keep the original report, raw table, hash and argument list together under the `profiles/v113-mixer` stem.
+4. Run `fold_mixer.exe` unprofiled in separate processes with seeds 113 through 116. Keep CSV stdout, stderr and the Get-FileHash JSON under each `results/v113-mixer-SEED` stem. Use `python tools/mixer113.py export` only when rebuilding the public records from the original artifacts. All timings describe the complete isolated mixer. No request or serving throughput is measured by this probe.
+
 ## v112 folded Q6 windows
 
 [Implementation and trace evidence](../docs/ROUTE_FOLD.md#v112-engine-integration)

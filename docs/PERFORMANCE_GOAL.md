@@ -12,12 +12,12 @@ Use Nsight Systems to locate exposed work and Nsight Compute to test mechanisms.
 
 Advance this section after each decision. Earlier checkpoints record what was known at the time.
 
-**Next action on restart.** The [v109–111 routed reduction screens](ROUTE_FOLD.md#v111-matched-controls) are complete. Use the **v111 Q6_K down** result for an opt-in engine trial. Run `python tools/goal_budget.py`, `python tools/route111.py` and `python tools/route_cost.py`. Profiles and raw observations are preserved. Use new labels. Discard the v110 timings because two control hashes drifted. All 25 shared v111 kernels matched v105. Do not repeat the standalone screen without a new mechanism.
+**Next action on restart.** Integrate [v113 mixer arm 3](FOLDED_MIXER.md#engine-trial) as a single opt-in change. The standalone probe and [v112 matched trials](ROUTE_FOLD.md#v112-paired-requests) are complete. Run `python tools/goal_budget.py`, `python tools/request_pairs.py 112`, `python tools/sweep112.py` and `python tools/mixer113.py` offline. Use fresh labels for the next engine build. Do not rerun the v109–113 screens unless a change requires it.
 
-1. Keep **v105** as the development control. Use v89 settings plus `--prompt-taps`, including grouped delta, compact down, lean reserve, quad gate and packed norm. Keep `--lane-delta`, `--quad-index`, `--prefill-select`, folding and Q6 bounds off. Retain v57 as qualified and v4-slim as fallback. The v108 experiment improved fixed prefill in both orders. The reverse review pair lost 0.235 s of prefill. Preserve that evidence.
-2. Recover **20.50 s at 150K and 23.46 s on the review** from v105. The latest [paired profile analysis](LANE_DELTA.md#nsight-systems-audit) attributes 71.25 s to Q8 and 42.67 s to routed work in the control sweeps. Only 1.007 s of host transfers ran outside kernels. Stay focused on reducing arithmetic and instructions.
-3. Integrate the [matched gate stores and ordered reductions](ROUTE_FOLD.md#engine-trial-requirements) for Q6_K down only. Both gate types improved in all 120 comparisons. Keep Q5_K down unchanged. The projected saving of 0.205–0.215 s is smaller than the review noise observed with v108. Profile the full-window intervals, then compare independent fresh starts. Reject an isolated gain that does not reduce full latency. Maintain the larger Q8 and agent work in the [roadmap](OPTIMIZATION_ROADMAP.md#next-projection-experiment).
-4. Review streaming reached 193.48 tok/s and follow-ups 149.67 on v105. Reduce 9.599 ms per round to 6.190 ms at 2,429 rounds or commit more correct tokens at similar cost. [Widths one and two](../benchmarks/v108-targets.csv) used 13.050 s of GPU busy time in the v108 review. Check repeated weight reads, narrow joint projections, misses and speculation cost. Keep all target draws and rollback semantics.
+1. Keep **v105** as the development control. Use v89 settings plus `--prompt-taps`, including grouped delta, compact down, lean reserve, quad gate and packed norm. Leave `--fold-q6`, `--q6-blocks`, `--lane-delta`, `--quad-index`, `--prefill-select` and general Q8 folding off. Keep v57 qualified and v4-slim as fallback.
+2. Recover **20.50 s fixed and 23.46 s on review** from v105. The [v112 Systems trace](ROUTE_FOLD.md#v112-profile) still shows about 71 s of exclusive Q8 kernels and just 1.010 s of H2D outside kernels. Concentrate on reducing total projection work. The new mixer covers 19.907 summed seconds, partly within Q8.
+3. Test whether the 11.81% median mixer saving at 256 positions reduces full latency. About 2.35 s is a scale estimate. Require instruction matches, output parity, a full Systems review and both orders of unprofiled starts. Compare observed SM clocks and paired prefill, TTFT and process times. In v112 the first process won all four pairs, including when the switch was off. Keep both orders. Maintain the larger Q8 work in the [roadmap](OPTIMIZATION_ROADMAP.md#next-projection-experiment).
+4. Review streaming reached 193.48 tok/s and follow-ups 149.67 on v105. Reduce 9.599 ms per round to 6.190 ms at 2,429 rounds or commit more correct tokens at similar cost. [Widths one and two](AGENT_ROUNDS.md#rechecking-narrow-targets-after-v112) used 13.073 s of GPU time. Even a 50% cut to four matrix groups would account for only 2.94 s of the 8.28 s streaming gap. Measure draft and target time together and preserve all target draws and rollback semantics.
 5. Require all gates below in a single build. Freeze it before independent validation, including previously unseen code investigation, multi-file edits, debugging, tool use and long reasoning. Report task correctness separately from replay parity. Keep experiments opt-in and defer serving until the performance work warrants it.
 
 ## What counts as a win
@@ -33,16 +33,16 @@ Advance this section after each decision. Earlier checkpoints record what was kn
 
 ### Current development gaps
 
-The [v108 paired trials](LANE_DELTA.md#paired-requests) improved fixed prefill and wall time in both orders. The second review pair lost 0.235 s of cold prefill. Keep v105 as the experimental control. The latest trial means describe the same binary with one switch toggled.
+The [v112 Q6_K trial](ROUTE_FOLD.md#v112-paired-requests) used the same executable for eight unprofiled starts with one switch toggled. All 40 replies matched. Both workloads favored whichever process ran first. The [v108 reader](LANE_DELTA.md#paired-requests) also had a mixed review result. Neither replaces v105.
 
-| Metric | v105 settings in v108 | Packed reader | Remaining candidate gap |
+| Metric | v105 settings in v112 | Folded Q6_K | Remaining candidate gap |
 | --- | ---: | ---: | ---: |
-| 150K prefill | 120.322 s | 119.939 s | 19.939 s |
-| Review prefill | 158.633 s | 157.501 s | 22.501 s |
-| Review streaming | 193.443 tok/s | 193.553 tok/s | 8.270 s of streaming |
-| Follow-ups | 149.656 tok/s | 149.828 tok/s | 4.988 s including waits |
-| Fixed pooled | 317.440 tok/s | 317.627 tok/s | Passed |
-| Fixed minimum | 301.517 tok/s | 300.764 tok/s | Passed |
+| 150K prefill | 120.517 s | 120.284 s | 20.284 s |
+| Review prefill | 159.202 s | 158.527 s | 23.527 s |
+| Review streaming | 193.161 tok/s | 193.691 tok/s | 8.253 s of streaming |
+| Follow-ups | 149.451 tok/s | 149.861 tok/s | 4.983 s including waits |
+| Fixed pooled | 317.701 tok/s | 316.948 tok/s | Passed |
+| Fixed minimum | 301.264 tok/s | 299.663 tok/s | 1 of 12 below 300 |
 
 ### Retained development control
 

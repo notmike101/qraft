@@ -1,12 +1,12 @@
 # Optimization roadmap for long coding sessions
 
-[Qualification and frozen workloads](PERFORMANCE_GOAL.md) · [Request lifecycle](ARCHITECTURE.md) · [Latest paired comparison](LANE_DELTA.md#paired-requests) · [Routed reduction screen](ROUTE_FOLD.md#v111-matched-controls)
+[Qualification and frozen workloads](PERFORMANCE_GOAL.md) · [Request lifecycle](ARCHITECTURE.md) · [Latest paired comparison](ROUTE_FOLD.md#v112-paired-requests) · [Routed reduction screen](ROUTE_FOLD.md#v111-matched-controls)
 
 Start with a complete request. Measure one user from empty state, then the remaining turns including tool results. Keep v57 and v4-slim available. Keep both workloads, all 40 layers, all selected experts, the target sampler and the 640 MiB minimum at reply boundaries. No candidate has met the combined performance goals yet.
 
-## Priorities after v111
+## Priorities after v113
 
-[Parallel prompt preparation](PARALLEL_TAPS.md) averaged 120.501 s at 150K and 158.465 s on review. The improvement repeated in both orders on both workloads. Keep v105 as the development control. [Packing the recurrent inputs](LANE_DELTA.md) saved 1.044 s in the profiled step and 0.383 s on average at 150K. One review order regressed on cold prefill. It needs another 20.50 and 23.46 s of prefill savings, 8.28 s of review streaming and 5.01 s on follow-ups. Estimates below use the review unless stated. Some intervals overlap.
+[Parallel prompt preparation](PARALLEL_TAPS.md) averaged 120.501 s at 150K and 158.465 s on review. The improvement repeated in both orders on both workloads. Keep v105 as the development control. [Packing the recurrent inputs](LANE_DELTA.md) saved 1.044 s in the profiled step and 0.383 s on average at 150K. One review order regressed on cold prefill. [Q6_K folding](ROUTE_FOLD.md#v112-paired-requests) changed sign in both workloads. The v105 control needs another 20.50 and 23.46 s of prefill savings, 8.28 s of review streaming and 5.01 s on follow-ups. Estimates below use the review unless stated. Some intervals overlap.
 
 | Priority and experiment | Measured basis and useful scale | Complexity | Uncertainty | Dependencies and decision |
 | --- | --- | --- | --- | --- |
@@ -28,7 +28,7 @@ The [sweeps](../benchmarks/v68-sweeps.csv) show nearly continuous GPU activity. 
 
 The [v92 breakdown](BALANCED_GATE.md) partitions the original v89 Systems trace by shape. Keep those measurements as historical context. Start new comparisons from v105. The [sparse selection study](QUERY_LOCALITY.md) found substantial neighborhood reuse, but cutting DRAM reads by 35% did not accelerate the measured path. Retire the tile-order tests and earlier direct block-size, shared staging and L1 hints unless a new mechanism changes the work.
 
-1. **Measure the Q6_K result in the engine.** The [v111 gate-store change](ROUTE_FOLD.md#v111-matched-controls) saved a median 0.794% on complete replay strips with Q6_K down. Reject the v109 load swap and the v110 control. The [v105 profile](../benchmarks/v110-windows.csv) gives a time scale of 0.205–0.215 s across 3,000 eligible windows. Medium implementation complexity and high uncertainty for whole-request savings. Use the [integration requirements](ROUTE_FOLD.md#engine-trial-requirements), with full pairs and one switch against v105. If the gain disappears into noise, preserve it for later combination with a larger change. Avoid further minor layout variants without a larger measured opportunity.
+1. **Integrate the [v113 folded mixer](FOLDED_MIXER.md#engine-trial) behind one switch.** Keep v105 packed normalization. The new down projection also activates and permutes the next input. The up projection consumes it and combines all four branches without a global gate array. The standalone mixer saved 11.81% at 256 positions across both sample orders. Price this against 19.907 summed seconds on review, about 2.35 s if it transfers. Medium integration complexity and high uncertainty on full latency. Verify no downstream gate reader and audit all 60,080 complete mixers. The [v112 Q6_K integration](ROUTE_FOLD.md#v112-paired-requests) gave mixed results on both tasks. Leave that optimization off and postpone further small store variations.
 2. **Keep large products as the principal budget.** The three large [v105 projections](../benchmarks/v105-products.csv) took 49.13 summed seconds. A 10% improvement there could save up to 4.91 s. Maintain the compact 16-position products. [Wider reuse](INDEX_REUSE.md), [expanded weights and smaller routed grids](WEIGHT_AND_GRID.md) regressed. Look for fewer instructions across products while preserving rounded FP32 results. Avoid repeating scale grouping or pointer tuning. In [the disassembly](../benchmarks/v87-opcodes.csv) only 12 IADD3, 4 IMAD.WIDE and 32 LEA-family instructions appeared per 9,760 warp instructions at width 2,048. High complexity and uncertainty.
 3. **Validate complete requests.** Both [four-key scoring](INDEX_REUSE.md) and [parallel selection](QUERY_JOIN.md) saved time in the fixed pairs. Each changed sign on review. Keep both off for the control. Use fresh labels and compare with the v105 candidate binary and settings before testing combinations. Require lower TTFT and process times, unchanged sampling and routing, measured memory headroom and all fixed speed gates.
 
@@ -37,6 +37,12 @@ The [agent analysis](AGENT_ROUNDS.md) identifies a separate constraint. Even zer
 ### What transfers from the other engines
 
 Rechecking [Basalt-Ampere 16](https://github.com/dunkman/Basalt-Ampere/pull/16) against v108 confirms that Qraft already groups routes on the GPU. Both profiles moved 22.338 GB from host with roughly 1.007 s exposed. Further expert residency could matter more during generation. [Basalt 135](https://github.com/jesdga95/basalt/pull/135) pipelines storage reads during startup. Keep any startup improvements in the load column. [Basalt-Ampere 20](https://github.com/dunkman/Basalt-Ampere/pull/20) uses tensor operations on already quantized Q8_1 activations with MXFP8 or BF16 rows. Qraft consumes FP32 activations with a specific scale multiplication and accumulation order. Replacing those inputs or regrouping their reductions needs separate numerical evaluation. None of the upstream timings enter Qraft's measurements.
+
+### Folding and branch work on Ampere
+
+[Magnitude 965](https://github.com/magnitudedev/magnitude/pull/965) redistributes work when four injection channels leave most of a tile idle. Qraft already assigns those four channels to one warp. Its 260-row grid uses 65 active warps out of 68 per eight positions. [Basalt-Ampere 125](https://github.com/dunkman/Basalt-Ampere/pull/125) reduces register lifetimes for the same model's residual mixer on the 3090. Its seven- and eight-row problem is a reason to check spills and live values in our own kernels. The [v113 experiment](FOLDED_MIXER.md) tests a different opportunity in the 256-position path. It combines Qraft's folded reduction and packed normalization, then measures the cost of keeping the branch gates inside the block. No external kernel code or timings enter the comparison.
+
+[Basalt 5278](https://github.com/jesdga95/basalt/pull/5278) releases unused index storage in additional tensor-parallel slots. The current single-slot workload has no second slot to reclaim. Keep the reply-boundary guard and account for all mapped expert traffic when testing placement.
 
 ### Attention and transfer ideas checked for v92
 

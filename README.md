@@ -14,7 +14,9 @@ On the measured system, v57 streamed **316.32 visible tokens/s** on a fixed 150,
 
 ### Next performance goal
 
-The [v111 routed expert experiment](docs/ROUTE_FOLD.md#v111-matched-controls) reduced median time for Q6_K expert operations by 0.794% across 120 matched comparisons. This was a standalone replay of real routing decisions with synthetic activations. Whole-request performance remains unverified for this change.
+The latest [residual mixer probe](docs/FOLDED_MIXER.md) cut median mixer time by **11.81%** at 256 positions with bitwise matching outputs. The next test measures its effect on complete requests. The figures below still describe earlier engine trials.
+
+The [v112 expert experiment](docs/ROUTE_FOLD.md#v112-paired-requests) averaged **120.28 s at 150K** and **158.53 s on review**. The Q6_K windows ran 0.30 s faster under Nsight Systems. In eight unprofiled starts the first process of each pair always won, including when the feature was off. All 40 replies matched, but one fixed reply missed 300 tok/s. Keep `--fold-q6` off by default.
 
 The [v108 packed recurrent reader](docs/LANE_DELTA.md#paired-requests) averaged **119.94 s at 150K** and **157.50 s at 192,574 tokens** in eight matched process starts across both settings. Both 150K pairs improved. Review prefill was 2.50 s faster in one order and 0.23 s slower in the other. All 40 replies matched. The candidate pooled **317.63 tok/s** fixed, **193.55 tok/s** on the review and **149.83 tok/s** on follow-ups including waits. Keep `--lane-delta` experimental.
 
@@ -24,7 +26,7 @@ The [v103 parallel selector](docs/QUERY_JOIN.md#paired-requests) cut 150K prefil
 
 The [v99 paired tests](docs/INDEX_REUSE.md#v99-paired-requests) used two full starts per setting and workload. With four-key scoring, fresh prefill averaged **120.30 s at 150K** and **159.33 s at 192,574 tokens**. Fixed generation reached **318.72 tok/s** with all twelve replies over 300. The review streamed at **193.28 tok/s** and follow-ups including waits reached **149.60 tok/s**. The fixed timing improvement repeated. The review result changed sign across run orders, so `--quad-index` stays opt-in and v57 remains qualified.
 
-The [restart objective](docs/PERFORMANCE_GOAL.md#restart-objective) tracks the remaining gaps. Run `python tools/goal_budget.py` for the targets and `python tools/request_pairs.py 108` to compare all eight starts. Read the [latest Q8 and expert grid study](docs/WEIGHT_AND_GRID.md) and the [agent breakdown](docs/AGENT_ROUNDS.md) before planning a new experiment.
+The [restart objective](docs/PERFORMANCE_GOAL.md#restart-objective) tracks the remaining gaps. Run `python tools/goal_budget.py` for the targets and `python tools/request_pairs.py 112` to compare all eight starts. Read the [latest Q8 and expert grid study](docs/WEIGHT_AND_GRID.md) and the [agent breakdown](docs/AGENT_ROUNDS.md) before planning a new experiment.
 
 [Keeping normalized residuals packed](docs/PACKED_NORM.md) brought experimental v89 fresh prefill to **121.73 s at 150K** and **160.16 s on the 192,574-token review**. That is 21.9% and 23.6% less time than v57. Against the same executable with packing disabled, mean prefill fell by 1.09 and 1.39 seconds. Both orders improved first-token and total process time. The review streamed at **193.03 tok/s**, with **149.27 tok/s** on follow-ups including waits. Fixed generation missed both requirements at **315.46 tok/s pooled** and **296.90 tok/s minimum**. All 40 replies matched. Keep v57 qualified. See the [current goal](docs/PERFORMANCE_GOAL.md) and [raw results](benchmarks/v89-trials.csv).
 
