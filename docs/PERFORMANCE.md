@@ -2,6 +2,8 @@
 
 [Recorded rates](../README.md#benchmarks) · [Protocol and raw data](../benchmarks/README.md) · [Architecture](ARCHITECTURE.md) · [Paired warp test](PAIRED_WARPS.md)
 
+[v187–188](FOLDED_MIXER.md#v188-four-stage-folding-in-the-up-projection) reduced complete mixer time by 1.78% at 256 positions and 2.18% at 240. The projected 0.282 s per review includes signed conversion. Retain the adjacent-pair test for combination with a larger gain. No end-to-end change measured.
+
 [v183–186](GATE_REUSE.md) found 618,396 pairs of 32-route panels within the eight-chunk windows. Six ways to reuse decoded gate weights missed the full-strip performance threshold. Preserve v147 dispatch. The v179 measurements below remain the latest matched requests.
 
 [v180–181](VERIFICATION_TRACES.md) measured every target verification round in both fixed traces and the review. Reordering expert gate blocks helped wider batches but the estimated recovery on the second fixed reply was under 2 ms. [v182](PROJECTION_ISSUE.md#v182-sharing-scales-across-exponents) priced sharing Q8 products across exponents. The modeled 64-row schedule lost after communication and decisions. These studies leave the last matched comparison unchanged.

@@ -1,0 +1,13 @@
+arm,index,kernel,ns,gap_ns
+0,0,normalize,18688,0
+0,1,downActivated,117505,1536
+0,2,upCombined,111808,1920
+1,0,normalize,19168,0
+1,1,signedDown,116737,1824
+1,2,upCombined,111552,1504
+2,0,normalize,19520,0
+2,1,downActivated,116993,1504
+2,2,signedUp,111680,1856
+3,0,normalize,19328,0
+3,1,signedDown,115969,1440
+3,2,signedUp,111712,1440

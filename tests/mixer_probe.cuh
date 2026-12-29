@@ -62,6 +62,14 @@ void measure(Weights &model, int seed, int b, bool capture) {
                 }
                 for (int i=0;i<size;++i) {
                     int idx = k==0 && packedInput(arm) ? (i/features/4*features+i%features)*4+i/features%4 : i;
+#ifdef MIXER_PARITY_PANEL
+                    if (k==1 && arm>=2) {
+                        // Undo the reference permutation and apply the new one.
+                        int col = i/4%256, pos = i/1024*4 + i%4;
+                        int q = pos ^ ((col&28)>>2) ^ ((col&30)>>1);
+                        idx = (q/4*256+col)*4 + q%4;
+                    }
+#endif
                     require(std::isfinite(got[idx]),"missing mixer output");
                     out.push_back(got[idx]);
                 }

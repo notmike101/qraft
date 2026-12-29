@@ -2134,6 +2134,27 @@ ncu --import "$base.ncu-rep" --page raw --csv --print-units base > "$base-raw.cs
 
 After the private runs, export Q8 samples with `python tools/reuse97.py export 177` and `python tools/reuse97.py export 178`. Use `python tools/trace177.py export` to align all 156 launches by signature, grid and block and to calculate the incremental changes relative to signed conversion.
 
+## v187 and v188 residual mixer conversion
+
+[Projection results](../docs/FOLDED_MIXER.md#v187-signed-conversion-in-both-projections) · [Panel layouts](../docs/FOLDED_MIXER.md#v188-four-stage-folding-in-the-up-projection) · [Systems probe](v187-systems.csv) · [Request intervals](v187-review.csv)
+
+| Target | Seeds | Timings | Matched comparisons | GPU code | Nsight Compute |
+| --- | --- | --- | --- | --- | --- |
+| `byte_mixer` | 187–190 | [Samples](v187-mixer.csv) | [Medians](v187-summary.csv) | [Instructions](v187-instructions.csv) | [Counters](v187-compute.csv) |
+| `parity_mixer` | 188–191 | [Samples](v188-mixer.csv) | [Medians](v188-summary.csv) | [Instructions](v188-instructions.csv) | [Counters](v188-compute.csv) |
+
+Run the offline checks with Python assertions enabled.
+
+```powershell
+python tools/byte187.py
+python tools/byte187.py 188
+python tools/wall187.py
+```
+
+For a new run, build the targets in Release mode with the repository toolchain. On the idle GPU run each executable once per listed seed as its only argument. The probe requires the local weights, generates its own residuals and runs 256 followed by 240 positions. Keep each CSV and executable hash under a fresh label. The `reverse` column selects descending arm order. Each `change_pct` compares to arm zero. The `increment_pct` column compares with the preceding numbered arm. For v188 compare arms two and three directly to arm one for the added effect of the panel change.
+
+Run Compute Sanitizer with `--tool memcheck --error-exitcode 9` on the first seed of each series. For Nsight Compute append `profile` after that seed and pass `--profile-from-start off --clock-control none` with the metrics from `tools/order92.py`. For Systems use `nsys profile --trace=cuda --sample=none --cpuctxsw=none --capture-range=cudaProfilerApi --capture-range-end=stop` with the first binary and `187 profile`. Only the 256-position case is profiled. Do not use profiled times in the paired summary. The `export` modes require original private samples, binaries and profiler files. The request audit reuses the v147 and v179 review captures.
+
 ## v183 through v186 routed gate reuse
 
 [Results and decisions](../docs/GATE_REUSE.md) · [Window counts](v183-tiles.csv) · [Static load order](v185-issue.csv)

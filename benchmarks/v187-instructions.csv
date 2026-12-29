@@ -1,0 +1,6 @@
+symbol,count,sha256,prmt9910,prmt9991,shift8,i2fs16,i2fs8,i2f32,ffma
+_ZN11packed_norm10signedDownEPKhPK6float4PfS5_,936,0d58405eec769e59261cea53fe1ebac4bac06ef06dfd2258bd8ec6522da126c2,0,8,0,0,24,8,270
+_ZN11packed_norm10upCombinedEPKhPK6float4PKfPf,1496,bfcb733a08a370ccef05fe60be1ecc76d4054a1f334fa956a015a5561cfd3b3c,8,0,8,8,24,0,537
+_ZN11packed_norm13downActivatedEPKhPK6float4PfS5_,944,86e0c2d0cfd2c702556b77aaa3636fd14da22d7f28a9df529f45eb13fc5c6e26,8,0,8,8,24,0,270
+_ZN11packed_norm8signedUpEPKhPK6float4PKfPf,1480,ab4a30d8204615ae7ab1252d4dfcb3229c587efd81fe546f9d4e821f27b01acf,0,8,0,0,24,8,537
+_ZN11packed_norm9normalizeILb0EEEvPKfS2_P6float4Pf,304,2722d3bf10007d1c3a8614f4d769ec89cab8f5317d3e18db4656ee5880f01679,0,0,0,0,0,0,36

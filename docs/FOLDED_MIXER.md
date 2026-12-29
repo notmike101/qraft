@@ -180,3 +180,46 @@ Can we hide the four normalized branch reads behind the final reduction of the u
 The schedule reports instruction slots by dividing byte offsets by 16. Cycle counts may differ. The stall fraction and up projection time come from one Nsight Compute capture at 256 positions per arm. Registers stayed at 128 per thread. The earliest version issued 46,137,344 warp instructions versus 45,940,736 in the original. Its long scoreboard stalls fell by more than half. The separate Systems sample showed 111.36 versus 112.00 µs in the up projection but a slower down projection, even though the latter was identical.
 
 The last two columns are median changes in unprofiled whole mixer times. Every one of the 48 paired comparisons lost, ranging from +0.046% to +0.609%. All normalized values, folded panels, low records, outputs and guards matched. Memcheck reported zero errors. Keep the original load schedule.
+
+## v187 signed conversion in both projections
+
+[Probe](../tests/byte_mixer.cu) · [Kernels](../tests/signed_mixer.cuh) · [Machine code](../benchmarks/v187-instructions.csv) · [Timing samples](../benchmarks/v187-mixer.csv) · [Paired medians](../benchmarks/v187-summary.csv) · [Compute](../benchmarks/v187-compute.csv) · [Systems](../benchmarks/v187-systems.csv) · [Review traces](../benchmarks/v187-review.csv)
+
+The [second-byte method](SIGNED_PROMPT.md) removes a signed shift between byte permutation and integer conversion. Both mixer projections showed eight instances of this sequence in their compiled code. The test uses the existing `byte_q8::signExtend<1>` to change the selector from `0x9910` to `0x9991` and convert the result with `I2FP.F32.S32`. The other bytes still use `I2F.S8`. Each modified kernel eliminated all eight shifts. FP32 activation scaling, accumulation and the XOR reduction tree stayed in the original order.
+
+In the [v147 and v179 review captures](../benchmarks/v187-review.csv) both projections ran 60,080 times each. The following durations cover the three grouped prefill sweeps. “Alone” counts intervals with one kernel, no copy and no memory clear. These durations describe the original projections.
+
+| Capture | Down summed / alone | Up summed / alone | Overlap with copies or clears, both products as sole kernel |
+| --- | ---: | ---: | ---: |
+| v147 | 8.709 / 8.545 s | 8.097 / 7.945 s | 0.306 s |
+| v179 | 8.841 / 8.675 s | 8.230 / 8.076 s | 0.309 s |
+
+Run the complete three-kernel mixer with seeds 187–190 in separate processes on the RTX 3090. Each event averages eight calls rotating through real weights from blocks 0, 13, 26 and 39. The residual input is synthetic and includes zero and small values. At both sizes each process contributes ten observations per arm in forward order and ten in reverse. Each comparison uses medians for one size, process and order. Each test checks the normalized tensor, folded activation, 260-column record including the injection suffix, final output and unused memory before timing. The unchanged control kernels matched the v161 instruction fingerprints.
+
+| Signed conversion | 256 positions, median and range | 240 positions, median and range | Faster comparisons |
+| --- | ---: | ---: | ---: |
+| Down only | −1.043% (−1.317 to −0.900%) | −1.445% (−1.569 to −1.002%) | 16/16 |
+| Up only | −0.145% (−0.492 to +0.216%) | −0.318% (−0.603 to +0.298%) | 14/16 |
+| Both | −1.282% (−1.452 to −0.828%) | −1.361% (−1.826 to −1.127%) | 16/16 |
+
+At 256 positions, changing both projections cut the median by 1.362% with the control first and 1.197% with the control last. Compute recorded 43.925 to 43.390 million warp instructions for down and 45.941 to 45.482 million for up. Register counts stayed at 96 and 128 respectively. All local load and store sector counts were zero. In the single Systems sample, the interval from normalization start to final write completion including gaps fell from 251.457 to 249.889 µs. Neither profiler supplied the unprofiled timings above.
+
+The median absolute reduction at 256 positions was 3.371 µs per mixer. Multiplying by 60,080 yields about **0.203 s per review** if the same change carries over to graph replay and to mixers starting with `injectPacked`. The probe uses `normalize` throughout. The estimate ignores concurrent work, sustained clocks and different cache state. In the last two independent [v179 review starts](../benchmarks/v179-trials.csv), prefill differed by 4.74 s. Keep both conversions as a candidate for a combined test. This evidence cannot establish a full-request improvement.
+
+## v188 four-stage folding in the up projection
+
+[Probe](../tests/parity_mixer.cu) · [Machine code](../benchmarks/v188-instructions.csv) · [Timing samples](../benchmarks/v188-mixer.csv) · [Matched comparisons](../benchmarks/v188-summary.csv) · [Compute](../benchmarks/v188-compute.csv)
+
+The down projection already writes the private activation panel in a permuted order. Change that write to flip four position bits instead of three, using `(column & 30) >> 1`. This permits four folded steps in the up reduction. Each lane now owns two adjacent outputs. One variant stores a pair directly into shared memory. The other puts even and odd outputs into separate planes. Both preserve the original FP32 product order, branch accumulation and the XOR reduction order 16, 8, 4, 2, 1. Neither needs an extra launch or allocation.
+
+Use the v187 protocol with seeds 188–191. Arm zero is the original mixer. Arm one repeats v187 with both conversions. All five corresponding instruction fingerprints matched v187, including a clean rebuild after moving common kernels into a test header. The two new arms use the same signed conversion and four-stage permutation. The [host check](../tests/mixer_probe.cuh) maps every private panel element to the reference layout before byte comparison. The [offline audit](../tools/byte187.py) verifies that each mapping is a bijection within a 16-position group for all 256 columns at both batch sizes.
+
+| Arm | Change vs original at 256 | Change vs original at 240 | Change vs signed only at 256 / 240 | Faster than signed only |
+| --- | ---: | ---: | ---: | ---: |
+| 1. Signed only | −1.202% | −1.634% | Reference | — |
+| 2. Adjacent pairs | **−1.779%** | **−2.183%** | −0.580% / −0.609% | 16/16 |
+| 3. Separate planes | −1.542% | −1.790% | −0.360% / −0.156% | 11/16 |
+
+At 256 positions the adjacent-pair changes ranged from −2.301% to −1.542% against the original, with medians of −1.689% and −1.931% by order. At 240 positions the range was −2.934% to −1.795%, with medians of −2.137% and −2.239%. The median absolute savings were 4.688 and 5.465 µs respectively. In Compute the up projection went from 45.482 million warp instructions with signed conversion to 45.089 million with adjacent pairs. The planar design had 131,299 shared load wavefronts and 65,645 bank conflicts against 65,790 and 235 for adjacent pairs. All variants retained 96 registers for down and 128 for up with zero local load and store sectors.
+
+Both studies passed exact checks and Compute Sanitizer at both sizes. All 1,280 unprofiled observations are retained. **Advance arm two to the next combined prefill experiment.** Reject the split planes. At 60,080 calls the estimated saving is 0.282 s including conversion. Do not add the v187 estimate. This is too small to distinguish reliably in two full review runs by itself. Test both normalization and injected residual inputs under graph replay before considering a dispatch change. No new request, agent or held-out results. No stable release or prerelease.
