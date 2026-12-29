@@ -1,6 +1,6 @@
 # Reusing equal rows in the first Gated DeltaNet projection
 
-[CUDA kernels](../tests/first_rows.cuh) · [Graph probe](../tests/first_rows.cu) · [Historical request traces](../benchmarks/v191-review.csv) · [Every sample](../benchmarks/v191-rows.csv) · [Summaries](../benchmarks/v191-summary.csv) · [Instruction checks](../benchmarks/v191-instructions.csv)
+[CUDA kernels](../src/first_rows.cuh) · [Graph probe](../tests/first_rows.cu) · [Historical request traces](../benchmarks/v191-review.csv) · [Every sample](../benchmarks/v191-rows.csv) · [Summaries](../benchmarks/v191-summary.csv) · [Instruction checks](../benchmarks/v191-instructions.csv)
 
 ## Scope
 

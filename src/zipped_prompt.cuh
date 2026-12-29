@@ -1,10 +1,6 @@
 #pragma once
 #include "static_q8.cuh"
 
-// Group the same feature across adjacent positions. Keep each lane on
-// k % 32 for every reduction, including the 240-position tail.
-template<int V> using PromptGroup = std::conditional_t<V == 4, float4, std::conditional_t<V == 2, float2, float>>;
-
 template<int V, int N, int Pitch = N>
 __global__ void zipPositions(C src, PromptGroup<V> *dst) {
     int col = 256 * blockIdx.x + threadIdx.x;
@@ -14,63 +10,6 @@ __global__ void zipPositions(C src, PromptGroup<V> *dst) {
         dst[blockIdx.y * N + col] = make_float4(x[0], x[Pitch], x[2*Pitch], x[3*Pitch]);
     else
         dst[blockIdx.y * N + col] = make_float2(x[0], x[Pitch]);
-}
-
-// The accumulator order is shared by the reference and permuted reductions.
-template<int N, int V, int R, int T, int U, bool Broadcast, bool Bias>
-__device__ __forceinline__ void zipProducts(B w, const PromptGroup<V> *__restrict__ x, int m,
-                                            int lane, int row, int first, float (&acc)[T][R]) {
-    auto codes = reinterpret_cast<const unsigned *>(w) + row * (N/4) + lane;
-    auto scales = reinterpret_cast<const uint2 *>(w + N*m) + row * (N/128);
-    [[maybe_unused]] unsigned words[R];
-#pragma unroll U
-    for (int k = 0; k < N/128; ++k) {
-        unsigned q[R];
-        uint2 d[R];
-#pragma unroll
-        for (int r = 0; r < R; ++r) {
-            q[r] = codes[r * (N/4) + k*32];
-            if constexpr (Broadcast) {
-                if (k % 16 == 0)
-                    words[r] = reinterpret_cast<const unsigned *>(scales + r*(N/128) + k)[lane];
-                d[r].x = __shfl_sync(0xffffffff, words[r], 2*(k%16));
-                d[r].y = __shfl_sync(0xffffffff, words[r], 2*(k%16)+1);
-            } else
-                d[r] = scales[r * (N/128) + k];
-        }
-#pragma unroll
-        for (int f = 0; f < 4; ++f) {
-            float v[T];
-#pragma unroll
-            for (int p = 0; p < T/V; ++p) {
-                auto a = x[(first/V + p)*N + k*128 + 32*f + lane];
-                if constexpr (V == 1)
-                    v[p] = a;
-                else {
-                    v[p*V] = a.x;
-                    v[p*V+1] = a.y;
-                    if constexpr (V == 4) {
-                        v[p*V+2] = a.z;
-                        v[p*V+3] = a.w;
-                    }
-                }
-            }
-#pragma unroll
-            for (int r = 0; r < R; ++r) {
-                unsigned bits = (f < 2 ? d[r].x : d[r].y) >> (16*(f%2));
-                float scale = __half2float(__ushort_as_half(bits & 65535));
-                float code;
-                if constexpr (Bias)
-                    code = f==0 ? expandQ8<0,true>(q[r]) : f==1 ? expandQ8<1,true>(q[r]) :
-                           f==2 ? expandQ8<2,true>(q[r]) : expandQ8<3,true>(q[r]);
-                else
-                    code = float((signed char)(q[r] >> (8*f)));
-#pragma unroll
-                for (int p = 0; p < T; ++p)
-                    acc[p][r] += v[p] * scale * code;
-            }
-        }
-    }
 }
 
 template<int N, int V, int R, int T, int U, int Blocks, bool Broadcast,

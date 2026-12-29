@@ -35,6 +35,9 @@
 #include "folded_prompt.cuh"
 #include "parity_prompt.cuh"
 #include "folded_mixer.cuh"
+#ifdef QRAFT_REUSE_PREFILL
+#include "reuse_prefill.h"
+#endif
 #include "paired_prompt.cuh"
 #include "subwarp_q8.cuh"
 #include "stream_narrow.cuh"
@@ -686,6 +689,9 @@ struct Engine {
     bool wide = false, regSelect = false, warmMixer = false, queryReuse = false;
     bool directKernels = false;
     bool tileKV = false, fastAttention = false, hcVectors = false, eightHeads = false;
+#ifdef QRAFT_REUSE_PREFILL
+    bool reusePrefill = false;
+#endif
     bool signedPrompt = false, parityPrompt = false;
     bool promptFilter = false, boundedValues = false;
     bool pairValues = false, quadValues = false;
@@ -1205,6 +1211,18 @@ struct Engine {
             return false;
         auto &a = *work;
         C normWeight = get(name + "norm.weight").fp();
+#ifdef QRAFT_REUSE_PREFILL
+        if (reusePrefill && sweptLayer >= 0 && groupedPrompt(b) && foldMixer) {
+            auto packed = reinterpret_cast<float4 *>(a.normalized);
+            // Injection consumes the low record before down overwrites it.
+            if (delta)
+                packed_norm::injectPacked<1><<<b,256,0,s>>>(a.res,delta,a.lo,normWeight,packed);
+            else
+                packed_norm::normalize<false><<<b,256,0,s>>>(a.res,normWeight,packed,nullptr);
+            reuse_prefill::mix(s,b,down.gpu,up.gpu,a.normalized,a.lo,a.routed,a.input);
+            return true;
+        }
+#endif
         if (delta)
             packed_norm::applyInjected(s,b,a.res,delta,normWeight,down.gpu,up.gpu,
                                        a.normalized,a.lo,a.routed,a.input);
@@ -1496,7 +1514,16 @@ struct Engine {
                 projectTogether<false>(s, joint, ready ? a.gate : a.input, b,
                                        ready ? reinterpret_cast<float4 *>(a.gate) : prefill.verifyScratch, finishPanel, rowQ8);
         } else {
-            attentionProjection(get(n + "attn_qkv_gate.weight"), a.input, raw, b);
+            const auto &w = get(n + "attn_qkv_gate.weight");
+#ifdef QRAFT_REUSE_PREFILL
+            // The mixer panel in routed is dead until the FFN. Restore
+            // all positions before convolution and recurrent processing.
+            if (reusePrefill && l == 0 && sweptLayer == 0 && b == 256 &&
+                groupedPrompt(b) && zipQ8 && canJoin(w, 12288))
+                reuse_prefill::first(s,w.gpu,a.input,raw,a.routed);
+            else
+#endif
+                attentionProjection(w, a.input, raw, b);
             linear(s, get(n + "ssm_beta_alpha.weight"), a.input, beta, b);
         }
 #ifdef QRAFT_CAPTURE_NARROW
@@ -2571,6 +2598,21 @@ struct Engine {
         const bool group = (groupedPrompt(b) || (windowBatch(b) && !decoding)) &&
             canJoin(sharedGate, 512) && canJoin(sharedUp, 512) &&
             sharedDown.type == Q8 && sharedDown.cols == 512 && sharedDown.rows == 2048 && sharedDown.planes == 1;
+#ifdef QRAFT_REUSE_PREFILL
+        if (reusePrefill && group && eightGroups && b == 2048 && !decoding) {
+            // Both products consume the same panel before activation replaces it.
+            auto packed = reinterpret_cast<float4 *>(a.x);
+            dim3 grid(8,b/16,4);
+            prompt_fold::pack<2048,2048,4><<<dim3(8,b/4),256,0,s>>>(a.input,packed);
+            signed_fold::signedFold<2048,4><<<grid,128,0,s>>>(sharedGate.gpu,packed,a.act,512);
+            signed_fold::signedFold<2048,4><<<grid,128,0,s>>>(sharedUp.gpu,packed,a.up,512);
+            reuse_prefill::activate(s,a.act,a.up,packed);
+            zippedPrompt<512,4,4,16,4,3,false,128,true><<<dim3(4,b/16,32),128,0,s>>>(
+                sharedDown.gpu,packed,a.shared,2048);
+            weighted<<<dim3(8,b),256,0,s>>>(a.routed,a.coeff,a.shared,a.sg,a.output);
+            return;
+        }
+#endif
         // The routed product is still live. Its input scratch x is free on s.
         if (group) {
             auto panel = reinterpret_cast<float4 *>(a.x);

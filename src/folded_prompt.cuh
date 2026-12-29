@@ -18,22 +18,6 @@ __global__ void pack(C x, float4 *out) {
         source[((p+2)^flip)*Pitch], source[((p+3)^flip)*Pitch]);
 }
 
-// Before each permuted step the upper registers of lane (lane ^ D)
-// contain the matching lower-register outputs of this lane. Keep the
-// original XOR order 16, 8, 4, 2, 1 and resume the usual scatter for
-// unpermuted bits. No change to the products or to lane ownership of K.
-template<int Bits, int D = 16>
-__device__ __forceinline__ float finish(float (&v)[32], int lane) {
-    if constexpr (Bits == 0) {
-        return reduceScatter<D>(v,lane);
-    } else {
-#pragma unroll
-        for (int i = 0; i < D; ++i)
-            v[i] += __shfl_xor_sync(0xffffffff,v[i+D],D);
-        return finish<Bits-1,D/2>(v,lane);
-    }
-}
-
 template<int N, int T, int U, int Blocks, bool Bias, int Bits>
 __global__ void __launch_bounds__(128,Blocks)
 projection(B w, const float4 *__restrict__ x, F y, int m) {

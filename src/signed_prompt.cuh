@@ -4,15 +4,6 @@
 // Exact second-byte conversion for full 16-position tiles. The other
 // three bytes retain the native signed conversion used by zippedPrompt.
 namespace byte_q8 {
-template<int Field>
-__device__ __forceinline__ float signExtend(unsigned q) {
-    // PRMT's high selector bit repeats the sign bit of the source byte.
-    constexpr unsigned mask = 0x8880u + 0x1111u*Field;
-    int value;
-    asm("prmt.b32 %0, %1, 0, %2;" : "=r"(value) : "r"(q), "n"(mask));
-    return float(value);
-}
-
 template<int Mode>
 __device__ __forceinline__ float4 expand(unsigned q);
 

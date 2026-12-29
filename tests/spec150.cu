@@ -132,6 +132,7 @@ int main(int argc, char **argv) try {
     bool tripleGate = false;
     bool promptTaps = false, laneDelta = false, foldQ6 = false, foldMixer = false, injectMixer = false;
     bool pairRoutes = false, routeWindow = false, fourChunks = false, groupDelta = false, eightHeads = false;
+    bool reusePrefill = false;
     bool signedPrompt = false, parityPrompt = false;
     bool promptFilter = false, boundedValues = false;
     bool pairValues = false, quadValues = false;
@@ -196,6 +197,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--min-free-ram-mib" && i + 1 < argc) {
             budget.hostFloor(argv[++i]);
+            continue;
+        }
+        if (s == "--reuse-prefill") {
+            reusePrefill = true;
             continue;
         }
         if (s == "--parity-prompt") {
@@ -1019,6 +1024,16 @@ int main(int argc, char **argv) try {
     e.tenChunks = tenChunks;
     if (tenChunks)
         fprintf(stderr, "ten_chunks=1\n");
+    require(!reusePrefill || (eightChunks && !tenChunks && injectMixer && zipQ8 &&
+                              !parityPrompt && !signedPrompt && !q8Pairs),
+            "reuse prefill expects eight chunks, injected mixer and ordinary zipped Q8");
+#ifdef QRAFT_REUSE_PREFILL
+    e.reusePrefill = reusePrefill;
+#else
+    require(!reusePrefill, "reuse prefill requires the spec150 benchmark build");
+#endif
+    if (reusePrefill)
+        fprintf(stderr, "reuse_prefill=1\n");
     e.eightChunks = eightChunks;
     if (eightChunks)
         fprintf(stderr, "eight_chunks=1\n");

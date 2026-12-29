@@ -1,6 +1,6 @@
 // Time graph replay with fresh in-place inputs. Restores precede the start
 // event and are measured separately. No inference dispatcher is modified.
-#include "parity_mixer.cuh"
+#include "signed_mixer.cuh"
 #include <cuda_profiler_api.h>
 #include <chrono>
 #include <random>

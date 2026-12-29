@@ -1,7 +1,7 @@
 // Change the internal panel permutation only. Check in v147 layout on the host.
 #define MIXER_PARITY_PANEL
 #include "mixer_probe.cuh"
-#include "parity_mixer.cuh"
+#include "signed_mixer.cuh"
 
 namespace packed_norm {
 bool packedInput(int) { return true; }

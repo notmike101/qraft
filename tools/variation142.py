@@ -43,7 +43,10 @@ def report(series,reference=131):
                     assert int(row["pair_values"])==1
                     if reference==147:
                         assert int(row["eight_chunks"])==1
-                        if v==179:
+                        if v==192:
+                            from isa192 import BINARY
+                            assert trial.binary==BINARY and int(row["reuse_prefill"])==0
+                        elif v==179:
                             from isa179 import BINARY
                             assert trial.binary==BINARY and int(row["parity_prompt"])==0
                         elif v==154:
@@ -69,16 +72,22 @@ def report(series,reference=131):
 
 
 if __name__=="__main__":
-    if not __debug__ or sys.argv[1:] not in ([],["143"],["147"],["148"],["149"],["154"],["179"]):
-        raise SystemExit("Enable assertions. Use 143 or 147 for six-chunk controls, 148, 149, 154 or 179 for eight.")
-    if sys.argv[1:]==["179"]:
+    if not __debug__ or sys.argv[1:] not in ([],["143"],["147"],["148"],["149"],["154"],["179"],["192"]):
+        raise SystemExit("Enable assertions. Use 143 or 147 for six-chunk controls, 148, 149, 154, 179 or 192 for eight.")
+    if sys.argv[1:] in (["179"],["192"]):
         import trials154
         import trials179
         import isa154
         import isa179
         isa154.check()
         isa179.check()
-        report([trials147.PAIRS,trials148.PAIRS,trials149.PAIRS,trials154.PAIRS,trials179.PAIRS],147)
+        series=[trials147.PAIRS,trials148.PAIRS,trials149.PAIRS,trials154.PAIRS,trials179.PAIRS]
+        if sys.argv[1:]==["192"]:
+            import trials192
+            import isa192
+            isa192.check()
+            series.append(trials192.PAIRS)
+        report(series,147)
         sys.exit()
     if sys.argv[1:]==["154"]:
         import trials154

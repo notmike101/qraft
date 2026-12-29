@@ -1,7 +1,46 @@
 #pragma once
-#include "signed_mixer.cuh"
+#include "prompt_math.cuh"
 
 namespace packed_norm {
+// Specialize zipProducts for the two four-row tiles. Keep the same lane,
+// scale and FP32 accumulation order, including the four injection rows.
+template<int N, int T>
+__device__ __forceinline__ void signedProduct(B w, const float4 *__restrict__ x, int m,
+                                               int lane, int row, int first, float (&acc)[T][4]) {
+    auto codes = reinterpret_cast<const unsigned *>(w) + row*(N/4) + lane;
+    auto scales = reinterpret_cast<const uint2 *>(w + N*m) + row*(N/128);
+#pragma unroll 2
+    for (int k=0; k<N/128; ++k) {
+        unsigned q[4];
+        uint2 d[4];
+#pragma unroll
+        for (int r=0; r<4; ++r) {
+            q[r] = codes[r*(N/4)+k*32];
+            d[r] = scales[r*(N/128)+k];
+        }
+#pragma unroll
+        for (int f=0; f<4; ++f) {
+            float4 v[T/4];
+#pragma unroll
+            for (int p=0; p<T/4; ++p)
+                v[p] = x[(first/4+p)*N+k*128+32*f+lane];
+#pragma unroll
+            for (int r=0; r<4; ++r) {
+                unsigned bits = (f<2 ? d[r].x : d[r].y) >> (16*(f%2));
+                float scale = __half2float(__ushort_as_half(bits & 65535));
+                float code = f==1 ? byte_q8::signExtend<1>(q[r]) : float((signed char)(q[r] >> (8*f)));
+#pragma unroll
+                for (int p=0; p<T/4; ++p) {
+                    acc[4*p][r] += v[p].x * scale * code;
+                    acc[4*p+1][r] += v[p].y * scale * code;
+                    acc[4*p+2][r] += v[p].z * scale * code;
+                    acc[4*p+3][r] += v[p].w * scale * code;
+                }
+            }
+        }
+    }
+}
+
 // The last warp of rows holds injection values and bypasses activation.
 // A warp produces four columns across eight tokens. Flip the destination
 // token, never the reduction tree or the ordinary 260-column record.

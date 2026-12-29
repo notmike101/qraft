@@ -291,6 +291,7 @@ def main():
     p.add_argument("--eight-chunks", action="store_true")
     p.add_argument("--stream-narrow", action="store_true")
     p.add_argument("--ten-chunks", action="store_true")
+    p.add_argument("--reuse-prefill", action="store_true")
     p.add_argument("--parity-prompt", action="store_true")
     p.add_argument("--signed-prompt", action="store_true")
     p.add_argument("--bounded-values", action="store_true")
@@ -370,6 +371,9 @@ def main():
         p.error("--stream-narrow requires --narrow-q8 --finish-panel --pack-mix")
     if a.ten_chunks and not a.eight_chunks:
         p.error("--ten-chunks requires --eight-chunks")
+    if a.reuse_prefill and (not a.eight_chunks or a.ten_chunks or not a.inject_mixer or
+                            not a.zip_q8 or a.q8_pairs or a.signed_prompt or a.parity_prompt):
+        p.error("--reuse-prefill needs eight chunks, injected mixer and ordinary zipped Q8")
     if a.parity_prompt and (not a.zip_q8 or a.q8_pairs or a.signed_prompt):
         p.error("--parity-prompt requires --zip-q8 without --q8-pairs or --signed-prompt")
     if a.signed_prompt and (not a.zip_q8 or a.q8_pairs):
@@ -510,6 +514,8 @@ def main():
         opts.append("--stream-narrow")
     if a.ten_chunks:
         opts.append("--ten-chunks")
+    if a.reuse_prefill:
+        opts.append("--reuse-prefill")
     if a.parity_prompt:
         opts.append("--parity-prompt")
     if a.signed_prompt:

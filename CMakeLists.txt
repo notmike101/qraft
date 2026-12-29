@@ -71,7 +71,8 @@ add_executable(verify_matrix EXCLUDE_FROM_ALL tests/verify_matrix.cu)
 target_compile_options(verify_matrix PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 
 
-add_executable(spec150 EXCLUDE_FROM_ALL tests/spec150.cu)
+add_executable(spec150 EXCLUDE_FROM_ALL tests/spec150.cu src/reuse_prefill.cu)
+target_compile_definitions(spec150 PRIVATE QRAFT_REUSE_PREFILL)
 target_link_libraries(spec150 PRIVATE CUDA::cublas)
 target_compile_options(spec150 PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo;-Xcompiler=/utf-8>)
 add_executable(hc_vectors EXCLUDE_FROM_ALL tests/hc_vectors.cu)

@@ -2134,6 +2134,33 @@ ncu --import "$base.ncu-rep" --page raw --csv --print-units base > "$base-raw.cs
 
 After the private runs, export Q8 samples with `python tools/reuse97.py export 177` and `python tools/reuse97.py export 178`. Use `python tools/trace177.py export` to align all 156 launches by signature, grid and block and to calculate the incremental changes relative to signed conversion.
 
+## v192 combined prefill
+
+[Implementation and decision](../docs/PREFILL_REUSE.md) · [Compiler comparison](v192-compile.csv) · [Instruction fingerprints](v192-instructions.csv) · [Fallback use](v192-fallback.csv) · [Draw audit](v192-audit.csv) · [Checksums](v192-checks.csv) · [Profile turns](v192-profile-turns.csv) · [Dispatch counts](v192-shapes.csv) · [Sweep intervals](v192-sweeps.csv) · [Critical path](v192-timeline.csv) · [Regions](v192-impact.csv) · [Products](v192-products.csv) · [Period samples](v192-periods.csv) · [Rounds](v192-targets.csv) · [Verification](v192-verification.csv)
+
+The candidate adds only `--reuse-prefill` to v147. Both modes use the same `spec150.exe`. The control has no new runtime flags. Run these checks from the repository root with Python assertions enabled. The checks read published data and need no model.
+
+```powershell
+python tools/isa192.py
+python tools/session192.py
+python tools/impact192.py
+python tools/sweep121.py 192 trace
+```
+
+For a new measurement use fresh artifact names and preserve earlier logs. The following workflow requires the frozen histories, reference executable and manifests, private v147 audit and Systems files, full weights, VS x64 tools, CUDA 13.3 and Nsight Systems. The checked-in hashes identify the original binary. Independently verify a rebuild and pin its measured hash for a new run. The build now separates the eight new kernels from the engine CUDA translation unit. Do not concatenate the two sources.
+
+```powershell
+cmake -S . -B build/split192 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/split192 --parallel 2 --target spec150
+python tools/isa192.py export
+python tools/session192.py capture
+python tools/session192.py export
+python tools/impact192.py export
+.\tools\paired99.ps1 -Version 192
+```
+
+The last command lists the eight runs without starting inference. Use `-Step 1` through `-Step 8` in order, checking each result before continuing. A step rejects existing artifacts and verifies preceding steps. Use an idle workstation, normal GPU clock control, at least 23,000 MiB of free VRAM before launch, a 640 MiB device floor and 16 GiB available host RAM. Keep profilers off during paired runs. Treat the product table as logical input and output sizes, including rows restored by scatter.
+
 ## v189 through v191 prefill experiments
 
 [Graph replay](../docs/FOLDED_MIXER.md#v189-residual-mixer-graph-replay) · [Shared expert](../docs/SHARED_STRIP.md) · [Layer-zero reuse](../docs/FIRST_ROWS.md)

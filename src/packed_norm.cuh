@@ -2,8 +2,6 @@
 #include "zipped_prompt.cuh"
 
 namespace packed_norm {
-constexpr int features = 8192, branches = 4, width = 2048;
-
 // One block processes the same branch across four adjacent positions.
 // Keep the original eight terms per thread, then the same two XOR trees.
 template<bool Plain>

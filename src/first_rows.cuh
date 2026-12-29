@@ -1,5 +1,5 @@
 #pragma once
-#include "../src/zipped_prompt.cuh"
+#include "prompt_math.cuh"
 
 // Only reuse a row after checking every FP32 bit. A first-word collision
 // can waste an opportunity, never alias distinct activations.

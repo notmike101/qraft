@@ -74,18 +74,29 @@ def products(base=BASE,version=69):
                     JOIN StringIds s ON s.id=k.demangledName WHERE k.start>=? AND k.end<=?
                     AND (s.value LIKE 'void signed_fold::signedFold%' OR s.value LIKE 'void byte_q8::product%' OR s.value LIKE 'void zippedPrompt%' OR s.value LIKE 'void prompt_fold::projection%'
                          OR s.value LIKE '%packed_norm::downActivated(%'
+                         OR s.value LIKE '%packed_norm::parityDown(%'
+                         OR s.value LIKE '%packed_norm::parityUp<%'
+                         OR s.value LIKE '%first_rows::project<%'
                          OR s.value LIKE '%packed_norm::upCombined(%') GROUP BY 1,2,3,4""",(a,b)):
                 params = re.findall(r"\(int\)(\d+)",name)
-                if "packed_norm::downActivated(" in name:
+                if "first_rows::project<" in name:
+                    # Logical output positions. The fixed grid exits early on padded tiles.
+                    assert version==192 and (x,y,z)==(4,16,192)
+                    inputs,outputs,tile = 2048,12288,16
+                elif "packed_norm::downActivated(" in name or "packed_norm::parityDown(" in name:
                     assert (x,y,z)==(1,32,17)
                     inputs,outputs,tile = 8192,260,8
                 elif "signed_fold::signedFold<" in name:
-                    assert len(params)==2 and params[1]=="4" and (x,y)==(4,16)
+                    assert len(params)==2 and params[1]=="4"
+                    if version==192:
+                        assert params[0]=="2048" and (x,y,z)==(8,128,4)
+                    else:
+                        assert (x,y)==(4,16)
                     inputs,outputs,tile = int(params[0]),16*x*z,16
                 elif "byte_q8::product<" in name:
                     assert len(params)==2 and params[1]=="5" and (x,y)==(4,16)
                     inputs,outputs,tile = int(params[0]),16*x*z,16
-                elif "packed_norm::upCombined(" in name:
+                elif "packed_norm::upCombined(" in name or "packed_norm::parityUp<" in name:
                     assert (x,y,z)==(512,16,1)
                     inputs,outputs,tile = 256,8192,16
                 else:
@@ -104,11 +115,15 @@ def products(base=BASE,version=69):
 def check_products(version=69):
     data = read(B/f"v{version}-products.csv")
     names = ("zippedPrompt","projection","prompt_fold::projection","downActivated","upCombined")
+    if version==192:
+        names += ("parityDown","parityUp","signedFold")
     if version==179:
         names += ("signedFold",)
     if version in (142,143,149,169):
         names += ("product",)
-    prior = [r for r in read(B/f"v{version}-shapes.csv") if r["kernel"] in names]
+    prior = [r for r in read(B/f"v{version}-shapes.csv") if r["kernel"] in names or
+             (version==192 and r["kernel"]=="project" and
+              (r["grid_x"],r["grid_y"],r["grid_z"])==("4","16","192"))]
     scans = read(B/f"v{version}-sweeps.csv")
     assert len(data)==len(scans)*len(PROJECTIONS)
     for span in scans:
@@ -123,7 +138,7 @@ def check_products(version=69):
                 int(r[col]) for r in prior if r["start_token"]==span["start_token"])
     for shape in PROJECTIONS:
         group = [r for r in data if (int(r["inputs"]),int(r["outputs"]))==shape]
-        print(shape,"trillion products, GPU seconds",round(sum(int(r["products"]) for r in group)/1e12,3),
+        print(shape,"trillion logical products, GPU seconds",round(sum(int(r["products"]) for r in group)/1e12,3),
               round(sum(int(r["elapsed_ns"]) for r in group)/1e9,3))
 
 

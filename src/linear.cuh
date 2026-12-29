@@ -13,9 +13,7 @@ struct Range {
     explicit Range(const char *s) { nvtxRangePushA(s); }
     ~Range() { nvtxRangePop(); }
 };
-using F = float *;
-using C = const float *;
-using B = const Byte *;
+#include "device_math.cuh"
 __device__ inline float warpSum(float v) {
     for (int k = 16; k; k /= 2)
         v += __shfl_xor_sync(0xffffffff, v, k);
@@ -31,12 +29,7 @@ __device__ inline float reduce(float x) {
     __syncthreads();
     return warpSum((i % 32 < blockDim.x / 32) ? s[i % 32] : 0.f);
 }
-__device__ inline float sig(float x) {
-    return 1.f / (1.f + expf(-x));
-}
-__device__ inline float silu(float x) {
-    return x * sig(x);
-}
+
 __device__ inline float hf(B data) {
     return __half2float(*(const half *)data);
 }

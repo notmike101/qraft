@@ -1,14 +1,6 @@
 #pragma once
 #include "packed.cuh"
-// Exact Q8 projections for full prompt chunks. Retain activation * scale
-// before multiplying by the integer, including the reference reduction tree.
-template<int Field, bool Bias>
-__device__ __forceinline__ float expandQ8(unsigned packed) {
-    // Map [-128,127] to [0,255] as low bits of the FP32 mantissa.
-    if constexpr (Bias)
-        return __uint_as_float(__byte_perm(packed ^ 0x80808080u,0x4b000000u,0x7650u + Field))-8388736.f;
-    return float((signed char)(packed >> (8*Field)));
-}
+#include "prompt_math.cuh"
 
 template<int R,int T,int U,int Stripe,int Blocks,bool Bias,int N=2048,int Pitch=N>
 __global__ void __launch_bounds__(128,Blocks)

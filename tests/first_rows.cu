@@ -1,6 +1,6 @@
 // Exact within-chunk reuse for the first GDN input projection only.
 #include "mixer_weights.cuh"
-#include "first_rows.cuh"
+#include "../src/first_rows.cuh"
 #include <cuda_profiler_api.h>
 #include <chrono>
 #include <random>

@@ -10,9 +10,9 @@ Finish active experiments first. Use Nsight Systems and Compute to prioritize ex
 
 ## Resume here
 
-**Next action on restart.** Test v192 as an opt-in combined prefill path against unmodified v147 in the same build. Use [direct placement](FIRST_ROWS.md) for complete 256-position layer-zero projection inputs in grouped sweeps, [adjacent pairs](FOLDED_MIXER.md#v189-residual-mixer-graph-replay) for both residual mixer paths and the [signed shared gate and up with fused packing](SHARED_STRIP.md) for eight-chunk windows. Leave shared down, other projections, tails, verification, all expert choices, v147 defaults and rollback paths intact. Check the all-unique regression. Use no prompt identifiers or future tokens to select work.
+**Next action on restart.** Run the [v192 paired trials](../benchmarks/README.md#v192-combined-prefill) in the existing research checkout. Check the step logs and running processes first. Preserve every attempt and validate each completed step before launching the next missing one. Keep the same executable for both arms, v147 as the development control and v57 qualified.
 
-The v189–191 probes suggest about 0.85 s of potential review savings before integration overhead. Check graph replay, state, instruction fingerprints and memory bounds. Use Nsight Systems on fresh review runs and independent unprofiled fixed and review pairs in both orders. Compare with [v179 trials](../benchmarks/v179-trials.csv) for variability. Keep all turns, errors and slow runs. No full-request gain or new release has been established.
+The [v192 Systems capture](PREFILL_REUSE.md) is complete. All route records, draws, IDs and verification graph counts matched. The changed regions saved 0.666 s without transfer overlap. The full sweeps cost 1.599 s more than the archived trace. Report both launch orders, full requests, reply distributions, memory and clocks. No release based on the profile.
 
 [The v183–186 gate tests](GATE_REUSE.md) are complete. Sharing decoded weights, reading inputs early and temporarily expanding the three busiest experts all failed to shorten complete routed work reliably. Keep all six designs out of the engine. No release. The v179 request gates remain open.
 
