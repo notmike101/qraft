@@ -160,6 +160,8 @@ For [compact routed down](docs/COMPACT_DOWN.md), leave folding off and toggle on
 
 For the [32-route gate](docs/QUAD_ROUTES.md), compare `--quad-gate` on and off with `--compact-down --lean-reserve` in both arms and folding disabled. The memory setting changes fixed checkpoint traffic. Check all six transfers and zero agent checkpoint copies. Test `tools/quad83.py`, both `isa` and `trials` scripts for v84 and v85, `tools/session85.py` and `tools/control85.py`. Retain guard failures separately. Require bitwise agreement through ranked scatter, the original ordered route and draw digests and each visible ID. The two sub-300 fixed replies prevent promotion.
 
+For [v86–87](docs/FORMAT_DOWN.md) and [v88–89](docs/PACKED_NORM.md), use [separate paired runs](benchmarks/README.md#v86-through-v89-down-projections-and-residual-mixing) on the v85 settings. Change only `--q6-blocks` or only `--pack-norm`. Keep folding disabled. Check route and draw digests, every reply, guarded memory and both launch orders. `tools/session89.py` separates the five- and seven-kernel mixers from other Q8 products using the demangled signatures. Its mixer timeline overlaps the main timeline, so do not add them.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

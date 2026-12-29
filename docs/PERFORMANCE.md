@@ -2,6 +2,8 @@
 
 [Recorded rates](../README.md#benchmarks) · [Protocol and raw data](../benchmarks/README.md) · [Architecture](ARCHITECTURE.md) · [Paired warp test](PAIRED_WARPS.md)
 
+The [v89 packed mixer](PACKED_NORM.md) reduced mean cold prefill from 122.820 to 121.734 s at 150K and from 161.553 to 160.163 s on the 74-file review. Full process times fell from 144.219 to 143.005 s and 203.818 to 202.403 s respectively. All four pairs saved prefill time. Review savings ranged from 0.243 to 2.536 s. The new mixer remains experimental because pooled and minimum fixed generation missed their targets and coding throughput remains short of 300 tok/s. See the [paired reproduction](../benchmarks/README.md#v86-through-v89-down-projections-and-residual-mixing). The separate [v87 Q6 test](FORMAT_DOWN.md) showed inconsistent results and stays disabled.
+
 The [v85 study](QUAD_ROUTES.md) compares the wider expert gate against the [v82 paired schedule](COMPACT_DOWN.md) inside one executable. It includes all eight fresh starts, failed memory checks from the investigation, checkpoint transfer costs and profiler evidence. The experimental gate shortened both prompt and full-session time. Streaming changed little and two fixed replies missed the minimum. Keep v57 as the qualification reference.
 
 The [v78 comparison](FOLDED_Q8.md) reports all eight independent starts and separates the two folded products from the complete request. See the [current goal](PERFORMANCE_GOAL.md) for remaining gaps and the frozen qualification procedure.

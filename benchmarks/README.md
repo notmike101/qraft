@@ -148,6 +148,35 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v86 through v89 down projections and residual mixing
+
+[Format study](../docs/FORMAT_DOWN.md) · [Mixer study](../docs/PACKED_NORM.md) · [v86 strips](v86-strip.csv) · [v87 processes and turns](v87-trials.csv) · [Scale reuse](v87-reuse-budget.csv) · [v88 samples](v88-norm.csv) · [v89 processes and turns](v89-trials.csv) · [Mixer timeline](v89-mixer.csv)
+
+Start from the [v85 setup](#v83-through-v85-wider-expert-gates) through adding `--lean-reserve`, before launching any processes. Retain the preflight and guards, clock logging and the frozen inputs. Use the same binary within each series and unique labels. Stop on any failed command. Do not overlap workloads.
+
+```powershell
+cmake -S . -B build/replay89 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/replay89 --parallel 2 --target spec150 format_down packed_norm
+$common.Candidate = 'build/replay89/spec150.exe'
+$env:QWEN_EXE = (Resolve-Path $common.Candidate).Path
+$common.QuadGate = $true
+$opts += '--quad-gate'
+.\tools\bench-agent.ps1 @common -Tag testnorm89 -PackNorm
+.\tools\bench-agent.ps1 @common -Tag testkeep89
+python tools/spec150.py testkeep89 @opts
+python tools/spec150.py testnorm89 @opts --pack-norm
+python tools/spec150.py testnorm89b @opts --pack-norm
+python tools/spec150.py testkeep89b @opts
+.\tools\bench-agent.ps1 @common -Tag testkeep89b
+.\tools\bench-agent.ps1 @common -Tag testnorm89b -PackNorm
+```
+
+For v87 use fresh labels and substitute `-Q6Blocks` and `--q6-blocks` for the mixer switches. Leave folding off in both experiments. The checks tables fingerprint the original binaries. Rebuilding on another toolchain can change the machine code. Compare fresh controls.
+
+- Run `format_down.exe` with seeds 86 and 87 separately using the frozen `results/v64-route.bin`. The two shorter invocations `format_down.exe 86 4` and `format_down.exe 86 5` select layers by **gate** format. Use them separately for memcheck and Nsight Compute (50 and 48 launches respectively after the profiler marker).
+- Run `packed_norm.exe` separately with seeds 88 through 91. Use `packed_norm.exe 88 profile` for memcheck and for the 24-launch Compute capture. The [selected arm](v88-summary.csv) is 3. Full traces use Nsight Systems with a 50 ms CUDA flush interval. Exclude profiled runs from latency comparisons.
+- Verify archived measurements offline with assertions enabled. Run `python tools/format86.py`, then `isa87.py`, `session87.py`, `trials87.py`, `mix87.py`, `scales87.py`, `norm88.py`, `isa89.py`, `session89.py` and `trials89.py` under `tools`. Regenerating archives requires the original local binaries, shards, trace databases, labels and private histories. `scales87.py test` checks the scale accounting on constructed inputs.
+
 ## v83 through v85 wider expert gates
 
 [Study](../docs/QUAD_ROUTES.md) · [All stage samples](v83-strip.csv) · [Paired changes](v83-summary.csv) · [Nsight Compute](v83-compute.csv) · [First review pair](v84-trials.csv) · [Guard failures](v84-failures.csv) · [v85 attempts](v85-attempts.csv) · [Replies](v85-trials.csv) · [Checkpoint copies](v85-anchors.csv) · [Nsight Systems](v85-timeline.csv)

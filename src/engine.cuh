@@ -23,6 +23,7 @@
 #include "tile_head.cuh"
 #include "vector_q8.cuh"
 #include "zipped_prompt.cuh"
+#include "packed_norm.cuh"
 #include "folded_prompt.cuh"
 #include "paired_prompt.cuh"
 #include "subwarp_q8.cuh"
@@ -1236,6 +1237,14 @@ struct Engine {
                 hcMix<<<2048, 128, 0, s>>>(get(name + "up.weight").gpu, a.lo, a.normalized, a.input);
             return;
         }
+        if (packNorm && !post && !final && groupedPrompt(b)) {
+            const auto &down = get(name + "down_inject.weight");
+            const auto &up = get(name + "up.weight");
+            if (down.type == Q8 && down.cols == 8192 && down.rows == 260 && down.planes == 1 &&
+                up.type == Q8 && up.cols == 256 && up.rows == 8192 && up.planes == 1)
+                return packed_norm::apply(s,b,a.res,get(name + "norm.weight").fp(),down.gpu,up.gpu,
+                                          a.normalized,a.lo,a.routed,a.gate,a.input);
+        }
         if (post && warmMixer)
             injectNorm<<<281, 256, 0, s>>>(a.res, a.output, a.lo, get(name + "norm.weight").fp(), a.normalized,
                                            get(name + "down_inject.weight").gpu, (unsigned *)a.gate);
@@ -1297,6 +1306,7 @@ struct Engine {
     // The previous layer's weighted sum has consumed routed[] on s. The next
     // FFN writes it only after these projections. Use at most 4096 of its
     // 16384 floats per position, with no extra resident allocation.
+    bool packNorm = false;
     bool foldQ8 = false;
     bool zipQ8 = false, residualQ8 = false, narrowQ8 = false, q8Pairs = false;
     bool groupedPrompt(int b) const {

@@ -126,7 +126,7 @@ int main(int argc, char **argv) try {
     bool profile = false, adaptive = false, split = false, vectorHead = false, phase = false, rank = false;
     string promptText, promptTrace, auditPath, drawPath, choicePath, pagePath, session;
     int Prefix = 150000, Reserve = 512, suffix = 512;
-    bool leanReserve = false, q6Blocks = false;
+    bool leanReserve = false, q6Blocks = false, packNorm = false;
     bool retirePrefill = false, sixChunks = false, drainSweep = false, compactDown = false, quadGate = false;
     bool pairRoutes = false, routeWindow = false, fourChunks = false, groupDelta = false, eightHeads = false;
     bool residualQ8 = false, narrowQ8 = false, foldQ8 = false;
@@ -202,6 +202,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--q8-pairs") {
             q8Pairs = true;
+            continue;
+        }
+        if (s == "--pack-norm") {
+            packNorm = true;
             continue;
         }
         if (s == "--q6-blocks") {
@@ -825,6 +829,10 @@ int main(int argc, char **argv) try {
     require(!residualQ8 || zipQ8, "residual Q8 needs --zip-q8");
     require(!narrowQ8 || (fuseHc && joint), "narrow Q8 needs fused HC and joint panels");
     require(!foldQ8 || (residualQ8 && fresh), "folded Q8 requires fresh residual Q8 prefill");
+    require(!packNorm || (fresh && residualQ8 && !foldQ8), "packed norm requires fresh residual Q8 without folding");
+    e.packNorm = packNorm;
+    if (packNorm)
+        fprintf(stderr, "pack_norm=1\n");
     e.foldQ8 = foldQ8;
     if (foldQ8)
         fprintf(stderr, "fold_q8=1\n");
