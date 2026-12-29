@@ -10,6 +10,9 @@
 #ifdef SHARED_CPU
 #include "shared_expert.cuh"
 #endif
+#ifdef SHARED_STRIP
+#include "shared_strip.cuh"
+#endif
 #include <random>
 #include <cuda_profiler_api.h>
 #ifdef COMPACT_DOWN
@@ -74,6 +77,9 @@ struct Layer {
     C inputs;
     const int *ids;
     Byte *scratch;
+#ifdef SHARED_STRIP
+    shared_strip::Probe *shared = nullptr;
+#endif
 #ifdef SHARED_CPU
     shared_cpu::Probe *shared = nullptr;
 #endif
@@ -135,9 +141,17 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
     // required by this strip, which starts with the recorded choices.
     if constexpr (Batch!=2560)
         loan.get<float>(Batch*256);
-    loan.get<float>(Batch*8);
+    [[maybe_unused]] auto coeff=loan.get<float>(Batch*8);
     loan.get<int>(Batch*8);
-    loan.get<float>(Batch);
+    [[maybe_unused]] auto scalar=loan.get<float>(Batch);
+#ifdef SHARED_STRIP
+    static_assert(Batch==2048 && inputSize>=Batch*(rankSize+512) && activation>=Batch*4096);
+    if (record) {
+        vector<float> values(Batch*8);
+        for (int i=0;i<Batch*8;++i) values[i]=(1+((i+i/8)%8))/36.f;
+        CHECK(cudaMemcpy(coeff,values.data(),values.size()*4,cudaMemcpyHostToDevice));
+    }
+#endif
 #ifdef EIGHT_WINDOW
     if constexpr (Batch==2560)
         require(loan.used==176900608,"ten-chunk panel sizing");
@@ -385,6 +399,13 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
 #endif
             checkGuard(reinterpret_cast<C>(a.scratch+bank));
         }
+#ifdef SHARED_STRIP
+        a.shared->finish(layout,p/Batch,record!=nullptr,input,base,act,coeff,scalar);
+        if (record) {
+            checkGuard(reinterpret_cast<C>(a.scratch+panelBytes));
+            checkGuard(reinterpret_cast<C>(a.scratch+bank));
+        }
+#endif
 #ifdef SHARED_CPU
         a.shared->finish(layout,input,base,act,p/Batch,record!=nullptr);
 #endif
@@ -417,6 +438,10 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
     prepared_six::init(workspace,a.down);
 #endif
     CHECK(cudaMemset(a.scratch+bank,255,fence*4));
+#ifdef SHARED_STRIP
+    shared_strip::Probe companion(model,arena,l);
+    a.shared=&companion;
+#endif
 #ifdef SHARED_CPU
     shared_cpu::Probe shared(model,arena,l,10);
     a.shared = &shared;
@@ -480,18 +505,18 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
             if (parts==10) strip<2560,T,D>(a,nullptr,0,1);
             else strip<2048,T,D>(a,nullptr,0,1);
         };
-#elif defined(LINKED_GATE)
+#elif defined(LINKED_GATE) || defined(SHARED_STRIP)
         constexpr int count = 3;
         constexpr int order[] = {0,1,2};
         strip<2048,T,D>(a,ref.data(),start,0);
         for (float v : ref) if (!std::isfinite(v)) throw std::runtime_error("missing reference rank");
         for (int arm : {1,2}) {
             strip<2048,T,D>(a,test.data(),start,arm);
-            require(!memcmp(ref.data(),test.data(),ref.size()*4),"linked rank mismatch");
+            require(!memcmp(ref.data(),test.data(),ref.size()*4),"ranked strip mismatch");
         }
         size_t free,total;
         CHECK(cudaMemGetInfo(&free,&total));
-        require(free>=640*MiB,"linked replay headroom");
+        require(free>=640*MiB,"strip replay headroom");
         auto run = [&](int arm) { strip<2048,T,D>(a,nullptr,0,arm); };
 #elif defined(QUAD_DOWN)
         constexpr int count = 3;
@@ -611,14 +636,14 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
         }
         // Each observation covers a whole strip. Include clear, list
         // construction, down, tail staging and host launch overhead.
-#if defined(BALANCED_GATE) || defined(QUAD_DOWN) || defined(LINKED_GATE)
+#if defined(BALANCED_GATE) || defined(QUAD_DOWN) || defined(LINKED_GATE) || defined(SHARED_STRIP)
         constexpr int passes = 12;
 #else
         constexpr int passes = 10;
 #endif
         for (int pass=-1;pass<passes;pass++) {
             for (int j=0;j<count;j++) {
-#ifdef LINKED_GATE
+#if defined(LINKED_GATE) || defined(SHARED_STRIP)
                 int cycle = (pass+seed)%6;
                 int parts = (cycle/2+(cycle%2 ? 2-j : j))%3;
 #elif defined(QUAD_DOWN)

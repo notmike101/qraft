@@ -2134,6 +2134,30 @@ ncu --import "$base.ncu-rep" --page raw --csv --print-units base > "$base-raw.cs
 
 After the private runs, export Q8 samples with `python tools/reuse97.py export 177` and `python tools/reuse97.py export 178`. Use `python tools/trace177.py export` to align all 156 launches by signature, grid and block and to calculate the incremental changes relative to signed conversion.
 
+## v189 through v191 prefill experiments
+
+[Graph replay](../docs/FOLDED_MIXER.md#v189-residual-mixer-graph-replay) · [Shared expert](../docs/SHARED_STRIP.md) · [Layer-zero reuse](../docs/FIRST_ROWS.md)
+
+Build the optional targets in Release mode. Use an idle RTX 3090 and the original GGUF shards. Keep separate process logs, CSV, executable hashes and reports for every run under fresh labels. The export modes check the original private files. The following checks only require the repository and Python with assertions enabled.
+
+```powershell
+python tools/graph189.py
+python tools/shared190.py
+python tools/wall190.py
+python tools/rows191.py
+python tools/wall191.py
+```
+
+| Target | Seeds | Timings | Comparisons | Profiling | Code |
+| --- | --- | --- | --- | --- | --- |
+| `graph_mixer` | 189–192 | [Replay](v189-mixer.csv) | [Medians](v189-summary.csv) | [Systems](v189-systems.csv) | [Instructions](v189-instructions.csv) |
+| `shared_strip` | 190, 191 | [Strips](v190-strip.csv) | [Medians](v190-summary.csv) | [Compute](v190-compute.csv) · [Review](v190-review.csv) | [Instructions](v190-instructions.csv) |
+| `first_rows` | 191, 192 | [Chunks](v191-rows.csv) | [Totals](v191-summary.csv) | [Systems](v191-systems.csv) · [Review](v191-review.csv) | [Instructions](v191-instructions.csv) |
+
+Pass the seed as the only argument for timing. In summaries, `candidate_first` is −1 for all trials, 0 for the reference first and 1 for the candidate first. For `graph_mixer` use `189 profile` under Compute Sanitizer and Nsight Systems. Trace CUDA with `--cuda-graph-trace=node --sample=none --cpuctxsw=none`, then export SQLite. The shared strip uses the private v64 route file identified in [v147](v147-checks.csv). Run both `190 4` and `190 5` under Compute Sanitizer and Nsight Compute using the [v184 settings](#v183-through-v186-routed-gate-reuse). Use `--tool memcheck --error-exitcode 9` for each memory check.
+
+The layer-zero probe requires `python tools/rows191.py prepare` on the workstation with the frozen v147 and v179 fixed logs, the agent57 inputs and the CPU `history65` tokenizer. This creates a private input file once. Run `191 profile` for adversarial and selected real chunks under Compute Sanitizer and Nsight Systems with the same node tracing flags as v189. Keep input token IDs and full profiler reports private. The two review audits use the original v147 and v179 Systems traces.
+
 ## v187 and v188 residual mixer conversion
 
 [Projection results](../docs/FOLDED_MIXER.md#v187-signed-conversion-in-both-projections) · [Panel layouts](../docs/FOLDED_MIXER.md#v188-four-stage-folding-in-the-up-projection) · [Systems probe](v187-systems.csv) · [Request intervals](v187-review.csv)

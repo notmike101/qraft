@@ -5,11 +5,12 @@ namespace packed_norm {
 struct WeightsView { B down, up; C norm; };
 
 template<int count>
-inline void loadMixers(Weights &model, Arena &arena, WeightsView (&w)[count], bool ffnOnly) {
+inline void loadMixers(Weights &model, Arena &arena, WeightsView (&w)[count], bool ffnOnly, bool attentionOnly=false) {
+    require(!(ffnOnly && attentionOnly), "ambiguous mixer weights");
     static_assert(count==4);
     auto raw = arena.get<Byte>(3*MiB);
     for (int j=0;j<count;++j) {
-        string prefix = "blk."+std::to_string(j*13)+((ffnOnly || j%2) ? ".hc_ffn_" : ".hc_attn_");
+        string prefix = "blk."+std::to_string(j*13)+((ffnOnly || (!attentionOnly && j%2)) ? ".hc_ffn_" : ".hc_attn_");
         auto weight = [&](string key,int n,int m) {
             auto t = model.a.tensors.at(prefix+key+".weight");
             require(t.type==Q8 && t.rows==m && t.cols==n && t.bytes==size_t(n*m/32)*34,"Q8 shape");

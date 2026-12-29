@@ -223,3 +223,32 @@ Use the v187 protocol with seeds 188–191. Arm zero is the original mixer. Arm 
 At 256 positions the adjacent-pair changes ranged from −2.301% to −1.542% against the original, with medians of −1.689% and −1.931% by order. At 240 positions the range was −2.934% to −1.795%, with medians of −2.137% and −2.239%. The median absolute savings were 4.688 and 5.465 µs respectively. In Compute the up projection went from 45.482 million warp instructions with signed conversion to 45.089 million with adjacent pairs. The planar design had 131,299 shared load wavefronts and 65,645 bank conflicts against 65,790 and 235 for adjacent pairs. All variants retained 96 registers for down and 128 for up with zero local load and store sectors.
 
 Both studies passed exact checks and Compute Sanitizer at both sizes. All 1,280 unprofiled observations are retained. **Advance arm two to the next combined prefill experiment.** Reject the split planes. At 60,080 calls the estimated saving is 0.282 s including conversion. Do not add the v187 estimate. This is too small to distinguish reliably in two full review runs by itself. Test both normalization and injected residual inputs under graph replay before considering a dispatch change. No new request, agent or held-out results. No stable release or prerelease.
+
+## v189 residual mixer graph replay
+
+[Probe](../tests/graph_mixer.cu) · [Samples](../benchmarks/v189-mixer.csv) · [Paired medians](../benchmarks/v189-summary.csv) · [Systems](../benchmarks/v189-systems.csv) · [Code fingerprints](../benchmarks/v189-instructions.csv) · [Audit](../tools/graph189.py)
+
+The previous test measured the normalization path with individual launches. The [review traces](../benchmarks/v187-review.csv) also include 30,040 FFN mixers where `injectPacked<1>` updates the residual in place and reads four gains from the low record before down overwrites it. Does the improvement survive both graph replay and that dependency?
+
+For each path use the corresponding attention or FFN weights from blocks 0, 13, 26 and 39 and seeded FP32 residuals, deltas and low records. Each graph has four independent buffer sets and 12 ordered nodes. Arm zero captures the original production calls. Arm one changes signed conversion. Arm two adds the adjacent-pair layout from v188. All eight kernel fingerprints match the archived controls and candidates. Rebuilding the earlier probes after extracting the test headers reproduced all five v187 and eight v188 fingerprints.
+
+For each seed, size and path compare all three graphs byte for byte against uncaptured production calls on two distinct input snapshots. Check the entire residual, delta, normalized buffer, 260-column record, logical activation panel and final mixed result. Verify six buffer fences per set. Every replay restores the residual, and the injected path also restores the low record. This harness leaves the delta unchanged and compares its contents. The two snapshots prevent a graph from passing by retaining the previous answer.
+
+### Measurement
+
+Use four independent processes, seeds 189–192. Reverse the order of the four size and path combinations on alternate seeds. After correctness checks and three warm-ups, run all six permutations of the arms five times each. Each CUDA event interval measures one graph execution, divided by four for time per mixer. Each comparison below uses all 30 observations per arm from one process. The order columns restrict each process to 15 observations per arm in the indicated relative order. Negative changes mean faster execution.
+
+| Positions | First operation | Signed only vs control | Adjacent pairs vs control, median (range) | Control first / candidate first | Adjacent pairs vs signed |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 256 | Normalize | −1.018% | −1.581% (−1.684 to −1.180%) | −1.556 / −1.396% | −0.579% |
+| 256 | Inject | −0.991% | −1.562% (−1.692 to −1.468%) | −1.609 / −1.556% | −0.620% |
+| 240 | Normalize | −1.512% | −2.076% (−2.210 to −2.047%) | −2.000 / −2.348% | −0.574% |
+| 240 | Inject | −0.964% | −1.655% (−2.029 to −1.433%) | −1.924 / −1.532% | −0.698% |
+
+The adjacent-pair design beat both references in all 16 process comparisons and all 32 comparisons split by order. All 1,440 observations are in the samples. Capture and instantiation took a median 50.15 µs per normalization graph and 53.30 µs per injection graph. Those setup figures are repeated on each sample for the same graph. Device input restoration took 91.14 and 106.50 µs per four-mixer graph respectively. The restore is a test fixture operation and runs before the replay timer. The test retained at least 23,074 MiB free at recorded checkpoints. Compute Sanitizer reported zero errors across the four profiled cases.
+
+Nsight Systems tracked 432 graph nodes across the two correctness replays and one profile replay per graph. The node gaps are signed start times relative to the preceding end, with zero for the first node. Systems reported small overlaps down to −192 ns. Summing durations and signed gaps gives elapsed time from the first start to the last end. For the last 256-position replay, the original and adjacent-pair graphs took 247.585 and 244.401 µs per normalization mixer, and 261.849 and 256.465 µs per injected mixer. Keep these observations separate from the unprofiled sample distribution.
+
+### Decision
+
+Apply each process's difference in 256-position medians to 30,040 calls of each path. The resulting estimates for adjacent pairs are **0.242, 0.258, 0.258 and 0.219 s saved per review**, median 0.250 s. Signed conversion alone projects to 0.156 s. Both historical traces have the same call counts. The estimated 0.250 s supersedes the v188 estimate and includes conversion. Retain adjacent pairs as a candidate to combine with a larger gain. A 12-node graph using seeded inputs does not establish full graph latency, live state correctness, sustained clocks, VRAM margin with all weights resident, or a speedup on independent requests. Keep v147 dispatch and v57 qualification. No release.

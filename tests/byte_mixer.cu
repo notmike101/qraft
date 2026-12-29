@@ -1,4 +1,5 @@
 // Isolate the second signed byte in each half of the folded residual mixer.
+#include "mixer_probe.cuh"
 #include "signed_mixer.cuh"
 
 namespace packed_norm {

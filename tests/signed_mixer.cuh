@@ -1,5 +1,5 @@
 #pragma once
-#include "mixer_probe.cuh"
+#include "mixer_weights.cuh"
 #include "../src/signed_prompt.cuh"
 
 namespace packed_norm {
