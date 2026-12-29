@@ -147,6 +147,20 @@ The [v43 router and expert study](../docs/EXPERT_PANELS.md) includes [timings by
 The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v42-index.csv), [Nsight counters](v42-counters.txt), [saved-prefix results](v42-saved.txt), [verification widths](v42-widths.csv), [prefill segments](v42-prefill.csv), [round costs](v42-cost.txt) and [hardware samples](v42-host.txt). Use `python tools/check42.py` and `python tools/check42.py timing` to inspect both the isolated and integrated results without a GPU.
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
+## v126–129 expert intersections and eviction
+
+[Results and decision](../docs/EXPERT_INTERSECTIONS.md) · [Route accounting](../tools/intersect126.py) · [Retention replay](../tools/retention127.py) · [Agent comparison](../tools/trials128.py)
+
+Run `python tools/intersect126.py`, `python tools/retention127.py`, `python tools/isa128.py` and `python tools/trials128.py` offline with assertions enabled. The first three scripts check route statistics against the reference, summarize each replacement rule and verify the two new GPU kernels against the inventory of 515 prior ones. The last checks per-turn generation and timing evidence against the reference and reconciles all measured layer misses with their predictions.
+
+The following procedure uses archived builds, local weights, the frozen review and private v121 controls. Preserve existing artifacts. Give new observations fresh labels and keep a single GPU workload with at least 23,000 MiB free before each start. The trace switches write diagnostic data and never supply routes or proposals to the engine.
+
+1. Run `tools/intersect126.ps1 -Capture -Step 0` for the v121 executable with v117 settings, route tracing and draw tracing. The opening contains 192,574 tokens. Run `python tools/intersect126.py export` then `python tools/retention127.py export`. Only the aggregated counts and fingerprints go into version control.
+2. Build Release SM 86 `spec150` in `build/aging128`. Run `python tools/isa128.py export` on the pinned executable. Run `tools/intersect126.ps1 -Capture -Step 1` to check the same inputs with `--row-aging` and `--cold-separate`. Run `python tools/trials128.py 1` to check all draws, ordered logical expert IDs, miss counts, generated IDs and bytes before measuring speed.
+3. Run steps 2, 3, 4 and 5 of the same PowerShell script in order. Each starts an independent fresh session with tracing disabled. They run aging, control, control, aging. Clock sampling is enabled on both sides. Run `python tools/trials128.py export` to generate the [audit](v128-audit.csv), [turns](v128-trials.csv), [hardware](v128-hardware.csv), [clocks](v128-clocks.csv) and [clock summary](v128-clock-summary.csv). Exclude the diagnostic rows from speed comparisons.
+
+Run `python tools/reuse129.py` to check [resident round costs](v129-reuse.csv) or append `export` to regenerate the table from the published intersections and target intervals. Keep the four warm quartiles distinct from the separate one-fill and multiple-fill groups.
+
 ## v124 and v125 activation lifetimes and shared scales
 
 [Study and tables](../docs/LIVE_GATE.md) · [v124 timings](v124-strip.csv) · [v125 timings](v125-strip.csv) · [Audit](../tools/live124.py)

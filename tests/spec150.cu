@@ -786,7 +786,7 @@ int main(int argc, char **argv) try {
     require(!rowQ8 || (panels && joint && finishPanel), "row Q8 requires packed joint panels");
     require(!downPanels || (multiRow && groupThree && finishDown), "down panels require grouped multi-row experts");
     require(!routePanels || router, "route panels require the batched router");
-    require(!coldGates || (splitFill && byteGate && groupThree && !rowAging), "cold gate options");
+    require(!coldGates || (splitFill && byteGate && groupThree), "cold gate options");
     e.coldGates = coldGates;
     if (coldGates)
         fprintf(stderr, "cold_gate=%d\n", coldGates);

@@ -22,7 +22,7 @@ def read(name):
     return read_routes(path,log,session)
 
 
-def read_routes(path,log,session):
+def read_routes(path,log,session,*,protected=96,ordered=None):
     """Parse a private route capture and check it against a completed timed session."""
     meta=[]
     chunks=[]
@@ -30,7 +30,7 @@ def read_routes(path,log,session):
         def ints(n):
             return struct.unpack("<"+"i"*n,f.read(4*n))
         magic,version,prefix,runs,keep=ints(5)
-        assert (magic,version,prefix,runs,keep)==(0x41515434,1,session["input_tokens"],4,96)
+        assert (magic,version,prefix,runs,keep)==(0x41515434,1,session["input_tokens"],4,protected)
         freq=np.array(ints(S*E)).reshape(S,E)
         assert (freq>=0).all() and (freq<=prefix).all()
         assert np.all(freq.sum(1)==prefix*8),freq.sum(1)
@@ -39,6 +39,9 @@ def read_routes(path,log,session):
             assert i==turn["turn"] and count==known+generated and generated==turn["rounds"]
             widths=np.frombuffer(f.read(count),np.uint8)
             assert np.isin(widths,(1,2,3,4,6,8)).all()
+            if ordered is not None:
+                ordered.update(struct.pack("<4i",i,known,generated,count))
+                ordered.update(widths)
             if i:
                 assert int(sum(widths[:known].tolist()))==turn["input"]-turn["cached"]
             else: assert not known
@@ -51,6 +54,8 @@ def read_routes(path,log,session):
             for l in range(S):
                 observed.append(ints(3))
                 ids=np.frombuffer(f.read(8*n),np.uint8).reshape(n,8)
+                if ordered is not None:
+                    ordered.update(ids)
                 assert np.all(np.diff(np.sort(ids,axis=1),axis=1)!=0)
                 np.add.at(wants[:,l,:],(pos[:,None],ids),1)
             assert np.all(wants.sum(2)==widths[:,None]*8)

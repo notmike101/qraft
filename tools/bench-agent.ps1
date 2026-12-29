@@ -90,6 +90,7 @@ param(
     [switch]$WideQ4,
     [ValidateRange(0,1)][double]$DrawWeight,
     [switch]$DrawTrace,
+    [switch]$RouteTrace,
     [switch]$ShapeQ8,
     [switch]$PackMix,
     [switch]$PackOutput,
@@ -395,6 +396,7 @@ foreach ($job in $cases) {
     if ($WideQ4) { $opts += '--wide-q4' }
     if ($DrawWeight) { $opts += @('--draw-weight', $DrawWeight.ToString([cultureinfo]::InvariantCulture)) }
     if ($DrawTrace) { $opts += '--draw-trace' }
+    if ($RouteTrace) { $opts += '--route-trace' }
     if ($ShapeQ8) { $opts += '--shape-q8' }
     if ($PackMix) { $opts += '--pack-mix' }
     if ($PackOutput) { $opts += '--pack-output' }

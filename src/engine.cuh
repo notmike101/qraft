@@ -1888,7 +1888,7 @@ struct Engine {
         require(!scalarRoute || (combined && jointExpert && overlapDown), "single fill needs fused scalar experts");
         const bool splitFill = overlapDown && (batchRoute || scalarRoute);
         const bool partition = coldGates && batchRoute;
-        require(!partition || (splitFill && maskRoutes && quadRoutes && groupThree && !rowAging && byteGate &&
+        require(!partition || (splitFill && maskRoutes && quadRoutes && groupThree && byteGate &&
                                verifyPairs && codes && b <= 8), "cold gates require masked verifier groups");
         require(!splitFill || (side && model.hostSix && bankLayout && dualGate && verifyDown && verifyPairs &&
                               !pooled && fusedExperts && bankMode), "split bank requires dual verifier");
@@ -1947,7 +1947,17 @@ struct Engine {
                             // With three positions a selected expert occurs at most three times.
                             // The quad descriptor already names its third position twice.
                             const bool largerGroups = b >= 4 || (groupThree && b == 3);
-                            if (partition) {
+                            if (partition && rowAging) {
+                                // Partition still records the original cold slots and every peer.
+                                // Only the heat update changes. Scalar calls already credit once.
+                                const float retention = float(std::pow(.999, b));
+                                if (largerGroups)
+                                    lookupBank<true, true, true, true, true, true><<<1, 256, 0, s>>>(
+                                        d, a.chosen, retention, b * 8, peer, a.router, a.coeff, audit);
+                                else
+                                    lookupBank<true, false, true, true, true, true><<<1, 256, 0, s>>>(
+                                        d, a.chosen, retention, b * 8, peer, a.router, a.coeff, audit);
+                            } else if (partition) {
                                 if (largerGroups)
                                     lookupBank<true, true, true, true, false, true><<<1, 256, 0, s>>>(
                                         d, a.chosen, decay, b * 8, peer, a.router, a.coeff, audit);
