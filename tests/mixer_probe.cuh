@@ -1,11 +1,10 @@
 #pragma once
-#include "../src/engine.cuh"
+#include "mixer_weights.cuh"
 #include <cuda_profiler_api.h>
 #include <random>
 
 namespace packed_norm {
 constexpr int arms = 4, count = 4, guard = 32;
-struct WeightsView { B down, up; C norm; };
 struct ScratchView { F x, plain, panel, low, gate, y; };
 
 void mixer(int arm, const WeightsView &w, ScratchView a, int b);
@@ -15,24 +14,8 @@ bool writesGate(int arm);
 void measure(Weights &model, int seed, int b, bool capture) {
     Arena arena;
     arena.alloc(192*MiB);
-    auto raw = arena.get<Byte>(3*MiB);
     WeightsView w[count];
-    for (int j=0;j<count;++j) {
-        string prefix = "blk."+std::to_string(j*13)+(j%2 ? ".hc_ffn_" : ".hc_attn_");
-        auto weight = [&](string key,int n,int m) {
-            auto t = model.a.tensors.at(prefix+key+".weight");
-            require(t.type==Q8 && t.rows==m && t.cols==n && t.bytes==size_t(n*m/32)*34,"Q8 shape");
-            auto dst = arena.get<Byte>(t.bytes);
-            CHECK(cudaMemcpy(raw,t.host,t.bytes,cudaMemcpyHostToDevice));
-            packQ8<<<n*m/1024,256>>>(raw,dst,n*m/128);
-            return dst;
-        };
-        auto t = model.a.tensors.at(prefix+"norm.weight");
-        require(t.bytes==features*4 && t.type==F32,"norm shape");
-        F f = arena.get<float>(features);
-        CHECK(cudaMemcpy(f,t.host,t.bytes,cudaMemcpyHostToDevice));
-        w[j] = {weight("down_inject",8192,260),weight("up",256,8192),f};
-    }
+    loadMixers(model,arena,w,false);
     int n = b*features;
     auto buf = [&](int elements) { return arena.get<float>(elements+guard); };
     ScratchView a{buf(n),buf(n),buf(n),buf(b*260),buf(n),buf(b*width)};

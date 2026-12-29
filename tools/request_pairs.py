@@ -84,9 +84,11 @@ def summarize(series):
 
 
 if __name__=="__main__":
-    if not __debug__ or sys.argv[1:] not in ([],["99"],["103"],["105"],["108"],["112"],["114"]):
-        raise SystemExit("Enable assertions and optionally select 99, 103, 105, 108, 112 or 114")
-    if sys.argv[1:]==["114"]:
+    if not __debug__ or sys.argv[1:] not in ([],["99"],["103"],["105"],["108"],["112"],["114"],["117"]):
+        raise SystemExit("Enable assertions and optionally select 99, 103, 105, 108, 112, 114 or 117")
+    if sys.argv[1:]==["117"]:
+        from trials117 import PAIRS
+    elif sys.argv[1:]==["114"]:
         from trials114 import PAIRS
     elif sys.argv[1:]==["112"]:
         from trials112 import PAIRS

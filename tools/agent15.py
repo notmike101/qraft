@@ -285,6 +285,7 @@ def main():
     p.add_argument("--lane-delta", action="store_true")
     p.add_argument("--fold-q6", action="store_true")
     p.add_argument("--fold-mixer", action="store_true")
+    p.add_argument("--inject-mixer", action="store_true")
     p.add_argument("--retire-prefill", action="store_true")
     p.add_argument("--q8-pairs", action="store_true")
     p.add_argument("--group-delta", action="store_true")
@@ -353,6 +354,8 @@ def main():
         p.error("--prompt-taps needs --group-delta")
     if a.lane_delta and not a.prompt_taps:
         p.error("--lane-delta needs --prompt-taps")
+    if a.inject_mixer and not a.fold_mixer:
+        p.error("--inject-mixer requires --fold-mixer")
     if a.fold_mixer and not a.pack_norm:
         p.error("--fold-mixer requires --pack-norm")
     if a.fold_q6 and (not a.quad_gate or a.q6_blocks):
@@ -469,6 +472,8 @@ def main():
         opts.append("--fold-q6")
     if a.fold_mixer:
         opts.append("--fold-mixer")
+    if a.inject_mixer:
+        opts.append("--inject-mixer")
     if a.q8_pairs:
         opts.append("--q8-pairs")
     if a.min_free_vram_mib is not None:

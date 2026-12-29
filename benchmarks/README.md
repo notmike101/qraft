@@ -147,6 +147,16 @@ The [v43 router and expert study](../docs/EXPERT_PANELS.md) includes [timings by
 The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v42-index.csv), [Nsight counters](v42-counters.txt), [saved-prefix results](v42-saved.txt), [verification widths](v42-widths.csv), [prefill segments](v42-prefill.csv), [round costs](v42-cost.txt) and [hardware samples](v42-host.txt). Use `python tools/check42.py` and `python tools/check42.py timing` to inspect both the isolated and integrated results without a GPU.
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
+## v116 and v117 post-attention mixer
+
+[Design and results](../docs/INJECTED_MIXER.md) · [Event timings](v116-mixer.csv) · [Counter samples](v116-compute.csv) · [Control](v116-windows.csv) · [Candidate](v117-windows.csv)
+
+1. Run `python tools/inject_cost.py` for the eligible v114 stages. The optional `export` needs the original v114 Systems trace. Build Release SM 86 target `inject_mixer` in `build/inject116`. With no other GPU work, run the probe with seeds 116 through 119. Save each stdout as `results/v116-mixer-SEED.csv` with the executable's Get-FileHash JSON in the matching `.hash`. Run memcheck with `--error-exitcode 42`.
+2. Collect `inject_mixer.exe 116 profile` separately with Nsight Compute, `--profile-from-start off` and the metrics from `tools/counters78.py`. Record the binary hash and JSON argument list beside `profiles/v116-mixer.ncu-rep`. Export the raw page in base units to `profiles/v116-mixer-raw.csv`. Use `python tools/inject116.py export` to check instructions, event pairs and counters.
+3. Build `spec150` and `inject_mixer` in `build/inject117`. Recheck memcheck on seed 117. Use `python tools/isa117.py export` before timing. The archive checks require original binary hashes and private session inputs. Use separate identities and unused labels for rebuilds. Compare v114 against the same settings plus `--inject-mixer` (PowerShell `-InjectMixer`). Keep `--fold-mixer` on for both.
+4. Run `python tools/session117.py capture` then `python tools/session117.py export` with an idle GPU. Stop profiling before running `.\tools\paired99.ps1 -Version 117 -Step N` sequentially for N from 1 through 8. Preserve every start. Run `python tools/trials117.py export`.
+5. Offline, use the Python checks above without arguments, then `python tools/request_pairs.py 117` and `python tools/sweep117.py`. The latter accepts `trace` for the disjoint prefill breakdown alone.
+
 ## v115 draft reuse
 
 [Method and results](../docs/AGENT_ROUNDS.md#v115-reusing-unused-draft-positions) · [Per-turn counts](v115-suffix.csv) · [Time estimates](v115-prices.csv)

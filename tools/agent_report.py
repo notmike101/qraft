@@ -163,6 +163,7 @@ def summary(name, *, persist=True):
                   lane_delta="--lane-delta" in meta["args"],
                   fold_q6="--fold-q6" in meta["args"],
                   fold_mixer="--fold-mixer" in meta["args"],
+                  inject_mixer="--inject-mixer" in meta["args"],
                   retire_prefill="--retire-prefill" in meta["args"],
                   q8_pairs="--q8-pairs" in meta["args"],
                   group_delta="--group-delta" in meta["args"],

@@ -128,7 +128,7 @@ int main(int argc, char **argv) try {
     int Prefix = 150000, Reserve = 512, suffix = 512;
     bool leanReserve = false, q6Blocks = false, packNorm = false, quadIndex = false, prefillSelect = false;
     bool retirePrefill = false, sixChunks = false, drainSweep = false, compactDown = false, quadGate = false;
-    bool promptTaps = false, laneDelta = false, foldQ6 = false, foldMixer = false;
+    bool promptTaps = false, laneDelta = false, foldQ6 = false, foldMixer = false, injectMixer = false;
     bool pairRoutes = false, routeWindow = false, fourChunks = false, groupDelta = false, eightHeads = false;
     bool residualQ8 = false, narrowQ8 = false, foldQ8 = false;
     bool tailSkip = false, wideQ4 = false, zipQ8 = false, zipDown = false, q8Pairs = false, fusedPanel = false;
@@ -207,6 +207,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--pack-norm") {
             packNorm = true;
+            continue;
+        }
+        if (s == "--inject-mixer") {
+            injectMixer = true;
             continue;
         }
         if (s == "--fold-mixer") {
@@ -861,6 +865,10 @@ int main(int argc, char **argv) try {
     require(!foldQ8 || (residualQ8 && fresh), "folded Q8 requires fresh residual Q8 prefill");
     require(!packNorm || (fresh && residualQ8 && !foldQ8), "packed norm requires fresh residual Q8 without folding");
     require(!foldMixer || packNorm, "folded mixer requires packed normalization");
+    require(!injectMixer || foldMixer, "injected mixer requires folded mixer");
+    e.injectMixer = injectMixer;
+    if (injectMixer)
+        fprintf(stderr, "inject_mixer=1\n");
     e.foldMixer = foldMixer;
     if (foldMixer)
         fprintf(stderr, "fold_mixer=1\n");

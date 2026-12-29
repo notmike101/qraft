@@ -1154,6 +1154,23 @@ struct Engine {
                 memcpy(row.ple + 72 * j, f.table->host + 72ull * rows[j], 72);
         }
     }
+    bool packedMixer(const string &name, int b, C delta = nullptr) {
+        const auto &down = get(name + "down_inject.weight");
+        const auto &up = get(name + "up.weight");
+        if (down.type != Q8 || down.cols != 8192 || down.rows != 260 || down.planes != 1 ||
+            up.type != Q8 || up.cols != 256 || up.rows != 8192 || up.planes != 1)
+            return false;
+        auto &a = *work;
+        C normWeight = get(name + "norm.weight").fp();
+        if (delta)
+            packed_norm::applyInjected(s,b,a.res,delta,normWeight,down.gpu,up.gpu,
+                                       a.normalized,a.lo,a.routed,a.input);
+        else if (foldMixer)
+            packed_norm::applyFolded(s,b,a.res,normWeight,down.gpu,up.gpu,a.normalized,a.lo,a.routed,a.input);
+        else
+            packed_norm::apply(s,b,a.res,normWeight,down.gpu,up.gpu,a.normalized,a.lo,a.routed,a.gate,a.input);
+        return true;
+    }
     void hc(const string &name, int b, bool final = false, bool post = false, bool ffn = false) {
         Range range("residual mixing");
         auto &a = *work;
@@ -1260,18 +1277,8 @@ struct Engine {
                 hcMix<<<2048, 128, 0, s>>>(get(name + "up.weight").gpu, a.lo, a.normalized, a.input);
             return;
         }
-        if (packNorm && !post && !final && groupedPrompt(b)) {
-            const auto &down = get(name + "down_inject.weight");
-            const auto &up = get(name + "up.weight");
-            if (down.type == Q8 && down.cols == 8192 && down.rows == 260 && down.planes == 1 &&
-                up.type == Q8 && up.cols == 256 && up.rows == 8192 && up.planes == 1) {
-                if (foldMixer)
-                    return packed_norm::applyFolded(s,b,a.res,get(name + "norm.weight").fp(),down.gpu,up.gpu,
-                                                    a.normalized,a.lo,a.routed,a.input);
-                return packed_norm::apply(s,b,a.res,get(name + "norm.weight").fp(),down.gpu,up.gpu,
-                                          a.normalized,a.lo,a.routed,a.gate,a.input);
-            }
-        }
+        if (packNorm && !post && !final && groupedPrompt(b) && packedMixer(name,b))
+            return;
         if (post && warmMixer)
             injectNorm<<<281, 256, 0, s>>>(a.res, a.output, a.lo, get(name + "norm.weight").fp(), a.normalized,
                                            get(name + "down_inject.weight").gpu, (unsigned *)a.gate);
@@ -1333,7 +1340,7 @@ struct Engine {
     // The previous layer's weighted sum has consumed routed[] on s. The next
     // FFN writes it only after these projections. Use at most 4096 of its
     // 16384 floats per position, with no extra resident allocation.
-    bool packNorm = false, foldMixer = false;
+    bool packNorm = false, foldMixer = false, injectMixer = false;
     bool foldQ8 = false;
     bool zipQ8 = false, residualQ8 = false, narrowQ8 = false, q8Pairs = false;
     bool groupedPrompt(int b) const {
@@ -2409,6 +2416,12 @@ struct Engine {
             qsa(n, l / 4, b);
         else
             gdn(n, l - l / 4, b);
+        if (injectMixer && !defer && packNorm && foldMixer && groupedPrompt(b)) {
+            Range range("residual mixing");
+            // Fall through to ordinary injection when the product shapes differ.
+            if (packedMixer(n + "hc_ffn_",b,a.output))
+                return;
+        }
         if (!defer)
             inject<<<dim3(32, b), 256, 0, s>>>(a.res, a.output, a.lo);
         hc(n + "hc_ffn_", b, false, defer, true);

@@ -40,17 +40,17 @@ def check_isa(rows):
     assert not prior and not pending
 
 
-def samples():
-    for seed in SEEDS:
-        path = Path(f"results/v113-mixer-{seed}")
-        identity(path,BINARY)
+def samples(seeds=SEEDS,version=113,binary=BINARY):
+    for seed in seeds:
+        path = Path(f"results/v{version}-mixer-{seed}")
+        identity(path,binary)
         assert not path.with_suffix(".err").read_bytes().strip()
         yield from read(path.with_suffix(".csv"))
 
 
-def paired(rows):
+def paired(rows,seeds=SEEDS,words_per_position=None):
     it = iter(rows)
-    for seed in SEEDS:
+    for seed in seeds:
         for batch in (256,240):
             times = defaultdict(list)
             for p in range(20):
@@ -58,7 +58,7 @@ def paired(rows):
                 for j in range(4):
                     arm = 3-j if reverse else j
                     r = next(it)
-                    words = batch*(8192*(1+(arm!=3))+260+2048)
+                    words = batch*(words_per_position or (8192*(1+(arm!=3))+260+2048))
                     assert [int(r[k]) for k in ("seed","batch","pass","arm","order","exact")]==[
                         seed,batch,p,arm,j,words]
                     assert 0<float(r["ms"])<100
@@ -84,13 +84,13 @@ def launches():
             yield arm,index,name
 
 
-def counters():
-    base = Path("profiles/v113-mixer")
-    identity(base,BINARY)
-    assert json.loads(base.with_suffix(".args").read_bytes())==["113","profile"]
+def counters(version=113,binary=BINARY,sequence=launches):
+    base = Path(f"profiles/v{version}-mixer")
+    identity(base,binary)
+    assert json.loads(base.with_suffix(".args").read_bytes())==[str(version),"profile"]
     units,*data = read(Path(str(base)+"-raw.csv"))
     assert units["gpu__time_duration.sum"]=="ns" and len({r["Process ID"] for r in data})==1
-    for (arm,index,name),r in zip(launches(),data,strict=True):
+    for (arm,index,name),r in zip(sequence(),data,strict=True):
         assert name in r["Kernel Name"] and r["CC"]=="8.6",r["Kernel Name"]
         yield dict(arm=arm,index=index,kernel=name,grid=r["Grid Size"],block=r["Block Size"],
                    **{k:r[v].replace(",","") for k,v in METRICS.items()})

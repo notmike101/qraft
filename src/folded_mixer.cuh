@@ -66,4 +66,69 @@ inline void applyFolded(cudaStream_t s, int b, C x, C weight, B down, B up,
     downActivated<<<dim3(1,b/8,17),128,0,s>>>(down,packed,low,scratch);
     upCombined<<<dim3(width/4,b/16),128,0,s>>>(up,panel,normalized,out);
 }
+
+// Take the attention update into the FFN mixer. Publish the FP32 residual
+// before the packed product overwrites low, including its four gain columns.
+template<int Branches>
+__global__ void injectPacked(F res, C delta, C lo, C weight, float4 *packed) {
+    static_assert(Branches==1 || Branches==2 || Branches==4);
+    __shared__ float partial[Branches][4][8];
+    int i = threadIdx.x, lane = i%32;
+    int row = blockIdx.x/(4/Branches), base = (blockIdx.x*Branches)%4;
+    float val[Branches][4][8];
+#pragma unroll
+    for (int p=0; p<4; ++p) {
+        int token = row*4+p;
+        float gain[Branches], sum[Branches] = {};
+#pragma unroll
+        for (int c=0; c<Branches; ++c)
+            gain[c] = 2.f*sig(.25f*lo[token*260+256+base+c]);
+#pragma unroll
+        for (int j=0; j<8; ++j) {
+            int col = j*256+i;
+            float x = delta[token*width+col];
+#pragma unroll
+            for (int c=0; c<Branches; ++c) {
+                int k = token*features+(base+c)*width+col;
+                float v = res[k] + x*gain[c];
+                res[k] = v;
+                val[c][p][j] = v;
+                sum[c] += v*v;
+            }
+        }
+#pragma unroll
+        for (int c=0; c<Branches; ++c) {
+            float s = warpSum(sum[c]);
+            if (!lane) partial[c][p][i/32] = s;
+        }
+    }
+    __syncthreads();
+#pragma unroll
+    for (int c=0; c<Branches; ++c) {
+        float scale[4];
+#pragma unroll
+        for (int p=0; p<4; ++p) {
+            float t = lane<8 ? partial[c][p][lane] : 0.f;
+            scale[p] = rsqrtf(warpSum(t)/width+1e-6f);
+        }
+#pragma unroll
+        for (int j=0; j<8; ++j) {
+            int col = (base+c)*width+j*256+i;
+            float w = weight[col], v[4];
+#pragma unroll
+            for (int p=0; p<4; ++p)
+                v[p] = val[c][p][j]*scale[p]*w;
+            packed[row*features+col] = make_float4(v[0],v[1],v[2],v[3]);
+        }
+    }
+}
+
+inline void applyInjected(cudaStream_t s, int b, F res, C delta, C weight, B down, B up,
+                          F normalized, F low, F scratch, F out) {
+    auto packed = reinterpret_cast<float4 *>(normalized);
+    auto panel = reinterpret_cast<float4 *>(scratch);
+    injectPacked<1><<<b,256,0,s>>>(res,delta,low,weight,packed);
+    downActivated<<<dim3(1,b/8,17),128,0,s>>>(down,packed,low,scratch);
+    upCombined<<<dim3(width/4,b/16),128,0,s>>>(up,panel,normalized,out);
+}
 }
