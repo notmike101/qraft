@@ -2161,6 +2161,19 @@ python tools/impact192.py export
 
 The last command lists the eight runs without starting inference. Use `-Step 1` through `-Step 8` in order, checking each result before continuing. A step rejects existing artifacts and verifies preceding steps. Use an idle workstation, normal GPU clock control, at least 23,000 MiB of free VRAM before launch, a 640 MiB device floor and 16 GiB available host RAM. Keep profilers off during paired runs. Treat the product table as logical input and output sizes, including rows restored by scatter.
 
+The eight original launches are complete. Two fixture preflight failures started no inference. Preserve their local logs along with every measured start. Use `python tools/trials192.py export` on a complete private set. Run `python tools/drift193.py export` with the two original Systems databases. The following checks need only the published data.
+
+```powershell
+python tools/trials192.py
+python tools/request_pairs.py 192
+python tools/variation142.py 192
+python tools/verification161.py 192
+python tools/sweep121.py 192
+python tools/drift193.py
+```
+
+[Paired decision](../docs/PREFILL_REUSE.md#matched-requests) · [Starts](v192-attempts.csv) · [All replies](v192-trials.csv) · [Settings](v192-settings.csv) · [Rounds](v192-rounds.csv) · [Waits](v192-waits.csv) · [Chunks](v192-chunks.csv) · [Anchors](v192-anchors.csv) · [Resources](v192-hardware.csv) · [Clocks](v192-clocks.csv) · [Summary](v192-clock-summary.csv) · [Power](v192-power.csv) · [Temperature](v192-thermal.csv) · [v193 compiler exposure](v193-exposure.csv)
+
 ## v189 through v191 prefill experiments
 
 [Graph replay](../docs/FOLDED_MIXER.md#v189-residual-mixer-graph-replay) · [Shared expert](../docs/SHARED_STRIP.md) · [Layer-zero reuse](../docs/FIRST_ROWS.md)

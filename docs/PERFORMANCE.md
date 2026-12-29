@@ -2,9 +2,9 @@
 
 [Recorded rates](../README.md#benchmarks) · [Protocol and raw data](../benchmarks/README.md) · [Architecture](ARCHITECTURE.md) · [Paired warp test](PAIRED_WARPS.md)
 
-[v192 combined prefill](PREFILL_REUSE.md) matched the v147 route and draw audits. The three changed regions saved 0.666 s of sole-kernel time without copies while the profiled sweep intervals grew by 1.599 s. Keep the flag opt-in pending paired validation.
+[v192 combined prefill](PREFILL_REUSE.md#matched-requests) saved 0.587 s on average at 150K and 0.421 s on the 192,574-token review against matched v147. The reverse review lost 1.025 s. Fixed generation reached 317.031 tok/s with all 12 above 300, review 193.057 and follow-ups 149.371. Keep the flag opt-in. The [compiler audit](PREFILL_REUSE.md#v193-compiler-exposure) narrowed the prefill impact of the rejected build to one active index kernel.
 
-The [v191 layer-zero projection](FIRST_ROWS.md) saved 0.495–0.515 s across the 751 grouped review chunks in isolation. All-unique inputs were slower. [v189 graph replay](FOLDED_MIXER.md#v189-residual-mixer-graph-replay) projects 0.250 s per review across both mixer paths, superseding v188. [v190 shared experts](SHARED_STRIP.md) project another 0.101–0.125 s. These are separate probes. The last matched requests and qualified configuration are unchanged.
+The [v191 layer-zero projection](FIRST_ROWS.md) saved 0.495–0.515 s across the 751 grouped review chunks in isolation. All-unique inputs were slower. [v189 graph replay](FOLDED_MIXER.md#v189-residual-mixer-graph-replay) projects 0.250 s per review across both mixer paths, superseding v188. [v190 shared experts](SHARED_STRIP.md) project another 0.101–0.125 s. The combined request test above supersedes these isolated estimates.
 
 [v187–188](FOLDED_MIXER.md#v188-four-stage-folding-in-the-up-projection) reduced complete mixer time by 1.78% at 256 positions and 2.18% at 240. The projected 0.282 s per review includes signed conversion. Retain the adjacent-pair test for combination with a larger gain. No end-to-end change measured.
 

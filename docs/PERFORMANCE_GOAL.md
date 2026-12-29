@@ -10,9 +10,9 @@ Finish active experiments first. Use Nsight Systems and Compute to prioritize ex
 
 ## Resume here
 
-**Next action on restart.** Run the [v192 paired trials](../benchmarks/README.md#v192-combined-prefill) in the existing research checkout. Check the step logs and running processes first. Preserve every attempt and validate each completed step before launching the next missing one. Keep the same executable for both arms, v147 as the development control and v57 qualified.
+**Next action on restart.** Price the 16-route expert down grid by quantization format and layer in the v147 and v192 traces. It took 14.304 summed seconds across 3,572 grouped windows in [v147](../benchmarks/v147-stages.csv). Check exposed time, address calculations and data reuse before testing a new layout. Keep the current route schedule and FP32 ordering. Avoid repeating [v86](FORMAT_DOWN.md) or widening the grid blindly. Require balanced complete routed timings and bitwise parity before integration.
 
-The [v192 Systems capture](PREFILL_REUSE.md) is complete. All route records, draws, IDs and verification graph counts matched. The changed regions saved 0.666 s without transfer overlap. The full sweeps cost 1.599 s more than the archived trace. Report both launch orders, full requests, reply distributions, memory and clocks. No release based on the profile.
+All eight [v192 trials](../benchmarks/v192-trials.csv) are complete. Keep v147 as development control and v57 qualified. Review prefill regressed by 1.025 s in reverse order and neither workload improved pooled generation. No release. The [v193 audit](PREFILL_REUSE.md#v193-compiler-exposure) found only one affected kernel active during the sweeps. Keep the split build and use fresh labels for new experiments.
 
 [The v183–186 gate tests](GATE_REUSE.md) are complete. Sharing decoded weights, reading inputs early and temporarily expanding the three busiest experts all failed to shorten complete routed work reliably. Keep all six designs out of the engine. No release. The v179 request gates remain open.
 
