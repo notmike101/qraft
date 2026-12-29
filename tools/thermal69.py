@@ -72,11 +72,20 @@ def products(base=BASE,version=69):
             for name,x,y,z,calls,ns in db.execute("""SELECT s.value,k.gridX,k.gridY,k.gridZ,
                     count(*),sum(k.end-k.start) FROM CUPTI_ACTIVITY_KIND_KERNEL k
                     JOIN StringIds s ON s.id=k.demangledName WHERE k.start>=? AND k.end<=?
-                    AND (s.value LIKE 'void zippedPrompt%' OR s.value LIKE 'void prompt_fold::projection%') GROUP BY 1,2,3,4""",(a,b)):
+                    AND (s.value LIKE 'void zippedPrompt%' OR s.value LIKE 'void prompt_fold::projection%'
+                         OR s.value LIKE '%packed_norm::downActivated(%'
+                         OR s.value LIKE '%packed_norm::upCombined(%') GROUP BY 1,2,3,4""",(a,b)):
                 params = re.findall(r"\(int\)(\d+)",name)
-                inputs = int(params[0])
-                tile = int(params[1 if "prompt_fold::" in name else 3])
-                outputs = 260 if inputs==8192 else 16*x*z
+                if "packed_norm::downActivated(" in name:
+                    assert (x,y,z)==(1,32,17)
+                    inputs,outputs,tile = 8192,260,8
+                elif "packed_norm::upCombined(" in name:
+                    assert (x,y,z)==(512,16,1)
+                    inputs,outputs,tile = 256,8192,16
+                else:
+                    inputs = int(params[0])
+                    tile = int(params[1 if "prompt_fold::" in name else 3])
+                    outputs = 260 if inputs==8192 else 16*x*z
                 counts = bins[inputs,outputs]
                 counts[0] += calls
                 counts[1] += calls*y*tile
@@ -88,7 +97,8 @@ def products(base=BASE,version=69):
 
 def check_products(version=69):
     data = read(B/f"v{version}-products.csv")
-    prior = [r for r in read(B/f"v{version}-shapes.csv") if r["kernel"] in ("zippedPrompt","projection","prompt_fold::projection")]
+    names = ("zippedPrompt","projection","prompt_fold::projection","downActivated","upCombined")
+    prior = [r for r in read(B/f"v{version}-shapes.csv") if r["kernel"] in names]
     scans = read(B/f"v{version}-sweeps.csv")
     assert len(data)==len(scans)*len(PROJECTIONS)
     for span in scans:

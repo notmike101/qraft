@@ -1,6 +1,6 @@
 # Folded Q8 products in the packed residual mixer
 
-[Probe](../tests/fold_mixer.cu) · [Timing samples](../benchmarks/v113-mixer.csv) · [Paired summaries](../benchmarks/v113-summary.csv) · [Nsight Compute](../benchmarks/v113-compute.csv) · [Reproduction](../benchmarks/README.md#v113-folded-residual-mixer)
+[Probe](../tests/fold_mixer.cu) Â· [Timing samples](../benchmarks/v113-mixer.csv) Â· [Paired summaries](../benchmarks/v113-summary.csv) Â· [Nsight Compute](../benchmarks/v113-compute.csv) Â· [Reproduction](../benchmarks/README.md#v113-folded-residual-mixer)
 
 ## Why test the mixer again?
 
@@ -15,9 +15,9 @@ Each row adds one change to the previous row. Time changes compare each arm with
 | Arm | Operation | 256 positions, median (range) | 240 positions, median (range) |
 | ---: | --- | ---: | ---: |
 | 0 | v105 packed normalization and ordinary products | Reference | Reference |
-| 1 | Permute the activated panel and use the three-stage folded up reduction | −2.12% (−2.39 to −1.98%) | −1.87% (−2.03 to −1.72%) |
-| 2 | Produce both the activated panel and normal low record inside the down projection | −4.31% (−4.73 to −4.11%) | −4.15% (−4.32 to −3.79%) |
-| 3 | Evaluate the gates and combine the four branches in one block | **−11.81%** (−11.91 to −11.73%) | **−10.69%** (−10.92 to −10.41%) |
+| 1 | Permute the activated panel and use the three-stage folded up reduction | âˆ’2.12% (âˆ’2.39 to âˆ’1.98%) | âˆ’1.87% (âˆ’2.03 to âˆ’1.72%) |
+| 2 | Produce both the activated panel and normal low record inside the down projection | âˆ’4.31% (âˆ’4.73 to âˆ’4.11%) | âˆ’4.15% (âˆ’4.32 to âˆ’3.79%) |
+| 3 | Evaluate the gates and combine the four branches in one block | **âˆ’11.81%** (âˆ’11.91 to âˆ’11.73%) | **âˆ’10.69%** (âˆ’10.92 to âˆ’10.41%) |
 
 Arm 3 won all 16 comparisons. At 256 positions the median reductions in time were 11.77% with the control first and 11.85% with the candidate first. Its incremental saving over arm 2 was 7.83%. Multiplying the 256-position median by 19.907 s suggests a **2.35 s** opportunity on review. This projection ignores different clocks, graph overhead, surrounding cache state and concurrency. No v113 request has been measured.
 
@@ -31,17 +31,46 @@ All five [control kernel fingerprints](../benchmarks/v113-instructions.csv) and 
 
 ### Nsight Compute at 256 positions
 
-| Arm | Launches | Time μs | Warp instructions, millions | DRAM read MB | DRAM write MB |
+| Arm | Launches | Time Î¼s | Warp instructions, millions | DRAM read MB | DRAM write MB |
 | ---: | ---: | ---: | ---: | ---: | ---: |
 | 0 | 5 | 281.184 | 93.964 | 51.972 | 12.533 |
 | 1 | 5 | 274.304 | 90.042 | 52.037 | 12.587 |
 | 2 | 4 | 269.760 | 90.042 | 53.118 | 12.712 |
 | 3 | 3 | 250.112 | 90.456 | 43.427 | 8.055 |
 
-The combined up kernel used 128 registers per thread, the same as the control up projection. Its long-scoreboard stall fraction rose from 3.45% to 8.78%. The combined kernel took 111.136 μs against 111.328 μs for the original up kernel plus 26.720 μs to combine. All 17 launches recorded zero local load sectors. These counters are from a separate profiling process. Cache effects mean that the logical traffic avoided need not equal the measured DRAM change.
+The combined up kernel used 128 registers per thread, the same as the control up projection. Its long-scoreboard stall fraction rose from 3.45% to 8.78%. The combined kernel took 111.136 Î¼s against 111.328 Î¼s for the original up kernel plus 26.720 Î¼s to combine. All 17 launches recorded zero local load sectors. These counters are from a separate profiling process. Cache effects mean that the logical traffic avoided need not equal the measured DRAM change.
 
 ## Engine trial
 
 Take arm 3 forward as a separate opt-in experiment against v105. Share the two kernel definitions with the probe. Restrict dispatch to the existing packed normalization path with 240 or 256 positions. Check that the eliminated gate output has no later consumers and that the panel and low records remain live through their consumers. Keep short shapes, generation, graph rollback, cache placement and scratch capacities unchanged. Leave general Q8 folding, Q6_K folding and the packed recurrent reader disabled.
 
 Require the original five and the two new kernel fingerprints, bitwise probe results, Compute Sanitizer, Systems evidence for all normalizations and both products, and frozen route and draw hashes. Price the full combined operation once in the timeline. Compare independent fixed and review starts in both orders. Keep all timing and headroom observations, including failed trials. Reject a gain confined to isolated mixer measurements.
+
+## v114 engine integration
+
+[CUDA implementation](../src/folded_mixer.cuh) · [Benchmark instructions](../benchmarks/README.md#v114-mixer-integration) · [Machine code](../benchmarks/v114-instructions.csv) · [Rebuilt probe](../benchmarks/v114-probe.csv)
+
+The engine and the probe now call `packed_norm::applyFolded`. Enable `--fold-mixer` with `--pack-norm` on the v105 configuration. The branch inherits its 256- or 240-position, non-decoding, non-final, non-post-injection and Q8 shape checks. General `--fold-q8` and the unrelated `--fold-q6` experiment are off. Dispatch is fixed before graph capture.
+
+The three launches use the existing stream and scratch. Normalization produces the same packed FP32 values. The down product writes the 260-column low record, including the four live injection values, and places the activated panel in the previously idle routed buffer. Only the up product reads that panel. The later projection receives the combined result in `a.input`. The separate mixed-panel path that consumes `a.gate` is decode-only. The fused prompt path has no need to write the intermediate gate. No capacity, graph retirement, rollback or memory floor changes were made.
+
+All 505 previous engine kernels matched v112. The two additions matched v113. The rebuilt four-arm probe matched all nine relevant v113 instruction fingerprints. Its bitwise checks on both batch sizes and all four layers passed under Compute Sanitizer memcheck with zero errors. The earlier Nsight Compute measurements above describe these same instructions.
+
+### Nsight Systems on the full review
+
+[Sweep ranges](../benchmarks/v114-sweeps.csv) · [Mixer intervals](../benchmarks/v114-mixer.csv) · [All kernel families](../benchmarks/v114-timeline.csv) · [Products](../benchmarks/v114-products.csv) · [Ten-second samples](../benchmarks/v114-periods.csv) · [Audit hashes](../benchmarks/v114-checks.csv)
+
+The profile covered all four turns. The 61,623,680 prefill route bytes and 879,547 sampler audit bytes matched v105 exactly. All turn IDs, rendered replies, stops and speculative counters matched. There were 60,080 complete mixers during the three prefill sweeps. Their launch count fell from 300,400 to 180,240. Total launches inside the sweeps fell from 805,081 to 684,921.
+
+| Time within sweeps, s | Archived v105 | v114 | Saved |
+| --- | ---: | ---: | ---: |
+| Mixer summed kernel duration | 19.991 | 18.071 | 1.920 |
+| Mixer as only active kernel | 19.967 | 18.054 | 1.913 |
+| Mixer as only active kernel without copies | 19.608 | 17.730 | 1.878 |
+| Other Q8 as only active kernel | 54.378 | 54.857 | −0.479 |
+| Routed stages as only active kernel | 42.668 | 42.990 | −0.322 |
+| All sweeps, elapsed | 154.867 | 154.010 | 0.857 |
+
+The three mixer rows overlap. The [partition](../tools/sweep114.py) counts each interval only once, with folded products charged to the mixer. Product timings for 8,192 → 260 and 256 → 8,192 now include activation and combination respectively. The unchanged query and expansion shared a grid in the control. Demangled names distinguish them. The first, middle and last sweeps saved 0.785, 0.734 and 0.394 s of exclusive mixer time. In the ten-second samples the folded down median went from 142.24 to 146.53 to 147.01 μs. Combined up went from 132.83 to 136.38 to 136.70 μs.
+
+Host-to-device traffic stayed at 22.338 GB and device-to-device traffic at 185.266 GB. Host copies outside all kernels occupied 1.007 s in v105 and 1.008 s in v114. Other operations absorbed over half the mixer difference in these two profiled starts. Only the matched unprofiled pairs can establish a full-request improvement.

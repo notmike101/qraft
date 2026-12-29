@@ -147,6 +147,15 @@ The [v43 router and expert study](../docs/EXPERT_PANELS.md) includes [timings by
 The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v42-index.csv), [Nsight counters](v42-counters.txt), [saved-prefix results](v42-saved.txt), [verification widths](v42-widths.csv), [prefill segments](v42-prefill.csv), [round costs](v42-cost.txt) and [hardware samples](v42-host.txt). Use `python tools/check42.py` and `python tools/check42.py timing` to inspect both the isolated and integrated results without a GPU.
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
+## v114 mixer integration
+
+[Engine and profile](../docs/FOLDED_MIXER.md#v114-engine-integration) · [Mixer intervals](v114-mixer.csv) · [GPU partition](v114-timeline.csv)
+
+1. Build `spec150` and `fold_mixer` in `build/mix114` with the Release SM 86 toolchain. Compare the original executable and rebuilt probe using `python tools/isa114.py export`. Rebuilt binaries need separate identities and fresh artifact labels. The original probe command under Compute Sanitizer memcheck with `--error-exitcode 42` is `fold_mixer.exe 114`.
+2. Use v105 with `--pack-norm` and `--prompt-taps`. Change only `--fold-mixer` (PowerShell `-FoldMixer`). Keep general folding, Q6_K store folding, packed recurrent input and concurrent selection off. Run `python tools/session114.py capture` on an idle GPU followed by `python tools/session114.py export`. These commands require the original private v105 artifacts. The export checks route and draw parity and both kernel partitions.
+3. Inspect `.\tools\paired99.ps1 -Version 114`. With unused labels, run `-Step 1` through `-Step 8` sequentially. Stop profiling first. Keep the input hash checks and the live module observer. Preserve all attempts and use `python tools/trials114.py export` for the paired results.
+4. Offline checks use `python tools/isa114.py`, `python tools/session114.py`, `python tools/trials114.py`, `python tools/request_pairs.py 114` and `python tools/sweep114.py`. The last check reports separate mixer and remaining Q8 time, then unprofiled paired differences by sweep.
+
 ## v113 folded residual mixer
 
 [Analysis and integration conditions](../docs/FOLDED_MIXER.md) · [Events](v113-mixer.csv) · [Order comparisons](v113-summary.csv) · [SM 86 counters](v113-compute.csv) · [Kernel identities](v113-instructions.csv)
