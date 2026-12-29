@@ -2,6 +2,8 @@
 
 [Recorded rates](../README.md#benchmarks) · [Protocol and raw data](../benchmarks/README.md) · [Architecture](ARCHITECTURE.md) · [Paired warp test](PAIRED_WARPS.md)
 
+[v173 and v174](WEIGHT_AND_GRID.md#v173-prepared-q6_k-products) tested precomputed Q6_K products. With all planes ready, offset products cut median strip time by 1.43%. Selecting and preparing four or fifteen planes per window increased time by 0.75% and 1.29%. [v175](FOLDED_MIXER.md#v175-doubling-the-mixer-tile) reduced DRAM reads with wider mixer tiles and lost all 48 comparisons. These standalone tests leave v147 as the development control and v57 qualified.
+
 [v170](NARROW_INPUTS.md#v170-expert-gate-and-up-projections) replayed 320 expert inputs from the four-turn review. All three cache policies lost at both narrow widths. [v171](PROJECTION_ISSUE.md#v171-packing-four-output-rows-together) packed Q8 weights across output rows. Even the cheapest layout added 0.90% median product time. [v172](WEIGHT_AND_GRID.md#v172-temporary-q6_k-products) measured how often selected Q6_K experts could reuse temporary products. These are offline results. The last paired requests remain v169.
 
 [v169](SIGNED_PROMPT.md#v169-matched-requests) tested signed prefill with streaming verification. The instrumented review saved 0.934 s of exclusive Q8 time. Both reverse-order comparisons lost wall time. Fixed generation averaged 314.590 tok/s pooled, and review streaming reached 193.419. Keep the existing development and release choices. The [GitHub releases](https://github.com/notmike101/qraft/releases) identify the qualified build and four opt-in prefill milestones.

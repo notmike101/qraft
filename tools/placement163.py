@@ -1,4 +1,4 @@
-"""Check residual mixer block placements against the v161 control."""
+"""Check residual mixer block placement and tile width against the v161 control."""
 from pathlib import Path
 from statistics import median
 import sys
@@ -9,19 +9,25 @@ from mixer113 import counters, samples, paired
 from opening58 import B, digest, read
 from tiles94 import save
 
-VERSION = 164 if __name__=="__main__" and sys.argv[1:2]==["164"] else 163
+VERSION = (int(sys.argv[1]) if __name__=="__main__" and sys.argv[1:2] in (["164"],["175"]) else 163)
 KERNEL = "placedDown" if VERSION==163 else "stripedDown"
 EXE = Path("build/placed163/placed_mixer.exe")
 BINARY = "53e48bd844a0104c80fe95f571750e2f85766dcc6a2b8212d389b28971a41809"
 if VERSION==164:
     EXE = Path("build/stripe164/stripe_mixer.exe")
     BINARY = "7181a20b6a329abcaa33c1013dd6822553c44a907bb4c08c7c8278cdca0058fd"
+if VERSION==175:
+    KERNEL = "wideDown"
+    EXE = Path("build/six173/wide_mixer.exe")
+    BINARY = "1538338b514f95d380f08ead9d51d1fe4176f86719d7b7940333059a6458ff6c"
 SEEDS = range(VERSION,VERSION+4)
 WORDS = 8192+256+260+2048
 
 
 def grids(batch):
     tiles = batch//8
+    if VERSION==175:
+        return ((1,tiles,17),(1,tiles//2,17),(1,tiles//2,17),(1,tiles,9))
     if VERSION==164:
         return ((1,tiles,17),)+((17*tiles,1,1),)*3
     groups = (tiles+3)//4
@@ -32,6 +38,19 @@ def mapping(batch):
     tiles = batch//8
     for arm,(nx,ny,nz) in enumerate(grids(batch)):
         seen = set()
+        if VERSION==175:
+            rows = 8 if arm==3 else 4
+            positions = 16 if arm in (1,2) else 8
+            for z in range(nz):
+                for y in range(ny):
+                    for warp in range(4):
+                        base = (z*4+warp)*rows
+                        for token in range(y*positions,(y+1)*positions):
+                            for col in range(base,min(base+rows,260)):
+                                assert (token,col) not in seen
+                                seen.add((token,col))
+            assert seen=={(token,col) for token in range(batch) for col in range(260)}
+            continue
         for z in range(nz):
             for y in range(ny):
                 for x in range(nx):
@@ -65,7 +84,9 @@ def control():
 
 def isa():
     assert digest(EXE.read_bytes())==BINARY
-    names = sorted(set(control())|{n for n in functions(EXE) if KERNEL in n})
+    # The verifier also contains a different global wideDown<260>.
+    tag = "packed_norm8wideDown" if VERSION==175 else KERNEL
+    names = sorted(set(control())|{n for n in functions(EXE) if tag in n})
     for name,(count,sha) in sorted(instructions(EXE,names).items()):
         yield dict(symbol=name,count=count,sha256=sha)
 
@@ -73,13 +94,16 @@ def isa():
 def audit():
     rows = read(B/f"v{VERSION}-instructions.csv")
     known = control()
-    assert len(known)==3 and len({r["symbol"] for r in rows})==len(rows)==9
+    assert len(known)==3 and len({r["symbol"] for r in rows})==len(rows)==(6 if VERSION==175 else 9)
     for r in rows:
         if r["symbol"] in known:
             assert r==known.pop(r["symbol"])
         else:
             assert KERNEL in r["symbol"] and int(r["count"])>0 and len(r["sha256"])==64
     assert not known
+    if VERSION==175:
+        tags = ("wideDownILi4ELi16ELi3E","wideDownILi4ELi16ELi4E","wideDownILi8ELi8ELi3E")
+        assert all(sum(tag in r["symbol"] for r in rows)==1 for tag in tags)
     for b in (256,240):
         mapping(b)
 
@@ -116,15 +140,17 @@ def check():
 
 
 if __name__=="__main__":
-    args = sys.argv[2:] if VERSION==164 else sys.argv[1:]
+    args = sys.argv[2:] if VERSION!=163 else sys.argv[1:]
     if not __debug__ or args not in ([],["isa"],["export"]):
-        raise SystemExit("Run with assertions. Optionally choose 164 first. isa or export requires private artifacts.")
+        raise SystemExit("Run with assertions. Optionally choose 164 or 175 first. isa or export requires private artifacts.")
     if args:
         save(VERSION,"instructions",list(isa()))
         audit()
         if args==["isa"]:
             print("All three shared kernels match v161. Warp ownership verified.")
             raise SystemExit
+        if VERSION==175:
+            assert "ERROR SUMMARY: 0 errors" in Path("results/v175-memcheck.log").read_text()
         data = list(samples(SEEDS,VERSION,BINARY))
         save(VERSION,"mixer",data)
         save(VERSION,"summary",list(paired(data,SEEDS,WORDS)))

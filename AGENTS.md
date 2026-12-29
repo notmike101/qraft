@@ -178,7 +178,9 @@ For [v102–103](docs/QUERY_JOIN.md), run `python tools/join102.py`, `python too
 
 Check [the combined v143 runs](benchmarks/README.md#v143-combined-prefill) with `python tools/session143.py`, `python tools/joint143.py`, `python tools/phase142.py 143`, `python tools/trials143.py`, `python tools/request_pairs.py 143`, `python tools/variation142.py 143` and `python tools/goal_budget.py --latest`. Keep the seed 17 misses from both arms. Only the original v142 binary is valid for that export. Check [v144](docs/DRAFT_ALTERNATES.md) with `python tests/side144_case.py` and `python tools/side144.py`. Keep private proposal files local.
 
-Run `python tools/capture170.py`, `python tools/gates170.py`, `python tools/reuse97.py` and `python tools/six172.py` for the [v170–172 evidence](benchmarks/README.md#v170-expert-load-policies). Keep the gate replay records private because they include weights. Keep ordinary expert loads and the original four-row Q8 layout. Test a temporary Q6_K product panel in replay before any allocation in the engine. Keep research-only results out of releases.
+Check [v173 and v174](benchmarks/README.md#v173-and-v174-q6_k-products) with `python tools/strip173.py`, `python tools/strip173.py 174`, `python tools/price174.py` and `python tools/steady174.py`. Keep preparation inside the budget for any bounded cache. The split projection grids regressed even before setup. Run `python tools/placement163.py 175` for [wider mixer tiles](benchmarks/README.md#v175-mixer-tile-size). Preserve the original down tile and compare complete mixers.
+
+Run `python tools/capture170.py`, `python tools/gates170.py`, `python tools/reuse97.py` and `python tools/six172.py` for the [v170–172 evidence](benchmarks/README.md#v170-expert-load-policies). Keep the gate replay records private because they include weights. Keep ordinary expert loads and the original four-row Q8 layout. Retain compact Q6_K weights. Keep research-only results out of releases.
 
 For [v169](benchmarks/README.md#v169-signed-prefill-with-streaming-verification) use `python tools/session169.py`, `python tools/projections149.py`, `python tools/trials169.py` and `python tools/interaction162.py 169`. Both arms retain streaming verification. The reverse pairs regressed. Keep the signed combination opt-in.
 
@@ -220,7 +222,7 @@ For [v104–105](docs/PARALLEL_TAPS.md), use `python tools/taps104.py`, `python 
 
 ## GitHub releases
 
-- Publish a release when a stable, repeatable improvement reaches users. Group the implementation and its validation into one milestone. Keep probe numbers, documentation-only changes, isolated kernel wins and inconclusive results in the research history.
+- Publish a release for every stable, measurable improvement that users can reproduce, even a small one. Group the implementation and its validation into one milestone. Keep probe numbers, documentation-only changes, isolated kernel wins and inconclusive results in the research history.
 - For performance changes, compare matched end-to-end requests from independent starts in both orders. Report the control, workloads, variability, task checks, context, precision, memory guard and any regressions. Check the unrounded fixed minimum and pooled rate. Keep evidence for failures. Claim only the workloads the measurements support.
 - Reserve stable releases and GitHub’s Latest designation for qualified builds. Use a clearly labeled prerelease for a repeatable opt-in improvement that passes its workload checks while broader qualification is outstanding. Keep the last qualified release linked and available for rollback.
 - Tag the exact tested revision containing the source and results. Use `v0.<milestone>.0` for this research series and `-preview.N` for prereleases. Never move a published tag. Check existing tags and releases first. Use the GitHub bot wrapper and verify the remote commit, release notes and status after publishing.

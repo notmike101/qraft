@@ -2025,3 +2025,64 @@ Run `python tools/reuse97.py` offline. To reproduce with the nine private v90 in
 [Analysis](../docs/WEIGHT_AND_GRID.md#v172-temporary-q6_k-products) · [Aggregate ranks](v172-ranks.csv)
 
 Run `python tools/six172.py` offline. Export with `python tools/six172.py export` only with the private `profiles/v147-session.bin` route log. Rank columns sum the number of 16-route tiles at each rank across windows in a layer and sweep. They preserve neither expert identities nor the route sequence. This is a storage and coverage calculation. It has no new inference timings.
+
+## v173 and v174 Q6_K products
+
+[Prepared weights](../docs/WEIGHT_AND_GRID.md#v173-prepared-q6_k-products) · [Window cache](../docs/WEIGHT_AND_GRID.md#v174-bounded-q6_k-cache) · [Strip checks](../tools/strip173.py) · [Coverage and sensitivity](../tools/price174.py)
+
+Run these offline from the root with Python assertions enabled.
+
+```powershell
+python tools/strip173.py
+python tools/strip173.py 174
+python tools/price174.py
+python tools/breakdown174.py 173
+python tools/breakdown174.py 174
+python tools/steady174.py
+```
+
+The `rows` column in both summary files is the inherited v151 arm ID. The `first` field is −1 for all observations, zero for control first or the arm ID for candidate first. Time changes below zero favor the candidate.
+
+| Version | Target | Arm 0 | Arm 2 | Arm 4 |
+| --- | --- | --- | --- | --- |
+| 173 | prepared_six | Original v147 | Signed 16-bit products | Offset 16-bit products |
+| 174 | hot_six | Original v147 | Four offset planes | Fifteen offset planes |
+
+Private reproduction requires the original model and `results/v64-route.bin`. Keep new builds, logs and measurements separate from the archived files. The audit scripts pin the [v173](v173-replay.csv) and [v174](v174-replay.csv) executable hashes. Record the new binary hashes and recheck the controls when rebuilding. In the original measurements both targets used `build/six173`. Run each version separately in an idle session. Use the same seeds for both versions.
+
+```powershell
+cmake -S . -B build/six173 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/six173 --parallel 2 --target prepared_six hot_six
+# For v174 change $v to 174 and use hot_six.exe.
+$v = 173
+$exe = 'build/six173/prepared_six.exe'
+$version = @(if ($v -eq 174) { '174' })
+python tools/strip173.py @version verify
+if ($LASTEXITCODE) { throw 'Check binary, routes and control code' }
+foreach ($seed in 173,174) {
+    $base = "results/v$v-strip-$seed"
+    Get-FileHash $exe | ConvertTo-Json | Set-Content "$base.hash" -Encoding utf8
+    & $exe $seed > "$base.csv" 2> "$base.err"
+    if ($LASTEXITCODE) { throw $seed }
+}
+$fields = python -c "import sys;sys.path.insert(0,'tools');from order92 import FIELDS;print(','.join(FIELDS.values()))"
+foreach ($bits in 4,5) {
+    $base = "profiles/v$v-strip-$bits"
+    Get-FileHash $exe | ConvertTo-Json | Set-Content "$base.hash" -Encoding utf8
+    ConvertTo-Json -InputObject @('173',"$bits") | Set-Content "$base.args" -Encoding utf8
+    ncu --profile-from-start off --clock-control none --metrics $fields --export $base $exe 173 $bits
+    ncu --import "$base.ncu-rep" --page raw --csv --print-units base > "$base-raw.csv"
+    compute-sanitizer --tool memcheck --error-exitcode 7 $exe 173 $bits *> "results/v$v-memcheck-$bits.log"
+    if ($LASTEXITCODE) { throw $bits }
+}
+python tools/strip173.py @version export
+python tools/breakdown174.py $v trace
+```
+
+After both exports, `python tools/price174.py export` reconstructs the route counts and `python tools/steady174.py trace` runs the two bounded Systems captures. The profiler ends its own child replay after 40 seconds. Only complete layer 16 cases at the five preselected offsets enter the steady comparison. Timing columns in the steady CSVs are summed GPU nanoseconds across `reps` strips. Step −2 is the correctness pass, −1 is warm-up. The gap column includes non-kernel work such as memory clears. Retain the original traces under `profiles/` locally.
+
+## v175 mixer tile size
+
+[Results](../docs/FOLDED_MIXER.md#v175-doubling-the-mixer-tile) · [Timing harness](../tests/mixer_probe.cuh) · [Kernels](../tests/wide_mixer.cu)
+
+Run `python tools/placement163.py 175` offline. For a separate reproduction use the [v163 mixer procedure](#v163-residual-mixer-placement) with target `wide_mixer`, original build path `build/six173`, version 175, executable `wide_mixer.exe` and seeds 175–178. Before timing run `python tools/placement163.py 175 isa` on the matching build. Use `175 profile` for the separate Nsight Compute and sanitizer runs. Set the sample stem to `v175-mixer` and export with `python tools/placement163.py 175 export`.

@@ -1,0 +1,217 @@
+gate,arm,window,index,kernel,ns,before_ns
+4,0,0,0,void distribute<RouteGroups<2048>>,6912,0
+4,0,0,1,void scheduleTails<RouteGroups<2048>>,7168,21184
+4,0,0,2,eight_window::group,21761,1344
+4,0,0,3,"void stageGate<1, 0, RouteGroups<2048>>",297633,1376
+4,0,0,4,"void eight_window::gateGrid<12, 32, 2, 1>",3474224,1376
+4,0,0,5,"void eight_window::gateGrid<12, 16, 3, 2>",478658,1696
+4,0,0,6,"void fusion_window::panelProjection<12, 8, 8, 2, 0, 1, 1, 1, RouteGroups<2048>>",393058,1344
+4,0,0,7,"void stageGate<0, 1, RouteGroups<2048>>",5952,1376
+4,0,0,8,"void fusion_window::panelProjection<12, 8, 4, 4, 0, 1, 1, 0, RouteGroups<2048>>",279713,1408
+4,0,0,9,"void eight_window::project<14, 4, 16, 3>",3367215,1664
+4,0,0,10,"void eight_window::project<14, 4, 8, 4>",299553,1344
+4,0,0,11,"void matrixExpert<14, 8, 0, 4, 1, 1, 1, 0, 3, 512, 5, 1, RouteGroups<2048>>",192833,1344
+4,0,1,0,void distribute<RouteGroups<2048>>,7264,3488
+4,0,1,1,void scheduleTails<RouteGroups<2048>>,7680,1664
+4,0,1,2,eight_window::group,23552,1440
+4,0,1,3,"void stageGate<1, 0, RouteGroups<2048>>",295362,1344
+4,0,1,4,"void eight_window::gateGrid<12, 32, 2, 1>",3502448,1344
+4,0,1,5,"void eight_window::gateGrid<12, 16, 3, 2>",483458,1664
+4,0,1,6,"void fusion_window::panelProjection<12, 8, 8, 2, 0, 1, 1, 1, RouteGroups<2048>>",310017,1440
+4,0,1,7,"void stageGate<0, 1, RouteGroups<2048>>",6592,1440
+4,0,1,8,"void fusion_window::panelProjection<12, 8, 4, 4, 0, 1, 1, 0, RouteGroups<2048>>",300642,1440
+4,0,1,9,"void eight_window::project<14, 4, 16, 3>",3405423,1728
+4,0,1,10,"void eight_window::project<14, 4, 8, 4>",239745,1440
+4,0,1,11,"void matrixExpert<14, 8, 0, 4, 1, 1, 1, 0, 3, 512, 5, 1, RouteGroups<2048>>",207553,1440
+4,0,2,0,void distribute<RouteGroups<2048>>,6944,3456
+4,0,2,1,void scheduleTails<RouteGroups<2048>>,7744,1696
+4,0,2,2,eight_window::group,23936,1408
+4,0,2,3,"void stageGate<1, 0, RouteGroups<2048>>",294881,1312
+4,0,2,4,"void eight_window::gateGrid<12, 32, 2, 1>",3455504,1344
+4,0,2,5,"void eight_window::gateGrid<12, 16, 3, 2>",570019,1664
+4,0,2,6,"void fusion_window::panelProjection<12, 8, 8, 2, 0, 1, 1, 1, RouteGroups<2048>>",335073,1408
+4,0,2,7,"void stageGate<0, 1, RouteGroups<2048>>",5792,1280
+4,0,2,8,"void fusion_window::panelProjection<12, 8, 4, 4, 0, 1, 1, 0, RouteGroups<2048>>",270913,1440
+4,0,2,9,"void eight_window::project<14, 4, 16, 3>",3419024,1760
+4,0,2,10,"void eight_window::project<14, 4, 8, 4>",257057,1440
+4,0,2,11,"void matrixExpert<14, 8, 0, 4, 1, 1, 1, 0, 3, 512, 5, 1, RouteGroups<2048>>",188033,1440
+4,2,0,0,void distribute<RouteGroups<2048>>,7040,3552
+4,2,0,1,void scheduleTails<RouteGroups<2048>>,8128,1728
+4,2,0,2,eight_window::group,24000,1440
+4,2,0,3,"void stageGate<1, 0, RouteGroups<2048>>",292993,1376
+4,2,0,4,"void eight_window::gateGrid<12, 32, 2, 1>",3820946,1280
+4,2,0,5,"void eight_window::gateGrid<12, 16, 3, 2>",559362,1856
+4,2,0,6,"void fusion_window::panelProjection<12, 8, 8, 2, 0, 1, 1, 1, RouteGroups<2048>>",449026,1600
+4,2,0,7,"void stageGate<0, 1, RouteGroups<2048>>",6816,1536
+4,2,0,8,"void fusion_window::panelProjection<12, 8, 4, 4, 0, 1, 1, 0, RouteGroups<2048>>",322050,1600
+4,2,0,9,void prepared_six::project16<0>,3843025,1952
+4,2,0,10,"void eight_window::project<14, 4, 8, 4>",345410,1600
+4,2,0,11,"void matrixExpert<14, 8, 0, 4, 1, 1, 1, 0, 3, 512, 5, 1, RouteGroups<2048>>",220225,1696
+4,2,1,0,void distribute<RouteGroups<2048>>,8896,6208
+4,2,1,1,void scheduleTails<RouteGroups<2048>>,8768,2016
+4,2,1,2,eight_window::group,27680,1696
+4,2,1,3,"void stageGate<1, 0, RouteGroups<2048>>",296417,1600
+4,2,1,4,"void eight_window::gateGrid<12, 32, 2, 1>",4026610,1664
+4,2,1,5,"void eight_window::gateGrid<12, 16, 3, 2>",559395,1888
+4,2,1,6,"void fusion_window::panelProjection<12, 8, 8, 2, 0, 1, 1, 1, RouteGroups<2048>>",353057,2016
+4,2,1,7,"void stageGate<0, 1, RouteGroups<2048>>",7424,1728
+4,2,1,8,"void fusion_window::panelProjection<12, 8, 4, 4, 0, 1, 1, 0, RouteGroups<2048>>",346369,1665
+4,2,1,9,void prepared_six::project16<0>,3898066,2048
+4,2,1,10,"void eight_window::project<14, 4, 8, 4>",276385,1632
+4,2,1,11,"void matrixExpert<14, 8, 0, 4, 1, 1, 1, 0, 3, 512, 5, 1, RouteGroups<2048>>",235393,1696
+4,2,2,0,void distribute<RouteGroups<2048>>,8512,4320
+4,2,2,1,void scheduleTails<RouteGroups<2048>>,8896,1952
+4,2,2,2,eight_window::group,27872,1696
+4,2,2,3,"void stageGate<1, 0, RouteGroups<2048>>",293218,1600
+4,2,2,4,"void eight_window::gateGrid<12, 32, 2, 1>",3962705,1728
+4,2,2,5,"void eight_window::gateGrid<12, 16, 3, 2>",655203,1888
+4,2,2,6,"void fusion_window::panelProjection<12, 8, 8, 2, 0, 1, 1, 1, RouteGroups<2048>>",380418,1664
+4,2,2,7,"void stageGate<0, 1, RouteGroups<2048>>",6656,1568
+4,2,2,8,"void fusion_window::panelProjection<12, 8, 4, 4, 0, 1, 1, 0, RouteGroups<2048>>",312322,1504
+4,2,2,9,void prepared_six::project16<0>,3903217,2176
+4,2,2,10,"void eight_window::project<14, 4, 8, 4>",296513,1568
+4,2,2,11,"void matrixExpert<14, 8, 0, 4, 1, 1, 1, 0, 3, 512, 5, 1, RouteGroups<2048>>",213952,1697
+4,4,0,0,void distribute<RouteGroups<2048>>,8481,4064
+4,4,0,1,void scheduleTails<RouteGroups<2048>>,9280,1952
+4,4,0,2,eight_window::group,27520,1568
+4,4,0,3,"void stageGate<1, 0, RouteGroups<2048>>",297345,1600
+4,4,0,4,"void eight_window::gateGrid<12, 32, 2, 1>",3983986,1600
+4,4,0,5,"void eight_window::gateGrid<12, 16, 3, 2>",554627,1952
+4,4,0,6,"void fusion_window::panelProjection<12, 8, 8, 2, 0, 1, 1, 1, RouteGroups<2048>>",449410,1632
+4,4,0,7,"void stageGate<0, 1, RouteGroups<2048>>",6976,1664
+4,4,0,8,"void fusion_window::panelProjection<12, 8, 4, 4, 0, 1, 1, 0, RouteGroups<2048>>",322145,1568
+4,4,0,9,void prepared_six::project16<1>,3796273,2272
+4,4,0,10,"void eight_window::project<14, 4, 8, 4>",345314,1696
+4,4,0,11,"void matrixExpert<14, 8, 0, 4, 1, 1, 1, 0, 3, 512, 5, 1, RouteGroups<2048>>",220065,1568
+4,4,1,0,void distribute<RouteGroups<2048>>,8800,4992
+4,4,1,1,void scheduleTails<RouteGroups<2048>>,8832,2016
+4,4,1,2,eight_window::group,27584,1664
+4,4,1,3,"void stageGate<1, 0, RouteGroups<2048>>",295329,1696
+4,4,1,4,"void eight_window::gateGrid<12, 32, 2, 1>",3967282,1600
+4,4,1,5,"void eight_window::gateGrid<12, 16, 3, 2>",547075,1984
+4,4,1,6,"void fusion_window::panelProjection<12, 8, 8, 2, 0, 1, 1, 1, RouteGroups<2048>>",346305,1536
+4,4,1,7,"void stageGate<0, 1, RouteGroups<2048>>",7360,1600
+4,4,1,8,"void fusion_window::panelProjection<12, 8, 4, 4, 0, 1, 1, 0, RouteGroups<2048>>",342306,1632
+4,4,1,9,void prepared_six::project16<1>,3768497,1888
+4,4,1,10,"void eight_window::project<14, 4, 8, 4>",271521,1696
+4,4,1,11,"void matrixExpert<14, 8, 0, 4, 1, 1, 1, 0, 3, 512, 5, 1, RouteGroups<2048>>",232577,1664
+4,4,2,0,void distribute<RouteGroups<2048>>,8384,3936
+4,4,2,1,void scheduleTails<RouteGroups<2048>>,8864,1888
+4,4,2,2,eight_window::group,27584,1664
+4,4,2,3,"void stageGate<1, 0, RouteGroups<2048>>",293186,1696
+4,4,2,4,"void eight_window::gateGrid<12, 32, 2, 1>",3890065,1664
+4,4,2,5,"void eight_window::gateGrid<12, 16, 3, 2>",640995,1952
+4,4,2,6,"void fusion_window::panelProjection<12, 8, 8, 2, 0, 1, 1, 1, RouteGroups<2048>>",374562,1632
+4,4,2,7,"void stageGate<0, 1, RouteGroups<2048>>",6592,1632
+4,4,2,8,"void fusion_window::panelProjection<12, 8, 4, 4, 0, 1, 1, 0, RouteGroups<2048>>",308705,1568
+4,4,2,9,void prepared_six::project16<1>,3808721,1984
+4,4,2,10,"void eight_window::project<14, 4, 8, 4>",291746,1632
+4,4,2,11,"void matrixExpert<14, 8, 0, 4, 1, 1, 1, 0, 3, 512, 5, 1, RouteGroups<2048>>",210369,1664
+5,0,0,0,void distribute<RouteGroups<2048>>,7585,0
+5,0,0,1,void scheduleTails<RouteGroups<2048>>,6624,5888
+5,0,0,2,eight_window::group,22144,1440
+5,0,0,3,"void stageGate<1, 0, RouteGroups<2048>>",294657,1376
+5,0,0,4,"void eight_window::gateGrid<13, 32, 2, 1>",3543406,1440
+5,0,0,5,"void eight_window::gateGrid<13, 16, 3, 1>",539234,1824
+5,0,0,6,"void fusion_window::panelProjection<13, 4, 8, 4, 0, 1, 1, 1, RouteGroups<2048>>",453538,1408
+5,0,0,7,"void stageGate<0, 1, RouteGroups<2048>>",6624,1408
+5,0,0,8,"void fusion_window::panelProjection<13, 8, 4, 4, 0, 1, 1, 0, RouteGroups<2048>>",326753,1344
+5,0,0,9,"void eight_window::project<14, 4, 16, 3>",3349805,1760
+5,0,0,10,"void eight_window::project<14, 4, 8, 4>",322561,1440
+5,0,0,11,"void matrixExpert<14, 8, 0, 4, 1, 1, 1, 0, 3, 512, 5, 1, RouteGroups<2048>>",206049,1376
+5,0,1,0,void distribute<RouteGroups<2048>>,7296,3488
+5,0,1,1,void scheduleTails<RouteGroups<2048>>,7232,3552
+5,0,1,2,eight_window::group,23968,1344
+5,0,1,3,"void stageGate<1, 0, RouteGroups<2048>>",295937,1440
+5,0,1,4,"void eight_window::gateGrid<13, 32, 2, 1>",3588686,1376
+5,0,1,5,"void eight_window::gateGrid<13, 16, 3, 1>",525634,1728
+5,0,1,6,"void fusion_window::panelProjection<13, 4, 8, 4, 0, 1, 1, 1, RouteGroups<2048>>",389634,1440
+5,0,1,7,"void stageGate<0, 1, RouteGroups<2048>>",6208,1472
+5,0,1,8,"void fusion_window::panelProjection<13, 8, 4, 4, 0, 1, 1, 0, RouteGroups<2048>>",301217,1408
+5,0,1,9,"void eight_window::project<14, 4, 16, 3>",3385325,1696
+5,0,1,10,"void eight_window::project<14, 4, 8, 4>",280161,1440
+5,0,1,11,"void matrixExpert<14, 8, 0, 4, 1, 1, 1, 0, 3, 512, 5, 1, RouteGroups<2048>>",190881,1472
+5,0,2,0,void distribute<RouteGroups<2048>>,7200,3520
+5,0,2,1,void scheduleTails<RouteGroups<2048>>,7552,1792
+5,0,2,2,eight_window::group,23904,1440
+5,0,2,3,"void stageGate<1, 0, RouteGroups<2048>>",297442,1472
+5,0,2,4,"void eight_window::gateGrid<13, 32, 2, 1>",3557677,1440
+5,0,2,5,"void eight_window::gateGrid<13, 16, 3, 1>",555075,1760
+5,0,2,6,"void fusion_window::panelProjection<13, 4, 8, 4, 0, 1, 1, 1, RouteGroups<2048>>",413185,1472
+5,0,2,7,"void stageGate<0, 1, RouteGroups<2048>>",6304,1472
+5,0,2,8,"void fusion_window::panelProjection<13, 8, 4, 4, 0, 1, 1, 0, RouteGroups<2048>>",312833,1408
+5,0,2,9,"void eight_window::project<14, 4, 16, 3>",3376014,1760
+5,0,2,10,"void eight_window::project<14, 4, 8, 4>",295585,1408
+5,0,2,11,"void matrixExpert<14, 8, 0, 4, 1, 1, 1, 0, 3, 512, 5, 1, RouteGroups<2048>>",197121,1408
+5,2,0,0,void distribute<RouteGroups<2048>>,7712,3520
+5,2,0,1,void scheduleTails<RouteGroups<2048>>,7424,1696
+5,2,0,2,eight_window::group,24192,1440
+5,2,0,3,"void stageGate<1, 0, RouteGroups<2048>>",295521,1440
+5,2,0,4,"void eight_window::gateGrid<13, 32, 2, 1>",3752239,1440
+5,2,0,5,"void eight_window::gateGrid<13, 16, 3, 1>",618978,1984
+5,2,0,6,"void fusion_window::panelProjection<13, 4, 8, 4, 0, 1, 1, 1, RouteGroups<2048>>",518146,1728
+5,2,0,7,"void stageGate<0, 1, RouteGroups<2048>>",7232,1600
+5,2,0,8,"void fusion_window::panelProjection<13, 8, 4, 4, 0, 1, 1, 0, RouteGroups<2048>>",362273,1568
+5,2,0,9,void prepared_six::project16<0>,3829199,2016
+5,2,0,10,"void eight_window::project<14, 4, 8, 4>",373186,1632
+5,2,0,11,"void matrixExpert<14, 8, 0, 4, 1, 1, 1, 0, 3, 512, 5, 1, RouteGroups<2048>>",233217,1888
+5,2,1,0,void distribute<RouteGroups<2048>>,8928,6048
+5,2,1,1,void scheduleTails<RouteGroups<2048>>,8320,1984
+5,2,1,2,eight_window::group,28032,1728
+5,2,1,3,"void stageGate<1, 0, RouteGroups<2048>>",297377,1632
+5,2,1,4,"void eight_window::gateGrid<13, 32, 2, 1>",4111568,1664
+5,2,1,5,"void eight_window::gateGrid<13, 16, 3, 1>",604739,2176
+5,2,1,6,"void fusion_window::panelProjection<13, 4, 8, 4, 0, 1, 1, 1, RouteGroups<2048>>",446465,1664
+5,2,1,7,"void stageGate<0, 1, RouteGroups<2048>>",6720,1664
+5,2,1,8,"void fusion_window::panelProjection<13, 8, 4, 4, 0, 1, 1, 0, RouteGroups<2048>>",332546,1696
+5,2,1,9,void prepared_six::project16<0>,3835183,1952
+5,2,1,10,"void eight_window::project<14, 4, 8, 4>",323169,1568
+5,2,1,11,"void matrixExpert<14, 8, 0, 4, 1, 1, 1, 0, 3, 512, 5, 1, RouteGroups<2048>>",215777,1568
+5,2,2,0,void distribute<RouteGroups<2048>>,8864,4096
+5,2,2,1,void scheduleTails<RouteGroups<2048>>,8736,1984
+5,2,2,2,eight_window::group,28000,1728
+5,2,2,3,"void stageGate<1, 0, RouteGroups<2048>>",295617,1600
+5,2,2,4,"void eight_window::gateGrid<13, 32, 2, 1>",4077840,1760
+5,2,2,5,"void eight_window::gateGrid<13, 16, 3, 1>",634019,1920
+5,2,2,6,"void fusion_window::panelProjection<13, 4, 8, 4, 0, 1, 1, 1, RouteGroups<2048>>",468513,1664
+5,2,2,7,"void stageGate<0, 1, RouteGroups<2048>>",7168,1568
+5,2,2,8,"void fusion_window::panelProjection<13, 8, 4, 4, 0, 1, 1, 0, RouteGroups<2048>>",346210,1664
+5,2,2,9,void prepared_six::project16<0>,3825487,2176
+5,2,2,10,"void eight_window::project<14, 4, 8, 4>",341057,1728
+5,2,2,11,"void matrixExpert<14, 8, 0, 4, 1, 1, 1, 0, 3, 512, 5, 1, RouteGroups<2048>>",224129,1728
+5,4,0,0,void distribute<RouteGroups<2048>>,9376,4064
+5,4,0,1,void scheduleTails<RouteGroups<2048>>,8512,1920
+5,4,0,2,eight_window::group,28224,1568
+5,4,0,3,"void stageGate<1, 0, RouteGroups<2048>>",296385,1600
+5,4,0,4,"void eight_window::gateGrid<13, 32, 2, 1>",4069520,1760
+5,4,0,5,"void eight_window::gateGrid<13, 16, 3, 1>",616675,2048
+5,4,0,6,"void fusion_window::panelProjection<13, 4, 8, 4, 0, 1, 1, 1, RouteGroups<2048>>",518690,1632
+5,4,0,7,"void stageGate<0, 1, RouteGroups<2048>>",7200,1728
+5,4,0,8,"void fusion_window::panelProjection<13, 8, 4, 4, 0, 1, 1, 0, RouteGroups<2048>>",362209,1824
+5,4,0,9,void prepared_six::project16<1>,3774287,1984
+5,4,0,10,"void eight_window::project<14, 4, 8, 4>",374465,1600
+5,4,0,11,"void matrixExpert<14, 8, 0, 4, 1, 1, 1, 0, 3, 512, 5, 1, RouteGroups<2048>>",232993,1664
+5,4,1,0,void distribute<RouteGroups<2048>>,8928,4256
+5,4,1,1,void scheduleTails<RouteGroups<2048>>,8352,2016
+5,4,1,2,eight_window::group,27872,1728
+5,4,1,3,"void stageGate<1, 0, RouteGroups<2048>>",297858,1760
+5,4,1,4,"void eight_window::gateGrid<13, 32, 2, 1>",4118128,1696
+5,4,1,5,"void eight_window::gateGrid<13, 16, 3, 1>",606018,2144
+5,4,1,6,"void fusion_window::panelProjection<13, 4, 8, 4, 0, 1, 1, 1, RouteGroups<2048>>",446050,1728
+5,4,1,7,"void stageGate<0, 1, RouteGroups<2048>>",6688,1696
+5,4,1,8,"void fusion_window::panelProjection<13, 8, 4, 4, 0, 1, 1, 0, RouteGroups<2048>>",332609,1568
+5,4,1,9,void prepared_six::project16<1>,3793775,2048
+5,4,1,10,"void eight_window::project<14, 4, 8, 4>",322913,1760
+5,4,1,11,"void matrixExpert<14, 8, 0, 4, 1, 1, 1, 0, 3, 512, 5, 1, RouteGroups<2048>>",216065,1536
+5,4,2,0,void distribute<RouteGroups<2048>>,8800,4032
+5,4,2,1,void scheduleTails<RouteGroups<2048>>,8704,1952
+5,4,2,2,eight_window::group,27776,1632
+5,4,2,3,"void stageGate<1, 0, RouteGroups<2048>>",294497,1696
+5,4,2,4,"void eight_window::gateGrid<13, 32, 2, 1>",4059760,1600
+5,4,2,5,"void eight_window::gateGrid<13, 16, 3, 1>",632195,1888
+5,4,2,6,"void fusion_window::panelProjection<13, 4, 8, 4, 0, 1, 1, 1, RouteGroups<2048>>",466369,1632
+5,4,2,7,"void stageGate<0, 1, RouteGroups<2048>>",6912,1761
+5,4,2,8,"void fusion_window::panelProjection<13, 8, 4, 4, 0, 1, 1, 0, RouteGroups<2048>>",346657,1568
+5,4,2,9,void prepared_six::project16<1>,3779823,2016
+5,4,2,10,"void eight_window::project<14, 4, 8, 4>",340193,1856
+5,4,2,11,"void matrixExpert<14, 8, 0, 4, 1, 1, 1, 0, 3, 512, 5, 1, RouteGroups<2048>>",223617,1728

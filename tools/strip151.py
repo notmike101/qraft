@@ -31,9 +31,9 @@ def samples():
         yield from read(base.with_suffix(".csv"))
 
 
-def summary(rows):
+def summary(rows,seeds=SEEDS):
     data = iter(rows)
-    for seed in SEEDS:
+    for seed in seeds:
         for layer in LAYERS:
             gate = 4 if layer<24 else 5
             for start in STARTS:

@@ -144,3 +144,22 @@ The two v163 weight-sharing variants raised L2 traffic substantially. Keep the o
 | 8 | +3.152% | +3.390 / +3.097% | +3.790% | 22.26 | 127.232 |
 
 Grouping 17 blocks more than halved DRAM reads and the sampled kernel was 1.280 µs faster. Yet all eight unprofiled comparisons of the complete mixer were slower at each size. The other two placements also lost all comparisons. Keep the current production grid. Neither placement study changed the engine or established an end-to-end improvement.
+
+## v175 doubling the mixer tile
+
+[Standalone test](../tests/wide_mixer.cu) · [Control kernels](../benchmarks/v175-instructions.csv) · [All timings](../benchmarks/v175-mixer.csv) · [Paired medians](../benchmarks/v175-summary.csv) · [Nsight Compute](../benchmarks/v175-compute.csv) · [Reproduction](../benchmarks/README.md#v175-mixer-tile-size)
+
+The [v162 review](../benchmarks/v162-products.csv) spent 8.849 summed seconds on 60,080 projections from 8,192 to 260 features. Earlier block placements kept the same work per warp. Here each active warp has 64 FP32 accumulators instead of 32, except for the final four injection outputs when using eight rows. Four rows across 16 positions reuse the decoded weights twice as often. Eight rows across eight positions reuse each activation twice as often. The launch bounds request three or four resident blocks per SM. The grid still has to provide enough work for the SMs.
+
+Keep the packed normalization, four branch combination, 260-column output, folded panel and XOR reduction order. Include all three kernels in timing. Each of four processes uses ten observations per order and arm at each size. Each observation covers eight mixer operations rotating through four sets of real weights. Inputs come from seeded synthetic residuals, including zero and small branches.
+
+| Rows × positions | Requested blocks per SM | 256 positions, median (range) | 240 positions, median (range) | Registers per thread | DRAM read, MB | Down time, µs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 × 8 control | — | reference | reference | 96 | 23.97 | 118.37 |
+| 4 × 16 | 3 | +16.26% (+15.92 to +16.89%) | +10.19% (+9.82 to +10.79%) | 168 | 19.51 | 163.14 |
+| 4 × 16 | 4 | +5.67% (+5.08 to +6.05%) | +6.72% (+6.47 to +7.14%) | 128 | 12.05 | 133.28 |
+| 8 × 8 | 3 | +9.14% (+8.74 to +9.59%) | +3.20% (+2.79 to +3.45%) | 168 | 19.32 | 140.80 |
+
+The percentages compare unprofiled whole mixers. The final three columns describe the down projection alone in a separate 256-position Compute capture. The four-block variant roughly halved DRAM reads and executed 40.18 million warp instructions against 43.93 million. It still took 14.91 µs longer in the capture. Its long scoreboard stalls rose from 21.67% to 31.29%. No arm showed local loads.
+
+All 48 paired comparisons lost. All arms matched the control bit for bit across the normalized values, activated panel, full low record and final output. All buffer guards passed. Compute Sanitizer reported zero memory errors in the profiled shape. Retain the current down tile. The [up projection](../src/folded_mixer.cuh) remains a separate opportunity at 8.210 summed seconds in the review. Test when the four residual values are loaded relative to the block barrier, preserving the branch accumulation order.

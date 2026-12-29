@@ -28,6 +28,12 @@
 #ifdef EIGHT_WINDOW
 #ifdef QUAD_DOWN
 #include "quad_down.cuh"
+#ifdef PREPARED_SIX
+#include "prepared_six.cuh"
+#ifdef HOT_SIX
+#include "hot_six.cuh"
+#endif
+#endif
 #endif
 #include <type_traits>
 #endif
@@ -142,6 +148,14 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
     const bool wideSchedule = layout!=0;
 #endif
 #endif
+#ifdef HOT_SIX
+    int limit = layout==2 ? 4 : 15;
+    auto pick = loan.get<prepared_six::Selection>(1);
+    auto products = loan.get<uint4>(limit*131072);
+    require(loan.used+256<=loan.size,"Q6 workspace");
+    auto guard = reinterpret_cast<F>(loan.data+loan.used);
+    if (record) CHECK(cudaMemset(guard,255,256));
+#endif
     for (int p=0;p<positions;p+=Batch) {
 #ifdef SHARED_GRAPH
         if (window>=0 && p/Batch!=window) continue;
@@ -255,7 +269,13 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
 #ifdef QUAD_DOWN
         static_assert(big && D==Q6K);
         if (layout)
+#ifdef HOT_SIX
+            prepared_six::cached(limit,list,index,a.down,act,base,pick,products,record!=nullptr);
+#elif defined(PREPARED_SIX)
+            prepared_six::apply(layout,list,wide,a.down,act,base);
+#else
             quad_down::apply(layout,list,wide,a.down,act,base);
+#endif
         else
 #endif
         if constexpr (big)
@@ -298,6 +318,9 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
         if (record) {
             CHECK(cudaMemcpy(record+p*rankSize,base,Batch*rankSize*sizeof(float),cudaMemcpyDeviceToHost));
             checkGuard(base+Batch*rankSize);
+#ifdef HOT_SIX
+            checkGuard(guard);
+#endif
 #ifdef EIGHT_WINDOW
             if (big) checkGuard(reinterpret_cast<C>(a.scratch+panelBytes));
 #endif
@@ -330,6 +353,10 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
     auto ids = arena.get<int>(positions*8);
     auto x = arena.get<float>(positions*2048);
     Layer a{pack("gate",T),pack("up",T),pack("down",D),x,ids,arena.get<Byte>(bank+fence*4)};
+#if defined(PREPARED_SIX) && !defined(HOT_SIX)
+    Arena workspace;
+    prepared_six::init(workspace,a.down);
+#endif
     CHECK(cudaMemset(a.scratch+bank,255,fence*4));
 #ifdef SHARED_CPU
     shared_cpu::Probe shared(model,arena,l,10);
@@ -401,7 +428,7 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
         for (float v : ref) if (!std::isfinite(v)) throw std::runtime_error("missing reference rank");
         for (int rows : {2,4}) {
             strip<2048,T,D>(a,test.data(),start,rows);
-            require(!memcmp(ref.data(),test.data(),ref.size()*4),"wide Q6 down result mismatch");
+            require(!memcmp(ref.data(),test.data(),ref.size()*4),"Q6 down result mismatch");
         }
         auto run = [&](int rows) { strip<2048,T,D>(a,nullptr,0,rows); };
 #elif defined(EIGHT_WINDOW)

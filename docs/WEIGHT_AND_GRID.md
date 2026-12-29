@@ -75,3 +75,52 @@ For each current layer window, rank experts by the number of 16-route down tiles
 The sensitivity assumes equal time per tile and free selection and conversion. Per 256 weights, preparation reads a 210-byte compact block and writes 512 bytes. Each reuse then needs 512 bytes plus the original two-byte scale in place of 210 bytes. Logical bytes exclude transaction granularity and cache reuse. They cannot establish DRAM or PCIe traffic. The estimate excludes the six-chunk remainder and all singleton, short and unpaired work.
 
 **Screen the product before adding a cache.** Compare the existing Q6_K 16-route kernel with an already expanded panel on identical inputs. This gives the expanded layout every advantage by excluding selection and conversion. Require exact results, control instruction parity, opposite orders and measured memory counters. If it wins, include ranking, conversion and all other grids in a full strip test before a request trial. Avoid any future-route oracle or reduced expert set.
+
+## v173 prepared Q6_K products
+
+[Benchmark commands](../benchmarks/README.md#v173-and-v174-q6_k-products) · [Preparation and projection](../tests/prepared_six.cuh) · [GPU code](../benchmarks/v173-instructions.csv) · [Raw timings](../benchmarks/v173-strip.csv) · [Paired results](../benchmarks/v173-summary.csv) · [Compute](../benchmarks/v173-compute.csv)
+
+Can repeating experts amortize the cost of decoding six-bit codes and signed byte scales? Start with an optimistic screen. Expand all 256 down planes once per layer outside the timer. Only the main 16-route grid uses them. The eight- and four-route grids and all gates use the original weights. The test holds two extra 512 MiB buffers. Neither buffer fits the intended engine scratch space. This step tests the arithmetic and memory tradeoff.
+
+For each group of 256 weights, form the exact integer product using the production signed code and scale. The range is −4,064 through 4,096. Arm 2 reads signed shorts. Arm 4 flips the sign bit in storage to encode product + 32,768. Putting the resulting 16 bits into an FP32 mantissa at exponent 23 and subtracting 8,421,376 recovers the exact integer. The activation is still multiplied by the original FP16 block scale in FP32 before accumulation with this integer. Retain the original feature order, XOR reduction and rank scatter.
+
+v173 and v174 use the [v151 harness](../tests/group_span.cu) and match all 16 control kernels used in v147. Test real model weights at layers 16, 23, 24, 25, 32 and 39, the frozen review router choices at five offsets and six constructed boundary distributions. Activations are generated from the seed. Each arm checks all 100,663,296 FP32 output words of each 6,144-position strip and the scratch guards. Two processes use independent seeds 173 and 174, with all six permutations of the three arms twice per timed case. Each event averages three strips. Compare within-case medians across the 12 passes and separately on both sides of the control. Each strip includes list construction, staging, both gate products, activation and all down grids.
+
+| Representation | Faster cases | Median change | Range | Seed 173 / 174 | Control first / candidate first |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Signed | 59/60 | −1.14% | −2.28% to +0.04% | −1.20% / −0.97% | −1.24% / −1.05% |
+| Offset | 58/60 | −1.43% | −3.20% to +0.57% | −1.51% / −1.31% | −1.27% / −1.56% |
+
+Nsight Compute replayed the six main grids of layers 16 and 25 at offset 130,816. Summed executed warp instructions fell from 8.842 billion to 8.121 billion for signed and 8.309 billion for offset. DRAM reads rose from 1.509 GB to 3.337 and 3.351 GB. Median issue activity fell from 75.28% to 67.15% and 71.03%. No local load or store sectors appeared in these grids. Across those launches, Compute measured 20.331, 20.929 and 20.343 ms respectively. These are profiler samples. The balanced unprofiled strip comparison selected the offset format for a test with preparation inside the timer.
+
+## v174 bounded Q6_K cache
+
+[Selection and conversion](../tests/hot_six.cuh) · [Timing samples](../benchmarks/v174-strip.csv) · [Comparisons](../benchmarks/v174-summary.csv) · [Coverage](../benchmarks/v174-coverage.csv) · [Cost sensitivity](../benchmarks/v174-cost.csv) · [Compute](../benchmarks/v174-compute.csv)
+
+In every eight-chunk window, rank experts by the number of 16-route tiles in the current list, breaking ties by lower expert ID. A warp partitions the original list in order, encoding the plane in the high half of each selected tile index. Prepare up to four or 15 offset planes. Compute selected pairs on those planes and call the unmodified compact kernel on all remaining pairs. Shorter grids keep their original list. No routing decision depends on a future window. The temporary planes expire after the layer window. The comparison keeps all weights on device and does not measure a PCIe saving.
+
+Both schedules and the expert map occupy 10,752 bytes after alignment. The larger layout takes another 30 MiB and leaves 1,679,360 bytes in the fixed-capacity loan, including the 256-byte test guard. This measures scratch fit only. An actual engine build would still have to demonstrate full VRAM headroom. The correctness pass recomputes the ranking and both partitions on the CPU and checks each tile, the scatter results and the guards. The production control is the same as v173. Selection, partition, conversion and all grid launches now enter the strip timer.
+
+Over the 90 distinct timed layer windows, four planes cover 12,616 of 86,141 paired tiles (14.65%) and 15 cover 29,767 (34.56%). The separate [v172 whole-review count](#v172-temporary-q6_k-products) gave 15.02% and 35.70%.
+
+| Planes | Faster cases | Median change | Range | Seed 173 / 174 | Control first / candidate first |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 4 | 2/60 | +0.75% | −1.32% to +2.56% | +0.77% / +0.73% | +0.78% / +0.76% |
+| 15 | 1/60 | +1.29% | −0.10% to +2.98% | +1.37% / +1.12% | +1.33% / +1.31% |
+
+The all-prepared offset representation saved a median 497.48 µs per strip. Multiply the observed saving in each case by the fraction of 16-route tiles selected there. At equal cost per tile and zero setup cost the medians would be 70.56 and 166.41 µs saved. Including the actual setup and split launches **added** 257.17 and 440.59 µs per strip. Tile locality and grid occupancy may also change. The difference between these figures cannot be charged entirely to ranking or conversion.
+
+### Separating profiler order from cache cost
+
+[Nsight Compute](../benchmarks/v174-compute.csv) · [v173 short trace](../benchmarks/v173-windows.csv) · [v174 short trace](../benchmarks/v174-windows.csv) · [v173 steady trace](../benchmarks/v173-steady.csv) · [v174 steady trace](../benchmarks/v174-steady.csv)
+
+The short Systems profiles always ran the compact control first. On v173 even the unchanged kernels took 33.28 ms in the control and 37.67 ms in the offset arm across six windows. This makes the short captures unsuitable for attributing the small differences in the unprofiled timings. Repeat with the first five timed strips in layer 16 and the same balanced order as the standalone test. Check every launch against the Compute kernel, grid and block. Exclude correctness and warm-up from medians. Each arm gets 60 observations, equally distributed across first, middle and last. Each observation includes three strips.
+
+| Change per strip in µs | Selection and conversion | Main projection grids | Other kernels | Gaps | Whole strip |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| v173 signed | excluded | −447.44 | +2.18 | −0.33 | −439.52 |
+| v173 offset | excluded | −665.54 | +33.32 | +0.29 | −598.71 |
+| v174 four planes | +128.46 | +178.21 | −3.00 | +15.72 | +320.42 |
+| v174 fifteen planes | +243.80 | +299.95 | −3.21 | +17.30 | +566.18 |
+
+Each column gives the median paired change relative to that executable’s compact control. Medians need not add. Both split projections together cost more than the original grid even when selection and conversion are excluded. Hiding preparation alone would leave a regression on this sample. Keep the single compact grid. Neither screen warrants allocating scratch in the engine or running full requests. Compute Sanitizer reported zero memory errors for both versions on the two sampled layer formats.
