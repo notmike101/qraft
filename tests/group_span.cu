@@ -1,6 +1,9 @@
 // Equal 3,072-position strips (6,144 for the eight-chunk probe). All arms build lists, stage both tile types,
 // compute activated gate/up and write every down result at its source rank.
 #include "../src/engine.cuh"
+#ifdef FOLDED_GATE
+#include "folded_gate.cuh"
+#endif
 #ifdef DOWN_ADDRESS
 #include "down_address.cuh"
 #endif
@@ -234,13 +237,17 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
 #endif
             fusion_window::compact<<<1,32>>>(list,index);
 #endif
-        stageGateWindow(nullptr,list,input,base,!delayed);
+#ifdef FOLDED_GATE
+        // Only stage the reference input for the control or the extra untimed comparison.
+        if (!layout || record)
+#endif
+            stageGateWindow(nullptr,list,input,base,!delayed);
 #ifdef TEN_WINDOW
         if constexpr (Batch==2560)
             ten_window::gate<T>(nullptr,list,wide,a.gate,a.up,input,base,act);
         else
             eight_window::gate<T>(nullptr,list,wide,a.gate,a.up,input,base,act);
-#elif defined(LINKED_GATE)
+#elif defined(LINKED_GATE) || defined(FOLDED_GATE)
         if (layout) {
             // Atomic route insertion can change the order. Use one list for
             // both gates, then check the independent final scatter by rank.
@@ -251,14 +258,23 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
                 eight_window::gate<T>(nullptr,list,wide,a.gate,a.up,input,base,act);
                 CHECK(cudaMemcpy(expected.data(),act,activation*sizeof(float),cudaMemcpyDeviceToHost));
                 CHECK(cudaMemset(act,255,activation*sizeof(float)));
+#ifndef FOLDED_GATE
                 stageGateWindow(nullptr,list,input,base,false);
+#endif
             }
+#ifdef FOLDED_GATE
+            if (layout==1)
+                folded_gate::apply<T,1>(list,wide,a.gate,a.up,input,base,act);
+            else
+                folded_gate::apply<T,2>(list,wide,a.gate,a.up,input,base,act);
+#else
 #ifdef EXPANDED_GATE
             expanded_gate::mainGrid<T>(layout,list,wide,runs,a.gate,a.up,base,act);
 #else
             linked_gate::mainGrid<T>(layout,list,runs,a.gate,a.up,base,act);
 #endif
             linked_gate::remainder<T>(list,wide,a.gate,a.up,input,base,act);
+#endif
             if (record) {
                 vector<float> observed(activation);
                 CHECK(cudaMemcpy(observed.data(),act,activation*sizeof(float),cudaMemcpyDeviceToHost));
@@ -266,7 +282,7 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
 #ifdef EXPANDED_GATE
                 expanded_gate::verify(list,wide,runs);
                 checkGuard(endGuard);
-#else
+#elif defined(LINKED_GATE)
                 linked_gate::Runs host;
                 int q;
                 CHECK(cudaMemcpy(&host,runs,sizeof(host),cudaMemcpyDeviceToHost));
@@ -524,7 +540,7 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
             if (parts==10) strip<2560,T,D>(a,nullptr,0,1);
             else strip<2048,T,D>(a,nullptr,0,1);
         };
-#elif defined(LINKED_GATE) || defined(SHARED_STRIP) || defined(DOWN_ADDRESS)
+#elif defined(LINKED_GATE) || defined(SHARED_STRIP) || defined(DOWN_ADDRESS) || defined(FOLDED_GATE)
         constexpr int count = 3;
         constexpr int order[] = {0,1,2};
         strip<2048,T,D>(a,ref.data(),start,0);
@@ -655,14 +671,14 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
         }
         // Each observation covers a whole strip. Include clear, list
         // construction, down, tail staging and host launch overhead.
-#if defined(BALANCED_GATE) || defined(QUAD_DOWN) || defined(LINKED_GATE) || defined(SHARED_STRIP) || defined(DOWN_ADDRESS)
+#if defined(BALANCED_GATE) || defined(QUAD_DOWN) || defined(LINKED_GATE) || defined(SHARED_STRIP) || defined(DOWN_ADDRESS) || defined(FOLDED_GATE)
         constexpr int passes = 12;
 #else
         constexpr int passes = 10;
 #endif
         for (int pass=-1;pass<passes;pass++) {
             for (int j=0;j<count;j++) {
-#if defined(LINKED_GATE) || defined(SHARED_STRIP) || defined(DOWN_ADDRESS)
+#if defined(LINKED_GATE) || defined(SHARED_STRIP) || defined(DOWN_ADDRESS) || defined(FOLDED_GATE)
                 int cycle = (pass+seed)%6;
                 int parts = (cycle/2+(cycle%2 ? 2-j : j))%3;
 #elif defined(QUAD_DOWN)

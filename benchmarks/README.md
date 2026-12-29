@@ -2134,6 +2134,32 @@ ncu --import "$base.ncu-rep" --page raw --csv --print-units base > "$base-raw.cs
 
 After the private runs, export Q8 samples with `python tools/reuse97.py export 177` and `python tools/reuse97.py export 178`. Use `python tools/trace177.py export` to align all 156 launches by signature, grid and block and to calculate the incremental changes relative to signed conversion.
 
+## v197 gate input replay and v198 expert retention
+
+[Study](../docs/GATE_INPUTS.md) · [Kernel hashes](v197-instructions.csv) · [Nsight Compute](v197-compute.csv) · [Timings](v197-strip.csv) · [Matched medians](v197-summary.csv) · [Review estimates](v197-price.csv) · [Cache replay](v198-phase.csv) · [Cold calls](v198-branches.csv)
+
+Run the checks without weights or a GPU. The synthetic cache tests use NumPy.
+
+```powershell
+python tools/fold_gate197.py
+python tools/gate197.py
+python tools/phase198.py
+python tests/expert_phase.py
+```
+
+The separate eight-chunk probe uses the [v195 inputs and setup](#v194-and-v195-routed-down-addressing). Build `folded_gate` and `spec150` in Release mode in `build/gate197`. Keep private data, binaries, stderr, argument arrays, full profiler reports and SHA-256 records outside version control. Reserve new run labels when repeating the tests. On an idle RTX 3090 after confirming at least 23,000 MiB free and 16 GiB available host RAM, run one case at a time.
+
+```powershell
+python tools/base197.py build/gate197/spec150.exe
+$exe = 'build/gate197/folded_gate.exe'
+compute-sanitizer --tool memcheck --error-exitcode 9 $exe 197 4
+compute-sanitizer --tool memcheck --error-exitcode 9 $exe 197 5
+```
+
+Run those same two cases separately under Nsight Compute with `--profile-from-start off --clock-control none` using the counter list in `tools/order92.py`. Export raw CSV in base units. For unprofiled timings use `& $exe 197`, then `& $exe 198`, with no second argument. Check the first log before launching the second. Save each CSV with its executable hash and stderr. `python tools/gate197.py export` checks the private files and creates the public tables. The second seed, 198, is distinct from the v198 offline experiment.
+
+The cache replay requires the v126 private verification routes, agent manifest, log, NumPy and the original calibration. `python tools/phase198.py export` verifies the input digests and reproduces the control counts. It exports layer and phase totals only. `first8` counts fills during the first eight batches of the indicated phase. `cold` counts layer calls with at least one fill. The input phase includes short remainders. Its scope differs from the [v196 known-input timing](../docs/DOWN_ADDRESS.md#v196-expert-transfer-overlap), which covers only complete eight-row groups.
+
 ## v194 and v195 routed down addressing
 
 [Findings](../docs/DOWN_ADDRESS.md) · [Paired Systems windows](v194-down.csv) · [GPU instructions](v195-instructions.csv) · [Nsight Compute](v195-compute.csv) · [Raw strip times](v195-strip.csv) · [Matched comparisons](v195-summary.csv)

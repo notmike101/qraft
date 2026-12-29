@@ -10,7 +10,9 @@ Finish active experiments first. Use Nsight Systems and Compute to prioritize ex
 
 ## Resume here
 
-**Next action on restart.** Implement the [v197 input permutation](DOWN_ADDRESS.md#v197-gate-input-permutation) in the isolated eight-chunk gate replay. Read `tools/fold_gate197.py` first. Compare one and two folded XOR stages in the 16- and 32-route grids with the original 19 kernels. Keep singles, tails, the gate output layout and down products unchanged. Verify exact ranked FP32 output, staging overhead, Compute counters, both seeds and both launch orders before any integration.
+**Next action on restart.** Test the [v198 blended eviction score](GATE_INPUTS.md#entire-review-replay) on the GPU in isolation. Use the v126 private routes, original prior and slot budgets. Compare the normal control, row aging and blend on the same exact stream. Explicitly select input or verification for every batch, including the last input group, scalar positions and rejected drafts. Validate all 160 layer and turn counts per arm, active slot protection, reset and guards. Measure update cost and memory before any integration. Do not couple the cache test to a prefill change.
+
+The [v197 CUDA screen](GATE_INPUTS.md#matched-strips) passed parity. Keep the two-stage permutation for a larger combined experiment. Its modeled review saving was only 91–95 ms against a 1.115 s historical sample deviation. One stage regressed in one order. v198 lowered requested bytes in replay but increased early misses. No new request results or release. The 150K and 192K prefill objectives remain open.
 
 [v194–195](DOWN_ADDRESS.md#unprofiled-comparisons) finished both traces and both seeds. Preparing route addresses failed, including 80 losses for the compact representation. [v196](DOWN_ADDRESS.md#v196-expert-transfer-overlap) measured about 1.06 s of cold-branch delay on the three tool inputs and 1.21 s on multi-position verification. Keep eviction tests separate. Retain v147 as the control and v57 qualified. No release.
 

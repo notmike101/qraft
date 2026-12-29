@@ -2,6 +2,8 @@
 
 [Route accounting](../tools/intersect126.py) · [Per-batch counts](../benchmarks/v126-intersections.csv) · [Layer placement](../benchmarks/v126-placement.csv) · [Fingerprints](../benchmarks/v126-checks.csv) · [Policy replay](../tools/retention127.py) · [All replay results](../benchmarks/v127-retention.csv)
 
+[v198 phase-specific eviction scores](GATE_INPUTS.md#v198-independent-heat-for-tool-inputs-and-verification) extend this replay with independent input and verification histories.
+
 ## v126 measured intersections
 
 The [narrow verification analysis](AGENT_ROUNDS.md#v117-narrow-verification-costs) assigned about 0.67 ms of the observed scalar to dual difference to expert work. How often do the two rows need the same weights? Record all eight logical expert IDs per position and layer before slot remapping. Include all draft rows, even those eventually rejected. Separate the three tool responses from target verification. Keep traces private. Neither recorded demand nor future decisions enter the running scheduler.

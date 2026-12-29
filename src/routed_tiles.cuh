@@ -12,9 +12,11 @@ __device__ __forceinline__ int foldedActivation(int group, int col, int lane) {
 // regular tiles from one expert. The default path reads eight raw inputs.
 template<int Type, int Rows, bool Bias, int Width, bool Zipped, bool Pair,
          int Threads, int Unroll, bool Cooperative, bool Joint, bool Fused = false,
-         bool Indexed = false, class G, class Input, bool FoldStore = false>
+         bool Indexed = false, class G, class Input, bool FoldStore = false, int InputFold = 0>
 __device__ __forceinline__ void routedProduct(const G *groups, B weights, Input x, F y, int groupX,
                                                B up = nullptr, F out = nullptr, int index = 0) {
+    static_assert(InputFold==0 || ((InputFold==1 || InputFold==2) && Fused && Indexed &&
+                                   Zipped && Pair && Rows==4 && (Width==16 || Width==32)));
     static_assert(!FoldStore || (Fused && Indexed && Pair && Rows==4 && (Width==16 || Width==32)));
     constexpr bool wide = (Width==32 || (Width==24 && Rows==4)) && Fused && Indexed && Pair && Zipped && Rows<=4;
     static_assert(!Fused || (Joint && (Rows * Width <= 64 || wide)));
@@ -202,8 +204,8 @@ __device__ __forceinline__ void routedProduct(const G *groups, B weights, Input 
                 gates[j] = sums[i][col];
                 values[j] = sums[i][2+col];
             }
-            float gate = reduceScatter<16>(gates,lane);
-            float value = reduceScatter<16>(values,lane);
+            float gate = reduceRoutes<InputFold>(gates,lane);
+            float value = reduceRoutes<InputFold>(values,lane);
             int group = 2*tileIndex + 4*halfTile + lane/8;
             int col = row + lane/4%2;
             if constexpr (FoldStore)
@@ -226,10 +228,10 @@ __device__ __forceinline__ void routedProduct(const G *groups, B weights, Input 
             } else
                 gatePart[j] = sums[i][col + (j/16)*channels];
         }
-        float gate = reduceScatter<16>(gatePart,lane);
+        float gate = reduceRoutes<InputFold>(gatePart,lane);
         float value;
         if constexpr (cells == 32)
-            value = reduceScatter<16>(upPart,lane);
+            value = reduceRoutes<InputFold>(upPart,lane);
         else
             value = __shfl_xor_sync(0xffffffff,gate,16);
         if (lane < cells) {
