@@ -147,6 +147,16 @@ The [v43 router and expert study](../docs/EXPERT_PANELS.md) includes [timings by
 The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v42-index.csv), [Nsight counters](v42-counters.txt), [saved-prefix results](v42-saved.txt), [verification widths](v42-widths.csv), [prefill segments](v42-prefill.csv), [round costs](v42-cost.txt) and [hardware samples](v42-host.txt). Use `python tools/check42.py` and `python tools/check42.py timing` to inspect both the isolated and integrated results without a GPU.
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
+## v124 and v125 activation lifetimes and shared scales
+
+[Study and tables](../docs/LIVE_GATE.md) · [v124 timings](v124-strip.csv) · [v125 timings](v125-strip.csv) · [Audit](../tools/live124.py)
+
+Run `python tools/live124.py` offline. This verifies the reference fingerprints, rebuilds paired summaries, checks the input lifetime records and matches the Nsight Compute grids. For new trials use fresh labels and an idle GPU with at least 23,000 MiB free.
+
+1. Build Release SM 86 targets `live_gate` in `build/live124` and `bound_gate` in `build/live125`. Use the documented model and the frozen `results/v64-route.bin` matching [v121](v121-checks.csv). Run each executable with the version and version + 1 as separate single-argument invocations. Keep stdout in `results/vVERSION-strip-SEED.csv`, stderr in `.err` and the executable's `Get-FileHash` JSON in `.hash`.
+2. For BITS 4 and 5, run `compute-sanitizer --tool memcheck --error-exitcode 61 EXE VERSION BITS` and save combined output to `results/vVERSION-memcheck-BITS.log`. Run `ncu --profile-from-start off --metrics METRICS -o BASE EXE VERSION BITS` with comma-separated values from `tools/order92.py`'s `FIELDS` and BASE set to `profiles/vVERSION-strip-BITS`. Save the JSON string array of arguments in `.args` and the executable hash as above. Run `ncu --import BASE.ncu-rep --page raw --csv --print-units base` to create `BASE-raw.csv`.
+3. `python tools/live124.py 124 export` and `python tools/live124.py 125 export` require the original pinned builds, private files and cuobjdump. Each checks all 37 shared kernels against v121 before extracting the compiled load and multiply-add positions.
+
 ## v122 and v123 shared expert overlap
 
 [Method, timing and Nsight results](../docs/SHARED_CPU.md) · [Direct strips](v122-strip.csv) · [Replay strips](v123-strip.csv) · [Direct overlap](v122-overlap.csv) · [Replay overlap](v123-overlap.csv)

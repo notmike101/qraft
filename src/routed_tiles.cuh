@@ -22,7 +22,8 @@ __device__ __forceinline__ void routedProduct(const G *groups, B weights, Input 
     // The compact lists store signed indices in the same type as Tile.
     using IndexType = std::conditional_t<Indexed || Fused,int,unsigned>;
     const IndexType tileIndex = Indexed ? IndexType(index) : IndexType(blockIdx.y);
-    static_assert(!Joint || (!Cooperative && (Rows >= 4 || wide) && Zipped));
+    static_assert(!Joint || ((Rows >= 4 || wide) && Zipped));
+    static_assert(!Joint || !Cooperative || (wide && Rows==4 && Width==32));
     constexpr int channels = Joint ? Rows/2 : Rows;
     static_assert(Type == Q4K || Type == Q5K);
     static_assert(Rows == 2 || Rows == 4 || Rows == 8);
@@ -60,7 +61,12 @@ __device__ __forceinline__ void routedProduct(const G *groups, B weights, Input 
         if constexpr (Cooperative) {
 #pragma unroll
             for (int t = 0; t < Rows/4; ++t) {
-                B p = weights + ((tile.expert*512 + row + t*4 + lane/8)*bytes + k*blockBytes);
+                // For the joint projection, lanes 0..15 decode the two gate
+                // rows and 16..31 the two up rows. Row indices are bank-local.
+                int channel = t*4 + lane/8;
+                B bank = Joint && channel>=channels ? up : weights;
+                int offset = Joint ? channel%channels : channel;
+                B p = bank + ((tile.expert*512 + row + offset)*bytes + k*blockBytes);
                 uint4 h = *reinterpret_cast<const uint4 *>(p);
                 unsigned shift = 8 * (lane % 4);
                 unsigned lo = h.y >> shift, mn = h.z >> shift, hi = h.w >> shift;
@@ -121,6 +127,23 @@ __device__ __forceinline__ void routedProduct(const G *groups, B weights, Input 
                     w[r] = d[r] * v - dm[r] * minCode;
                 }
             }
+#ifdef LIVE_GATE
+            if constexpr (std::is_same_v<Input,const float4 *>) {
+                static_assert(wide && Rows==4 && Width==32);
+#pragma unroll
+                for (int i=0; i<Width/4; ++i) {
+                    float4 v = x[(2*tileIndex+i)*2048+k*256+j*32+lane];
+#pragma unroll
+                    for (int r=0; r<Rows; ++r) {
+                        sums[4*i][r] += v.x*w[r];
+                        sums[4*i+1][r] += v.y*w[r];
+                        sums[4*i+2][r] += v.z*w[r];
+                        sums[4*i+3][r] += v.w*w[r];
+                    }
+                }
+                continue;
+            }
+#endif
             [[maybe_unused]] float batch[Width];
             if constexpr (Zipped) {
 #pragma unroll

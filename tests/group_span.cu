@@ -11,6 +11,9 @@
 #endif
 #ifdef QUAD_ROUTES
 #include "quad_routes.cuh"
+#ifdef LIVE_GATE
+#include "live_gate.cuh"
+#endif
 #ifdef STAGE_QUADS
 #include "stage_quads.cuh"
 #ifdef STRIDE_GRID
@@ -111,6 +114,8 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
             triple_gate::apply<T,TRIPLE_GATE>(nullptr,list,combined,a.gate,a.up,input,base,act);
         else
             quad_routes::apply<T>(nullptr,list,wide,a.gate,a.up,input,base,act);
+#elif defined(LIVE_GATE)
+        live_gate::apply<T>(layout,list,wide,a.gate,a.up,input,base,act);
 #elif defined(STRIDE_GRID)
         stride_grid::gate<T>(layout,list,wide,a.gate,a.up,input,base,act);
 #elif defined(STAGE_QUADS)
@@ -166,7 +171,7 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
         compact_down::apply<D>(nullptr,list,index,a.down,act,base);
 #elif defined(STRIDE_GRID)
         stride_grid::down<D>(layout,list,index,a.down,act,base);
-#elif defined(STAGE_QUADS) || defined(TRIPLE_GATE)
+#elif defined(STAGE_QUADS) || defined(TRIPLE_GATE) || defined(LIVE_GATE)
         compact_down::apply<D>(nullptr,list,index,a.down,act,base);
 #elif defined(FOLD_STORE)
         if (layout)
