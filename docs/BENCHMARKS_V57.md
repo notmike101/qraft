@@ -1,0 +1,86 @@
+# Qraft benchmark results through v57
+
+The test system used one RTX 3090, an Intel Core i9-10900KF, 128 GiB DDR4, Windows 11 with WDDM, CUDA 13.3 and driver 621.47. The link ran at **PCIe Gen3 ×8** under load. Timing runs had no profiler attached. All rates below describe a single user.
+
+## Fixed coding prompt at 150K
+
+Each configuration started twice in separate processes. Each process evaluated all 150,000 prompt tokens, generated one answer, then restored that prefix for five further answers. Each answer had 512 positions reserved. The task retrieves a registry value from generated Python source and implements interval merging with tests.
+
+| Build | Pooled tok/s | Fresh tok/s | Reused tok/s | Slowest tok/s | Prefill | First token | p95 gap |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| v4-slim baseline | 152.68 | 151.12 | 153.02 | 151.04 | 198.96 s | 200.21 s | 6.84 ms |
+| v30 | 259.92 | 242.11 | 264.14 | 241.99 | 162.83 s | 164.16 s | 20.66 ms |
+| v32 | 265.57 | 247.28 | 269.90 | 246.15 | 162.38 s | 163.71 s | 20.19 ms |
+| v33 | 270.11 | 251.01 | 274.65 | 250.71 | 158.51 s | 159.85 s | 19.90 ms |
+| v37 | 271.91 | 250.94 | 276.93 | 250.76 | 157.79 s | 159.13 s | 19.72 ms |
+| v38 | 273.07 | 251.56 | 278.24 | 249.54 | 157.33 s | 158.67 s | 19.68 ms |
+| v39 | 273.69 | 252.81 | 278.69 | 251.64 | 157.24 s | 158.57 s | 19.56 ms |
+| v40 | 277.87 | 254.55 | 283.50 | 254.11 | 157.62 s | 158.95 s | 19.13 ms |
+| v41 | 278.40 | 256.22 | 283.73 | 256.12 | 157.57 s | 158.90 s | 18.98 ms |
+| v42 | 281.88 | 258.68 | 287.47 | 258.11 | 156.87 s | 158.21 s | 18.69 ms |
+| v43 | 286.07 | 261.84 | 291.94 | 261.59 | 156.41 s | 157.74 s | 18.34 ms |
+| v44 | 286.53 | 262.88 | 292.24 | 261.50 | 157.78 s | 159.11 s | 18.36 ms |
+| v45 | 293.12 | 274.85 | 297.41 | 274.22 | 156.67 s | 157.95 s | 18.09 ms |
+| v46 | 296.26 | 278.20 | 300.49 | 277.74 | 155.13 s | 156.42 s | 17.93 ms |
+| v47 | 298.23 | 279.59 | 302.61 | 278.37 | 156.17 s | 157.45 s | 17.71 ms |
+| v48 | 299.05 | 279.55 | 303.65 | 279.47 | 155.44 s | 156.73 s | 17.75 ms |
+| v49 | 301.28 | 278.64 | 306.70 | 276.79 | 156.13 s | 157.41 s | 17.83 ms |
+| v50 | 304.46 | 283.37 | 309.46 | 283.00 | 155.69 s | 156.98 s | 17.67 ms |
+| v51 | 307.97 | 286.85 | 312.97 | 286.57 | 155.44 s | 156.73 s | 17.55 ms |
+| v52 | 309.47 | 297.53 | 312.19 | 286.27 | 156.39 s | 157.69 s | 17.56 ms |
+| v53 | 312.59 | 299.60 | 315.56 | 292.50 | 155.36 s | 156.68 s | 17.28 ms |
+| v54 | 314.40 | 300.13 | 317.68 | 291.47 | 155.75 s | 157.07 s | 17.21 ms |
+| v55 | 315.50 | 299.85 | 319.11 | 293.27 | 155.43 s | 156.75 s | 17.19 ms |
+| v56 | 312.55 | 300.96 | 315.18 | 298.86 | 156.64 s | 157.96 s | 17.41 ms |
+| v57 | **316.32** | 304.65 | 318.98 | **300.95** | 155.85 s | 157.17 s | 17.14 ms |
+
+Fresh and reused rates cover two and ten replies respectively. Prefill and time to first token are means across fresh starts, excluding model load. The gap column gives the median of the twelve per-reply 95th percentile token gaps.
+
+**How to read the rate.** Divide 4,250 first-to-last token intervals by the time spent streaming them. That time fell from 27.84 seconds on v4-slim to 13.44 seconds on v57. Including the wait for the first token, v57 delivered 2.399 tok/s on the two fresh requests and 13.00 tok/s across all twelve. Accepted tokens can arrive in bursts, which explains the longer pauses between some tokens.
+
+The independent [v57 starts](PACKED_ACTIVATIONS.md#two-fresh-starts) reached 317.04 and 315.61 tok/s. Individual replies ranged from 300.95 to 377.41 tok/s. The narrowest margin was 5.09 ms on the second seed 17 reply. Both the 305.351 pooled and 300 per-reply targets passed on this fixture. All token IDs, rendered bytes and stops matched the baseline, including its [known coding errors](PACKED_ACTIVATIONS.md#correctness-and-scope). The ordinary CLI uses a different decode path.
+
+[All 300 measured streams](../benchmarks/coding150k.csv) · [Executable and output fingerprints](../benchmarks/recordings.json) · [48 development stages](../benchmarks/history.csv)
+
+## Coding sessions with tool feedback
+
+These sessions start with source files, investigation history or earlier tool output. The model generates each new reply and gets follow-up questions, test results or tool responses. The table includes short tool calls and capped answers. Each row represents one session.
+
+| Task | Build | Occupied tokens, start → end | Fresh prefill | Median follow-up TTFT | Pooled generation |
+|---|---|---:|---:|---:|---:|
+| Review CUDA expert eviction | v30 | 192,574 → 199,194 | 220.85 s | 2.04 s | 162.01 tok/s |
+| Same investigation | v32 | 192,574 → 199,194 | 219.12 s | 2.01 s | 166.88 tok/s |
+| Same investigation | v33 | 192,574 → 199,194 | 213.12 s | 2.00 s | 168.37 tok/s |
+| Same investigation | v39 | 192,574 → 199,194 | 212.19 s | 1.97 s | 170.13 tok/s |
+| Same investigation | v40 | 192,574 → 199,194 | 212.09 s | 1.98 s | 170.82 tok/s |
+| Same investigation | v41 | 192,574 → 199,194 | 211.93 s | 1.97 s | 171.36 tok/s |
+| Same investigation | v42 | 192,574 → 199,194 | 210.26 s | 1.93 s | 172.70 tok/s |
+| Same investigation | v43 | 192,574 → 199,194 | 209.96 s | 1.89 s | 173.98 tok/s |
+| Same investigation | v44 | 192,574 → 199,194 | 210.20 s | 1.89 s | 174.37 tok/s |
+| Same investigation | v45 | 192,574 → 199,194 | 210.29 s | 1.85 s | 177.18 tok/s |
+| Same investigation | v46 | 192,574 → 199,194 | 209.48 s | 1.84 s | 178.67 tok/s |
+| Same investigation | v47 | 192,574 → 199,194 | 209.77 s | 1.84 s | 179.46 tok/s |
+| Same investigation | v48 | 192,574 → 199,194 | 209.71 s | 1.82 s | 179.87 tok/s |
+| Same investigation | v49 | 192,574 → 199,194 | 210.29 s | 1.82 s | 181.63 tok/s |
+| Same investigation | v50 | 192,574 → 199,194 | 209.37 s | 1.82 s | 182.77 tok/s |
+| Same investigation | v51 | 192,574 → 199,194 | 209.76 s | 1.82 s | 184.10 tok/s |
+| Same investigation | v52 | 192,574 → 199,194 | 209.69 s | 1.83 s | 184.56 tok/s |
+| Same investigation | v53 | 192,574 → 199,194 | 209.52 s | 1.80 s | 185.38 tok/s |
+| Same investigation | v54 | 192,574 → 199,194 | 209.78 s | 1.80 s | 184.84 tok/s |
+| Same investigation | v55 | 192,574 → 199,194 | 209.74 s | 1.82 s | 185.42 tok/s |
+| Same investigation | v56 | 192,574 → 199,194 | 208.99 s | 1.81 s | 185.17 tok/s |
+| Same investigation | v57 | 192,574 → 199,194 | 209.55 s | 1.80 s | **186.73 tok/s** |
+| Fix duplicate invoice totals | v30 | 251,669 → 253,404 | 286.30 s | 312 ms | 183.84 tok/s |
+| Decide whether a release passes CI | v30 | 248,830 → 251,539 | 284.52 s | 343 ms | 182.66 tok/s |
+| Trace rare experts, 96 protected per layer | v30 | 251,633 → 256,318 | 288.50 s | 2.57 s | 159.35 tok/s |
+| Same discussion, 16 protected | v30 | 251,633 → 256,318 | 290.07 s | 2.36 s | 160.96 tok/s |
+
+The [v57 workload comparison](PACKED_ACTIVATIONS.md#four-turn-agent-session) shows why the fixed prompt and the agent review differ. Batches of four or more positions consumed 69.16% of verification time on the fixed prompt and 22.50% in the cache review. The investigation averaged 1.88 visible intervals per verification round, versus 4.17 on the fixed prompt. It requested 22.36 GB of expert weights. Both context and text changed, so these measurements cannot isolate a context-length penalty.
+
+The [interactive pacing report](../benchmarks/README.md#compare-delivery-within-a-reply) compares v56 and v57 within each reply. The slowest 64-interval window went from 211.95 to 211.91 tok/s on the fixed prompt and from 116.22 to 117.07 tok/s during the agent investigation. Run `python tools/pace_report.py --v57` and open `results/v57-pacing.html`.
+
+**Task quality matters.** The invoice repair failed. The release checker passed 19 revised cases twice, but the model misstated the aggregate speed. The first cache-review answer reached its 1,536-token cap and contained a calculation error. [Per-turn data](../benchmarks/sessions.csv) includes EOS, accepted proposals, traffic, latency and individual checks. A passing check can cover just one part of a task.
+
+## Output checks
+
+All builds in the fixed-prompt table used the same fixed input and seeds 16–21. They matched on all 4,262 visible token IDs, rendered output bytes and twelve EOS stops. All cache investigations in the session table produced the same 4,515 output tokens. These checks establish parity for the recorded inputs. They do not establish general model accuracy. The fixed answers still fail one included assertion and three fractional-input probes across the six seeds.
