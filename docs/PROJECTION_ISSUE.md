@@ -89,3 +89,19 @@ Use the nine v90 samples across the three shapes at positions 38,400, 116,736 an
 The [first instruction audit](../benchmarks/v165-opcodes.csv) exposed a confound. All three hinted versions increased executed instructions per warp from 9,760 to 9,810 for 2,048 inputs and from 19,188 to 19,290 for 4,096. In the [Compute pass](../benchmarks/v165-compute.csv) median issue activity for 2,048 inputs fell from 81.46% to 79.58–79.68%. Median L2 read sectors stayed within 1% of the control. None of the 36 launches had local loads or stores.
 
 The [second audit](../benchmarks/v166-opcodes.csv) keeps the same test loop and measures an ordinary load alongside the streaming and read-only variants. The production and streaming fingerprints each match across both builds. The ordinary test loop differs from production despite using the same load opcode. It executed 9,759 and 19,183 instructions per warp, used 168 registers versus 167 and ran slower. [Streaming](../benchmarks/v166-compute.csv) still took more instructions. Both builds agree on the scale and activation loads, FMUL and FFMA counts. All 72 dynamic instruction counts match the disassembly. There is no evidence for a gain from any tested dispatch. Reject them before integration. These are isolated event times on prepacked model samples, with no claim about measured request latency.
+
+## v171 packing four output rows together
+
+[Implementation](../tests/row_words.cuh) · [Event times](../benchmarks/v171-row.csv) · [Matched medians](../benchmarks/v171-summary.csv) · [Instruction hashes](../benchmarks/v171-replay-isa.csv) · [Nsight Compute](../benchmarks/v171-compute.csv) · [Estimates](../benchmarks/v171-estimate.csv) · [Reproduction](../benchmarks/README.md#v171-four-row-packing)
+
+The three large [v147 products](../benchmarks/v147-products.csv) accounted for 49.313 summed seconds on the review. In v70 the paired words belonged to consecutive feature groups of one row. This experiment instead groups the four output rows that a warp always consumes together. A single 128-bit code load can replace four 32-bit loads. Two 128-bit scale loads can replace four 64-bit loads. Keep the codes signed, the scales in FP16, the FP32 rounding of activation × scale, the subsequent multiply and accumulate and the XOR reduction unchanged. The largest temporary matrix occupies 25.5 MiB for both planes. The original stays available for decode.
+
+The two unmodified GPU kernels matched v147. All four arms matched 17,301,504 reference FP32 words and output fences each. Compute Sanitizer reported zero errors. Two processes reversed sample order, with each arm occupying each timing slot six times per input. Each event averaged 12 products on the same panel. Add one measured packing cost divided by the corresponding v147 sweep length of 312, 286 or 153 chunks. Each cell compares medians across 24 passes for one process and one input. Positive changes mean longer time.
+
+| Packed planes | Median GDN setup, µs | Faster cells | Median time change | Control first / candidate first | Range across cells |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Codes | 67.58 | 0/18 | +2.64% | +2.53% / +2.38% | +1.80% to +3.92% |
+| Scales | 17.41 | 0/18 | +0.90% | +0.86% / +0.85% | +0.04% to +1.51% |
+| Both | 71.68 | 0/18 | +2.89% | +2.81% / +2.75% | +2.14% to +4.18% |
+
+For GDN, packing both reduced median executed warp instructions from 479.72 million to 476.68 million and global load sectors from 217.06 million to 215.48 million. Median issue activity fell from 81.41% to 78.82%, FMA pipe activity from 71.11% to 69.53%. Register count went from 167 to 168. Fewer load instructions saved too little to overcome lower issue activity. Even the cheapest variant, scales only, projects 0.493 and 0.455 s of extra product time at v147 call counts. Those estimates exclude graph effects and contention. **Reject all three before integration.** Keep the production packing, defaults and qualification record.

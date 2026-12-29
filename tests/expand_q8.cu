@@ -3,6 +3,9 @@
 #include "replay_products.cuh"
 #include "balanced_order.cuh"
 
+#ifdef QRAFT_ROW_WORDS
+#include "row_words.cuh"
+#else
 namespace expand_q8 {
 using replay::Product;
 
@@ -122,9 +125,16 @@ void launch(const Product &p,int arm) {
 }
 }
 
+#endif
+
 int main(int argc,char **argv) try {
+#ifdef QRAFT_ROW_WORDS
+    using namespace row_words;
+    require(argc==2,"usage: row_words check|profile|seed");
+#else
     using namespace expand_q8;
     require(argc==2,"usage: expand_q8 check|profile|seed");
+#endif
     string opt = argv[1];
     bool profile = opt=="profile", test = opt=="check";
     int seed = profile || test ? 0 : std::stoi(opt);
@@ -133,7 +143,11 @@ int main(int argc,char **argv) try {
     require(free>=23000*MiB,"busy GPU");
     Arena arena;
     arena.alloc(512*MiB);
+#ifdef QRAFT_ROW_WORDS
+    scratch=arena.get<Byte>(2048*12288*17/16);
+#else
     scratch=arena.get<float>(2048*12288*33/32);
+#endif
     auto &cases = replay::cases;
     for (auto &p : cases) p.load(arena);
     for (auto &p : cases) {

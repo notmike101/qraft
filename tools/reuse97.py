@@ -14,6 +14,7 @@ from strip73 import identity
 from tiles94 import save
 
 SERIES = {
+    171: ("row",Path("build/row171/row_words.exe"),"6c76c3d641f32d178ad2dc25c14c651b277fed31d6020cab37a3c4a3ece33dc2"),
     167: ("unroll",Path("build/unroll167/unroll_q8.exe"),"ec6cb85ed1f68169d1322a5efd92d3c66fe6b69fc69016caade4e518975a6412"),
     166: ("cache",Path("build/control166/cache_control.exe"),"1d5e3ae231f00cb7469a9cecf8d6fa6f90ea7405ae2b3dfd7bf0152b9d3a99b6"),
     165: ("cache",Path("build/cache165/prompt_cache.exe"),"33e68d291772471fd6c6898e36f32554cfb59ccf5ab15fa9ac62a4d98fe55c22"),
@@ -30,7 +31,7 @@ Q8 = ((4,16,4,3),(2,32,4,3),(2,32,2,2),(4,32,2,2))
 INDEX = ((2,2),(1,4),(2,4),(4,2))
 CASES = {97:[(t,l,n,m) for _,_,t,l,n,m in issue90.SAMPLES_ORDER],
          98:[(t,l,0,0) for t,l in index98.CASES]}
-CASES[167] = CASES[166] = CASES[165] = CASES[100] = CASES[140] = CASES[141] = CASES[97]
+CASES[171] = CASES[167] = CASES[166] = CASES[165] = CASES[100] = CASES[140] = CASES[141] = CASES[97]
 CASES[136] = CASES[98]
 
 
@@ -57,9 +58,10 @@ def samples(v):
 
 def summary(v,rows):
     data = iter(rows)
-    if v==100:
+    if v in (100,171):
+        source = 147 if v==171 else 89
         chunks = dict(zip(sorted({c[0] for c in CASES[v]}),
-                          [int(r["chunks"]) for r in read(B/"v89-sweeps.csv")],strict=True))
+                          [int(r["chunks"]) for r in read(B/f"v{source}-sweeps.csv")],strict=True))
     for seed in (v,v+1):
         groups = defaultdict(list)
         for p in range(24):
@@ -74,7 +76,7 @@ def summary(v,rows):
                         assert [int(r[k]) for k in ("inputs","outputs","exact")]==[n,m,256*m]
                     assert 0<float(r["us"])<1e6 and min(int(r[k]) for k in ("before_mhz","after_mhz"))>0
                     batch[arm] = float(r["us"])
-                    if v==100:
+                    if v in (100,171):
                         # One weight conversion per product per layer sweep. Count
                         # its full measured cost, without crediting the empty event.
                         assert 0<=float(r["setup_us"])<1e6
@@ -95,7 +97,7 @@ def summary(v,rows):
 
 
 def estimate(v,stats):
-    source = 147 if v in (165,166,167) else 131 if v in (136,140,141) else 89
+    source = 147 if v in (165,166,167,171) else 131 if v in (136,140,141) else 89
     sweeps = read(B/f"v{source}-sweeps.csv")
     products = {(int(r["start_token"]),int(r["inputs"]),int(r["outputs"])):int(r["calls"])
                 for r in read(B/f"v{source}-products.csv")}
@@ -132,7 +134,7 @@ def counters(v):
     rows = raw(exe,sha,Path(f"profiles/v{v}-{tag}"),"profile")
     for t,l,n,m in CASES[v]:
         for arm in range(4):
-            calls = 2+int(bool(arm)) if v==136 else 2 if v==98 or (v==100 and arm) else 1
+            calls = 2+int(bool(arm)) if v==136 else 2 if v==98 or (v in (100,171) and arm) else 1
             for _ in range(calls):
                 yield dict(token=t,layer=l,inputs=n,outputs=m,arm=arm,**next(rows))
     assert next(rows,None) is None
@@ -157,7 +159,10 @@ def check_counters(v):
                 r = next(rows)
                 assert [int(r[k]) for k in ("token","layer","inputs","outputs","arm")]==[t,l,n,m,arm]
                 return r
-            if v==100 and arm:
+            if v==171 and arm:
+                check(take(),f"row_words::repack<{arm}>",(n*m//(131072 if arm==2 else 4096),1,1),256)
+                check(take(),f"row_words::project<{n}, {arm}>",(4,16,m//64))
+            elif v==100 and arm:
                 check(take(),f"expand_q8::unpack<{arm}>",(n*m//(8192 if arm==1 else 1024),1,1),256)
                 check(take(),f"expand_q8::project<{n}, {arm}>",(4,16,m//64))
             elif v==167:
@@ -195,8 +200,8 @@ def references(v):
     if v==167:
         return {r["symbol"]:r["sha256"] for r in read(B/"v147-instructions.csv")
                 if "byte_q87product" in r["symbol"]}
-    if v in (140,141,165,166):
-        source = 147 if v in (165,166) else 131
+    if v in (140,141,165,166,171):
+        source = 147 if v in (165,166,171) else 131
         existing = {r["symbol"]:r["sha256"] for r in read(B/f"v{source}-instructions.csv")}
         prior = references(97)
         assert all(existing[k]==sha for k,sha in prior.items())
@@ -223,6 +228,8 @@ def compare(v):
         tags = ("prompt_cache7product",)
     if v==100:
         tags = ("expand_q8",)
+    if v==171:
+        tags = ("row_words",)
     names = sorted(n for n in functions(exe) if n in prior or any(t in n for t in tags))
     for name,(count,h) in sorted(instructions(exe,names).items()):
         yield dict(symbol=name,count=count,sha256=h,binary=sha)
@@ -254,9 +261,10 @@ def check(v):
         pending = {f"prompt_cache7productILi{n}ELi{i}E" for n in (2048,4096) for i in policies}
     elif v in (140,141):
         pending = {f"byte_q87productILi{n}ELi{i+3*(v-140)}E" for n in (2048,4096) for i in (1,2,3)}
-    elif v==100:
+    elif v in (100,171):
         pending = {f"projectILi{n}ELi{i}E" for n in (2048,4096) for i in (1,2,3)}
-        pending.update(f"unpackILi{i}E" for i in (1,2,3))
+        packing = "repack" if v==171 else "unpack"
+        pending.update(f"{packing}ILi{i}E" for i in (1,2,3))
     else:
         pending = {f"indexPanelILi16ELi{k}ELi{q}ELi0ELi1E" for k,q in INDEX[1:]}
     for r in read(B/f"v{v}-replay-isa.csv"):

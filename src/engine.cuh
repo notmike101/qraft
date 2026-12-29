@@ -402,6 +402,10 @@ __global__ void recordPages(unsigned short *out, const int *ids, const Directory
 #include "../tests/capture_narrow.cuh"
 #endif
 
+#ifdef QRAFT_CAPTURE_GATE
+#include "../tests/gate_sample.cuh"
+#endif
+
 struct Engine {
     VerifyJournal *journal = nullptr;
     int journalWidth = 0;
@@ -1457,6 +1461,9 @@ struct Engine {
 #ifdef QRAFT_CAPTURE_NARROW
     capture_narrow::Probe narrowProbe;
 #endif
+#ifdef QRAFT_CAPTURE_GATE
+    gate_sample::Probe gateProbe;
+#endif
     void gdn(const string &n, int l, int b) {
         Range range("DeltaNet");
         auto &a = *work;
@@ -2367,6 +2374,13 @@ struct Engine {
                         <<<upGrid, 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen);
                 if (splitFill)
                     CHECK(cudaStreamWaitEvent(s, joinEvent));
+#ifdef QRAFT_CAPTURE_GATE
+                if (decoding && b == 2) {
+                    require(partition && shortGate, "need the v161 paired gate");
+                    gateProbe.stage(std::stoi(n.substr(4)), s, bank, g, u, a.input, a.x, a.chosen,
+                                    reinterpret_cast<const int *>(a.up) + 64, b);
+                }
+#endif
                 if (verifyDown) {
                     require(verifyPairs, "paired down needs paired routes");
                     auto peers = reinterpret_cast<const int *>(a.up);
@@ -2494,6 +2508,13 @@ struct Engine {
                     bankUp<Q5K><<<dim3(1152, 2, b), 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen);
                 bankAct<<<dim3(18, b), 256, 0, s>>>(a.x);
             }
+#ifdef QRAFT_CAPTURE_GATE
+            if (decoding && b == 1) {
+                require(combined && singleGateEnabled && bankLayout && codes && !pooled && shortGate,
+                        "need the v161 scalar gate");
+                gateProbe.stage(std::stoi(n.substr(4)), s, bank, g, u, a.input, a.x, a.chosen, nullptr, b);
+            }
+#endif
 #ifdef Q4_SCALAR_CAPTURE
             if (combined && b == 1)
                 Q4_SCALAR_CAPTURE(std::stoi(n.substr(4)), s, bank, g, u, a.input, a.x, a.chosen, nullptr, b);

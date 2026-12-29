@@ -773,6 +773,9 @@ int main(int argc, char **argv) try {
         draft.materialize(0, 2048);
     Arena routeLog;
     Engine e(model, cap, chunk, true, false, phase ? 8 : 2);
+#ifdef QRAFT_CAPTURE_GATE
+    e.gateProbe.init();
+#endif
 #ifdef QRAFT_CAPTURE_NARROW
     e.narrowProbe.init();
 #endif
@@ -1463,6 +1466,9 @@ int main(int argc, char **argv) try {
                 e.run(ids, anchor, b, true);
             }
             auto t2 = now();
+#ifdef QRAFT_CAPTURE_GATE
+            e.gateProbe.sample(e.s,r,rounds,b);
+#endif
 #ifdef QRAFT_CAPTURE_NARROW
             e.narrowProbe.sample(e.s,r,rounds,b);
 #endif

@@ -1984,3 +1984,44 @@ python tools/interaction162.py 169
 ```
 
 Use the [v161 binary and review](#v158-through-v161-narrow-inputs-and-sharing). Both arms use `--eight-chunks --stream-narrow`. The treatment appends `--signed-prompt`. Use separate paths for rebuilds and fresh labels for repeats. On an idle GPU, run `python tools/session169.py capture` and then `python tools/session169.py export` with the private inputs and the original v161 capture. Confirm engine, route and draw fingerprints before timing. Run `.\tools\paired99.ps1 -Version 169 -Step N` for unused steps 1 through 8 in order. Keep all attempts. Run `python tools/trials169.py export` after the eight validated starts. Preserve the elapsed gaps between processes when interpreting warm-up and clock differences.
+
+## v170 expert load policies
+
+[Findings](../docs/NARROW_INPUTS.md#v170-expert-gate-and-up-projections) · [Capture](../tests/gate_sample.cuh) · [Replay](../tests/replay_gate.cu) · [Binary hashes](v170-checks.csv) · [Replay hash](v170-replay.csv)
+
+Run `python tools/capture170.py` and `python tools/gates170.py` to check the published evidence offline. Private reproduction uses the frozen v161 review input, the v161 audit and the v89 rendered reference. The capture includes private model data. Keep it local. Use fresh directories and keep the original records. The export tools pin original binary hashes. Record new hashes separately when rebuilding.
+
+```powershell
+cmake -S . -B build/gate170 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/gate170 --parallel 2 --target capture_gate replay_gate
+python tools/capture170.py capture
+python tools/capture170.py export
+python tools/gates170.py verify
+$exe = 'build/gate170/replay_gate.exe'
+foreach ($mode in 'forward','reverse') {
+    $base = "results/v170-$mode"
+    Get-FileHash $exe | ConvertTo-Json | Set-Content "$base.hash" -Encoding utf8
+    & $exe $mode > "$base.csv" 2> "$base.err"
+    if ($LASTEXITCODE) { throw $mode }
+}
+$base = 'profiles/v170-gate'
+Get-FileHash $exe | ConvertTo-Json | Set-Content "$base.hash" -Encoding utf8
+ConvertTo-Json -InputObject 'profile' | Set-Content "$base.args" -Encoding utf8
+$fields = python -c "import sys;sys.path.insert(0,'tools');from order92 import FIELDS;print(','.join(FIELDS.values()))"
+ncu --profile-from-start off --clock-control none --metrics $fields --export $base $exe profile
+ncu --import "$base.ncu-rep" --page raw --csv --print-units base > "$base-raw.csv"
+compute-sanitizer --tool memcheck --error-exitcode 7 $exe check *> results/v170-memcheck.log
+python tools/gates170.py export
+```
+
+## v171 four-row packing
+
+[Analysis](../docs/PROJECTION_ISSUE.md#v171-packing-four-output-rows-together) · [Controls](v171-replay-isa.csv) · [Raw events](v171-row.csv) · [Nsight Compute](v171-compute.csv)
+
+Run `python tools/reuse97.py` offline. To reproduce with the nine private v90 inputs, follow the [wide Q8 replay procedure](#v165-through-v167-wide-q8-replay) with version 171, target `row_words`, build path `build/row171`, tag `row` and seeds 171 and 172. The separate profiler pass captures 63 launches including packing. Save `results/v171-memcheck.log` and use `python tools/reuse97.py export 171` with the original artifacts. The setup column includes the empty interval for arm zero. Only candidate packing time enters the cost estimates.
+
+## v172 Q6_K capacity and coverage
+
+[Analysis](../docs/WEIGHT_AND_GRID.md#v172-temporary-q6_k-products) · [Aggregate ranks](v172-ranks.csv)
+
+Run `python tools/six172.py` offline. Export with `python tools/six172.py export` only with the private `profiles/v147-session.bin` route log. Rank columns sum the number of 16-route tiles at each rank across windows in a layer and sweep. They preserve neither expert identities nor the route sequence. This is a storage and coverage calculation. It has no new inference timings.

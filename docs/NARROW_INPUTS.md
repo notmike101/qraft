@@ -102,3 +102,24 @@ All eight paired review replies streamed faster. Review generation improved from
 Candidate fixed starts pooled 316.752 and 317.524 tok/s, with 12/12 replies above 300. The reverse control missed once at 299.788. Peak device use stayed at 23,521 MiB fixed and 23,397 MiB review. [Clock records](../benchmarks/v161-clock-summary.csv) show software thermal slowdown in 1,045 of 1,052 candidate prefill samples. The first review control recorded one hardware thermal sample. Hardware protections were unchanged.
 
 **Retain the opt-in switch for a combined test.** The review mean gained 0.723 tok/s, about 0.37%. The reverse review took 1.381 s longer through exit, with 1.511 s more spent in unchanged prefill. The first pair ran at a higher candidate SM clock during prefill. These measurements give no reason to credit the switch with reducing prefill. Preserve v147 as the development control and v57 as the qualified build. The next test pairs these loads with [ten chunks](TEN_CHUNKS.md#v154-matched-requests) before any independent qualification.
+
+## v170 expert gate and up projections
+
+[Review check](../benchmarks/v170-turns.csv) · [Captured rows](../benchmarks/v170-samples.csv) · [Instructions](../benchmarks/v170-instructions.csv) · [CUDA events](../benchmarks/v170-events.csv) · [Nsight Compute](../benchmarks/v170-compute.csv) · [Reproduction](../benchmarks/README.md#v170-expert-load-policies)
+
+The [v161 Systems trace](../benchmarks/v161-verification.csv) places 709 ms in width-one `singleGate` and 854 ms in width-two `tiledGate` outside concurrent GPU kernels. The v161 streaming loads helped narrow Q8 projections. Would the same treatment for the packed Q4_K and Q5_K codes help these two expert kernels?
+
+Capture the first verification of each width at or after round 100 in each turn of the frozen review. Save the original slot indices, peers, inputs, addressed gate and up weights and the 4,608 active output words per position per layer. Capture paired outputs after the cold stream rejoins. The [route and draw logs](../benchmarks/v170-checks.csv) match v161 exactly. All four replies match the reference IDs, bytes, EOS and rollback counts. The smallest reported free allocation margin was 827.33 MiB. Exclude the capture run from timing.
+
+Each replay reconstructs the selected planes at the original stride. It keeps the ten cold positions from the side stream and poisons the outputs the main stream owns. It checks all 3,830 main-stream routed positions, including 457 pairs, plus 480 shared results and the retained cold positions. All four arms matched 2,211,840 FP32 words each. Compute Sanitizer memcheck reported zero errors. All four original kernel fingerprints match v161. Only the packed 32-bit code loads change in the variants. The Q5_K high byte, headers, shared weights, math and output order stay fixed.
+
+Each event covers six launches of the 40-layer gate graph. Exclude the four warm-up passes. Balance four arms over 16 passes and reverse both sample order and within-pass order in a second process. Take the median per turn and average the four medians for each width and order. Positive percentages mean longer time relative to ordinary loads.
+
+| Positions | Order | Ordinary, ms | L2 only | Streaming | L1 no allocate |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1 | Forward | 0.80874 | +1.21% | +0.75% | +1.43% |
+| 1 | Reverse | 0.82773 | +1.37% | +0.88% | +0.69% |
+| 2 | Forward | 1.32276 | +0.30% | +0.17% | +1.15% |
+| 2 | Reverse | 1.32760 | +0.36% | +0.19% | +1.13% |
+
+**Keep ordinary loads.** All 48 per-turn comparisons favored the control. Nsight Compute sampled layers 0 and 24 on the opening reply at both widths. All used 64 registers per thread with zero local load or store sectors. For one Q4_K position, streaming reduced long scoreboard stalls from 54.21% to 50.72% while L2 reads rose from 393,387 to 393,984 sectors. At two Q5_K positions those stalls increased from 48.32% to 49.94% and reads rose from 802,978 to 820,368. A single profiled launch does not establish a benefit across the graph. The replay excludes the fill, cold kernel, down projection, verification state and sampling. There is no evidence here for a PCIe or request improvement. No verifier option was added.

@@ -53,3 +53,25 @@ Each process used 12 timed passes per real case with three observations of each 
 Across the two profiled layers and both windows per layer, the four changed grids took a summed 21.721 ms on the control and 22.636 ms with both changes. Warp instructions rose from 8.746 to 8.785 billion. The two 16-route gate specializations together went from zero local traffic to 7,483,392 local load sectors and 3,232,768 local store sectors. The largest individual increase came from the 32-route Q5_K gate, from 5.058 to 5.580 ms with zero local sectors in both. Local traffic alone cannot explain the regression. These are diagnostic kernel sums. The complete unprofiled strips determine the decision.
 
 **Reject all three grid changes.** The combined change lost every comparison, ranging from +0.54% to +9.29%. The cheap early exits cost less than the grid-stride implementation on this workload. Keep the original early exits and full list capacity. Neither probe merits a full-request rerun or a change to the [qualification status](PERFORMANCE_GOAL.md#resume-here).
+
+## v172 temporary Q6_K products
+
+[Current-window counts](../benchmarks/v172-ranks.csv) · [Audit](../tools/six172.py) · [Measured stages](../benchmarks/v147-stages.csv) · [Scratch layout](EIGHT_CHUNKS.md#proposed-scratch-layout)
+
+In the 2,232 full eight-chunk Q6_K layer windows of the v147 review, the 16-route down grid took 9.867 summed seconds. Each down weight uses a signed six-bit code multiplied by a signed byte. That integer product fits in 16 bits, including (−32) × (−128) = 4,096. It can be expanded exactly to FP32 before the existing half block scale and accumulation. Storing that integer once might save unpacking work on frequently used experts.
+
+A full 2,048 × 512 plane costs 2 MiB per expert. Preparing all 256 costs 512 MiB per layer. After the [eight-chunk allocations](../src/engine.cuh), the estimated unused part of the attention loan is 33,147,392 bytes at fixed capacity and 46,062,080 at review capacity. That fits 15 and 21 planes respectively before metadata. These are size estimates. The engine has no new allocation. Keep the original compact planes, including for cold experts, short tiles and generation. Do not use the 640 MiB reserve.
+
+For each current layer window, rank experts by the number of 16-route down tiles produced by the actual router. No future routes are needed. Count complete weight plane visits, including the last padded pair when applicable. All 2,137,465 visits reconcile with the published [v145 grouped counts](../benchmarks/v145-groups.csv). The table uses review routes throughout. The 15-plane row applies the smaller capacity limit to the same review.
+
+| Planes | Paired tiles covered | Share | If covered work fell 10%, ms | Preparation, GB | Extra logical reads, GB |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 110,186 | 5.15% | 50.87 | 6.60 | 137.20 |
+| 4 | 320,948 | 15.02% | 148.16 | 26.40 | 399.64 |
+| 8 | 515,604 | 24.12% | 238.02 | 52.81 | 642.02 |
+| 15 | 762,980 | 35.70% | 352.22 | 99.01 | 950.05 |
+| 21 | 926,618 | 43.35% | 427.76 | 138.62 | 1,153.81 |
+
+The sensitivity assumes equal time per tile and free selection and conversion. Per 256 weights, preparation reads a 210-byte compact block and writes 512 bytes. Each reuse then needs 512 bytes plus the original two-byte scale in place of 210 bytes. Logical bytes exclude transaction granularity and cache reuse. They cannot establish DRAM or PCIe traffic. The estimate excludes the six-chunk remainder and all singleton, short and unpaired work.
+
+**Screen the product before adding a cache.** Compare the existing Q6_K 16-route kernel with an already expanded panel on identical inputs. This gives the expanded layout every advantage by excluding selection and conversion. Require exact results, control instruction parity, opposite orders and measured memory counters. If it wins, include ranking, conversion and all other grids in a full strip test before a request trial. Avoid any future-route oracle or reduced expert set.

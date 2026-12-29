@@ -178,6 +178,8 @@ For [v102–103](docs/QUERY_JOIN.md), run `python tools/join102.py`, `python too
 
 Check [the combined v143 runs](benchmarks/README.md#v143-combined-prefill) with `python tools/session143.py`, `python tools/joint143.py`, `python tools/phase142.py 143`, `python tools/trials143.py`, `python tools/request_pairs.py 143`, `python tools/variation142.py 143` and `python tools/goal_budget.py --latest`. Keep the seed 17 misses from both arms. Only the original v142 binary is valid for that export. Check [v144](docs/DRAFT_ALTERNATES.md) with `python tests/side144_case.py` and `python tools/side144.py`. Keep private proposal files local.
 
+Run `python tools/capture170.py`, `python tools/gates170.py`, `python tools/reuse97.py` and `python tools/six172.py` for the [v170–172 evidence](benchmarks/README.md#v170-expert-load-policies). Keep the gate replay records private because they include weights. Keep ordinary expert loads and the original four-row Q8 layout. Test a temporary Q6_K product panel in replay before any allocation in the engine. Keep research-only results out of releases.
+
 For [v169](benchmarks/README.md#v169-signed-prefill-with-streaming-verification) use `python tools/session169.py`, `python tools/projections149.py`, `python tools/trials169.py` and `python tools/interaction162.py 169`. Both arms retain streaming verification. The reverse pairs regressed. Keep the signed combination opt-in.
 
 For [wide Q8 load experiments](benchmarks/README.md#v165-through-v167-wide-q8-replay), use `python tools/cache165.py` to verify both production fingerprints and the repeated unroll result. Use `python tools/graphs168.py` to check graph order and exposure. Preserve the private v90 samples and profile databases locally.
