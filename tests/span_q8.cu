@@ -1,9 +1,15 @@
-// Compare 16- and 32-position products on exact model activations.
-// Inputs are already packed by the same zipPositions<4> as the control.
+// Compare exact Q8 products on model activations packed by zipPositions<4>.
 #include "replay_products.cuh"
 #include "balanced_order.cuh"
 
+#ifdef QRAFT_BYTE_Q8
+#include "byte_q8.cuh"
+#endif
+
 namespace {
+#ifdef QRAFT_BYTE_Q8
+using byte_q8::run;
+#else
 template<int N,int R,int U,int Blocks>
 void span(const replay::Product &p) {
     // A warp covers R outputs and 32 positions. Keep the output panel
@@ -21,6 +27,7 @@ template<int N> void run(const replay::Product &p,int arm) {
     }
 }
 
+#endif
 void launch(const replay::Product &p,int arm) {
     if (p.n==2048) run<2048>(p,arm);
     else run<4096>(p,arm);
@@ -37,6 +44,9 @@ int main(int argc,char **argv) try {
     require(free>=23000*MiB,"busy GPU");
     Arena arena;
     arena.alloc(512*MiB);
+#ifdef QRAFT_BYTE_Q8
+    byte_q8::check(arena);
+#endif
     auto &cases = replay::cases;
     for (auto &p : cases) p.load(arena);
     for (auto &p : cases) {

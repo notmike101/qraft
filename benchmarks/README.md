@@ -147,6 +147,15 @@ The [v43 router and expert study](../docs/EXPERT_PANELS.md) includes [timings by
 The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v42-index.csv), [Nsight counters](v42-counters.txt), [saved-prefix results](v42-saved.txt), [verification widths](v42-widths.csv), [prefill segments](v42-prefill.csv), [round costs](v42-cost.txt) and [hardware samples](v42-host.txt). Use `python tools/check42.py` and `python tools/check42.py timing` to inspect both the isolated and integrated results without a GPU.
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
+## v139 shorter expert loops
+
+Read [the decision](../docs/LIVE_GATE.md#v139-shorter-k-loops) and run `python tools/steps139.py` offline. Build the SM 86 Release target `step_gate` in `build/steps139` with the [model](#model-files) in place. Verify the route file `results/v64-route.bin` against [the v131 hash](v131-checks.csv). Use distinct paths when repeating these steps.
+
+1. Run `compute-sanitizer --tool memcheck --error-exitcode 13 build/steps139/step_gate.exe 139 4` and repeat with the final argument `5`. Save combined output as `results/v139-memcheck-<bits>.log`.
+2. Run `build/steps139/step_gate.exe 139` and `build/steps139/step_gate.exe 140` independently. Use `results/v139-strip-<seed>` with extensions `.hash` for Get-FileHash JSON, `.csv` for stdout and `.err` for stderr.
+3. Capture the two memcheck invocations again with Nsight Compute replacing the sanitizer. Use `--clock-control none --profile-from-start off` and the metrics from `order92.FIELDS`. Save a report, executable hash JSON and two-element argument array JSON under `profiles/v139-strip-<bits>` with extensions `.ncu-rep`, `.hash`, `.args`. Export `--page raw --csv --print-units base` to the same prefix plus `-raw.csv`. Expect 96 launches per format.
+4. Run `python tools/steps139.py export` with the original executable, cuobjdump and local artifacts. It verifies the two hashes for the production gate, 35 other common kernels, 192 kernel records, 4,224 timing and correctness rows and all measured input lifetimes.
+
 ## v138 gate occupancy
 
 Read [the resource screen](../docs/LIVE_GATE.md#v138-resident-warps) and run `python tools/warps138.py` offline. To reproduce on an idle SM 86 device, build the `gate_residency` target in `build/warps138`. Run `build/warps138/gate_residency.exe > results/v138-gate.csv` in PowerShell 7.4+ and `python tools/warps138.py export` with the matching binary. The [probe](../tests/gate_residency.cu) queries CUDA function attributes and the occupancy API without launching the gate. The export uses cuobjdump for the [instruction counts and fingerprints](v138-gate.csv). No weights or private route captures are required.

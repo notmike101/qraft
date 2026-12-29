@@ -64,3 +64,47 @@ The [v137 review](../benchmarks/v137-shapes.csv) spent 15.345 summed seconds on 
 | 32 | 9 | 12 | 168 | 368 / 400 |
 
 All three stricter bounds produced 269 local load and 246 local store instructions in Q4_K and 237 loads and 221 stores in Q5_K. The loose bounds had none. These are static SASS counts. The API gives maximum resident warps for each compiled kernel. Neither measure gives achieved occupancy, memory traffic or latency. Reject the hypothesis of a spill-free intermediate configuration for these six shapes on this build. Retain the existing grid. A further test must change the number of live values.
+
+## v139 shorter K loops
+
+[Probe](../tests/step_gate.cuh) · [Offline checks](../tools/steps139.py) · [Reproduction](../benchmarks/README.md#v139-shorter-expert-loops)
+
+The [v131 Systems trace](../benchmarks/v131-shapes.csv) put 15.281 summed seconds in the 32-route gate. The preceding resource check found no spill-free intermediate occupancy. Try reducing the number of live input values before requesting more resident warps. Keep four output rows and the same 32 assignments per warp. Within each 256-column quantization block, process groups of four or two consecutive 32-column steps per unrolled loop body. Select a scale word before the unrolled steps and use a funnel shift to handle the Q5_K code that crosses a word boundary. Keep the K accumulation order and output reduction tree.
+
+### Controls and correctness
+
+The [instruction audit](../benchmarks/v139-instructions.csv) matched all 37 shared six-chunk kernels to v131. Each test uses real weights and captured routes with synthetic FP32 inputs. Every variant matched the 50,331,648 output words, rank placement and buffer fences in each 3,072-position strip. In addition to five review offsets in eight layers, test six constructed distributions including list capacity boundaries. Separate memcheck passes on layers 2 and 25 at offset 130,816 reported zero errors.
+
+### Timing
+
+Each [CUDA event observation](../benchmarks/v139-strip.csv) averages three complete strips including list construction, input staging, gate, activation, down and scatter. The two processes used seeds 139 and 140. Within each layer and offset, each arm occupied each of four timing positions three times across twelve passes. Compare the medians within each cell, then report the median change over 40 cells per format. Each relative order uses six passes. No arm won any of the 80 cells against the control.
+
+| Format | Steps / minimum blocks | Median change | Control first / candidate first | Mean / p95 / max strip ms |
+| --- | ---: | ---: | ---: | ---: |
+| Q4_K | 8 / 2 | Reference | — | 15.96 / 18.37 / 22.10 |
+| Q4_K | 4 / 2 | +8.66% | +13.95% / +4.60% | 17.37 / 19.85 / 28.87 |
+| Q4_K | 2 / 2 | +12.95% | +16.60% / +11.05% | 18.16 / 20.62 / 29.48 |
+| Q4_K | 2 / 3 | +141.81% | +142.45% / +139.73% | 38.53 / 40.11 / 52.88 |
+| Q5_K | 8 / 2 | Reference | — | 17.48 / 19.90 / 23.95 |
+| Q5_K | 4 / 2 | +4.00% | +9.14% / +0.44% | 18.26 / 20.84 / 30.64 |
+| Q5_K | 2 / 2 | +13.28% | +15.15% / +11.40% | 19.67 / 21.76 / 27.39 |
+| Q5_K | 2 / 3 | +147.15% | +149.12% / +149.16% | 43.41 / 44.41 / 60.14 |
+
+[All balanced comparisons](../benchmarks/v139-balanced.csv) · [Order splits](../benchmarks/v139-summary.csv)
+
+### Why shorter lifetimes lost
+
+[Live ranges](../benchmarks/v139-lifetimes.csv) count each input component from its load to its fourth multiply-add in the disassembled inner body. The control has eight unrolled steps, so comparing static body sizes alone would overstate savings. [Nsight Compute](../benchmarks/v139-compute.csv) counts actual executed instructions separately across both 1,536-position windows at offset 130,816. The table covers the main gate only. Rates are means across the two launches and counts and times are sums.
+
+| Format | Steps / blocks | Peak live inputs | Registers | Occupancy | Issue active | Long scoreboard | Warp instructions, billions | Gate ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Q4_K | 8 / 2 | 93 | 255 | 16.48% | 67.15% | 19.81% | 1.907 | 5.016 |
+| Q4_K | 4 / 2 | 79 | 255 | 16.54% | 55.81% | 36.16% | 1.969 | 5.912 |
+| Q4_K | 2 / 2 | 64 | 255 | 16.55% | 52.63% | 31.86% | 2.098 | 6.587 |
+| Q4_K | 2 / 3 | 33 | 168 | 25.53% | 16.71% | 82.96% | 2.624 | 27.958 |
+| Q5_K | 8 / 2 | 90 | 255 | 16.50% | 67.35% | 21.21% | 1.947 | 5.076 |
+| Q5_K | 4 / 2 | 75 | 255 | 16.55% | 61.95% | 25.35% | 2.012 | 5.571 |
+| Q5_K | 2 / 2 | 64 | 255 | 16.55% | 53.17% | 31.76% | 2.137 | 6.678 |
+| Q5_K | 2 / 3 | 33 | 168 | 24.11% | 15.35% | 84.47% | 2.698 | 31.677 |
+
+At two blocks the shorter loops increased instruction count and memory dependency stalls. At three blocks the compiler reduced the register count, but measured local load / store sectors rose from zero to 1.141 / 0.781 billion for Q4_K and 1.298 / 0.839 billion for Q5_K. These local sectors are GPU memory accesses. They do not measure PCIe traffic. **Reject all three variants for integration.** No full-request gain is claimed. Keep the v131 gate and retain the measurements for comparisons that reduce the accumulator footprint.

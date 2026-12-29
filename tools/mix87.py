@@ -27,6 +27,10 @@ def disassemble(n):
     live = entry(n)
     text = subprocess.check_output(["cuobjdump","-sass","-fun",live["symbol"],NATIVE],text=True)
     body, = text.split("Function : ")[1:]
+    yield from counted(n,live,body)
+
+
+def counted(n,live,body,*,scale_only=True,exit_predicate="@!P0"):
     binary = b"".join(bytes.fromhex(s) for s in re.findall(r"/\* 0x([0-9a-fA-F]{16}) \*/",body))
     assert digest(binary)==live["sha256"]
     ins = {int(a,16):b.strip() for a,b in re.findall(r"/\*([0-9a-f]+)\*/\s*([^\n;]+);",body)}
@@ -34,14 +38,15 @@ def disassemble(n):
     exit_pc, = [pc for pc,op in ins.items() if op=="EXIT"]
     back, = [pc for pc,op in ins.items() if pc<exit_pc and op.startswith("BRA ")]
     start = int(ins[back].split()[1],16)
-    assert start<back and ins[back-16]==f"@!P0 CALL.REL.NOINC {hex(back+16)}"
+    assert start<back and ins[back-16]==f"{exit_predicate} CALL.REL.NOINC {hex(back+16)}"
     assert all(pc==back-16 or not op.startswith("@") for pc,op in ins.items())
-    assert all(re.fullmatch(r"HADD2\.F32 R\d+, -RZ, R\d+\.H[01]_H[01]",op)
-               for op in ins.values() if op.startswith("HADD2"))
+    if scale_only:
+        assert all(re.fullmatch(r"HADD2\.F32 R\d+, -RZ, R\d+\.H[01]_H[01]",op)
+                   for op in ins.values() if op.startswith("HADD2"))
     regions = (("init",0,start,1),("loop",start,back,n//512),
                ("back",back,back+16,n//512-1),("finish",back+16,exit_pc+16,1))
     for region,first,last,count in regions:
-        ops = Counter(ins[pc].removeprefix("@!P0 ").split()[0] for pc in range(first,last,16))
+        ops = Counter(ins[pc].removeprefix(exit_predicate+" ").split()[0] for pc in range(first,last,16))
         for op,static in sorted(ops.items()):
             yield dict(inputs=n,region=region,opcode=op,static=static,visits=count,
                        executed=static*count,sha256=live["sha256"])

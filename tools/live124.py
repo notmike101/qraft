@@ -38,9 +38,9 @@ def gates(rows,variant):
     return names
 
 
-def intervals(text):
-    # One unrolled 256-column step, bounded by the first backward branch.
-    # All 64 float4 panel loads share one base. Each of the four channels
+def intervals(text,steps=8):
+    # The first backward branch bounds the unrolled inner body.
+    # All panel float4 loads share one base. Each of the four channels
     # multiplies a component once, so the fourth FFMA is its final use.
     ops = re.findall(r"/\*([0-9a-f]+)\*/\s+(.*?)\s*;",text)
     end = next(i for i,(addr,op) in enumerate(ops)
@@ -52,7 +52,7 @@ def intervals(text):
         if m:
             loads[i] = int(m[1]),m[2],int(m[3] or "0",16)
     base,count = Counter(b for r,b,d in loads.values()).most_common(1)[0]
-    assert count==64
+    assert count==8*steps
     live = {}
     for i,(_,op) in enumerate(loop):
         if i in loads:
