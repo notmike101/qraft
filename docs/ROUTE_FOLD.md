@@ -68,3 +68,38 @@ The existing v105 trace contains 4,750 full six-chunk windows. Each starts at th
 | Q5_K / Q6_K | 2,000 | 17.653 | 7.696 | 6.478 |
 
 Multiplying these joined times by the corresponding median strip change per order gives a rough scale for prioritization. The samples use synthetic inputs and only eight layers. Clock state and scheduling differ between standalone probes and the full engine. The calculation cannot establish request savings.
+
+## v111 matched controls
+
+[All timings](../benchmarks/v111-strip.csv) · [Order and seed breakdown](../benchmarks/v111-summary.csv) · [Nsight Compute](../benchmarks/v111-compute.csv) · [GPU instruction hashes](../benchmarks/v111-instructions.csv)
+
+The [new store helper](../src/routed_tiles.cuh) keeps the original assignment intact for the control. Disassembly verified the 25 common kernels against v105 before the repeat. The two 16-route down kernels match v110, while all four experimental gate kernels changed. Only v111 is eligible to assess the producer approach against v105. The independent processes use seeds 111 and 112. Every profiled launch is matched to its full kernel specialization, grid, block and execution order.
+
+| Two profiled windows | Q4_K / Q5_K control | Q4_K / Q5_K permuted | Q5_K / Q6_K control | Q5_K / Q6_K permuted |
+| --- | ---: | ---: | ---: | ---: |
+| 32- and 16-route gate time, ms | 6.185 | 6.199 | 6.433 | 6.438 |
+| 16-route down time, ms | 4.104 | 4.122 | 5.234 | 5.135 |
+| Main down instructions, millions | 1,538.86 | 1,456.37 | 2,167.12 | 2,084.27 |
+| Main down registers | 168 | 168 | 166 | 166 |
+| Local load and store sectors | 0 | 0 | 0 | 0 |
+| Mean main down issue activity | 68.49% | 64.42% | 75.10% | 73.63% |
+
+The change avoided local traffic on Q5_K. The drop in issue activity absorbed its instruction reduction. Q6_K used the same registers and issued about 3.82% fewer instructions. The 16-route down kernel saved about 98 μs, and the two gate grids together added 5 μs. These are separate profiler measurements of only two windows per format.
+
+Both sanitizer probes found zero errors. All 176 comparisons passed, including the six constructed distributions per layer and seed. The table below uses only real routing decisions. The ranges cover both orders and seeds.
+
+| Gate / down | Faster comparisons | Median strip change | Control first | Candidate first | Range |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Q4_K / Q5_K | 7/40 | +0.102% | +0.137% | +0.081% | −0.112 to +0.639% |
+| Q4_K / Q6_K | 40/40 | −0.810% | −0.790% | −0.824% | −0.906 to −0.699% |
+| Q5_K / Q6_K | 80/80 | −0.784% | −0.772% | −0.812% | −1.353 to −0.105% |
+
+**Decision.** Advance only the Q6_K down path to engine testing. Both gate types won every Q6_K comparison. Pooled Q6_K median time fell by 0.794%. The median changes per seed in control-first and candidate-first order were −0.788% and −0.822% for 111, then −0.762% and −0.812% for 112. Keep Q5_K down on the existing layout.
+
+The 3,000 Q6_K windows span 26.308 s in the v105 trace. Applying the two format-specific median changes in each order estimates **0.205 and 0.215 s** of review savings. This is about 0.13% of v105 fresh prefill. The effect is smaller than the review variability in [the preceding matched starts](LANE_DELTA.md#paired-requests). Keep v105 as the development control and v57 qualified. There is no new TTFT, cold prefill or generation measurement in this screen.
+
+### Engine trial requirements
+
+Select the new layout using the **down** weight type in both launchers. A Q5_K gate can feed Q6_K down. Only the 1,536-position grouped path with the quad schedule and compact down grids is eligible. Keep the width-eight and width-four grids, Q5_K down, all partial chunks, decoding and rollback unchanged. The regular gate and down kernels must use the same CUDA stream. Preserve all list capacities, input bytes, unrounded FP32 activations, output ranks and guard checks.
+
+Verify the complete instruction set against the retained engine and the five selected v111 kernels. Compare the 1,750 unaffected and 3,000 changed window sequences separately in a full Nsight Systems trace. Recheck all routing bytes, target draws, output IDs, rendered bytes, stops, context, counters and memory. Track unprofiled prefill, TTFT and full process time across independent starts in opposite orders. A repeatable gain in the isolated interval alone does not justify a default change.

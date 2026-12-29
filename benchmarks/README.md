@@ -147,11 +147,17 @@ The [v43 router and expert study](../docs/EXPERT_PANELS.md) includes [timings by
 The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v42-index.csv), [Nsight counters](v42-counters.txt), [saved-prefix results](v42-saved.txt), [verification widths](v42-widths.csv), [prefill segments](v42-prefill.csv), [round costs](v42-cost.txt) and [hardware samples](v42-host.txt). Use `python tools/check42.py` and `python tools/check42.py timing` to inspect both the isolated and integrated results without a GPU.
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
+## v111 matched routed gate stores
+
+[Control repair and results](../docs/ROUTE_FOLD.md#v111-matched-controls)
+
+Use the [v110 method](#v110-routed-gate-stores) with `build/store111/fold_store.exe`, version 111 and timing seeds 111 and 112. First confirm that all 25 shared 1,536-position kernel instruction hashes match v105. Use `python tools/route111.py export` with the verified build and local captures. Offline, run `python tools/fold_routes.py`, `python tools/route109.py`, `python tools/route110.py`, `python tools/route111.py` and `python tools/route_cost.py`. The v110 check verifies the two archived mismatches. Discard v110 timings for decisions. The corrected screen permits no changes to common kernels.
+
 ## v110 routed gate stores
 
 [Producer and reader](../docs/ROUTE_FOLD.md#v110-permuting-the-gate-stores) · [v109 procedure](#v109-routed-down-reduction)
 
-Build `fold_store` in `build/store110`. Repeat the v109 procedure with version 110, seeds 110 and 111, and `tools/route110.py`. The two sanitizer and Compute calls use argument pairs `110 4` and `110 5`. The host layout check in `tools/fold_routes.py` covers both versions.
+The v110 control had two mismatched instruction hashes. For historical reproduction only, use commit `2221d15`. Build `fold_store` in `build/store110`. Repeat the v109 procedure with version 110, seeds 110 and 111, and `tools/route110.py`. The two sanitizer and Compute calls use argument pairs `110 4` and `110 5`. The host layout check in `tools/fold_routes.py` covers both versions.
 
 Use `python tools/route_cost.py export` with the original local v105 Systems SQLite file to extract the interval from route distribution through the last down kernel of every full six-chunk window. Run `python tools/route_cost.py` offline to check the sequence totals against `v105-shapes.csv` and price both experiments by weight format. These are projections from standalone event timings. Full-request trials remain necessary.
 

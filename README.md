@@ -14,6 +14,8 @@ On the measured system, v57 streamed **316.32 visible tokens/s** on a fixed 150,
 
 ### Next performance goal
 
+The [v111 routed expert experiment](docs/ROUTE_FOLD.md#v111-matched-controls) reduced median time for Q6_K expert operations by 0.794% across 120 matched comparisons. This was a standalone replay of real routing decisions with synthetic activations. Whole-request performance remains unverified for this change.
+
 The [v108 packed recurrent reader](docs/LANE_DELTA.md#paired-requests) averaged **119.94 s at 150K** and **157.50 s at 192,574 tokens** in eight matched process starts across both settings. Both 150K pairs improved. Review prefill was 2.50 s faster in one order and 0.23 s slower in the other. All 40 replies matched. The candidate pooled **317.63 tok/s** fixed, **193.55 tok/s** on the review and **149.83 tok/s** on follow-ups including waits. Keep `--lane-delta` experimental.
 
 The [v105 parallel convolution experiment](docs/PARALLEL_TAPS.md#paired-requests) averaged **120.50 s at 150K** and **158.46 s at 192,574 tokens**. It saved 1.09 and 1.75 seconds against the same build with the switch off. Prefill, first-token time and full process time improved in both launch orders on both workloads. Fixed generation was **317.25 tok/s**, with all 12 replies above 300. The review streamed at **193.48 tok/s** and follow-ups including waits reached **149.67 tok/s**. Use v105 for further experiments. The qualified configuration remains v57.

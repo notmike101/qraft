@@ -97,6 +97,7 @@ def verify(windows):
             if key[0] in unique:
                 assert int(saved[key]["calls"])==calls and int(saved[key]["elapsed_ns"])==times[key]
     assert next(data,None) is None
+    assert {p:t["windows"] for p,t in totals.items()}=={(4,5):1750,(4,6):1000,(5,6):2000}
     return totals
 
 
@@ -105,12 +106,18 @@ def report(totals,v):
     if v==110:
         print("v110 failed control identity. Exclude its timing estimates.")
     print("v",v,"gate/down, windows, joined s, gate32+16 s, down16 s, estimated savings by order s")
+    estimates = Counter()
     for pair,t in sorted(totals.items()):
         rows = [r for r in stats if (int(r["gate"]),int(r["down"]))==pair]
         savings = [-t["span"]*median(float(r["change_pct"]) for r in rows if int(r["reverse"])==order)/1e11
                    for order in (0,1)] if rows else []
         print(pair,t["windows"],*(round(t[k]/1e9,4) for k in ("span","gate","down")),
               [round(x,4) for x in savings] if rows else "untested")
+        if pair[1]==6 and v!=110:
+            assert len(savings)==2
+            estimates.update(dict(enumerate(savings)))
+    if estimates:
+        print("Q6 only, estimated seconds saved by order",*(round(estimates[i],4) for i in (0,1)))
 
 
 if __name__=="__main__":
@@ -121,5 +128,5 @@ if __name__=="__main__":
         verify(windows)
         save(110,"windows",windows)
     totals = verify(read(B/"v110-windows.csv"))
-    for version in (109,110):
+    for version in (109,110,111):
         report(totals,version)
