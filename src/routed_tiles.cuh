@@ -3,8 +3,8 @@
 // regular tiles from one expert. The default path reads eight raw inputs.
 template<int Type, int Rows, bool Bias, int Width, bool Zipped, bool Pair,
          int Threads, int Unroll, bool Cooperative, bool Joint, bool Fused = false,
-         bool Indexed = false, class G>
-__device__ __forceinline__ void routedProduct(const G *groups, B weights, C x, F y, int groupX,
+         bool Indexed = false, class G, class Input>
+__device__ __forceinline__ void routedProduct(const G *groups, B weights, Input x, F y, int groupX,
                                                B up = nullptr, F out = nullptr, int index = 0) {
     constexpr bool wide = Width==32 && Fused && Indexed && Pair && Zipped && Rows<=4;
     static_assert(!Fused || (Joint && (Rows * Width <= 64 || wide)));
@@ -80,6 +80,10 @@ __device__ __forceinline__ void routedProduct(const G *groups, B weights, C x, F
         }
 #pragma unroll
         for (int j = 0; j < 8; ++j) {
+            if constexpr (!std::is_pointer_v<Input>) {
+                static_assert(wide && Rows==4);
+                x.advance(k,j);
+            }
             float w[Rows];
 #pragma unroll
             for (int r = 0; r < Rows; ++r) {
@@ -111,8 +115,12 @@ __device__ __forceinline__ void routedProduct(const G *groups, B weights, C x, F
             if constexpr (Zipped) {
 #pragma unroll
                 for (int i = 0; i < Width / 4; ++i) {
-                    int group = tail ? LongDownRows + tileIndex : 2 * tileIndex + i;
-                    float4 v = reinterpret_cast<const float4 *>(x)[group*2048 + k*256 + j*32 + lane];
+                    [[maybe_unused]] int group = tail ? LongDownRows + tileIndex : 2 * tileIndex + i;
+                    float4 v;
+                    if constexpr (std::is_pointer_v<Input>)
+                        v = reinterpret_cast<const float4 *>(x)[group*2048 + k*256 + j*32 + lane];
+                    else
+                        v = x.read(k,j,i,lane);
                     batch[4*i] = v.x;
                     batch[4*i+1] = v.y;
                     batch[4*i+2] = v.z;
@@ -121,7 +129,9 @@ __device__ __forceinline__ void routedProduct(const G *groups, B weights, C x, F
             }
 #pragma unroll
             for (int i = 0; i < Width; ++i) {
-                float a = Zipped ? batch[i] : x[src[i] + k*256 + j*32];
+                float a;
+                if constexpr (Zipped) a = batch[i];
+                else a = x[src[i] + k*256 + j*32];
 #pragma unroll
                 for (int r = 0; r < Rows; ++r)
                     sums[i][r] += a * w[r];

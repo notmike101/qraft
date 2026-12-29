@@ -11,7 +11,7 @@ import sys
 
 from basalt70 import instructions
 from counters78 import METRICS
-from opening58 import B, digest, read
+from opening58 import B, digest, read, tokens
 from session59 import idle
 import session89
 
@@ -133,7 +133,22 @@ def collect():
     reference = [r for r in read(B/"v89-trials.csv") if r["label"]=="agent89-cache-norm89"]
     assert len(stops)==len(reference)==4
     keys = ("seed","visible","eos","rounds","proposals","accepted","rollbacks","fallbacks","free")
-    save("turns",[{k:r[k] for k in keys} for r in stops])
+    ids = [r for r in lines if r.startswith("generated_ids ")]
+    assert len(ids)==len(stops)
+    root = Path("results/agent89-cache-norm89")
+    merged = CAP.with_suffix(".log").read_bytes()
+    rendered = (root/"out.txt").read_bytes()
+    turns = []
+    first = 0
+    for i,(r,seq) in enumerate(zip(stops,ids,strict=True)):
+        answer = (root/f"answer-{i}.txt").read_bytes().replace(b"\n",b"\r\n")
+        assert answer and answer in rendered
+        last = merged.index((seq+"\r\n").encode(),first)
+        assert answer in merged[first:last]
+        first = last + len(seq)
+        turns.append(dict(**{k:r[k] for k in keys},output_ids_sha256=tokens(seq),
+                          answer_bytes=len(answer),answer_sha256=digest(answer)))
+    save("turns",turns)
     for suffix in (".log",".memcheck"):
         log = REPORT.with_suffix(suffix).read_bytes().decode(errors="replace")
         assert re.findall(r"(?m)^(\d+,\d+,\d+,\d+,\d+)\r?$",log)==[
@@ -204,6 +219,8 @@ def check():
         assert all(int(fresh[k])==int(old[k]) for k in
                    ("seed","visible","eos","rounds","proposals","accepted","rollbacks","fallbacks"))
         assert int(fresh["free"])>=640*2**20
+        assert fresh["output_ids_sha256"]==old["output_ids_sha256"]
+        assert int(fresh["answer_bytes"])>0 and len(fresh["answer_sha256"])==64
     data = list(budget())
     assert [{k:str(v) for k,v in row.items()} for row in data]==read(B/"v90-budget.csv")
     for r in data:

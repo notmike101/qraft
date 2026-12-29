@@ -114,6 +114,12 @@ With `--ple-rows`, layer 1 uses the [batched PLE kernel](../src/ple_rows.cuh) fo
 
 With `--row-q8` the verifier also uses the [Q8 row kernel](../src/split_output.cuh) at selected widths in DeltaNet and sparse attention. It reuses the activation vectors across rows in the existing packed layout. [Shape selection and hardware measurements](Q8_ROWS.md) cover both input and output projections.
 
+### Tool-result ingestion and projection diagnostics
+
+[`consumeKnown`](../src/engine.cuh) processes committed tool input using the existing width-eight decode graph. It publishes state, captures the graph without a speculative journal or vocabulary head, then restores the journal for ordinary verification. The final target block still computes logits. The [follow-up study](AGENT_ROUNDS.md) separates this stage from first-token sampling and verification.
+
+The [Q8 diagnostic](PROJECTION_ISSUE.md) selects five real windows for private tensor capture. Only the `capture_q8` target enables this path. The normal verifier uses its existing graph dispatch. The [shared input test](SHARED_GATE.md) substitutes a block-local activation reader only in the standalone 32-route grid. The production gate still uses direct reads.
+
 ## Reference work
 
 [Nowayz/strix-qwen4](https://github.com/Nowayz/strix-qwen4/tree/f5ecb14eaa5c9ca3b74118a5a9402acdb7a08ecd) informed the investigation of draft feature selection, recurrent prefix restore and expert reuse. Its HIP kernels and AMD performance figures are separate from these measurements. See the [Strix reference notice](../refs/LICENSE).

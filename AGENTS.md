@@ -162,6 +162,8 @@ For the [32-route gate](docs/QUAD_ROUTES.md), compare `--quad-gate` on and off w
 
 For [v86–87](docs/FORMAT_DOWN.md) and [v88–89](docs/PACKED_NORM.md), use [separate paired runs](benchmarks/README.md#v86-through-v89-down-projections-and-residual-mixing) on the v85 settings. Change only `--q6-blocks` or only `--pack-norm`. Keep folding disabled. Check route and draw digests, every reply, guarded memory and both launch orders. `tools/session89.py` separates the five- and seven-kernel mixers from other Q8 products using the demangled signatures. Its mixer timeline overlaps the main timeline, so do not add them.
 
+For [Q8 replay](docs/PROJECTION_ISSUE.md), use the [v90 instructions](benchmarks/README.md#v90-and-v91-projection-replay-and-shared-gate-inputs). `capture_q8` is a diagnostic. Its samples include model weights and private user state and must stay under ignored results. Match demangled specializations as well as grids. Compare compiled hashes, route and draw bytes, output IDs and fences. For [shared gate experiments](docs/SHARED_GATE.md), test the entire strip under both orders and both gate formats. Check `tools/issue90.py`, `tools/stage91.py`, `tools/known91.py` and `tools/isa91.py`. Separate the known-input graph and its transfer kernels from speculative verification. Do not infer higher throughput from width frequencies alone.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

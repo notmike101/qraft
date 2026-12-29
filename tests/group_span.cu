@@ -8,6 +8,9 @@
 #endif
 #ifdef QUAD_ROUTES
 #include "quad_routes.cuh"
+#ifdef STAGE_QUADS
+#include "stage_quads.cuh"
+#endif
 #endif
 
 namespace {
@@ -60,7 +63,7 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
     if constexpr (delayed)
         require(loan.size-loan.used==425472,"capacity mismatch");
 #ifdef QUAD_ROUTES
-#ifdef FORMAT_DOWN
+#if defined(FORMAT_DOWN) || defined(STAGE_QUADS)
     constexpr bool wideSchedule = true;
 #else
     const bool wideSchedule = layout!=0;
@@ -78,7 +81,9 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
 #endif
             fusion_window::compact<<<1,32>>>(list,index);
         stageGateWindow(nullptr,list,input,base,!delayed);
-#ifdef FORMAT_DOWN
+#ifdef STAGE_QUADS
+        stage_quads::apply<T>(layout,list,wide,a.gate,a.up,input,base,act);
+#elif defined(FORMAT_DOWN)
         quad_routes::apply<T>(nullptr,list,wide,a.gate,a.up,input,base,act);
 #elif defined(QUAD_ROUTES)
         quad_routes::gate<T>(layout,list,wide,a.gate,a.up,input,base,act);
@@ -109,7 +114,9 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
             }
 #endif
         }
-#ifdef FORMAT_DOWN
+#ifdef STAGE_QUADS
+        compact_down::apply<D>(nullptr,list,index,a.down,act,base);
+#elif defined(FORMAT_DOWN)
         // Arm zero is v85 in every layer. The two alternatives are
         // disjoint by weight type, so one run measures each independently.
         if (!layout)
@@ -187,7 +194,10 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
 #ifdef COMPACT_DOWN
         strip<1536,T,D>(a,ref.data(),start);
         for (float v : ref) require(std::isfinite(v),"missing reference rank");
-#ifdef FORMAT_DOWN
+#ifdef STAGE_QUADS
+        constexpr int count = 5;
+        constexpr int order[] = {0,1,2,3,4};
+#elif defined(FORMAT_DOWN)
         constexpr int count = 2;
         constexpr int order[] = {0,1};
 #elif defined(QUAD_ROUTES)

@@ -1,0 +1,31 @@
+# Measuring the issue limit of the large Q8 products
+
+[Replay instructions](../benchmarks/README.md#v90-and-v91-projection-replay-and-shared-gate-inputs) · [Systems windows](../benchmarks/v90-systems.csv) · [Compute counters](../benchmarks/v90-compute.csv) · [Issue budget](../benchmarks/v90-budget.csv)
+
+The v89 review spent 49.10 summed kernel seconds in three large Q8 shapes. Can we save several seconds by scheduling independent FMUL and FFMA instructions differently? The [instruction census](FORMAT_DOWN.md#can-large-q8-products-share-scale-work) showed how much arithmetic the kernels execute. We needed to measure how often a warp actually waits for that arithmetic.
+
+## Capturing the correct projection
+
+Grid dimensions alone mix unrelated products. The 4 × 16 × 128 grid includes both the 256-column residual up product and the 2,048-column attention query. The 4 × 16 × 32 grid also includes a shorter reduction. The old [grid-only median](../benchmarks/v89-periods.csv) of 132 μs early in prefill for the former grid cannot represent query latency. Filtering by input width, specialization and grid gives **865 μs** for the query. The [new analysis](../tools/issue90.py) checks the ordered layer and chunk sequence against all 60,080 corresponding grid launches in v89.
+
+An attempt to profile the full process with an invocation skip spent over 200 s before reaching even the first selected grid. The GPU showed zero utilization in six consecutive samples while profiler traffic continued. We stopped that diagnostic. It supplies no timing or counter result.
+
+The [capture target](../tests/capture_q8.cuh) runs the complete frozen four-turn session. It executes five chosen windows directly on the same stream, outside graph capture, to write private copies of the packed weights, activations and expected output. The rest of prefill keeps its normal graph dispatch. The [route and draw files](../benchmarks/v90-checks.csv) matched v89 byte for byte. All four generated ID sequences and rendered replies matched the v89 reference. The [turn counts](../benchmarks/v90-turns.csv) and stop conditions matched and free VRAM remained at least 815.92 MiB at reply boundaries. The diagnostic includes synchronization and disk writes. Exclude its timings from benchmark results.
+
+The [standalone replay](../tests/replay_q8.cu) checks **17,301,504 FP32 words** and buffer fences against those actual outputs. Compute Sanitizer found no memory errors. Both [compiled Q8 kernels](../benchmarks/v90-instructions.csv) matched the v89 machine code in both executables. The nine dynamic instruction counts agreed with the earlier disassembly. No precision, operand order or route changes were required.
+
+## What the counters show
+
+| Projection | Median time early / middle / late in v89, μs | Replay issue active | Fixed-latency wait | Long scoreboard | FMA pipe active | Global load / L2 read sectors, millions |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| GDN 2,048 × 12,288 | 1,243 / 1,307 / 1,321 | 81.60% | 4.36% | 5.06% | 71.27% | 217.06 / 63.61 |
+| Query 2,048 × 8,192 | 865 / 865 / 883 | 81.42% | 4.35% | 5.46% | 71.09% | 144.70 / 42.29 |
+| Output 4,096 × 2,048 | 418 / 435 / 440 | 80.39% | 4.28% | 7.17% | 71.08% | 72.35 / 20.63 |
+
+The time column is from Nsight Systems in the original v89 profile, within five seconds either side of each selected launch. Samples correspond to tokens 38,400, 116,736 and 181,248 in the layer-major sweeps. Counter columns show medians across the three replays of each shape. Replay clocks ranged from 1,682 to 1,767 MHz. Running one product at a time changes clocks and cache state. The replay cannot measure end-to-end latency. Local load and store sectors were zero. The warp stall percentages use active warps as their denominator and cannot be added up as critical-path time.
+
+## Optimistic budget at sustained clocks
+
+For the same instruction stream, divide executed warp instructions by four issue slots per SM per clock, 82 SMs and the observed clock rate. This assumes every slot can always issue. Using [the two unprofiled v89 review starts](../benchmarks/v89-thermal.csv), the early, middle and late median clocks were 1,402.5, 1,353.75 and 1,342.5 MHz. Applying each rate separately to **all** three shapes over the entire review gives 38.98, 40.38 and 40.72 s. These are idealized scenarios. They exclude unavailable instruction pipelines, stalls and transitions, and the clocks come from separate runs.
+
+Even eliminating all unused issue slots at the middle rate leaves roughly 40 of the 49 summed seconds. Reducing a single class of dependency stalls recovers much less. We therefore deferred simple instruction reordering. A future large Q8 change should demonstrate fewer executed instructions at identical rounded products and reductions. The next test targets [the routed gate](SHARED_GATE.md), where weight and activation dependencies were more frequent.

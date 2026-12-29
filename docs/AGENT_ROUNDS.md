@@ -1,0 +1,39 @@
+# Why the coding session commits fewer tokens per round
+
+[Width data](../benchmarks/v91-widths.csv) · [Known-input trace](../benchmarks/v91-known.csv) · [Analysis](../tools/known91.py)
+
+The frozen [v57 fixed and agent sessions](../benchmarks/v57-session-widths.csv) average **4.167 versus 1.876 visible intervals per verification round**. In v89 the gap is 4.191 versus 1.857. The mix of verification widths explains most of this difference as an accounting identity. It does not tell us what would happen if we forced the verifier to evaluate longer drafts.
+
+## Separate frequency, yield and cost
+
+For each width, count one correction position per round plus all accepted proposals. Subtract terminal EOS positions to obtain visible intervals. The first token of each reply starts the streaming clock. The [offline check](../tools/known91.py) verifies this relationship on every reply using the recorded stop conditions. Rates pool the intervals over first-to-last seconds.
+
+| Version and case | Widths 1–2 | Width 8 | Positions per round before EOS | Visible intervals per round | Verify ms/round | Total ms/round |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| v57 fixed | 33.33% | 36.47% | 4.178 | 4.167 | 11.592 | 13.176 |
+| v57 agent | 76.66% | 2.79% | 1.878 | 1.876 | 8.577 | 10.049 |
+| v89 fixed | 32.94% | 36.49% | 4.203 | 4.191 | 11.705 | 13.290 |
+| v89 agent | 75.46% | 3.13% | 1.858 | 1.857 | 8.446 | 9.621 |
+
+For a width with frequency `p` and mean positions `y`, split the fixed minus agent difference in `p*y` into two terms. Multiply the frequency difference by average yield, then the yield difference by average frequency. Sum each term across the six widths. The identity is symmetric and exact before rounding.
+
+- In v57 the 2.301-position gap splits into **2.094 from width frequency** and 0.207 from differences in yield within widths. Width eight alone occurs about 13 times as often in the fixed benchmark. When selected, it averages 7.108 positions fixed versus 6.388 on the review.
+- In v89 the 2.345-position gap splits into **2.103 from width frequency** and 0.242 within widths. At width eight the review averages 6.303 positions and costs 19.447 ms, versus 7.146 and 17.878 ms fixed. The draft and history differ across these groups. The easy positions selected at width eight cannot predict the yield on a low-confidence round.
+- Widths one and two consume an average 15.270 of the review's 23.370 streaming seconds. Saving the whole 8.333-second gap to 300 tok/s there alone requires a 54.6% reduction at unchanged round counts. The [prior draft skip](DRAFT_SKIPS.md) is a useful warning about acceptance metrics. Compared with v57 the v89 review spends less time per round and streams faster despite slightly fewer visible intervals per round.
+
+## Where tool follow-ups wait
+
+The [two v89 starts](../benchmarks/v89-waits.csv) ingest 600, 744 and 744 bulk rows, followed by the existing shorter final target path. The engine publishes state, temporarily disables the rollback journal and launches the width-eight graph without a vocabulary head. The last block retains the normal logits path. The following rates use 2,979 visible tokens over the three follow-ups.
+
+| Review | Bulk input s | Total TTFT s | Follow-ups s | Actual tok/s | If bulk were free | If all TTFT were free |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| First | 4.932 | 5.003 | 19.909 | 149.63 | 198.91 | 199.86 |
+| Second | 4.974 | 5.043 | 20.005 | 148.91 | 198.18 | 199.11 |
+
+The last two columns are counterfactual bounds with streaming held fixed. Even eliminating **all** first-token waits would miss 200 tok/s in both runs. Reducing verification time helps both streaming and the follow-up rate.
+
+[Partitioning the three Nsight Systems ranges](../benchmarks/v91-known.csv) gives 5.010 s in total. Intervals with just one kernel running include 641 ms in `tiledGate`, 583 ms in `panelDown`, 553 ms in `copyPlanes`, 516 ms in `coldGate` and 428 ms in `jointPanel`. Another 402 ms had concurrent kernels and 58 ms had none. For example, `copyPlanes` summed to 836 ms, so adding its whole duration to other kernels would double count overlap. The 261 explicit H2D copies move only 4,819,104 bytes of input records. Expert transfers also use kernels reading mapped backing memory. Explicit CUDA copy counts alone cannot measure that PCIe demand.
+
+## Decision
+
+Keep the current target sampler, skip rule and verification policy. Prioritize changes that reduce weight visits per committed token in both narrow verification and the width-eight known-input graph. Measure work per width, cache fills, rejected tokens and total time including draft and rollback. Test tool-input changes separately from generation. A scheduling change needs a live comparison using information available before the draw, with the same seeds and identical target IDs.

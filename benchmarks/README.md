@@ -148,6 +148,23 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v90 and v91 projection replay and shared gate inputs
+
+[Q8 counter study](../docs/PROJECTION_ISSUE.md) · [Systems windows](v90-systems.csv) · [Compute counters](v90-compute.csv) · [Instruction hashes](v90-instructions.csv) · [Gate screen](../docs/SHARED_GATE.md) · [Timings](v91-strip.csv) · [Pairs](v91-summary.csv) · [Gate counters](v91-compute.csv) · [Agent analysis](../docs/AGENT_ROUNDS.md)
+
+Use a Release SM 86 build, the original local model, v89 options and guarded preflight. Stop on failure. The three diagnostic binaries are excluded from the default build.
+
+```powershell
+cmake -S . -B build/issue90 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/issue90 --parallel 2 --target capture_q8 replay_q8
+cmake -S . -B build/stage91 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/stage91 --parallel 2 --target stage_quads
+```
+
+- `tools/issue90.py capture` runs the original diagnostic binary against the private frozen v89 review. It requires the archived v85 process metadata and inputs as well as the v89 arguments, and refuses to overwrite `results/q8-samples`. For a rebuild bind fresh paths and hashes before collecting new data. Keep these private tensors, including the packed model weights, outside version control. Use `replay_q8.exe` without arguments after capture. Run Compute Sanitizer memcheck, then Nsight Compute starting at the CUDA profiler marker with 9 launches, clock control none and cache control none. The exact metrics are in `tools/issue90.py`. The replay compares every result with the original packed-input product and checks its output fence.
+- `stage_quads.exe` uses `results/v64-route.bin`, whose digest equals the v89 trace. Run seeds 91 and 92 separately. For memcheck, synccheck and Nsight Compute use `stage_quads.exe 91 4` and `stage_quads.exe 91 5` separately. Capture 120 launches per format after the CUDA profiler marker with clock control none and the default cache policy. Use the metrics in `tools/stage91.py`. The measured strip includes the complete list construction, activation, projection and ranked scatter.
+- Check the committed evidence without the model using `python tools/issue90.py`, `python tools/stage91.py` `python tools/known91.py` and `python tools/isa91.py` with assertions enabled. The [rebuild comparison](v91-rebuild.csv) uses the normal `spec150` and `stage_quads` targets built in `build/verify91`. The optional `export` arguments rebuild the tables from original local artifacts. The [known-input partition](v91-known.csv) uses the v89 Systems database. The [width decomposition](v91-widths.csv) uses the frozen v57 and v89 rounds and reply records. No capture or replay time is a fresh prompt result.
+
 ## v86 through v89 down projections and residual mixing
 
 [Format study](../docs/FORMAT_DOWN.md) · [Mixer study](../docs/PACKED_NORM.md) · [v86 strips](v86-strip.csv) · [v87 processes and turns](v87-trials.csv) · [Scale reuse](v87-reuse-budget.csv) · [v88 samples](v88-norm.csv) · [v89 processes and turns](v89-trials.csv) · [Mixer timeline](v89-mixer.csv)
