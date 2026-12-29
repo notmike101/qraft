@@ -214,6 +214,14 @@ The [v106–108 packed reader](docs/LANE_DELTA.md) replays, profile and [eight s
 
 For [v104–105](docs/PARALLEL_TAPS.md), use `python tools/taps104.py`, `python tools/isa105.py`, `python tools/session105.py`, `python tools/trials105.py` and `python tools/request_pairs.py 105`. The [eight starts](benchmarks/README.md#v105-parallel-prompt-taps) are complete. Use v89 settings plus `--prompt-taps` as the new development control. Keep both sparse scheduling switches off. Preserve the unmodified raw projection and the history snapshot until the fused reader finishes. Reclaim attention scratch only after the grouped state update. Keep short inputs, journals and decode on their existing paths.
 
+## GitHub releases
+
+- Publish a release when a stable, repeatable improvement reaches users. Group the implementation and its validation into one milestone. Keep probe numbers, documentation-only changes, isolated kernel wins and inconclusive results in the research history.
+- For performance changes, compare matched end-to-end requests from independent starts in both orders. Report the control, workloads, variability, task checks, context, precision, memory guard and any regressions. Check the unrounded fixed minimum and pooled rate. Keep evidence for failures. Claim only the workloads the measurements support.
+- Reserve stable releases and GitHub’s Latest designation for qualified builds. Use a clearly labeled prerelease for a repeatable opt-in improvement that passes its workload checks while broader qualification is outstanding. Keep the last qualified release linked and available for rollback.
+- Tag the exact tested revision containing the source and results. Use `v0.<milestone>.0` for this research series and `-preview.N` for prereleases. Never move a published tag. Check existing tags and releases first. Use the GitHub bot wrapper and verify the remote commit, release notes and status after publishing.
+- Write concise notes covering what changed, how to enable it, measured gains and limitations. Link to the versioned build guide, raw comparisons and technical report. Keep private traces, model files and prompts out of release assets. Keep experiment history in the docs and the main README focused on usage and qualified results.
+
 ## Repository operations
 
 - In a checkout with `.codegraph/`, use CodeGraph first when locating or tracing code. Skip it in unindexed checkouts.

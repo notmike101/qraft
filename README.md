@@ -65,7 +65,7 @@ A separate [four-turn review](docs/PACKED_ACTIVATIONS.md#four-turn-agent-session
 
 ## Further reading
 
-- [Engine architecture](docs/ARCHITECTURE.md)
+- [Stable releases and performance previews](https://github.com/notmike101/qraft/releases) · [Engine architecture](docs/ARCHITECTURE.md)
 - [Benchmark setup and reproduction](benchmarks/README.md) · [Results through v57](docs/BENCHMARKS_V57.md)
 - [Optimization history and profiling](docs/PERFORMANCE.md) · [Current performance goals](docs/PERFORMANCE_GOAL.md) · [Roadmap](docs/OPTIMIZATION_ROADMAP.md)
 
