@@ -11,6 +11,7 @@ import trials142
 import trials143
 import trials147
 import trials148
+import trials149
 
 
 def report(series,reference=131):
@@ -60,8 +61,11 @@ def report(series,reference=131):
 
 
 if __name__=="__main__":
-    if not __debug__ or sys.argv[1:] not in ([],["143"],["147"],["148"]):
-        raise SystemExit("Enable assertions. Use 143 or 147 for six-chunk controls, 148 for eight.")
+    if not __debug__ or sys.argv[1:] not in ([],["143"],["147"],["148"],["149"]):
+        raise SystemExit("Enable assertions. Use 143 or 147 for six-chunk controls, 148 or 149 for eight.")
+    if sys.argv[1:]==["149"]:
+        report([trials147.PAIRS,trials148.PAIRS,trials149.PAIRS],147)
+        sys.exit()
     if sys.argv[1:]==["148"]:
         report([trials147.PAIRS,trials148.PAIRS],147)
         sys.exit()

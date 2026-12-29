@@ -14,7 +14,7 @@ SHAPES = ((2048,12288,30),(2048,8192,10),(4096,2048,40))
 def periods(version,base):
     uri = base.with_suffix(".sqlite").resolve().as_uri()+"?mode=ro"
     pattern = (r"void zippedPrompt<\(int\)(2048|4096), \(int\)4, \(int\)4, \(int\)16, \(int\)4, \(int\)3,"
-               if version==131 else r"void byte_q8::product<\(int\)(2048|4096), \(int\)5>")
+               if version in (131,147) else r"void byte_q8::product<\(int\)(2048|4096), \(int\)5>")
     with closing(sqlite3.connect(uri,uri=True)) as db:
         ids = {}
         for idx,s in db.execute("SELECT id,value FROM StringIds WHERE value LIKE 'void %'"):
@@ -48,7 +48,7 @@ def periods(version,base):
 
 
 def check(data,version=142):
-    runs = [(v,phase,n,m) for v in (131,version) for phase in ("early","middle","late") for n,m,_ in SHAPES]
+    runs = [(v,phase,n,m) for v in (147 if version==149 else 131,version) for phase in ("early","middle","late") for n,m,_ in SHAPES]
     for (v,phase,n,m),r in zip(runs,data,strict=True):
         assert (int(r["version"]),r["phase"],int(r["inputs"]),int(r["outputs"]))==(v,phase,n,m)
         assert int(r["calls"])>0 and 0<float(r["p10_ns"])<=float(r["median_ns"])<=float(r["p90_ns"])
@@ -57,11 +57,13 @@ def check(data,version=142):
 
 
 if __name__=="__main__":
-    if not __debug__ or sys.argv[1:] not in ([],["export"],["143"],["143","export"]):
-        raise SystemExit("Enable assertions. Use [143] [export] with archived Systems traces for export.")
+    if not __debug__ or sys.argv[1:] not in ([],["export"],["143"],["143","export"],["149"],["149","export"]):
+        raise SystemExit("Enable assertions. Use [143|149] [export] with archived Systems traces for export.")
     session = session142
     if sys.argv[1:2]==["143"]:
         import session143 as session
+    elif sys.argv[1:2]==["149"]:
+        import session149 as session
     version = max(session.VERSIONS)
     if "export" in sys.argv:
         data = [r for v,base in session.VERSIONS.items() for r in periods(v,base)]

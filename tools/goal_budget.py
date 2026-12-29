@@ -1,4 +1,4 @@
-"""Compare v57, the v89 control and paired trials through v148 with the goal, without running inference."""
+"""Compare v57, the v89 control and paired trials through v149 with the goal, without running inference."""
 import csv
 from pathlib import Path
 from statistics import mean
@@ -152,15 +152,50 @@ def main(latest_only=False):
     development(fixed, agent, 143, "143-joint143", "signed_prompt", "1", "v143 signed Q8 with compact attention")
     development(fixed, agent, 147, "131-keep147", "eight_chunks", "0", "v131 settings in v147")
     development(fixed, agent, 147, "147-eight147", "eight_chunks", "1", "v147 eight-chunk experts")
+    development(fixed, agent, 148, "147-keep148", "bounded_values", "0", "v147 settings in v148")
+    development(fixed, agent, 148, "148-bound148", "bounded_values", "1", "v148 compact attention on eight chunks")
     latest(fixed, agent)
+
+
+def latest_series():
+    from trials149 import PAIRS
+    return PAIRS
+
+
+def restart_results(series, checkpoint):
+    """Tie the restart handoff to the same paired measurements as --latest."""
+    from request_pairs import starts, stream, follow
+    assert f"v{series.version}-trials.csv" in checkpoint, "Update the restart checkpoint for this comparison"
+    runs = list(starts(series, B))
+    assert len(runs)==8
+    yield f"Latest matched runs from v{series.version} by workload and launch order. Positive seconds favor the candidate."
+    for agent,case in ((False,"Fixed"),(True,"Review")):
+        group = [r for r in runs if r[1]==agent]
+        assert [on for _,_,on,_ in group]==[agent,not agent,not agent,agent]
+        for i in (0,2):
+            pair = group[i:i+2]
+            (_,_,_,c),(_,_,_,t) = sorted(pair,key=lambda r:r[2])
+            order = "candidate" if pair[0][2] else "control"
+            prefill = (float(c[0]["prefill_ms"])-float(t[0]["prefill_ms"]))/1000
+            process = float(c[0]["process_s"])-float(t[0]["process_s"])
+            yield f"{case}, {order} first, saved {prefill:+.3f} s prefill and {process:+.3f} s through exit."
+        for enabled,arm in enumerate(("control","candidate")):
+            turns = [t for _,_,on,rows in group if on==enabled for t in rows]
+            fresh = [float(r["prefill_ms"])/1000 for r in turns if not int(r["cached"])]
+            assert len(fresh)==2
+            if agent:
+                extra = f'{follow([r for r in turns if int(r["cached"])]):.3f} tok/s on follow-ups'
+            else:
+                extra = f'{min(stream([r]) for r in turns):.3f} tok/s minimum across 12 replies'
+            yield f"{case} {arm} averaged {mean(fresh):.3f} s prefill, {stream(turns):.3f} tok/s pooled, {extra}."
 
 
 def latest(fixed, agent):
     """Keep both sides tied to the same experiment and report all misses."""
     from request_pairs import summarize
-    from trials148 import PAIRS
+    PAIRS = latest_series()
     summarize(PAIRS)
-    for enabled, name in enumerate(("v147 eight-chunk experts", "eight chunks with compact attention")):
+    for enabled, name in enumerate(("v147 eight-chunk experts", "eight chunks with signed Q8")):
         labels = [label for label,is_agent,on in PAIRS.runs if not is_agent and on==enabled]
         assert labels==[labels[0], labels[0]+"b"] and labels[0].startswith("v")
         tag = labels[0][1:]
@@ -183,6 +218,7 @@ if __name__ == "__main__":
         next_step = next_step.strip()
         assert objective and marker and next_step.startswith("**Next action on restart.**")
         sys.stdout.reconfigure(encoding="utf-8")
-        print(objective, next_step, sep="\n\n")
+        results = "\n".join(restart_results(latest_series(), next_step))
+        print(objective, next_step, results, sep="\n\n")
     else:
         main(latest_only=bool(sys.argv[1:]))

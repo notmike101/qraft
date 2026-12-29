@@ -58,7 +58,7 @@ def check():
     check_projections(142)
 
 
-def check_projections(version):
+def check_projections(version,control=131):
     counts = read(B/f"v{version}-shapes.csv")
     for s in read(B/f"v{version}-sweeps.csv"):
         part = [r for r in counts if r["start_token"]==s["start_token"] and r["kernel"]=="product"]
@@ -67,7 +67,7 @@ def check_projections(version):
             row, = (r for r in part if int(r["grid_z"])==z)
             assert int(row["calls"])==n*int(s["chunks"])
             assert (int(row["grid_x"]),int(row["grid_y"]),int(row["block_x"]))==(4,16,128)
-    for row,old in zip(read(B/f"v{version}-products.csv"),read(B/"v131-products.csv"),strict=True):
+    for row,old in zip(read(B/f"v{version}-products.csv"),read(B/f"v{control}-products.csv"),strict=True):
         assert all(row[k]==old[k] for k in ("start_token","inputs","outputs","calls","rows","products"))
 
 

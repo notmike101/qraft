@@ -94,3 +94,27 @@ The table compares **observed** widths. The draft, context position, route union
 The two expert groups account for about 42% of the difference. Summed gate time increases by about 870 µs, double its exclusive increase. Keep the concurrent cold path in measurements. The two-row path pays for a separate weighted sum, while scalar `jointDown` includes it. A future matched probe should replay the same inputs, gains, actual resident and missing expert lists and route intersections. Test whether the two-row path can consume down results directly without sacrificing panel reuse. Require bitwise equality for all eight experts, shared contribution, reduction tree and final bytes. Price the cold branch and full graph, then measure unprofiled committed-token speed. The arithmetic difference alone offers much less than the 8 s needed on review.
 
 [Basalt PR 187](https://github.com/jesdga95/basalt/pull/187) describes a proposal from xyehya to prefetch the next layer's FFN weights into L2 while waiting for CPU workers. The PR reports mixed decode results on a different GPU and model format. Qraft's [v117 verification spans](../benchmarks/v117-targets.csv) contain 20.194 s of busy kernels in 20.339 s. Only 0.145 s inside those spans lacks a running kernel, and some gaps may include transfers. This limits the scope for using idle time alone. It does not bound prefetch concurrent with computation. Defer speculative cache traffic until a trace demonstrates spare bandwidth at a suitable producer and a later consumer with exposed load stalls. No external code was imported.
+
+## v150 what can width selection save?
+
+Can a better width selector alone close the measured review gap? Use the four independent review starts and four fixed starts in [v149](SIGNED_PROMPT.md#v149-matched-requests). The review commits 4,511 first-to-last intervals over 2,429 rounds, or 1.86 per round. Fixed commits 2,125 over 507, or 4.19. At 300 tok/s, review streaming has **15.037 s** available. The signed runs spent 20.487 s on verification alone on average, plus 2.704 s drafting.
+
+### Offline cost experiment
+
+The [analysis](../tools/frontier150.py) replays the private post-turn match lengths. The review uses the v149 draw audit. Fixed uses the earlier v62 fixed audit with matched IDs. Each reply must reconstruct the recorded width histogram, accepted counts by width, skip count, cap and EOS accounting. It checks the sum of measured round times against all five recorded phases before pricing alternatives. The [tests](../tests/frontier150_case.py) also compare the recurrence with exhaustive search on short sequences.
+
+For each anchor, try widths 1, 2, 3, 4, 6 and 8. Charge the observed mean time for that width in that turn and start. Advance by at most the width, the matched length plus one, and the remaining positions. Restrict dispatch to one row when fewer than eight positions fit in the cap. Compute minimum suffix cost backwards with zero terminal cost. In the first model, allow the observed scalar skip price whenever it is cheaper. Fixed has no such skips. In the second, discard all costs except the measured verification interval at each width. Both models give the selector knowledge of future matches that a live scheduler cannot have. Save only [turn aggregates](../benchmarks/v150-frontier.csv).
+
+| Across four starts per task | Fixed | Review |
+| --- | ---: | ---: |
+| Actual round time, s | 6.703–6.736 | 23.306–23.342 |
+| Hindsight at observed prices, s | 5.751–5.780 | 18.482–18.511 |
+| Hindsight with only verification charged, s | 5.074–5.100 | 16.867–16.901 |
+| Rounds observed → modeled | 507 → 430 | 2,429 → 1,987 |
+| Streaming budget, s | 6.725 | 15.037 |
+
+**Decision.** Even the second model exceeds the review budget by 1.83–1.86 s. It assumes the same predictions and per-width prices after changing the schedule. Real changes to cache state, rollback, context and launch overlap could change those costs. Round sums and first-to-last intervals have slightly different boundaries. These estimates are neither measured throughput nor a hardware limit. Keep the causal scheduler. Prioritize cheaper target verification and stronger drafts over another width threshold sweep.
+
+[Widths one and two](../benchmarks/v149-targets.csv) accounted for 944 and 889 rounds, with 6.008 and 7.085 s of busy GPU time in the profile. A 10% reduction would be worth up to 1.31 s if fully exposed. Protect the existing shared expert reads, then remeasure target time, useful commits, waits and whole turns. Never use the audit to choose live proposals.
+
+[Reproduction](../benchmarks/README.md#v150-offline-width-costs)

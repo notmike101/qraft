@@ -15,8 +15,8 @@ def follow(rows):
     return 1000*sum(int(r["visible"]) for r in rows)/sum(float(r["last_ms"]) for r in rows)
 
 
-def starts(series):
-    rows = read(B/f"v{series.version}-trials.csv")
+def starts(series, root=B):
+    rows = read(root/f"v{series.version}-trials.csv")
     flags = [name[2:].replace("-","_") for name in series.flags]
     assert flags
     for label,agent,on in series.runs:
@@ -86,9 +86,11 @@ def summarize(series):
 
 
 if __name__=="__main__":
-    if not __debug__ or sys.argv[1:] not in ([],["99"],["103"],["105"],["108"],["112"],["114"],["117"],["121"],["131"],["133"],["137"],["142"],["143"],["147"],["148"]):
-        raise SystemExit("Enable assertions and optionally select 99, 103, 105, 108, 112, 114, 117, 121, 131, 133, 137, 142, 143, 147 or 148")
-    if sys.argv[1:]==["148"]:
+    if not __debug__ or sys.argv[1:] not in ([],["99"],["103"],["105"],["108"],["112"],["114"],["117"],["121"],["131"],["133"],["137"],["142"],["143"],["147"],["148"],["149"]):
+        raise SystemExit("Enable assertions and optionally select 99, 103, 105, 108, 112, 114, 117, 121, 131, 133, 137, 142, 143, 147, 148 or 149")
+    if sys.argv[1:]==["149"]:
+        from trials149 import PAIRS
+    elif sys.argv[1:]==["148"]:
         from trials148 import PAIRS
     elif sys.argv[1:]==["147"]:
         from trials147 import PAIRS

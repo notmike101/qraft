@@ -122,4 +122,63 @@ As a sensitivity check, suppose every part of prefill scaled inversely with the 
 
 ### Decision
 
-**Keep v142 opt-in and retain v131 for development.** All four pairs improved fresh prefill, time to first token and process duration. Mean process savings were 0.387 s fixed and 1.745 s review. Fixed pooled throughput cleared 316, but seed 17 in the first candidate process reached only 299.329 tok/s. Only 11 of 12 replies cleared 300. The prefill change leaves draft and verification costs essentially intact. The small streaming differences do not establish a generation gain. Both prefill and both agent goals remain open. No v57 qualification, unseen workload or transfer-task result is claimed. The [next experiment](OPTIMIZATION_ROADMAP.md#next-projection-experiment) tests the interaction with compact attention.
+**Keep v142 opt-in and retain v131 for development.** All four pairs improved fresh prefill, time to first token and process duration. Mean process savings were 0.387 s fixed and 1.745 s review. Fixed pooled throughput cleared 316, but seed 17 in the first candidate process reached only 299.329 tok/s. Only 11 of 12 replies cleared 300. The prefill change leaves draft and verification costs essentially intact. The small streaming differences do not establish a generation gain. Both prefill and both agent goals remain open. No v57 qualification, unseen workload or transfer-task result is claimed. The [v143 experiment](COMBINED_PREFILL.md) tested the interaction with compact attention.
+
+## v149 signed Q8 on eight chunks
+
+Does the v142 sign extension still save time after the v147 change to expert batching? We added only `--signed-prompt` to the eight-chunk control. Compact attention, prompt filtering and row aging stayed off. The [same executable](../benchmarks/v149-checks.csv) ran both paths. The [profile audit](../benchmarks/v149-audit.csv) and [session checks](../tools/session149.py) matched all 61,623,680 route choices, the target draws, generated IDs, rendered bytes and stops on the full review.
+
+### Profile comparison
+
+The [comparison script](../tools/projections149.py) checks the three sweeps of each trace, 751 complete chunks per review, and the byte counts in each matched pair. Grouping by both input width and output grid separates products with the same launch dimensions. Values below are seconds. A positive saving favors signed conversion.
+
+| Measured interval | Six chunks v131 → v142 saved | Eight chunks v147 | Eight chunks v149 | Eight chunks saved |
+| --- | ---: | ---: | ---: | ---: |
+| 2,048 × 12,288 | +0.433 | 29.566 | 29.816 | −0.250 |
+| 2,048 × 8,192 | +0.090 | 6.611 | 6.657 | −0.045 |
+| 4,096 × 2,048 | +0.155 | 13.135 | 13.264 | −0.129 |
+| Three products, summed | +0.678 | 49.313 | 49.737 | −0.424 |
+| All Q8, exclusive kernel time | +0.702 | 71.339 | 72.225 | −0.886 |
+| H2D outside kernels | −0.003 | 1.014 | 1.016 | −0.002 |
+| Full sweep spans | +0.741 | 148.525 | 150.688 | −2.162 |
+
+These measures overlap. [Early, middle and late medians](../benchmarks/v149-phase.csv) rose in all nine comparisons. Only 0.886 s of the 2.162 s difference falls in [exclusive Q8 time](../benchmarks/v149-timeline.csv). The traces were captured separately. The other work also slowed, so the whole change cannot be attributed to conversion. [Host transfers](../benchmarks/v149-sweeps.csv) used the same 48 copies and 22,337,993,728 bytes across the three sweeps. Use unprofiled comparisons to decide.
+
+### v149 matched requests
+
+Eight independent unprofiled starts used the same executable. Each fixed process opened with 150,000 tokens and produced six replies. Each four-turn review started with 192,574 tokens across 74 files and finished at 199,194 occupied. Cold TTFT uses the request timer. Whole process includes model loading and teardown. Streaming pools first-to-last visible intervals. Follow-up rates include waits for the three tool responses.
+
+| Metric | Fixed control | Fixed v149 | Review control | Review v149 |
+| --- | ---: | ---: | ---: | ---: |
+| Load, s | 9.021 | 8.912 | 7.294 | 7.432 |
+| Tokenization, ms | 24.072 | 24.038 | 96.684 | 99.621 |
+| Fresh prefill, s | 117.230 | 116.917 | 154.942 | 152.872 |
+| Cold TTFT, s | 118.541 | 118.231 | 156.361 | 154.295 |
+| Warm TTFT mean, ms | 10.537 | 10.537 | 1,665.690 | 1,666.025 |
+| Warm TTFT worst, ms | 10.612 | 10.626 | 1,749.730 | 1,747.886 |
+| Whole process, s | 138.418 | 138.130 | 196.744 | 194.869 |
+| Pooled visible tok/s | 315.909 | 317.010 | 193.332 | 193.408 |
+| Slowest reply, tok/s | 297.645 | 299.994 | 182.252 | 182.448 |
+| Follow-ups with waits, tok/s | — | — | 149.620 | 149.592 |
+| Minimum reported free MiB | 707.332 | 707.332 | 831.332 | 831.332 |
+
+Positive savings favor the candidate. Clocks and energy cover the observed prefill polling window. They are sensitive to start order and thermal conditions.
+
+| Pair in execution order | Prefill control → test, s | Saved prefill / TTFT / process, s | Mean SM MHz | Board kJ |
+| --- | ---: | ---: | ---: | ---: |
+| Review, candidate first | 155.101 → 151.428 | +3.673 / +3.677 / +3.580 | 1,323 → 1,354 | 45.20 → 44.56 |
+| Fixed, control first | 117.390 → 117.208 | +0.182 / +0.175 / +0.064 | 1,325 → 1,324 | 33.91 → 33.87 |
+| Fixed, candidate first | 117.070 → 116.626 | +0.444 / +0.446 / +0.511 | 1,330 → 1,330 | 33.99 → 33.88 |
+| Review, control first | 154.782 → 154.316 | +0.466 / +0.454 / +0.171 | 1,321 → 1,323 | 45.08 → 45.03 |
+
+[Every request](../benchmarks/v149-trials.csv) · [Process records](../benchmarks/v149-attempts.csv) · [Thermal samples](../benchmarks/v149-clocks.csv) · [Power windows](../benchmarks/v149-power.csv) · [Verification widths](../benchmarks/v149-rounds.csv)
+
+### v149 decision
+
+The signed path reduced measured prefill, TTFT and process time in all four pairs. Mean prefill savings were **0.313 s fixed and 2.070 s review**. The review gain fell to 0.466 s when the control ran first. The larger gain came with a 31.33 MHz clock advantage. Multiplying the two review times by their respective mean clocks changes the apparent gains to just 0.055% and 0.130% in a purely frequency-dependent model. That sensitivity check cannot establish causality. Across six [v147 starts](../tools/variation142.py) from three comparisons, the sample standard deviation of prefill was 0.246 s fixed and 1.232 s review.
+
+**Keep v147 as the development control.** Seed 17 reached 299.994037 tok/s on the first signed start, leaving 11 of 12 fixed replies above the floor. The control missed it too at 297.644612 on the reverse start and missed 316 pooled. These results cannot isolate a generation regression from run-to-run variability. The fixed floor applies to the unrounded measurement. No independent or near-capacity qualification was attempted.
+
+Both settings produced the same IDs, bytes, stops, 2,085 accepts from 3,012 proposals and 615 rollbacks in 2,429 review rounds. Each review requested 18,773,786,624 expert bytes and 3,649,323,008 KV bytes in generation. [Device samples](../benchmarks/v149-hardware.csv) peaked at 23,521 MiB with at least 66 GiB of host RAM available. The smallest reported fixed margin over the guard was 67.33 MiB. [Software thermal slowdown](../benchmarks/v149-clock-summary.csv) appeared in 2,081 of 2,097 prefill observations. No hardware thermal or power brake flags appeared. Leave hardware protections unchanged.
+
+[Reproduction](../benchmarks/README.md#v149-signed-q8-on-eight-chunk-windows) · [Agent cost study](AGENT_ROUNDS.md#v150-what-can-width-selection-save) · [Restart checkpoint](PERFORMANCE_GOAL.md#resume-here)

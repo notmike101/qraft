@@ -101,7 +101,7 @@ def products(base=BASE,version=69):
 def check_products(version=69):
     data = read(B/f"v{version}-products.csv")
     names = ("zippedPrompt","projection","prompt_fold::projection","downActivated","upCombined")
-    if version in (142,143):
+    if version in (142,143,149):
         names += ("product",)
     prior = [r for r in read(B/f"v{version}-shapes.csv") if r["kernel"] in names]
     scans = read(B/f"v{version}-sweeps.csv")

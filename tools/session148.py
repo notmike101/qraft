@@ -61,11 +61,16 @@ def export():
 def check():
     session131.compare_profiles(147,148,BINARY,VERSIONS,("pairedValues",17),("boundedValues",9),filter_rows=True,schedule=plan,batch=2048)
     session137.check_selection(148)
+    compare_windows(148)
+
+
+def compare_windows(version):
+    assert read(B/f"v{version}-checks.csv")==read(B/"v147-checks.csv")
     ref = read(B/"v147-profile-turns.csv")
-    for a,b in zip(ref,read(B/"v148-profile-turns.csv"),strict=True):
+    for a,b in zip(ref,read(B/f"v{version}-profile-turns.csv"),strict=True):
         assert all(a[k]==b[k] for k in a if k!="free")
         assert int(b["free"])>=640*2**20
-    for a,b in zip(read(B/"v147-products.csv"),read(B/"v148-products.csv"),strict=True):
+    for a,b in zip(read(B/"v147-products.csv"),read(B/f"v{version}-products.csv"),strict=True):
         assert all(a[k]==b[k] for k in a if k!="elapsed_ns")
 
 

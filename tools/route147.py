@@ -8,7 +8,35 @@ from session147 import BASE
 from session131 import BASE as PRIOR
 
 
+def down_coverage():
+    """Price only the 32-route groups already produced by the eight-chunk gate."""
+    assert read(B/"v143-checks.csv")[1:]==read(B/"v147-checks.csv")[1:]
+    groups = read(B/"v145-groups.csv")
+    stages = read(B/"v147-stages.csv")
+    quads = residual = pairs = elapsed = 0
+    for sweep in read(B/"v147-sweeps.csv"):
+        start = sweep["start_token"]
+        groups8 = [r for r in groups if r["wide"]=="1" and r["start"]==start and r["parts"]=="8"]
+        windows = int(sweep["chunks"])//8
+        assert [int(r["layer"]) for r in groups8]==list(range(2,40))
+        assert all(int(r["windows"])==windows for r in groups8)
+        # As in window145.layer_times, Q6_K starts at layer 16 in the resident suffix.
+        active = [r for r in stages if r["start_token"]==start and r["chunks"]=="8" and r["down"]=="6"]
+        assert len(active)==windows*24
+        elapsed += sum(int(r["down16_ns"]) for r in active)
+        for r in groups8:
+            if int(r["layer"])>=16:
+                quads += int(r["quads"])
+                residual += int(r["pairs"])
+                pairs += int(r["down_pairs"])
+    assert 2*quads+residual==pairs
+    print("Q6 down16 in eight-chunk windows, summed seconds",elapsed/1e9,
+          "pairs, eligible quads, residual pairs",pairs,quads,residual,
+          "eligible %",round(200*quads/pairs,3))
+
+
 def check():
+    down_coverage()
     for version,table in ((131,"control"),(147,"stages")):
         rows = read(B/f"v147-{table}.csv")
         route_cost.verify(rows,version,mixed=version==147)

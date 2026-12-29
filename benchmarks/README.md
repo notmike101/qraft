@@ -147,6 +147,31 @@ The [v43 router and expert study](../docs/EXPERT_PANELS.md) includes [timings by
 The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v42-index.csv), [Nsight counters](v42-counters.txt), [saved-prefix results](v42-saved.txt), [verification widths](v42-widths.csv), [prefill segments](v42-prefill.csv), [round costs](v42-cost.txt) and [hardware samples](v42-host.txt). Use `python tools/check42.py` and `python tools/check42.py timing` to inspect both the isolated and integrated results without a GPU.
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
+## v150 offline width costs
+
+[Method](../docs/AGENT_ROUNDS.md#v150-what-can-width-selection-save) · [Turn aggregates](v150-frontier.csv) · [Width prices](v149-rounds.csv)
+
+Run `python tools/frontier150.py` to check all 40 turn aggregates against the paired records. Run `python tests/frontier150_case.py` to compare the recurrence with exhaustive enumeration and test rejection of invalid traces. Neither command runs the engine. Recomputing with `python tools/frontier150.py export` additionally requires the private v149 session draw audit, its v147 source log, and the v62 fixed draw audit and log. Keep these files local. Never use hindsight choices for dispatch or claim the estimated times as measured generation.
+
+## v149 signed Q8 on eight-chunk windows
+
+[Analysis](../docs/SIGNED_PROMPT.md#v149-signed-q8-on-eight-chunks) · [Paired requests](v149-trials.csv) · [Executable and audit hashes](v149-checks.csv) · [Thermal samples](v149-clocks.csv)
+
+Use the published CSV files with assertions enabled. The PowerShell command without a step lists existing labels. All eight original starts are complete.
+
+```powershell
+python tools/session149.py
+python tools/phase142.py 149
+python tools/projections149.py
+python tools/trials149.py
+python tools/request_pairs.py 149
+python tools/sweep121.py 149
+python tools/variation142.py 149
+.\tools\paired99.ps1 -Version 149
+```
+
+Both arms use the hashed v147 verifier. The treatment adds `--signed-prompt` after `--eight-chunks`. Retain all other controls including the [v147 launch settings](../tools/trials147.py). The profile needs the original v147 review, draw, route and Systems files. Run `python tools/session149.py capture` and then `python tools/session149.py export` and `python tools/phase142.py 149 export` in the original capture layout with an idle GPU. Follow [the v147 protocol](#v147-mixed-expert-windows) with version 149 and [the v149 pair order](../tools/trials149.py). Retain all old runs. Use unused labels for new starts, run one step at a time and stop on any identity or output mismatch. Only use `python tools/trials149.py export` after validating all eight raw starts. The comparison includes distinct cold launches even on the same executable.
+
 ## v148 compact attention on eight-chunk windows
 
 [Analysis](../docs/COMPACT_ATTENTION.md#v148-compact-attention-with-eight-chunk-routing) · [Paired requests](v148-trials.csv) · [Executable and audit hashes](v148-checks.csv) · [Thermal samples](v148-clocks.csv)
