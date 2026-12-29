@@ -1,4 +1,4 @@
-"""Check the three paired experiments separately. No timing comparisons across builds."""
+"""Check paired experiments separately. No timing comparisons across builds."""
 import sys
 
 from opening58 import B, read
@@ -26,8 +26,9 @@ def check(series=(trials154.PAIRS, trials161.PAIRS, trials162.PAIRS)):
             for label,case,on,turns in (control,test):
                 for t in turns:
                     assert int(t["eight_chunks"])==1
-                    assert int(t.get("stream_narrow",0))==(v==162 or (v==161 and on))
-                    assert int(t.get("ten_chunks",0))==(v!=161 and on)
+                    assert int(t.get("stream_narrow",0))==(v in (162,169) or (v==161 and on))
+                    assert int(t.get("ten_chunks",0))==(v in (154,162) and on)
+                    assert int(t.get("signed_prompt",0))==(v in (149,169) and on)
                     key = case,t["seed"]
                     result = tuple(t[k] for k in ("output_ids_sha256","visible","cached","evaluated","eos",
                                                   "rounds","accepted","proposals","rollbacks","expert_bytes","kv_bytes"))
@@ -45,6 +46,11 @@ def check(series=(trials154.PAIRS, trials161.PAIRS, trials162.PAIRS)):
 
 
 if __name__=="__main__":
-    if not __debug__ or sys.argv[1:]:
-        raise SystemExit("Use assertions and no arguments.")
-    check()
+    if not __debug__ or sys.argv[1:] not in ([],["169"]):
+        raise SystemExit("Enable assertions. Optionally select 169 for signed and streaming.")
+    if sys.argv[1:]:
+        import trials149
+        import trials169
+        check((trials149.PAIRS,trials161.PAIRS,trials169.PAIRS))
+    else:
+        check()

@@ -41,7 +41,9 @@ def check():
     assert trace(142,131)==trace(147,131)
     assert trace(148,147)==trace(149,147)
     assert read(B/"v147-checks.csv")==read(B/"v149-checks.csv")
-    for old,new in ((131,142),(147,149)):
+    assert trace(162,161)==trace(169,161)
+    assert read(B/"v161-checks.csv")==read(B/"v169-checks.csv")
+    for old,new in ((131,142),(147,149),(161,169)):
         base,trial = Counter(),Counter()
         for (key,a),(other,b) in zip(account(new,old),account(new,new),strict=True):
             assert key==other

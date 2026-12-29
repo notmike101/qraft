@@ -1965,3 +1965,22 @@ ncu --import "$base.ncu-rep" --page raw --csv --print-units base > "$base-raw.cs
 ## v168 graph setup overlap
 
 Run `python tools/graphs168.py` for [the published graph audit](../docs/PREFILL_GRAPHS.md#v168-graph-setup-for-remainder-windows). Use `python tools/graphs168.py export` with the original v147, v154, v161 and v162 Systems SQLite files. The export checks every expected launch and checks the kernel, copy and idle totals against the recorded timelines before grouping intervals by graph key, sweep and phase.
+
+## v169 signed prefill with streaming verification
+
+[Comparison](../docs/SIGNED_PROMPT.md#v169-matched-requests) · [Launch order](../tools/trials169.py) · [All 40 replies](v169-trials.csv) · [Measurements by process](v169-attempts.csv)
+
+Use the following offline checks. The launcher without a step prints the plan.
+
+```powershell
+python tools/session169.py
+python tools/projections149.py
+python tools/trials169.py
+python tools/request_pairs.py 169
+python tools/sweep121.py 169
+python tools/verification161.py 169
+python tools/interaction162.py 169
+.\tools\paired99.ps1 -Version 169
+```
+
+Use the [v161 binary and review](#v158-through-v161-narrow-inputs-and-sharing). Both arms use `--eight-chunks --stream-narrow`. The treatment appends `--signed-prompt`. Use separate paths for rebuilds and fresh labels for repeats. On an idle GPU, run `python tools/session169.py capture` and then `python tools/session169.py export` with the private inputs and the original v161 capture. Confirm engine, route and draw fingerprints before timing. Run `.\tools\paired99.ps1 -Version 169 -Step N` for unused steps 1 through 8 in order. Keep all attempts. Run `python tools/trials169.py export` after the eight validated starts. Preserve the elapsed gaps between processes when interpreting warm-up and clock differences.

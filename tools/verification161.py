@@ -43,9 +43,12 @@ def main(series=PAIRS):
 
 
 if __name__=="__main__":
-    if not __debug__ or sys.argv[1:] not in ([],["162"]):
-        raise SystemExit("Enable assertions. Optionally select 162.")
-    if sys.argv[1:]:
+    if not __debug__ or sys.argv[1:] not in ([],["162"],["169"]):
+        raise SystemExit("Enable assertions. Optionally select 162 or 169.")
+    if sys.argv[1:]==["169"]:
+        from trials169 import PAIRS as signed
+        main(signed)
+    elif sys.argv[1:]:
         from trials162 import PAIRS as combined
         main(combined)
     else:

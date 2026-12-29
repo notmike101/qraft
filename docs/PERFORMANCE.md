@@ -2,6 +2,8 @@
 
 [Recorded rates](../README.md#benchmarks) · [Protocol and raw data](../benchmarks/README.md) · [Architecture](ARCHITECTURE.md) · [Paired warp test](PAIRED_WARPS.md)
 
+[v169](SIGNED_PROMPT.md#v169-matched-requests) tested signed prefill with streaming verification. The instrumented review saved 0.934 s of exclusive Q8 time. Both reverse-order comparisons lost wall time. Fixed generation averaged 314.590 tok/s pooled, and review streaming reached 193.419. Keep the existing development and release choices. The [GitHub releases](https://github.com/notmike101/qraft/releases) identify the qualified build and four opt-in prefill milestones.
+
 [v165–166](PROJECTION_ISSUE.md#v165-and-v166-packed-code-loads) rejected cache hints for wide Q8 code loads. All alternatives ran slower than the production control. [v167](SIGNED_PROMPT.md#v167-loop-unrolling) found that requesting eight iterations produced the same machine instructions as four. Smaller unrolls regressed. [v168](PREFILL_GRAPHS.md#v168-graph-setup-for-remainder-windows) measured only 21 ms without GPU activity during roughly 13 s of six-chunk graph setup in two review traces. No default changed.
 
 [v163 and v164](FOLDED_MIXER.md#v163-packing-the-last-four-output-columns) screened six block placements for a projection with 8.849 summed seconds in v162. Packing the last four outputs, sharing weight rows and grouping blocks by activation tile all lost on complete mixer timings. Keep the original grid. No engine flags changed.

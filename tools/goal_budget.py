@@ -1,4 +1,4 @@
-"""Compare v57, the v89 control and paired trials through v162 with the goal, without running inference."""
+"""Compare v57, the v89 control and paired trials through v169 with the goal, without running inference."""
 import csv
 from pathlib import Path
 from statistics import mean
@@ -160,11 +160,13 @@ def main(latest_only=False):
     development(fixed, agent, 154, "154-ten154", "ten_chunks", "1", "v154 ten-chunk experts")
     development(fixed, agent, 161, "147-keep161", "stream_narrow", "0", "v147 settings in v161")
     development(fixed, agent, 161, "161-stream161", "stream_narrow", "1", "v161 streaming narrow Q8")
+    development(fixed, agent, 162, "161-keep162", "ten_chunks", "0", "v161 settings in v162")
+    development(fixed, agent, 162, "162-ten162", "ten_chunks", "1", "v162 ten-chunk experts with streaming")
     latest(fixed, agent)
 
 
 def latest_series():
-    from trials162 import PAIRS
+    from trials169 import PAIRS
     return PAIRS
 
 
@@ -208,7 +210,7 @@ def latest(fixed, agent):
     from request_pairs import summarize
     PAIRS = latest_series()
     summarize(PAIRS)
-    for enabled, name in enumerate(("v161 streaming on eight chunks", "streaming on ten chunks")):
+    for enabled, name in enumerate(("v161 streaming on eight chunks", "signed prompt with streaming verification")):
         labels = [label for label,is_agent,on in PAIRS.runs if not is_agent and on==enabled]
         assert labels==[labels[0], labels[0]+"b"] and labels[0].startswith("v")
         tag = labels[0][1:]

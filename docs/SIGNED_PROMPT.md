@@ -197,3 +197,46 @@ The [load experiments](PROJECTION_ISSUE.md#v165-and-v166-packed-code-loads) show
 | 8 | 6/18 | +0.034% | +0.004 / −0.009% | 167 | 81.72% | 6.88% |
 
 Timing columns use all three shapes. The last three columns show medians for the two 2,048-input shapes from a separate profile. The 4,096-input case also lost issue activity with smaller unrolls. No local loads or stores appeared. At unroll eight both [instruction fingerprints](../benchmarks/v167-replay-isa.csv) equal the four-iteration controls exactly. Its six apparent wins demonstrate variation between equivalent launches. Keep the four-iteration signed kernel unchanged.
+
+## v169 signed prefill with streaming verification
+
+[Reproduction](../benchmarks/README.md#v169-signed-prefill-with-streaming-verification) · [Paired settings](../tools/trials169.py) · [Trace checks](../tools/session169.py)
+
+The v149 test improved prefill in both orders but both arms missed the per-reply fixed threshold. The [streaming load test](NARROW_INPUTS.md#v161-matched-requests) cleared both fixed generation thresholds. Can the signed conversion save time with streaming verification enabled? Use the existing v161 executable with `--eight-chunks --stream-narrow` on both sides. Add only `--signed-prompt` for the treatment. This uses the original four-iteration loop. None of the v165–167 test kernels enter the engine.
+
+The [Nsight Systems capture](../benchmarks/v169-checks.csv) matched the engine hash, all 61,623,680 prefill expert IDs and the complete sampling record. Every verification width and node count matched across 2,429 rounds. All [four turns](../benchmarks/v169-profile-turns.csv) retained the reference outputs with 2,085 accepts from 3,012 proposals, 615 rollbacks and zero fallbacks. The span of the [three full sweeps](../benchmarks/v169-sweeps.csv) fell from 150.927 to 149.808 s. [Summed time in the three large Q8 products](../benchmarks/v169-products.csv) fell from 50.268 to 49.418 s, including 0.550 s saved in the DeltaNet input. The [exclusive Q8 interval](../benchmarks/v169-timeline.csv) already includes these kernels. It fell from 72.701 to 71.767 s. H2D outside kernels increased from 1.015 to 1.018 s with identical transfer counts and bytes. These separately profiled observations require unprofiled confirmation.
+
+### v169 matched requests
+
+Eight independent unprofiled starts used the same executable. Each fixed process opened with 150,000 tokens and produced six replies. Each four-turn review started with 192,574 tokens across 74 files and finished at 199,194 occupied. Cold TTFT uses the request timer. Whole process includes model loading and teardown. Streaming pools first-to-last visible intervals. Follow-up rates include waits for the three tool responses.
+
+| Metric | Fixed control | Fixed v169 | Review control | Review v169 |
+| --- | ---: | ---: | ---: | ---: |
+| Load, s | 9.091 | 9.104 | 7.614 | 7.458 |
+| Tokenization, ms | 25.515 | 25.554 | 104.642 | 93.690 |
+| Fresh prefill, s | 118.385 | 118.459 | 155.332 | 154.461 |
+| Cold TTFT, s | 119.701 | 119.775 | 156.758 | 155.885 |
+| Warm TTFT mean, ms | 10.520 | 10.507 | 1,672.579 | 1,672.796 |
+| Warm TTFT worst, ms | 10.614 | 10.551 | 1,762.419 | 1,775.787 |
+| Whole process, s | 139.642 | 139.622 | 197.454 | 196.415 |
+| Pooled visible tok/s | 316.378 | 314.590 | 193.243 | 193.419 |
+| Slowest reply, tok/s | 299.622 | 300.577 | 182.327 | 182.381 |
+| Follow-ups with waits, tok/s | — | — | 149.340 | 149.454 |
+| Minimum reported free MiB | 707.332 | 707.332 | 831.332 | 831.332 |
+
+Positive savings favor the candidate. Clocks and energy cover the observed prefill polling window. They are sensitive to start order and thermal conditions.
+
+| Pair in execution order | Prefill control → test, s | Saved prefill / TTFT / process, s | Mean SM MHz | Board kJ |
+| --- | ---: | ---: | ---: | ---: |
+| Review, candidate first | 153.806 → 151.646 | +2.160 / +2.166 / +2.321 | 1,334 → 1,350 | 45.04 → 44.74 |
+| Fixed, control first | 118.500 → 118.180 | +0.320 / +0.326 / +0.324 | 1,310 → 1,309 | 34.19 → 34.03 |
+| Fixed, candidate first | 118.270 → 118.739 | -0.468 / -0.474 / -0.283 | 1,311 → 1,300 | 34.10 → 34.07 |
+| Review, control first | 156.857 → 157.276 | -0.419 / -0.421 / -0.243 | 1,306 → 1,290 | 45.47 → 45.28 |
+
+[Every request](../benchmarks/v169-trials.csv) · [Process records](../benchmarks/v169-attempts.csv) · [Thermal samples](../benchmarks/v169-clocks.csv) · [Power windows](../benchmarks/v169-power.csv) · [Verification widths](../benchmarks/v169-rounds.csv)
+
+### v169 decision
+
+The first review pair had a 166.39 s gap between process exit and the next start while releases were published. This gave the control extra cooling time. Its mean prefill clock was still 16.29 MHz below the candidate. In the reverse pair the candidate clock was 15.69 MHz lower. The [sensitivity check](../tools/interaction162.py) shows a 0.20–0.94% drop across all pairs in elapsed prefill multiplied by mean SM clock. This assumes inverse clock scaling and cannot replace the actual elapsed measurements. Software thermal slowdown appeared in 1,050 of the 1,056 candidate prefill samples. No hardware thermal or brake flags appeared. [Device samples](../benchmarks/v169-hardware.csv) peaked at 23,521 MiB fixed and 23,397 MiB review in both arms.
+
+All 40 replies matched their references on token IDs, bytes and stops. Expert and KV demand, verification decisions and rollback counts matched. Review generation remained near 193 tok/s on both sides. Both reverse pairs lost time in prefill, TTFT and full process duration. The candidate passed all 12 individual fixed checks but missed 316 tok/s pooled. The control missed an individual check. **Keep the combination experimental.** Preserve v147 as the development control and v57 as the qualified release. No new release is warranted.

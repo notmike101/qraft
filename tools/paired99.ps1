@@ -1,5 +1,5 @@
 # No launch without an explicit step. Preserve completed runs and partial evidence.
-param([ValidateRange(0,8)][int]$Step = 0, [ValidateSet(99,103,105,108,112,114,117,121,131,133,137,142,143,147,148,149,154,161,162)][int]$Version = 99)
+param([ValidateRange(0,8)][int]$Step = 0, [ValidateSet(99,103,105,108,112,114,117,121,131,133,137,142,143,147,148,149,154,161,162,169)][int]$Version = 99)
 $ErrorActionPreference = 'Stop'
 Push-Location "$PSScriptRoot\.."
 $oldClock = $env:QRAFT_CLOCK_LOG
@@ -12,6 +12,7 @@ try {
         108 { 'lane108', '--lane-delta', 'LaneDelta' }
         112 { 'fold112', '--fold-q6', 'FoldQ6' }
         114 { 'mix114', '--fold-mixer', 'FoldMixer' }
+        169 { 'stream161', '--signed-prompt', 'SignedPrompt' }
         162 { 'stream161', '--ten-chunks', 'TenChunks' }
         161 { 'stream161', '--stream-narrow', 'StreamNarrow' }
         154 { 'ten154', '--ten-chunks', 'TenChunks' }
@@ -29,7 +30,7 @@ try {
     $flags = @($flag)
     if ($Version -eq 143) { $flags += '--bounded-values' }
     if ($Version -in 137,143,148) { $flags += '--prompt-filter' }
-    $identityVersion = if ($Version -eq 143) { 142 } elseif ($Version -in 148,149) { 147 } elseif ($Version -eq 162) { 161 } else { $Version }
+    $identityVersion = if ($Version -eq 143) { 142 } elseif ($Version -in 148,149) { 147 } elseif ($Version -in 162,169) { 161 } else { $Version }
     $exe = "build/$folder/spec150.exe"
     $plan = python -c "import sys,json;sys.path.insert(0,'tools');from trials$Version import RUNS;print(json.dumps(RUNS))"
     if ($LASTEXITCODE) { throw 'Cannot read the trial order' }
@@ -70,27 +71,27 @@ try {
     $opts += '--quad-gate'
     $opts += '--pack-norm'
     $common.PackNorm=$true
-    if ($Version -in 108,112,114,117,121,131,133,137,142,143,147,148,149,154,161,162) {
+    if ($Version -in 108,112,114,117,121,131,133,137,142,143,147,148,149,154,161,162,169) {
         $opts += '--prompt-taps'
         $common.PromptTaps=$true
     }
-    if ($Version -in 117,121,131,133,137,142,143,147,148,149,154,161,162) {
+    if ($Version -in 117,121,131,133,137,142,143,147,148,149,154,161,162,169) {
         $opts += '--fold-mixer'
         $common.FoldMixer=$true
     }
-    if ($Version -in 121,131,133,137,142,143,147,148,149,154,161,162) {
+    if ($Version -in 121,131,133,137,142,143,147,148,149,154,161,162,169) {
         $opts += '--inject-mixer'
         $common.InjectMixer=$true
     }
-    if ($Version -in 133,137,142,143,147,148,149,154,161,162) {
+    if ($Version -in 133,137,142,143,147,148,149,154,161,162,169) {
         $opts += '--pair-values'
         $common.PairValues=$true
     }
-    if ($Version -in 148,149,154,161,162) {
+    if ($Version -in 148,149,154,161,162,169) {
         $opts += '--eight-chunks'
         $common.EightChunks=$true
     }
-    if ($Version -eq 162) {
+    if ($Version -in 162,169) {
         $opts += '--stream-narrow'
         $common.StreamNarrow=$true
     }
