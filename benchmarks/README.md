@@ -147,14 +147,33 @@ The [v43 router and expert study](../docs/EXPERT_PANELS.md) includes [timings by
 The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v42-index.csv), [Nsight counters](v42-counters.txt), [saved-prefix results](v42-saved.txt), [verification widths](v42-widths.csv), [prefill segments](v42-prefill.csv), [round costs](v42-cost.txt) and [hardware samples](v42-host.txt). Use `python tools/check42.py` and `python tools/check42.py timing` to inspect both the isolated and integrated results without a GPU.
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
+## v147 mixed expert windows
+
+[Experiment](../docs/EIGHT_CHUNKS.md#v147-integration) · [Instructions](v147-instructions.csv) · [Identity](v147-checks.csv) · [Sweeps](v147-sweeps.csv) · [Timeline](v147-timeline.csv) · [Control](v147-control.csv) · [Candidate](v147-stages.csv)
+
+Check the published evidence offline with assertions enabled. The last command only lists the eight reserved labels and checks for existing results.
+
+```powershell
+python tools/isa147.py
+python tools/sweep147.py
+python tools/session147.py
+python tools/route147.py
+python tools/sweep121.py 147 trace
+.\tools\paired99.ps1 -Version 147
+```
+
+For original capture, build SM 86 Release targets `spec150` and `eight_window` under `build/eight147`. Use the v146 route hash and isolated memcheck procedure with seed 147 and both formats. Check the exact executable hash in [isa147.py](../tools/isa147.py) before `python tools/isa147.py export`. Use the frozen v131 review and private v131 Systems database. With the GPU idle and the [resource checks](../docs/PERFORMANCE_GOAL.md#correctness-safety-and-publication) satisfied, run `python tools/session147.py capture` once, then `python tools/session147.py export` and `python tools/route147.py export`. Preserve the original trace and use new labels for repeats. Compare equal total positions across all sweeps because the second boundary shifts by 512 tokens.
+
+**Pending unprofiled comparison.** Use the [v147 order](../tools/trials147.py) with one process at a time. Check existing labels before starting. Validate any completed step using `python tools/trials147.py LABEL` and preserve incomplete attempts. Run `.\tools\paired99.ps1 -Version 147 -Step N` for each unused step in order from 1 to 8. Stop on any mismatch. Only after all eight pass, run `python tools/trials147.py export`, `python tools/request_pairs.py 147` and `python tools/sweep121.py 147`. Report the fixed minimum, both orders of both workloads and the cost through process exit.
+
 ## v145 and v146 larger expert windows
 
-[Analysis](../docs/EIGHT_CHUNKS.md) · [Replay](../tools/window145.py) · [Probe](../tests/eight_window.cuh) · [Matched CUDA events](v146-strip.csv) · [Compute counters](v146-compute.csv)
+[Analysis](../docs/EIGHT_CHUNKS.md) · [Replay](../tools/window145.py) · [Probe](../src/eight_window.cuh) · [Matched CUDA events](v146-strip.csv) · [Compute counters](v146-compute.csv)
 
 Run `python tools/window145.py` and `python tools/strip146.py` offline with assertions enabled. For exact regeneration, preserve the original paths below and use separate labels for subsequent experiments.
 
 1. Use the private v143 routing record and Nsight Systems database with `python tools/window145.py export`. Check the seven costs against [the full six-chunk stages](v145-stages.csv) and [the grouped counts](v145-groups.csv). The projection estimates assume cost proportional to live tiles.
-2. Configure `build/eight146` as SM 86 Release and build `spec150` and `eight_window`. Check the SHA-256 values in [strip146.py](../tools/strip146.py) before using the original export. Verify `results/v64-route.bin` against the route hash in [v143 checks](v143-checks.csv). Keep other GPU processes stopped.
+2. For the original probe use revision `6cbf8ac`. Configure `build/eight146` as SM 86 Release and build `spec150` and `eight_window`. Check the SHA-256 values in [strip146.py](../tools/strip146.py) before using the original export. Verify `results/v64-route.bin` against the route hash in [v143 checks](v143-checks.csv). Keep other GPU processes stopped.
 3. For B equal to 4 then 5, run `compute-sanitizer --tool memcheck --error-exitcode 13 build/eight146/eight_window.exe 146 B` and save combined output to `results/v146-memcheck-B.log`. Each isolated run checks one complete 6,144-position strip in both arms. Use the regular seeds below to include all boundary cases.
 4. Run the executable without instrumentation using seeds 146 and 147 as its single argument in separate processes. Keep stdout, stderr and Get-FileHash JSON as `results/v146-strip-SEED` with `.csv`, `.err`, `.hash` extensions.
 5. Run Nsight Compute separately with `--profile-from-start off --clock-control none` and the metrics in `order92.FIELDS`. Use arguments `146 4` and `146 5` with prefixes `profiles/v146-strip-B`. Preserve the reports, JSON string argument arrays in `.args` and Get-FileHash JSON in `.hash`. Export `--page raw --csv --print-units base` to the prefix plus `-raw.csv`. Run `python tools/strip146.py export` for the [ten-pass comparisons](v146-summary.csv), [control disassembly](v146-engine.csv), [strip fingerprints](v146-strip-isa.csv) and [counter checks](v146-compute.csv). These strip measurements exclude model setup, attention and verification.

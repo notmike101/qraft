@@ -55,7 +55,8 @@ def unprofiled(series):
             name,agent,_,rows = run
             end = float(rows[0]["prefill_ms"])/1000
             parts = [r for r in chunks if r["label"]==name]
-            expected = [79872,153600,192256,192384,192574] if agent else [79872,134400,149760,150000]
+            schedule = series.schedule if run[2] else series.control_schedule
+            expected = schedule(agent).ends
             assert [int(r["pos"]) for r in parts]==expected
             # The log is rounded to milliseconds. Combine partial chunks
             # with prefill completion to avoid interpreting logging noise.

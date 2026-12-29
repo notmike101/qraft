@@ -168,6 +168,16 @@ def latest(fixed, agent):
 
 
 if __name__ == "__main__":
-    if not __debug__ or sys.argv[1:] not in ([], ["--latest"]):
-        raise SystemExit("Run python tools/goal_budget.py [--latest] with assertions enabled.")
-    main(latest_only=bool(sys.argv[1:]))
+    if not __debug__ or sys.argv[1:] not in ([], ["--latest"], ["--restart"]):
+        raise SystemExit("Run python tools/goal_budget.py [--latest | --restart] with assertions enabled.")
+    if sys.argv[1:]==["--restart"]:
+        # The durable objective and the changing experiment checkpoint live together.
+        text = (B.parent / "docs" / "PERFORMANCE_GOAL.md").read_text(encoding="utf-8")
+        objective, checkpoint = text.split("## Resume here\n", 1)
+        objective = objective.split("## Restart objective\n", 1)[1].strip()
+        next_step = next(line for line in checkpoint.splitlines() if line.startswith("**Next action on restart.**"))
+        assert objective and next_step
+        sys.stdout.reconfigure(encoding="utf-8")
+        print(objective, next_step, sep="\n\n")
+    else:
+        main(latest_only=bool(sys.argv[1:]))

@@ -1,6 +1,6 @@
 # Eight chunks of routed work per expert window
 
-[Reproduction](../benchmarks/README.md#v145-and-v146-larger-expert-windows) · [Earlier six-chunk design](SIX_CHUNKS.md) · [Route replay](../tools/window145.py) · [CUDA probe](../tests/eight_window.cuh)
+[Reproduction](../benchmarks/README.md#v145-and-v146-larger-expert-windows) · [Earlier six-chunk design](SIX_CHUNKS.md) · [Route replay](../tools/window145.py) · [CUDA probe](../src/eight_window.cuh)
 
 ## v145 capacity and route screen
 
@@ -80,3 +80,36 @@ The smaller DRAM counts are compatible with more effective reuse. Global load se
 ### Decision
 
 Advance eight chunks to an **opt-in integration test**. At the observed v143 routed interval of 40.681 s, a proportional 2.82% reduction would be about 1.15 s before other costs. No end-to-end time credit is assigned. The control stays at six chunks. Verify the alias lifetimes, final-stage KV writes, shared expert dispatch, target outputs, real graph replay and memory headroom before running the paired fixed and review comparisons. Preserve the six-chunk fallback for any remainder or unsupported layout.
+
+## v147 integration
+
+[Reproduction](../benchmarks/README.md#v147-mixed-expert-windows) · [Verifier](../tests/spec150.cu) · [Kernel dispatch](../src/eight_window.cuh) · [Storage model](../tools/sweep147.py) · [Trace checks](../tools/session147.py)
+
+The verifier now accepts `--eight-chunks` on top of the v131 command line. It requires the drained six-chunk path, quad gate and compact down. Triple gate and the alternate Q6 dispatches are incompatible. No default changed. Attention, recurrence, expert choice and rank order stay the same. The switch changes how many independent routed positions can share expert weight loads.
+
+The 134 MiB panel alone exceeds the 133.03 MiB partial buffer. After attention, the panel, lists and router fields occupy 144,877,056 contiguous bytes across partials and scores. The separate 35.5 MiB activation fits in 38.20 MiB of expired normalization and projection scratch. The mixer starts 1 MiB into the activation field used for token storage. The engine checks adjacency and bounds. A layout with insufficient panel space retains the smaller path. The larger reservation leaves 83 permanent sweep slots, down from 85. A six-chunk window covers a remainder of six or seven before switching to single chunks.
+
+### Integrated checks
+
+All [524 prior kernel fingerprints and 19 additions](../benchmarks/v147-instructions.csv) matched v146. Both isolated format checks passed Compute Sanitizer with seed 147. The full review ran under Nsight Systems with graph node tracing. It retired 43 prefill graphs. Its [route and draw hashes](../benchmarks/v147-checks.csv) matched [v131](../benchmarks/v131-checks.csv). The audit checked 61,623,680 route choices, all 4,515 visible IDs, rendered bytes, stopping points and [2,429 verification rounds](../benchmarks/v147-targets.csv). The [four turns](../benchmarks/v147-profile-turns.csv) had 2,085 accepted proposals out of 3,012, 615 rollbacks and no fallback. The lowest reported free VRAM at a reply boundary was 780.76 MiB. These checks cover the review path. Fixed and near-capacity validation remain open.
+
+### Profile results
+
+Each trace covers the same 751 full chunks, or 192,256 positions. The final 318 prompt positions and generation are outside these sweep totals. The second boundary moved from 153,600 to 153,088. Comparing individual late sweeps would charge different amounts of work. The v131 trace comes from an earlier process. CPU disassembly ran during part of the new capture.
+
+| Measure | v131 | v147 |
+| --- | ---: | ---: |
+| Full expert windows across layers | 4,750 × six | 3,534 × eight and 38 × six |
+| Single chunks across layers | 1,540 | 1,540 |
+| CUDA kernel calls in sweeps | 654,881 | 626,609 |
+| Sweep wall time | 150.499 s | 148.525 s |
+| Exclusive routing including singles | 43.072 s | 41.741 s |
+| Exclusive Q8 | 71.845 s | 71.339 s |
+| H2D during sweeps | 22,337,993,728 bytes | 22,337,993,728 bytes |
+| H2D outside kernels | 1.006 s | 1.014 s |
+| Device copies | 46,698 | 46,295 |
+| Device copy payload | 185,266,340,864 bytes | 185,266,340,864 bytes |
+
+[Control windows](../benchmarks/v147-control.csv) and [candidate windows](../benchmarks/v147-stages.csv) each cover 12 launches per full window. Total time from list creation through ranked scatter fell from 40.090 to 38.836 s. The 32-route gate and 16-route down kernels together grew by 0.896 summed seconds. Smaller gate and down grids more than offset that increase. The [exclusive partition](../benchmarks/v147-timeline.csv) also includes singles and separates concurrent kernels. Copy time overlaps kernels. The [sweep totals](../benchmarks/v147-sweeps.csv) include all H2D, including inputs beyond the 21,894,266,880 bytes logged for 45 weight copies.
+
+The trace supports testing the switch in complete requests. It provides no evidence of PCIe relief. Unchanged Q8 code also ran faster, so the full 1.973 s sweep difference cannot be attributed to routing. Keep the six-chunk control and [run the matched comparison](PERFORMANCE_GOAL.md#resume-here) before assigning any end-to-end gain.

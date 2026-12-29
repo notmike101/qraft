@@ -103,8 +103,14 @@ def check(version=69, previous=68, binary=BINARY, fused=False, schedule=plan, ba
             if fused:
                 # The quad path splits the regular pairs into two grids.
                 if quad_gate:
-                    assert compact_down and batch==1536
-                    assert calls["group",1]==calls["gateGrid",408]==expected.windows
+                    assert compact_down and batch in (1536,2048)
+                    assert calls["group",1]==expected.windows
+                    if batch==2048:
+                        assert not triple_gate and not fold_q6
+                        assert calls["gateGrid",408]==calls["project",816]==38
+                        assert calls["gateGrid",536]==calls["project",1072]==expected.windows-38
+                    else:
+                        assert calls["gateGrid",408]==expected.windows
                     if triple_gate:
                         assert not fold_q6 and not calls["gateGrid",256]
                         assert calls["residual",256]==3*expected.windows
@@ -118,8 +124,10 @@ def check(version=69, previous=68, binary=BINARY, fused=False, schedule=plan, ba
             else:
                 assert calls["routedTile",1120]==4*expected.windows
             if compact_down:
-                assert fused and batch==1536 and not calls["matrixExpert",batch+96]
-                assert calls["project",(batch+96)//2]==calls["project",256]==expected.windows
+                assert fused and batch in (1536,2048) and not calls["matrixExpert",batch+96]
+                assert calls["project",256]==expected.windows
+                if batch==1536:
+                    assert calls["project",816]==expected.windows
             else:
                 assert calls["matrixExpert",batch+96]==expected.windows
             assert not calls["routedTile",608]

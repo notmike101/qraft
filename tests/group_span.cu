@@ -26,7 +26,6 @@
 #endif
 
 #ifdef EIGHT_WINDOW
-#include "eight_window.cuh"
 #include <type_traits>
 #endif
 
@@ -151,7 +150,7 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
         stageGateWindow(nullptr,list,input,base,!delayed);
 #ifdef EIGHT_WINDOW
         if constexpr (big)
-            eight_window::gate<T>(list,wide,a.gate,a.up,input,base,act);
+            eight_window::gate<T>(nullptr,list,wide,a.gate,a.up,input,base,act);
         else
             quad_routes::apply<T>(nullptr,list,wide,a.gate,a.up,input,base,act);
 #elif defined(TRIPLE_GATE)
@@ -215,7 +214,7 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
         }
 #ifdef EIGHT_WINDOW
         if constexpr (big)
-            eight_window::down<D>(list,index,a.down,act,base);
+            eight_window::down<D>(nullptr,list,index,a.down,act,base);
         else
             compact_down::apply<D>(nullptr,list,index,a.down,act,base);
 #elif defined(SHARED_CPU)

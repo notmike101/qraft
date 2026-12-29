@@ -288,6 +288,7 @@ def main():
     p.add_argument("--inject-mixer", action="store_true")
     p.add_argument("--triple-gate", action="store_true")
     p.add_argument("--pair-values", action="store_true")
+    p.add_argument("--eight-chunks", action="store_true")
     p.add_argument("--signed-prompt", action="store_true")
     p.add_argument("--bounded-values", action="store_true")
     p.add_argument("--prompt-filter", action="store_true")
@@ -360,6 +361,8 @@ def main():
         p.error("--prompt-taps needs --group-delta")
     if a.lane_delta and not a.prompt_taps:
         p.error("--lane-delta needs --prompt-taps")
+    if a.eight_chunks and (not a.drain_sweep or not a.quad_gate or a.triple_gate or a.q6_blocks or a.fold_q6):
+        p.error("--eight-chunks requires --drain-sweep and the ordinary --quad-gate")
     if a.signed_prompt and (not a.zip_q8 or a.q8_pairs):
         p.error("--signed-prompt requires --zip-q8 without --q8-pairs")
     if a.bounded_values and (not a.pair_values or a.quad_values):
@@ -492,6 +495,8 @@ def main():
         opts.append("--inject-mixer")
     if a.pair_values:
         opts.append("--pair-values")
+    if a.eight_chunks:
+        opts.append("--eight-chunks")
     if a.signed_prompt:
         opts.append("--signed-prompt")
     if a.bounded_values:

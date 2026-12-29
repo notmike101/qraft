@@ -15,6 +15,7 @@
 #include "fusion_window.cuh"
 #include "compact_down.cuh"
 #include "quad_gate.cuh"
+#include "eight_window.cuh"
 #include "triple_gate.cuh"
 #include "delta_group.cuh"
 #include "lane_delta.cuh"
@@ -584,7 +585,15 @@ struct Engine {
     // Reserve all extra residuals and FFN inputs before borrowing any
     // future KV rows. The first two residuals use the usual scratch.
     static constexpr size_t fourWindowBytes = 24 * MiB, sixWindowBytes = 44 * MiB;
+    static constexpr size_t eightWindowBytes = 64 * MiB;
+    bool useEight() const {
+        // Keep the six-chunk path for short contexts. The exact panel
+        // loan includes 256-byte alignment for lists and router arrays.
+        return eightChunks && chunk == 256 && chunks == 33 &&
+               size_t(chunk)*(16*chunks*258+stride)*sizeof(float) >= 144877056;
+    }
     size_t windowBytes() const {
+        if (useEight()) return eightWindowBytes;
         return sixChunks ? sixWindowBytes : fourChunks ? fourWindowBytes : 0;
     }
     size_t sweepSpace() const {
@@ -1701,7 +1710,7 @@ struct Engine {
     bool zipDown = false;
     bool pairRoutes = false, routeWindow = false, fourChunks = false, fusedPanel = false;
     FourGroups *fourGroups = nullptr; // borrowed from attention scratch only inside windowLayer
-    bool sixChunks = false;
+    bool sixChunks = false, eightChunks = false;
     bool compactDown = false;
     bool quadGate = false, tripleGate = false;
     bool q6Blocks = false;
@@ -1717,13 +1726,17 @@ struct Engine {
     SixIndex *sixIndex = nullptr;
     quad_routes::Schedule *wideIndex = nullptr;
     triple_gate::Schedule *tripleIndex = nullptr;
-    size_t fourWindows = 0, sixWindows = 0;
+    eight_window::G *eightGroups = nullptr;
+    eight_window::Schedule *eightIndex = nullptr;
+    size_t fourWindows = 0, sixWindows = 0, eightWindows = 0;
     bool windowBatch(int b) const {
-        return routeWindow && (b == 512 || (fourChunks && b == 1024) || (sixChunks && b == 1536));
+        return routeWindow && (b == 512 || (fourChunks && b == 1024) || (sixChunks && b == 1536) ||
+                               (b == 2048 && useEight()));
     }
     C stageExpertInputs(const string &n, int b) {
         // Attention and combine are finished on s. Borrow only the first 30 MiB
-        // in normal batches, 46 MiB for two chunks, 78 for four or 102 for six.
+        // in normal batches, 46 MiB for two chunks, 78 for four, 102 for six.
+        // Eight extends into the adjacent, now idle attention scores.
         // Decode has its own smaller strip.
         if (!pairRoutes || decoding || !groupedMode || !prefill.splitTiles || !prefill.promptExperts ||
             !model.hostPacked || (b != 256 && b != 240 && !windowBatch(b)) ||
@@ -1735,7 +1748,12 @@ struct Engine {
             gate.cols != 2048 || up.cols != 2048 || gate.rows != 512 || up.rows != 512 ||
             gate.planes != 256 || up.planes != 256)
             return nullptr;
-        if (b == 1536) {
+        if (b == 2048) {
+            require(eightGroups && eightIndex && fusedPanel && quadGate && compactDown &&
+                        work->routed == partial && useEight(), "eight-chunk activation storage");
+            eight_window::group<<<1,32,0,s>>>(eightGroups,eightIndex);
+            stageGateWindow(s,eightGroups,work->input,partial,false);
+        } else if (b == 1536) {
             require(sixGroups && sixIndex && fusedPanel &&
                         size_t(chunk)*16*chunks*258 >= SixGroups::longRows*2048*4,
                     "six-chunk activation storage");
@@ -1783,10 +1801,17 @@ struct Engine {
                             a.cols == 512 && a.rows == 2048 &&
                             (a.type == Q5K || (a.type == Q6K && model.hostSix && model.signedSix));
         if (activated)
-            require(fusedPanel && (fourGroups || sixGroups) && zipped && x == work->x, "expected activated panel");
+            require(fusedPanel && (fourGroups || sixGroups || eightGroups) && zipped && x == work->x, "expected activated panel");
         if (down && !zipped)
             swiglu<<<16 * b, 256, 0, s>>>(x, up);
         auto groupedProduct = [&] {
+            if (eightGroups) {
+                require(b == 2048 && windowBatch(b) && activated && zipped && eightIndex && !decoding,
+                        "unsupported eight-chunk down product");
+                if (a.type == Q5K)
+                    return eight_window::down<Q5K>(s,eightGroups,&eightIndex->base,a.gpu,x,y);
+                return eight_window::down<Q6K>(s,eightGroups,&eightIndex->base,a.gpu,x,y);
+            }
             if (sixGroups) {
                 require(b == 1536 && windowBatch(b) && activated && zipped && !decoding,
                         "unsupported six-chunk down product");
@@ -1870,7 +1895,7 @@ struct Engine {
         const auto &up = get(n + "ffn_up_exps.weight");
         const auto &down = get(n + "ffn_down_exps.weight");
         int layer = std::stoi(n.substr(4));
-        require(!decoding && (fourGroups || sixGroups) && panel && zipDown && down.cols == 512 &&
+        require(!decoding && (fourGroups || sixGroups || eightGroups) && panel && zipDown && down.cols == 512 &&
                     down.rows == 2048 && down.planes == 256 &&
                     (down.type == Q5K || (down.type == Q6K && model.hostSix && model.signedSix)),
                 "unsupported fused panel");
@@ -1880,6 +1905,12 @@ struct Engine {
             second = sweptBase + model.banks[layer].offset(1,256);
         } else
             require(layer >= model.hostLayers, "missing fused expert bank");
+        if (eightGroups) {
+            require(panel == partial && eightIndex, "missing staged eight-chunk inputs");
+            if (gate.type == Q4K)
+                return eight_window::gate<Q4K>(s,eightGroups,eightIndex,first,second,a.input,partial,a.x);
+            return eight_window::gate<Q5K>(s,eightGroups,eightIndex,first,second,a.input,partial,a.x);
+        }
         if (sixGroups) {
             require(panel == partial && sixIndex, "missing staged six-chunk inputs");
             if (quadGate) {
@@ -2056,7 +2087,13 @@ struct Engine {
                 } else
                     census<<<(8 * b + 255) / 256, 256, 0, s>>>(d, a.chosen, 8 * b);
             }
-            if (sixGroups) {
+            if (eightGroups) {
+                require(b == 2048 && windowBatch(b) && groupedMode && prefill.splitTiles && !decoding,
+                        "invalid eight-chunk dispatch");
+                CHECK(cudaMemsetAsync(eightGroups->count, 0, sizeof(eightGroups->count), s));
+                distribute<<<64,256,0,s>>>(eightGroups,a.chosen,8*b);
+                scheduleTails<<<1,256,0,s>>>(eightGroups);
+            } else if (sixGroups) {
                 require(b == 1536 && windowBatch(b) && groupedMode && prefill.splitTiles && !decoding,
                         "invalid six-chunk dispatch");
                 CHECK(cudaMemsetAsync(sixGroups->count, 0, sizeof(sixGroups->count), s));
@@ -2417,7 +2454,7 @@ struct Engine {
         }
         C panel = stageExpertInputs(n,b);
         require(!windowBatch(b) || panel, "unsupported window gate layout");
-        if ((fourGroups || sixGroups) && fusedPanel) {
+        if ((fourGroups || sixGroups || eightGroups) && fusedPanel) {
             activateExperts(n,panel);
             expert(n + "ffn_down_exps.weight", b, a.x, a.routed, nullptr, nullptr, true);
         } else {
@@ -2489,9 +2526,9 @@ struct Engine {
                                                      features);
     }
     // Attention and recurrence consume each 256-token chunk in order.
-    // Only the independent experts see the combined 512, 1024 or 1536 positions.
+    // Only the independent experts see the combined 512, 1024, 1536 or 2048 positions.
     template<int Parts> void windowLayer(int l, F extra) {
-        static_assert(Parts == 2 || Parts == 4 || Parts == 6);
+        static_assert(Parts == 2 || Parts == 4 || Parts == 6 || Parts == 8);
         constexpr int b = 256, batch = Parts*b;
         constexpr bool large = Parts >= 4;
         auto n = "blk." + std::to_string(l) + ".";
@@ -2508,13 +2545,17 @@ struct Engine {
             for (int i = 2; i < Parts; ++i)
                 res[i] = extra + (i-2)*b*8192;
             static_assert(((Parts-2)*8192 + Parts*2048)*b*sizeof(float) ==
-                          (Parts==6 ? sixWindowBytes : fourWindowBytes));
+                          (Parts==8 ? eightWindowBytes : Parts==6 ? sixWindowBytes : fourWindowBytes));
         }
         // No PLE expansion uses up or act after layer one. Save the token
         // records in up and the mixer coefficients in act for large windows.
         auto records = reinterpret_cast<Input *>(large ? scratch.up : scratch.shared);
-        static_assert(Parts*sizeof(Input) <= (large ? 4096 : 2048)*sizeof(float));
-        static_assert(Parts*260 <= 4096);
+        // Eight token records per position span up and the first MiB
+        // of act. Keep the coefficients above that range through inject.
+        constexpr int shift = Parts == 8 ? 1024 : 0;
+        static_assert(Parts*sizeof(Input) <= (large ? 4096+shift : 2048)*sizeof(float));
+        static_assert(shift+Parts*260 <= 4096);
+        F mixer = scratch.act + b*shift;
         static_assert(2*2048 == 4096);
         Scratch halfWork = scratch;
         F inputs = large ? extra + (Parts-2)*b*8192 : scratch.up;
@@ -2522,7 +2563,7 @@ struct Engine {
             tokens = records + b*i;
             halfWork.res = res[i];
             halfWork.input = inputs + i*b*2048;
-            halfWork.lo = scratch.act + i*b*260;
+            halfWork.lo = mixer + i*b*260;
             work = &halfWork;
 #ifdef QRAFT_CAPTURE_Q8
             probe.layer = observeWindow && !i && l<=15 ? l : -1;
@@ -2542,7 +2583,32 @@ struct Engine {
         loan.size = size_t(b)*16*chunks*258*sizeof(float);
         loan.borrowed = true;
         Scratch ff{};
-        if constexpr (Parts == 6) {
+        if constexpr (Parts == 8) {
+            require(useEight() && sixChunks && fusedPanel && compactDown && quadGate &&
+                        !tripleGate && !foldQ6 && !q6Blocks, "unsupported eight-chunk layout");
+            // Attention is complete on s. Extend the 133 MiB partial
+            // region into its adjacent score arena to fit the 134 MiB
+            // gate panel and the schedule. Down occupies the first 128
+            // MiB, followed by 4 MiB for the shared expert gate.
+            constexpr int panel = eight_window::G::longRows*2048*4;
+            constexpr int activation = (eight_window::G::longRows+256)*512*4;
+            static_assert(batch*(16384+512) <= panel && batch*4096 <= activation);
+            require(partial+b*16*chunks*258 == scores, "noncontiguous attention loan");
+            loan.size += size_t(b)*stride*sizeof(float);
+            ff.routed = loan.get<float>(panel);
+            eightGroups = loan.get<eight_window::G>(1);
+            eightIndex = loan.get<eight_window::Schedule>(1);
+            // The normalized input through coeff is dead after layerInput.
+            // Keep records (up), mixer (act) and the second residual (routed)
+            // live. Shared transpose and output may reuse the activation
+            // only after the routed down read on this same stream.
+            require(scratch.normalized+activation <= scratch.up && scratch.up+b*4096 == scratch.act &&
+                    scratch.act+b*4096 == scratch.routed, "eight-chunk scratch bounds");
+            ff.x = scratch.normalized;
+            ff.act = ff.routed + batch*16384;
+            ff.output = ff.x;
+            ff.up = ff.x + batch*2048;
+        } else if constexpr (Parts == 6) {
             require(sixChunks && fusedPanel, "six chunks require fused activation");
             constexpr int panel = SixGroups::longRows*2048*4;
             constexpr int activation = (SixGroups::longRows+256)*512*4;
@@ -2591,7 +2657,7 @@ struct Engine {
         ff.router = loan.get<float>(batch*256);
         ff.coeff = loan.get<float>(batch*8);
         ff.chosen = loan.get<int>(batch*8);
-        if constexpr (Parts != 6) {
+        if constexpr (Parts < 6) {
             if (!large || !fusedPanel)
                 ff.up = loan.get<float>(batch*4096);
             ff.act = loan.get<float>(batch*4096);
@@ -2602,6 +2668,8 @@ struct Engine {
         ff.sg = loan.get<float>(batch);
         // swiglu finishes reading up before the shared down projection.
         ff.shared = large ? ff.up : loan.get<float>(batch*2048);
+        if constexpr (Parts == 8)
+            require(loan.used == 144877056, "unexpected eight-chunk loan");
         if constexpr (Parts == 6)
             require(loan.size-loan.used == 425472, "unexpected six-chunk loan");
         work = &ff;
@@ -2610,10 +2678,12 @@ struct Engine {
         fourGroups = nullptr;
         sixGroups = nullptr;
         sixIndex = nullptr;
+        eightGroups = nullptr;
+        eightIndex = nullptr;
         wideIndex = nullptr;
         tripleIndex = nullptr;
         for (int i = 0; i < Parts; ++i) {
-            F val = ff.output + i*b*2048, lo = scratch.act + i*b*260;
+            F val = ff.output + i*b*2048, lo = mixer + i*b*260;
             inject<<<dim3(32,b),256,0,s>>>(res[i],val,lo);
             if (features && !mixedTaps && l >= 19 && l <= 35 && l % 4 == 3)
                 traceFeatures<<<dim3(8,b),256,0,s>>>(records+i*b,res[i],val,lo,false,(l-19)/4,features);
@@ -2734,9 +2804,12 @@ struct Engine {
             sweptLayer = l;
             for (int j = 0; j < count; j++) {
                 // Keep token and PLE expansion and any leftovers on the
-                // single path. At most two graph shapes per stage.
-                const int window = sixChunks ? 6 : fourChunks ? 4 : 2;
+                // single path. Keep a six-chunk remainder before falling
+                // back to individual chunks when eight no longer fit.
+                const int window = useEight() && j+8<=count ? 8 : sixChunks ? 6 : fourChunks ? 4 : 2;
                 int parts = routeWindow && l >= 2 && j + window <= count ? window : 1;
+                if (parts == 8)
+                    eightWindows += l == stop ? 40 - l : 1;
                 if (parts == 6)
                     sixWindows += l == stop ? 40 - l : 1;
                 if (parts == 4)
@@ -2758,7 +2831,9 @@ struct Engine {
                 auto step = [&]() {
                     if (parts > 1) {
                         for (int i = l; i < (l == stop ? 40 : l+1); ++i) {
-                            if (parts == 6)
+                            if (parts == 8)
+                                windowLayer<8>(i, extra);
+                            else if (parts == 6)
                                 windowLayer<6>(i, extra);
                             else if (parts == 4)
                                 windowLayer<4>(i, extra);
@@ -2787,7 +2862,7 @@ struct Engine {
                 } else
 #endif
                 if (graph) {
-                    auto &exec = graphs[(parts == 6 ? 13000 : parts == 4 ? 12000 : parts == 2 ? 11000 : 10000) + l];
+                    auto &exec = graphs[(parts == 8 ? 14000 : parts == 6 ? 13000 : parts == 4 ? 12000 : parts == 2 ? 11000 : 10000) + l];
                     if (!exec) {
                         cudaGraph_t g;
                         CHECK(cudaStreamBeginCapture(s, cudaStreamCaptureModeThreadLocal));

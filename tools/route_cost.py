@@ -21,10 +21,14 @@ def stages(triple):
     return (*STAGES[:5],"gate24",*STAGES[5:]) if triple else STAGES
 
 
-def shapes(gate,down,triple=False):
+def shapes(gate,down,triple=False,*,wide=False):
     layout = ((48,1,256),(1,1,256),(1,1,32),(8,3264,256),(64,408,128),(64,256,128),
             (32 if gate==4 else 64,256,128),(8,256,256),(32,256,128),(128,816,128),
             (64 if down==5 else 128,256,128),(64,256,128))
+    if wide:
+        assert not triple
+        return ((64,1,256),*layout[1:3],(8,4288,256),(64,536,128),
+                *layout[5:9],(128,1072,128),*layout[10:])
     return (*layout[:5],(64,256,128),*layout[5:]) if triple else layout
 
 
@@ -37,7 +41,7 @@ def order(folded,triple=False):
     return (*ORDER[:4],"storeGrid","storeGrid",*ORDER[6:9],"foldedPair",*ORDER[10:])
 
 
-def capture(base=BASE,version=105,fold_q6=False,triple=False):
+def capture(base=BASE,version=105,fold_q6=False,triple=False,*,mixed=False):
     sequence = order(False,triple)
     steps = stages(triple)
     assert not (fold_q6 and triple)
@@ -55,7 +59,7 @@ def capture(base=BASE,version=105,fold_q6=False,triple=False):
             ordinal = 0
             last = a
             for start,end,stream,short,long,x,y,z,threads in db.execute(query,(a,b,*ids)):
-                if names[short]=="distribute" and x==48:
+                if names[short]=="distribute" and (x==48 or (mixed and x==64)):
                     assert not active and start>=last
                     active[stream] = []
                 if stream not in active:
@@ -71,22 +75,26 @@ def capture(base=BASE,version=105,fold_q6=False,triple=False):
                     assert symbol.startswith("void "+prefix+"<")
                     return int(re.findall(r"\(int\)(\d+)",symbol)[0])-8
                 # Width eight keeps the original down layout in both arms.
-                down = kind(steps.index("down8"),"compact_down::project")
+                wide = group[0][3][0]==64
+                gate_ns = "eight_window::" if wide else "quad_routes::"
+                down_ns = "eight_window::" if wide else "compact_down::"
+                down = kind(steps.index("down8"),down_ns+"project")
                 folded = fold_q6 and down==6
                 kernels = order(folded,triple)
                 assert tuple(k[4] for k in group)==kernels
-                gate = kind(4,"quad_routes::"+kernels[4])
+                gate = kind(4,gate_ns+kernels[4])
                 assert (gate,down) in FORMATS
                 if triple:
                     for j,width in enumerate((24,16,8),5):
                         assert kind(j,"triple_gate::residual")==gate
                         assert int(re.findall(r"\(int\)(\d+)",group[j][2])[2])==width
                 else:
-                    assert kind(5,"quad_routes::"+kernels[5])==gate
+                    assert kind(5,gate_ns+kernels[5])==gate
                 j = steps.index("down16")
-                assert kind(j,"compact_down::"+kernels[j])==down
-                assert tuple(k[3] for k in group)==shapes(gate,down,triple)
+                assert kind(j,down_ns+kernels[j])==down
+                assert tuple(k[3] for k in group)==shapes(gate,down,triple,wide=wide)
                 yield dict(start_token=sweep["start_token"],ordinal=ordinal,gate=gate,down=down,
+                           **(dict(chunks=8 if wide else 6) if mixed else {}),
                            span_ns=end-group[0][0],
                            overlap_ns=sum(max(0,b[1]-c[0]) for b,c in zip(group,group[1:])),
                            gap_ns=sum(max(0,c[0]-b[1]) for b,c in zip(group,group[1:])),
@@ -96,19 +104,27 @@ def capture(base=BASE,version=105,fold_q6=False,triple=False):
             assert not active
 
 
-def verify(windows,version=105,fold_q6=False,triple=False):
+def verify(windows,version=105,fold_q6=False,triple=False,*,mixed=False):
     steps = stages(triple)
     data = iter(windows)
-    # Only full windows use the 48-block list launch. These grids are
-    # unique to full windows in the v105 shape summary.
+    # Full windows use a 48- or 64-block list launch. Check each shape
+    # against the independent aggregate for that sweep.
     unique = {"distribute","group","stageGate","gateGrid","project","storeGrid","foldedPair","residual"}
     totals = defaultdict(Counter)
     for sweep in read(B/f"v{version}-sweeps.csv"):
         start = sweep["start_token"]
         counts = Counter()
         times = Counter()
-        for ordinal in range(int(sweep["chunks"])//6*38):
+        chunks = int(sweep["chunks"])
+        expected = Counter({6:chunks//6})
+        if mixed:
+            expected = Counter({8:chunks//8,6:(chunks%8)//6})
+        by_size = Counter()
+        for ordinal in range(sum(expected.values())*38):
             r = next(data)
+            size = int(r["chunks"]) if mixed else 6
+            assert size in expected
+            by_size[size] += 1
             assert r["start_token"]==start and int(r["ordinal"])==ordinal
             pair = int(r["gate"]),int(r["down"])
             assert pair in FORMATS
@@ -118,9 +134,10 @@ def verify(windows,version=105,fold_q6=False,triple=False):
             totals[pair].update(windows=1,span=int(r["span_ns"]),down=int(r["down16_ns"]),
                                 gate=sum(durations[4:steps.index("gate8")]))
             kernels = order(fold_q6 and pair[1]==6,triple)
-            for name,shape,ns in zip(kernels,shapes(*pair,triple),durations,strict=True):
+            for name,shape,ns in zip(kernels,shapes(*pair,triple,wide=size==8),durations,strict=True):
                 counts[name,shape]+=1
                 times[name,shape]+=ns
+        assert by_size==Counter({k:v*38 for k,v in expected.items()})
         assert sum(times.values())<=int(sweep["busy_ns"])
         saved = {(r["kernel"],tuple(int(r[k]) for k in ("grid_x","grid_y","block_x"))):r
                  for r in read(B/f"v{version}-shapes.csv") if r["start_token"]==start}
@@ -128,6 +145,9 @@ def verify(windows,version=105,fold_q6=False,triple=False):
             if key[0] in unique:
                 assert int(saved[key]["calls"])==calls and int(saved[key]["elapsed_ns"])==times[key]
     assert next(data,None) is None
+    if mixed:
+        assert {p:t['windows'] for p,t in totals.items()}=={(4,5):1316,(4,6):752,(5,6):1504}
+        return totals
     assert {p:t["windows"] for p,t in totals.items()}=={(4,5):1750,(4,6):1000,(5,6):2000}
     return totals
 
