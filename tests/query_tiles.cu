@@ -1,6 +1,9 @@
 // Replay private QSA selections with deterministic numeric inputs. The
 // prefill combine and production tile body stay identical for all arms.
 #include "../src/engine.cuh"
+#ifdef QRAFT_VALUE_QUADS
+#include "value_quads.cuh"
+#endif
 #include "balanced_order.cuh"
 #include <cuda_profiler_api.h>
 #include <fstream>
@@ -47,7 +50,12 @@ template<int Group> void tile(Data d) {
 }
 
 void run(Data d,int arm) {
-#ifdef QRAFT_VALUE_PAIRS
+#ifdef QRAFT_VALUE_QUADS
+    if (!arm) value_pairs::launch<0>(d.tokens,d.q,d.cache,d.ids,d.partial,batch);
+    else if (arm==1) value_quads::launch<1>(d.tokens,d.q,d.cache,d.ids,d.partial,batch);
+    else if (arm==2) value_quads::launch<2>(d.tokens,d.q,d.cache,d.ids,d.partial,batch);
+    else value_quads::launch<3>(d.tokens,d.q,d.cache,d.ids,d.partial,batch);
+#elif defined(QRAFT_VALUE_PAIRS)
     if (!arm) tile<1>(d);
     else if (arm==1) value_pairs::launch<1>(d.tokens,d.q,d.cache,d.ids,d.partial,batch);
     else if (arm==2) value_pairs::launch<2>(d.tokens,d.q,d.cache,d.ids,d.partial,batch);

@@ -16,17 +16,18 @@ from strip73 import identity
 SERIES = {
     94: (Path("build/query94/query_tiles.exe"),"43deccf2258ac43df41d5e5ee9311bec6c4bd62d0f2989234d77f1cd72187cd0"),
     95: (Path("build/tiles95/unsigned_tiles.exe"),"7f29d488c0179043689f8f4e394f02722bda655173eb478cc3e7c9bf046a72f6"),
+    132: (Path("build/quads132/value_quads.exe"),"366ea1521b68d8ab903c5df7baccf93e4697d9d4a4cea5eb86d119ae1e477cd4"),
     130: (Path("build/values130/value_pairs.exe"),"7b919c926e36abef4c4a24ee6613c553eee1f1042c631acb6de2f8d60e27709b"),
     96: (Path("build/wide96/wide_tiles.exe"),"a54bf98c8270d86df674b3791e9ea4a7bf6efbfef4d035d925d67a1533883a06"),
 }
 
 
 def variant(v):
-    return "arm" if v==130 else "width"
+    return "arm" if v in (130,132) else "width"
 
 
 def widths(v):
-    if v==130:
+    if v in (130,132):
         return (0,1,2,3)
     return (1,16,32,64) if v==96 else (1,2,4,8)
 
@@ -102,6 +103,8 @@ def counters(v):
                 name = "combine" if j else f"nearby<{widths(v)[arm]}>" if arm else "attendTile<4, 0, 16, 1>"
                 if v==130 and arm and not j:
                     name = f"pairedValues<{arm}>"
+                if v==132 and not j:
+                    name = f"quadValues<{arm}>" if arm else "pairedValues<0>"
                 assert name in r["Kernel Name"] and r["CC"]=="8.6" and r["Process Name"]==exe.name,r["Kernel Name"]
                 yield dict(token=pos,layer=l,**{variant(v):widths(v)[arm]},kernel="combine" if j else "tile",
                            grid=r["Grid Size"],block=r["Block Size"],
@@ -109,14 +112,21 @@ def counters(v):
 
 
 def reference(v=94):
+    if v==132:
+        return {r["symbol"]:r["sha256"] for r in read(B/"v131-instructions.csv")
+                if "pairedValuesILi0E" in r["symbol"] or "combineILb0ELb0E" in r["symbol"]}
     return {r["symbol"]:r["sha256"] for r in read(B/("v121-instructions.csv" if v==130 else "v89-instructions.csv"))
             if "attendTileILi4ELb0ELi16ELi1E" in r["symbol"] or "combineILb0ELb0E" in r["symbol"]}
+
+
+def probe_name(v):
+    return {130:"pairedValues",132:"quadValues"}.get(v,"nearby")
 
 
 def compare(v):
     exe,binary = SERIES[v]
     assert digest(exe.read_bytes())==binary
-    marker = "pairedValuesILi" if v==130 else "nearbyILi"
+    marker = probe_name(v)+"ILi"
     names = sorted(n for n in functions(exe) if n in reference(v) or marker in n)
     for name,(count,sha) in sorted(instructions(exe,names).items()):
         yield dict(symbol=name,count=count,sha256=sha)
@@ -125,7 +135,8 @@ def compare(v):
 def estimate(v,stats):
     # Scale differences of paired sample medians by actual sweep counts.
     # This sizes the opportunity only. Clock and cache state differ in-process.
-    sweeps = read(B/("v121-sweeps.csv" if v==130 else "v89-sweeps.csv"))
+    control = {130:121,132:131}.get(v,89)
+    sweeps = read(B/f"v{control}-sweeps.csv")
     assert [int(r["chunks"]) for r in sweeps]==[312,288,151]
     for seed in (v,v+1):
         for width in widths(v)[1:]:
@@ -160,7 +171,9 @@ def check(v):
         for width in widths(v):
             for kernel in ("tile","combine"):
                 r = next(rows)
-                if v==130:
+                if v==132:
+                    grid = (9 if width else 17,4,256)
+                elif v==130:
                     grid = (17 if width else 33,4,256)
                 else:
                     grid = (33,4,256) if width==1 else (4*width,33,256//width)
@@ -176,7 +189,7 @@ def check(v):
               *(round(median(float(r[k]) for r in group),3) for k in ("registers","occupancy_pct")))
     prior = reference(v)
     assert len(prior)==2
-    marker = "pairedValues" if v==130 else "nearby"
+    marker = probe_name(v)
     pending = {f"{marker}ILi{w}E" for w in widths(v)[1:]}
     for r in read(B/f"v{v}-instructions.csv"):
         name = r["symbol"]
