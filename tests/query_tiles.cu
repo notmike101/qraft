@@ -46,8 +46,26 @@ template<int Group> void tile(Data d) {
             (d.tokens,d.q,d.cache,d.ids,d.partial,chunks);
 }
 
+#ifdef QRAFT_VALUE_LIMITS
+// Keep both dense implementations in the timed binary and test the
+// register constraint independently of the dense-only specialization.
+__global__ void __launch_bounds__(256,2)
+boundedValues(const Input *in, C q, Cache c, const int *ids, F partial) {
+    value_quads::quadBody<0>(in,q,c,ids,partial);
+}
+
+__global__ void denseValues(const Input *in, C q, Cache c, const int *ids, F partial) {
+    value_quads::quadBody<0,true>(in,q,c,ids,partial);
+}
+#endif
+
 void run(Data d,int arm) {
-#ifdef QRAFT_VALUE_QUADS
+#ifdef QRAFT_VALUE_LIMITS
+    if (!arm) value_pairs::launch<0>(d.tokens,d.q,d.cache,d.ids,d.partial,batch);
+    else if (arm==1) value_quads::launch<0>(d.tokens,d.q,d.cache,d.ids,d.partial,batch);
+    else if (arm==2) boundedValues<<<dim3(9,4,batch),256>>>(d.tokens,d.q,d.cache,d.ids,d.partial);
+    else denseValues<<<dim3(9,4,batch),256>>>(d.tokens,d.q,d.cache,d.ids,d.partial);
+#elif defined(QRAFT_VALUE_QUADS)
     if (!arm) value_pairs::launch<0>(d.tokens,d.q,d.cache,d.ids,d.partial,batch);
     else if (arm==1) value_quads::launch<1>(d.tokens,d.q,d.cache,d.ids,d.partial,batch);
     else if (arm==2) value_quads::launch<2>(d.tokens,d.q,d.cache,d.ids,d.partial,batch);

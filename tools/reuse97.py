@@ -16,6 +16,7 @@ from tiles94 import save
 SERIES = {
     97: ("span",Path("build/span97/span_q8.exe"),"a71fd89775ad5259ca6eee141a83e1d862487829ff66c13228506c54aafa6661"),
     98: ("score",Path("build/score98/score_strip.exe"),"4093c8d45746d6a0cd617073fb80ee04859502e2669f16ae822e140704f31a6c"),
+    136: ("short",Path("build/short136/short_list.exe"),"ace32f5714493426bb9849fb5042653d4a571ddbfcc00965e2e24cb0c968dc74"),
     100: ("expand",Path("build/expand100/expand_q8.exe"),"d5f3de73d488ae4f050e107edb9e324ea4a035629f9344adcdcad1e9b5c4e5f9"),
 }
 PROBE = Path("build/index97/index_panel.exe")
@@ -25,6 +26,7 @@ INDEX = ((2,2),(1,4),(2,4),(4,2))
 CASES = {97:[(t,l,n,m) for _,_,t,l,n,m in issue90.SAMPLES_ORDER],
          98:[(t,l,0,0) for t,l in index98.CASES]}
 CASES[100] = CASES[97]
+CASES[136] = CASES[98]
 
 
 def samples(v):
@@ -32,9 +34,9 @@ def samples(v):
     assert digest(exe.read_bytes())==sha
     log = Path(f"results/v{v}-memcheck.log").read_text()
     assert "ERROR SUMMARY: 0 errors" in log
-    refs = read(B/("v90-compute.csv" if v!=98 else "v98-samples.csv"))
+    refs = read(B/("v90-compute.csv" if v not in (98,136) else "v98-samples.csv"))
     for (t,l,n,m),r in zip(CASES[v],refs,strict=True):
-        if v!=98:
+        if v not in (98,136):
             path = issue90.SAMPLES/f"{t}-{l}-{n}-{m}.bin"
             assert digest(path.read_bytes())==r["sample_sha256"]
             assert f"{t},{l},{n},{m},{256*m}" in log
@@ -63,7 +65,7 @@ def summary(v,rows):
                 for j,arm in enumerate(order):
                     r = next(data)
                     assert [int(r[k]) for k in ("seed","token","layer","pass","slot","arm")]==[seed,t,l,p,j,arm]
-                    if v!=98:
+                    if v not in (98,136):
                         assert [int(r[k]) for k in ("inputs","outputs","exact")]==[n,m,256*m]
                     assert 0<float(r["us"])<1e6 and min(int(r[k]) for k in ("before_mhz","after_mhz"))>0
                     batch[arm] = float(r["us"])
@@ -88,7 +90,7 @@ def summary(v,rows):
 
 
 def estimate(v,stats):
-    sweeps = read(B/"v89-sweeps.csv")
+    sweeps = read(B/("v131-sweeps.csv" if v==136 else "v89-sweeps.csv"))
     products = {(int(r["start_token"]),int(r["inputs"]),int(r["outputs"])):int(r["calls"])
                 for r in read(B/"v89-products.csv")}
     for seed in (v,v+1):
@@ -98,7 +100,7 @@ def estimate(v,stats):
                 subset = [r for r in stats if (r["seed"],r["arm"],r["token"])==(seed,arm,t)]
                 assert len(subset)==3
                 def scale(r):
-                    if v==98:
+                    if v in (98,136):
                         return int(sweep["chunks"])*10/3
                     return products[start,r["inputs"],r["outputs"]]
                 def ms(k):
@@ -124,7 +126,8 @@ def counters(v):
     rows = raw(exe,sha,Path(f"profiles/v{v}-{tag}"),"profile")
     for t,l,n,m in CASES[v]:
         for arm in range(4):
-            for _ in range(2 if v==98 or (v==100 and arm) else 1):
+            calls = 2+int(bool(arm)) if v==136 else 2 if v==98 or (v==100 and arm) else 1
+            for _ in range(calls):
                 yield dict(token=t,layer=l,inputs=n,outputs=m,arm=arm,**next(rows))
     assert next(rows,None) is None
 
@@ -151,13 +154,17 @@ def check_counters(v):
             if v==100 and arm:
                 check(take(),f"expand_q8::unpack<{arm}>",(n*m//(8192 if arm==1 else 1024),1,1),256)
                 check(take(),f"expand_q8::project<{n}, {arm}>",(4,16,m//64))
-            elif v!=98:
+            elif v not in (98,136):
                 a,b,u,c = Q8[arm]
                 check(take(),f"zippedPrompt<{n}, 4, {a}, {b}, {u}, {c}, 0, 128, 0>",(16//a,256//b,m//64))
             else:
-                k,q = INDEX[arm]
+                k,q = INDEX[0 if v==136 else arm]
                 check(take(),f"indexPanel<16, {k}, {q}, 0, 1>",(16,256//q,1))
-                check(take(),"parallelSelect<512, BlockFilter>",(256,1,1),512)
+                if v==136 and arm:
+                    check(take(),f"short_list::compact<{arm}>",(256,1,1),512)
+                    check(take(),"parallelSelect<256, short_list::Status>",(256,1,1),256)
+                else:
+                    check(take(),"parallelSelect<512, BlockFilter>",(256,1,1),512)
     assert next(rows,None) is None
     if v==97:
         rows = iter(read(B/"v97-index.csv"))
@@ -170,6 +177,9 @@ def check_counters(v):
 
 
 def references(v):
+    if v==136:
+        return {r["symbol"]:r["sha256"] for r in read(B/"v131-instructions.csv")
+                if r["symbol"] in index98.reference()}
     if v==98:
         return index98.reference()
     return {r["symbol"]:r["control"] for r in read(B/"v90-instructions.csv") if "zippedPrompt" in r["symbol"]}
@@ -179,6 +189,8 @@ def compare(v):
     _,exe,sha = SERIES[v]
     prior = references(v)
     tags = ("zippedPromptILi2048E","zippedPromptILi4096E") if v==97 else ("indexPanelILi16E",)
+    if v==136:
+        tags = ("short_list",)
     if v==100:
         tags = ("expand_q8",)
     names = sorted(n for n in functions(exe) if n in prior or any(t in n for t in tags))
@@ -202,6 +214,9 @@ def check(v):
         prior.update({k:h for k,h in index98.reference().items() if index98.SCORER in k})
         pending = {f"zippedPromptILi{n}ELi4ELi{a}ELi{b}ELi{u}ELi{c}ELb0ELi128ELb0E"
                    for n in (2048,4096) for a,b,u,c in Q8[1:]}
+    elif v==136:
+        pending = {f"compactILi{i}E" for i in (1,2,3)}
+        pending.add("parallelSelectILi256EN10short_list6StatusE")
     elif v==100:
         pending = {f"projectILi{n}ELi{i}E" for n in (2048,4096) for i in (1,2,3)}
         pending.update(f"unpackILi{i}E" for i in (1,2,3))

@@ -16,6 +16,7 @@ from strip73 import identity
 SERIES = {
     94: (Path("build/query94/query_tiles.exe"),"43deccf2258ac43df41d5e5ee9311bec6c4bd62d0f2989234d77f1cd72187cd0"),
     95: (Path("build/tiles95/unsigned_tiles.exe"),"7f29d488c0179043689f8f4e394f02722bda655173eb478cc3e7c9bf046a72f6"),
+    134: (Path("build/limits134/value_limits.exe"),"cec06b4d9c708d083900bfdf4caa49f23ae77fad0bf21c0d706a523da48e4ad1"),
     132: (Path("build/quads132/value_quads.exe"),"366ea1521b68d8ab903c5df7baccf93e4697d9d4a4cea5eb86d119ae1e477cd4"),
     130: (Path("build/values130/value_pairs.exe"),"7b919c926e36abef4c4a24ee6613c553eee1f1042c631acb6de2f8d60e27709b"),
     96: (Path("build/wide96/wide_tiles.exe"),"a54bf98c8270d86df674b3791e9ea4a7bf6efbfef4d035d925d67a1533883a06"),
@@ -23,11 +24,11 @@ SERIES = {
 
 
 def variant(v):
-    return "arm" if v in (130,132) else "width"
+    return "arm" if v in (130,132,134) else "width"
 
 
 def widths(v):
-    if v in (130,132):
+    if v in (130,132,134):
         return (0,1,2,3)
     return (1,16,32,64) if v==96 else (1,2,4,8)
 
@@ -105,6 +106,8 @@ def counters(v):
                     name = f"pairedValues<{arm}>"
                 if v==132 and not j:
                     name = f"quadValues<{arm}>" if arm else "pairedValues<0>"
+                if v==134 and not j:
+                    name = ("pairedValues<0>","quadValues<0>","boundedValues","denseValues")[arm]
                 assert name in r["Kernel Name"] and r["CC"]=="8.6" and r["Process Name"]==exe.name,r["Kernel Name"]
                 yield dict(token=pos,layer=l,**{variant(v):widths(v)[arm]},kernel="combine" if j else "tile",
                            grid=r["Grid Size"],block=r["Block Size"],
@@ -112,6 +115,9 @@ def counters(v):
 
 
 def reference(v=94):
+    if v==134:
+        return {r["symbol"]:r["sha256"] for r in read(B/"v133-instructions.csv")
+                if any(tag in r["symbol"] for tag in ("quadValuesILi0E","pairedValuesILi0E","combineILb0ELb0E"))}
     if v==132:
         return {r["symbol"]:r["sha256"] for r in read(B/"v131-instructions.csv")
                 if "pairedValuesILi0E" in r["symbol"] or "combineILb0ELb0E" in r["symbol"]}
@@ -119,18 +125,20 @@ def reference(v=94):
             if "attendTileILi4ELb0ELi16ELi1E" in r["symbol"] or "combineILb0ELb0E" in r["symbol"]}
 
 
-def probe_name(v):
-    return {130:"pairedValues",132:"quadValues"}.get(v,"nearby")
+def specializations(v):
+    if v==134:
+        return ("boundedValues","denseValues")
+    marker = {130:"pairedValues",132:"quadValues"}.get(v,"nearby")
+    return tuple(f"{marker}ILi{w}E" for w in widths(v)[1:])
 
 
 def compare(v):
     exe,binary = SERIES[v]
     assert digest(exe.read_bytes())==binary
-    marker = probe_name(v)+"ILi"
-    # An integrated build also contains arm 0 of the new kernel. It is
-    # never launched by this probe. Keep only the measured specializations.
+    # Integrated builds may include other kernels with the same name.
+    # Require the exact measured specializations and control instructions.
     control = reference(v)
-    variants = tuple(f"{marker}{w}E" for w in widths(v)[1:])
+    variants = specializations(v)
     names = sorted(n for n in functions(exe) if n in control or any(tag in n for tag in variants))
     for name,(count,sha) in sorted(instructions(exe,names).items()):
         yield dict(symbol=name,count=count,sha256=sha)
@@ -139,7 +147,7 @@ def compare(v):
 def estimate(v,stats):
     # Scale differences of paired sample medians by actual sweep counts.
     # This sizes the opportunity only. Clock and cache state differ in-process.
-    control = {130:121,132:131}.get(v,89)
+    control = {130:121,132:131,134:131}.get(v,89)
     sweeps = read(B/f"v{control}-sweeps.csv")
     assert [int(r["chunks"]) for r in sweeps]==[312,288,151]
     for seed in (v,v+1):
@@ -175,7 +183,7 @@ def check(v):
         for width in widths(v):
             for kernel in ("tile","combine"):
                 r = next(rows)
-                if v==132:
+                if v in (132,134):
                     grid = (9 if width else 17,4,256)
                 elif v==130:
                     grid = (17 if width else 33,4,256)
@@ -191,15 +199,26 @@ def check(v):
         print(width,"DRAM MB, L2 read M, instructions M, registers, occupancy",
               *(round(sum(float(r[k]) for r in group)/9/1e6,3) for k in ("dram_read","l2_read","inst")),
               *(round(median(float(r[k]) for r in group),3) for k in ("registers","occupancy_pct")))
+    if v==134:
+        # Check the replay control directly against the retained build.
+        base = {r["symbol"]:r["sha256"] for r in read(B/"v131-instructions.csv")}
+        assert all(base[k]==h for k,h in reference(v).items() if "quadValues" not in k)
     prior = reference(v)
-    assert len(prior)==2
-    marker = probe_name(v)
-    pending = {f"{marker}ILi{w}E" for w in widths(v)[1:]}
+    assert len(prior)==(3 if v==134 else 2)
+    pending = set(specializations(v))
     for r in read(B/f"v{v}-instructions.csv"):
         name = r["symbol"]
         assert int(r["count"])>0 and len(r["sha256"])==64
         if name in prior:
             expected = prior.pop(name)
+            # The auxiliary unbounded arm changed when its body was
+            # inlined. It cannot stand in for production v133. The actual
+            # timing baseline (v131) must still match both original hashes.
+            if v==134 and "quadValues" in name:
+                assert expected=="dfe301182ec44e709c11dd1fb2b565e065f1c286e39a66e4c7d15ade1b0f8f2c"
+                assert int(r["count"])==8248
+                expected="dba60c1e63211ebf9249aaf3abe7b7fbb8e5cbe5ea490cdc7d1f1f43308b5fff"
+                print("v134 arm 1 differs from v133. Only the v131 pair is an exact baseline.")
             if v==94 and "attendTile" in name:
                 assert expected!=SIGNED_SHA
                 expected = SIGNED_SHA

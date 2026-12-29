@@ -2,8 +2,8 @@
 
 // Arm 0 is the full verifier path. Arms 1-3 replay sparse selections only.
 namespace value_quads {
-template<int Arm>
-__global__ void quadValues(const Input *in, C q, Cache c, const int *ids, F partial) {
+template<int Arm, bool DenseOnly = false>
+__device__ __forceinline__ void quadBody(const Input *in, C q, Cache c, const int *ids, F partial) {
     constexpr int chunks = 33;
     int t = blockIdx.z, h = blockIdx.y*4;
     if (blockIdx.x==8) {
@@ -16,7 +16,9 @@ __global__ void quadValues(const Input *in, C q, Cache c, const int *ids, F part
         if (in[t].pos<2051) {
 #pragma unroll 1
             for (unsigned k=0;k<4;++k) {
-                attentionGroup<4,false,16,1>(in,q,c,ids,partial,chunks,h,t,4*blockIdx.x+k);
+                // Once the device position is known to be dense, the
+                // full sparse shortcut inside attentionGroup is unreachable.
+                attentionGroup<4,false,16,DenseOnly ? 0 : 1>(in,q,c,ids,partial,chunks,h,t,4*blockIdx.x+k);
                 __syncthreads();
             }
             return;
@@ -111,6 +113,11 @@ __global__ void quadValues(const Input *in, C q, Cache c, const int *ids, F part
         dst[contiguous ? i : 2*i] = v[z][0];
         dst[contiguous ? i+64 : 2*i+1] = v[z][1];
     }
+}
+
+template<int Arm>
+__global__ void quadValues(const Input *in, C q, Cache c, const int *ids, F partial) {
+    quadBody<Arm>(in,q,c,ids,partial);
 }
 
 template<int Arm>

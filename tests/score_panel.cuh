@@ -1,5 +1,8 @@
 #pragma once
 #include "../src/index_panel.cuh"
+#ifdef QRAFT_SHORT_LIST
+#include "short_list.cuh"
+#endif
 #include <fstream>
 
 namespace {
@@ -10,7 +13,13 @@ struct Panel {
     float *query=nullptr, *scores=nullptr;
     Cache cache{};
     int *ids=nullptr;
+#ifdef QRAFT_SHORT_LIST
+    short_list::Status *status=nullptr;
+#endif
     ~Panel() {
+#ifdef QRAFT_SHORT_LIST
+        cudaFree(status);
+#endif
         cudaFree(in);
         cudaFree(query);
         cudaFree(cache.index);
@@ -22,6 +31,20 @@ struct Panel {
         indexPanel<16,K,T,0,1><<<dim3(16,batch/T),128>>>(in,query,cache,scores,stride,batch);
     }
     void launch(int arm) const {
+#ifdef QRAFT_SHORT_LIST
+        score<2,2>();
+        if (!arm) {
+            parallelSelect<512><<<batch,512>>>(in,scores,stride,ids);
+            return;
+        }
+        if (arm==1)
+            short_list::compact<1><<<batch,512>>>(in,scores,stride,ids,status);
+        else if (arm==2)
+            short_list::compact<2><<<batch,512>>>(in,scores,stride,ids,status);
+        else
+            short_list::compact<3><<<batch,512>>>(in,scores,stride,ids,status);
+        parallelSelect<256><<<batch,256>>>(in,scores,stride,ids,status);
+#else
         switch (arm) {
             case 0: score<2,2>(); break;
             case 1: score<1,4>(); break;
@@ -29,9 +52,14 @@ struct Panel {
             case 3: score<4,2>(); break;
         }
         parallelSelect<512><<<batch,512>>>(in,scores,stride,ids);
+#endif
     }
     void prepare() {
         const int size=batch*stride+guard;
+#ifdef QRAFT_SHORT_LIST
+        require(stride<=65536 && (token+batch)/4<=stride,"score row too long");
+        CHECK(cudaMalloc(&status,batch*sizeof(short_list::Status)));
+#endif
         CHECK(cudaMalloc(&in,batch*sizeof(Input)));
         CHECK(cudaMalloc(&query,count*sizeof(float)));
         CHECK(cudaMalloc(&cache.index,(token+batch)/4*128*sizeof(half)));
@@ -77,6 +105,20 @@ struct Panel {
             CHECK(cudaMemcpy(actual.data(),scores,size*sizeof(float),cudaMemcpyDeviceToHost));
             CHECK(cudaMemcpy(got.data(),ids,(count+guard)*sizeof(int),cudaMemcpyDeviceToHost));
             require(!memcmp(ref.data(),actual.data(),size*sizeof(float)),"score or fence mismatch");
+#ifdef QRAFT_SHORT_LIST
+            if (arm) {
+                vector<short_list::Status> counts(batch);
+                CHECK(cudaMemcpy(counts.data(),status,batch*sizeof(short_list::Status),cudaMemcpyDeviceToHost));
+                for (int j=0;j<batch;++j) {
+                    int n = (token+j+1)/4;
+                    if (n<=512) continue;
+                    if (layer<0)
+                        require(counts[j].count==n,"all equal fallback");
+                    else
+                        require(counts[j].count>=512 && counts[j].count<=1024,"unexpected filter size");
+                }
+            }
+#endif
             require(wanted==got,"selected block or fence mismatch");
         }
     }
