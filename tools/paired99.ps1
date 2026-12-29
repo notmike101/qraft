@@ -1,5 +1,5 @@
 # No launch without an explicit step. Preserve completed runs and partial evidence.
-param([ValidateRange(0,8)][int]$Step = 0, [ValidateSet(99,103,105)][int]$Version = 99)
+param([ValidateRange(0,8)][int]$Step = 0, [ValidateSet(99,103,105,108)][int]$Version = 99)
 $ErrorActionPreference = 'Stop'
 Push-Location "$PSScriptRoot\.."
 $oldClock = $env:QRAFT_CLOCK_LOG
@@ -9,6 +9,7 @@ try {
         99  { 'quad99', '--quad-index', 'QuadIndex' }
         103 { 'select103', '--prefill-select', 'PrefillSelect' }
         105 { 'taps105', '--prompt-taps', 'PromptTaps' }
+        108 { 'lane108', '--lane-delta', 'LaneDelta' }
     }
     $exe = "build/$folder/spec150.exe"
     $plan = python -c "import sys,json;sys.path.insert(0,'tools');from trials$Version import RUNS;print(json.dumps(RUNS))"
@@ -50,6 +51,10 @@ try {
     $opts += '--quad-gate'
     $opts += '--pack-norm'
     $common.PackNorm=$true
+    if ($Version -eq 108) {
+        $opts += '--prompt-taps'
+        $common.PromptTaps=$true
+    }
     if ((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory -lt 16*1MB) { throw 'Free RAM below 16 GiB' }
     if (Get-Process -Name nsys,ncu,compute-sanitizer,score_strip,span_q8,capture_index -ErrorAction SilentlyContinue) {
         throw 'Finish profiling first'

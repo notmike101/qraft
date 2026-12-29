@@ -128,7 +128,7 @@ int main(int argc, char **argv) try {
     int Prefix = 150000, Reserve = 512, suffix = 512;
     bool leanReserve = false, q6Blocks = false, packNorm = false, quadIndex = false, prefillSelect = false;
     bool retirePrefill = false, sixChunks = false, drainSweep = false, compactDown = false, quadGate = false;
-    bool promptTaps = false;
+    bool promptTaps = false, laneDelta = false;
     bool pairRoutes = false, routeWindow = false, fourChunks = false, groupDelta = false, eightHeads = false;
     bool residualQ8 = false, narrowQ8 = false, foldQ8 = false;
     bool tailSkip = false, wideQ4 = false, zipQ8 = false, zipDown = false, q8Pairs = false, fusedPanel = false;
@@ -363,6 +363,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--panel-down") {
             downPanels = true;
+            continue;
+        }
+        if (s == "--lane-delta") {
+            laneDelta = true;
             continue;
         }
         if (s == "--prompt-taps") {
@@ -880,6 +884,10 @@ int main(int argc, char **argv) try {
     e.groupDelta = groupDelta;
     require(!promptTaps || groupDelta, "parallel prompt taps require grouped delta");
     e.promptTaps = promptTaps;
+    require(!laneDelta || promptTaps, "packed delta requires parallel prompt taps");
+    e.laneDelta = laneDelta;
+    if (laneDelta)
+        fprintf(stderr, "lane_delta=1\n");
     if (promptTaps)
         fprintf(stderr, "prompt_taps=1\n");
     if (groupDelta)

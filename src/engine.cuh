@@ -12,6 +12,7 @@
 #include "compact_down.cuh"
 #include "quad_gate.cuh"
 #include "delta_group.cuh"
+#include "lane_delta.cuh"
 #include "decode.cuh"
 #include "route_panel.cuh"
 #include "panel_down.cuh"
@@ -416,7 +417,7 @@ struct Engine {
                               reinterpret_cast<const Byte *>(src) + offset, sizeof(Recurrent) - offset,
                               cudaMemcpyDeviceToDevice, s));
     }
-    bool groupDelta = false, promptTaps = false;
+    bool groupDelta = false, promptTaps = false, laneDelta = false;
     void updateDelta(int layer, C x, C ba, F out, int count, bool speculative) {
         auto first = state->state[layer];
         if (rotateState && journal) {
@@ -1424,7 +1425,9 @@ struct Engine {
             recordProjection(journal->beta[l], a.ba, b * 64);
         }
         F prepared = a.x;
-        if (promptTaps && !decoding && !journal && b == 256) {
+        const bool prompt = promptTaps && !decoding && !journal && b == 256;
+        const bool packedDelta = prompt && groupDelta && laneDelta;
+        if (prompt) {
             // Attention partials are idle in GDN. The following FFN can
             // reclaim the buffer only after updateDelta consumes this chunk.
             constexpr int history = 3 * 8192;
@@ -1435,9 +1438,15 @@ struct Engine {
             recordProjection(before, state->conv[l], history);
             // The projection stays immutable, including the output gate.
             // One thread owns each pair of beta/decay entries in place.
-            prepareJournal<<<dim3(64, b), 128, 0, s>>>(
-                raw, a.ba, before, state->conv[l], get(n + "ssm_conv1d.weight").fp(), get(n + "ssm_a").fp(),
-                get(n + "ssm_dt.bias").fp(), prepared, a.ba);
+            C kernel = get(n + "ssm_conv1d.weight").fp();
+            C decay = get(n + "ssm_a").fp();
+            C bias = get(n + "ssm_dt.bias").fp();
+            if (packedDelta)
+                lane_delta::producer<4, false, false><<<dim3(64, b), 128, 0, s>>>(
+                    raw, before, state->conv[l], kernel, decay, bias, prepared, a.ba);
+            else
+                prepareJournal<<<dim3(64, b), 128, 0, s>>>(
+                    raw, a.ba, before, state->conv[l], kernel, decay, bias, prepared, a.ba);
         } else if (direct) {
             prepareFromJournal(n, l, b);
         } else if (oneStep && decoding && b == 1) {
@@ -1447,7 +1456,10 @@ struct Engine {
             convolution<1><<<32, 256, 0, s>>>(a.x, a.x, state->conv[l], get(n + "ssm_conv1d.weight").gpu, b);
             prepare<<<dim3(32, b), 128, 0, s>>>(a.x, a.ba, get(n + "ssm_a").fp(), get(n + "ssm_dt.bias").fp());
         }
-        updateDelta(l, prepared, a.ba, a.z, b, b > 1);
+        if (packedDelta)
+            lane_delta::reader<4, false, 8><<<256, 128, 0, s>>>(prepared, a.ba, state->state[l], a.z, b);
+        else
+            updateDelta(l, prepared, a.ba, a.z, b, b > 1);
         auto &out = get(n + "ssm_out.weight");
         bool packed = packedOutput(out, b);
         F dst = packed ? reinterpret_cast<F>(prefill.verifyScratch) : a.z;

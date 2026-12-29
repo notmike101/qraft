@@ -2,6 +2,8 @@
 
 [Recorded rates](../README.md#benchmarks) · [Protocol and raw data](../benchmarks/README.md) · [Architecture](ARCHITECTURE.md) · [Paired warp test](PAIRED_WARPS.md)
 
+[Packing recurrent query and key components](LANE_DELTA.md) reduced the profiled 22,530-step interval by 1.044 s. The v108 trial averaged 119.939 s at 150K and 157.501 s on the 192,574-token review. Both fixed prefill pairs improved. The review saved 2.498 s in one order and lost 0.235 s in the other. All four pairs reduced process time, with as little as 0.066 s saved in the reverse review. All 40 replies matched. Fixed generation cleared 316 tok/s pooled and 300 on all 12 candidate replies. The review reached 193.553 tok/s and follow-ups 149.828. Keep v105 as the development control.
+
 [Parallel recurrent preparation](PARALLEL_TAPS.md) reused Qraft’s verifier kernel for complete prefill chunks. Across eight fresh starts, the candidate reduced both cold prefill and wall time in every pair. Mean prefill fell to 120.501 s fixed and 158.465 s on review. This is 22.7% and 24.4% below v57, respectively. The isolated v105 change saved 0.90% and 1.09% against matched controls. Fixed generation passed both speed gates. Review and follow-up generation still missed their targets. Keep v105 experimental.
 
 [v99 paired tests](INDEX_REUSE.md#v99-paired-requests) averaged 120.304 s for 150K and 159.330 s on the review. The same executable with the flag off averaged 120.900 s and 161.181 s. The fixed result improved in both orders. One review pair lost and the other included CPU file hashing. Keep the four-key scorer opt-in. All 40 replies matched. v57 remains qualified. [Expanding Q8 weights and shrinking routed grids](WEIGHT_AND_GRID.md) both regressed.

@@ -282,6 +282,7 @@ def main():
     p.add_argument("--quad-index", action="store_true")
     p.add_argument("--prefill-select", action="store_true")
     p.add_argument("--prompt-taps", action="store_true")
+    p.add_argument("--lane-delta", action="store_true")
     p.add_argument("--retire-prefill", action="store_true")
     p.add_argument("--q8-pairs", action="store_true")
     p.add_argument("--group-delta", action="store_true")
@@ -348,6 +349,8 @@ def main():
         p.error("--prefill-select needs --score-panel")
     if a.prompt_taps and not a.group_delta:
         p.error("--prompt-taps needs --group-delta")
+    if a.lane_delta and not a.prompt_taps:
+        p.error("--lane-delta needs --prompt-taps")
     if a.pack_norm and (not a.residual_q8 or a.fold_q8):
         p.error("--pack-norm needs --residual-q8 without --fold-q8")
     if a.q6_blocks and not a.quad_gate:
@@ -454,6 +457,8 @@ def main():
         opts.append("--prefill-select")
     if a.prompt_taps:
         opts.append("--prompt-taps")
+    if a.lane_delta:
+        opts.append("--lane-delta")
     if a.q8_pairs:
         opts.append("--q8-pairs")
     if a.min_free_vram_mib is not None:

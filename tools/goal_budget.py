@@ -1,4 +1,4 @@
-"""Compare v57, the v89 control and the v99, v103 and v105 paired trials with the goal, without running inference."""
+"""Compare v57, the v89 control and paired trials through v108 with the goal, without running inference."""
 import csv
 from pathlib import Path
 from statistics import mean
@@ -116,6 +116,8 @@ def main():
     development(fixed, agent, 103, "103-select103", "prefill_select", "1", "v103 concurrent selection")
     development(fixed, agent, 105, "89-keep105", "prompt_taps", "0", "v89 settings in v105")
     development(fixed, agent, 105, "105-taps105", "prompt_taps", "1", "v105 parallel recurrent preparation")
+    development(fixed, agent, 108, "105-keep108", "lane_delta", "0", "v105 settings in v108")
+    development(fixed, agent, 108, "108-lane108", "lane_delta", "1", "v108 packed inputs")
 
 
 if __name__ == "__main__":

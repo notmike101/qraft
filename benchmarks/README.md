@@ -147,6 +147,15 @@ The [v43 router and expert study](../docs/EXPERT_PANELS.md) includes [timings by
 The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v42-index.csv), [Nsight counters](v42-counters.txt), [saved-prefix results](v42-saved.txt), [verification widths](v42-widths.csv), [prefill segments](v42-prefill.csv), [round costs](v42-cost.txt) and [hardware samples](v42-host.txt). Use `python tools/check42.py` and `python tools/check42.py timing` to inspect both the isolated and integrated results without a GPU.
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
+## v108 packed recurrent inputs
+
+[Engine path](../docs/LANE_DELTA.md#v108-integration) · [Matched comparison](../docs/LANE_DELTA.md#paired-requests)
+
+1. Build `spec150` under `build/lane108` with the same toolchain, models and histories as the v105 reference. Use v105 settings including `--prompt-taps`. Only the experimental arm adds `--lane-delta` (PowerShell `-LaneDelta`), which requires `--prompt-taps`.
+2. On the original verified build run `python tools/isa108.py export` for GPU instruction hashes. Capture the separate four-turn Systems trace using `python tools/session108.py capture` on an idle GPU. Run `python tools/session108.py export` to check output, routes, sampling draws, sweep traffic, kernel counts and the recurrent interval. Preserve the private report locally.
+3. Use `.\tools\paired99.ps1 -Version 108` to list the eight matched starts. In a clean reproduction, run one step at a time using `-Step 1` through `-Step 8`. Keep every result including failures. The launcher verifies original dependency hashes before the first process, records live CUDA modules, and validates the preceding steps. Preserve occupied labels. Use new paths and identities for other builds.
+4. Run `python tools/trials108.py export` once the full series is available. The three offline checks use `isa108.py`, `session108.py`, and `trials108.py` without `export`. Use `python tools/request_pairs.py 108` for both orders and all timing gaps. Run `python tools/sweep108.py` to separate the Systems family totals and the unprofiled time saved by sweep.
+
 
 ## v106 and v107 recurrent inputs
 

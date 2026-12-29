@@ -45,7 +45,7 @@ def classify(symbol,x,y,z):
     return session99.classify(symbol,x,y,z)
 
 
-def spans(v,db,a,b,token):
+def spans(v,db,a,b,token,classifier=classify):
     # Include the history snapshot before the fused kernel. Match the full
     # sequence without summing overlapping nodes or charging unrelated gaps.
     kinds = ("conv1","prepare","recurrence","gated") if v==89 else ("snapshot","prompt_taps","recurrence","gated")
@@ -61,7 +61,7 @@ def spans(v,db,a,b,token):
         sig = key,x,y,z
         if sig not in names:
             symbol, = db.execute("SELECT value FROM StringIds WHERE id=?",(key,)).fetchone()
-            names[sig] = classify(symbol,x,y,z)
+            names[sig] = classifier(symbol,x,y,z)
         if names[sig] in kinds:
             events.append((l,r,names[sig]))
     sequence = sorted(events)
@@ -73,13 +73,13 @@ def spans(v,db,a,b,token):
                    **{f"stage{k}_ns":r-l for k,(l,r,t) in enumerate(group)})
 
 
-def joined():
-    for v,base in VERSIONS.items():
+def joined(versions=VERSIONS,classifier=classify):
+    for v,base in versions.items():
         with closing(sqlite3.connect(base.with_suffix(".sqlite").resolve().as_uri()+"?mode=ro",uri=True)) as db:
             windows = db.execute("SELECT start,end FROM NVTX_EVENTS WHERE text='prefill layer sweep' ORDER BY start")
             for (a,b),r in zip(windows,read(B/f"v{v}-sweeps.csv"),strict=True):
                 assert b-a==int(r["span_ns"])
-                yield from spans(v,db,a,b,int(r["start_token"]))
+                yield from spans(v,db,a,b,int(r["start_token"]),classifier)
 
 
 def export():
@@ -95,21 +95,25 @@ def export():
 
 def check():
     check_trace(105,89,BINARY,fused=True,schedule=plan,batch=1536,compact_down=True,quad_gate=True)
-    timeline71.check(VERSIONS,105)
-    data = read(B/"v105-timeline.csv")
-    intervals = iter(read(B/"v105-joined.csv"))
-    expected = read(B/"v89-sweeps.csv")
-    for v in VERSIONS:
+    check_intervals(VERSIONS,105,89)
+
+
+def check_intervals(versions,version,previous):
+    timeline71.check(versions,version)
+    data = read(B/f"v{version}-timeline.csv")
+    intervals = iter(read(B/f"v{version}-joined.csv"))
+    expected = read(B/f"v{previous}-sweeps.csv")
+    for v in versions:
         totals = Counter()
         kinds = ("conv1","prepare","recurrence","gated") if v==89 else ("snapshot","prompt_taps","recurrence","gated")
         for span,prior in zip(read(B/f"v{v}-sweeps.csv"),expected,strict=True):
             assert all(span[k]==prior[k] for k in ("chunks","start_token","h2d_bytes","h2d_copies"))
             count = 30*int(span["chunks"])
-            added = count if v==105 else 0
+            added = count if v!=89 and previous==89 else 0
             assert int(span["d2d_bytes"])-int(prior["d2d_bytes"])==HISTORY*added
             assert int(span["d2d_copies"])-int(prior["d2d_copies"])==added
             rows = {r["family"]:r for r in data if int(r["version"])==v and r["start_token"]==span["start_token"]}
-            assert ("prompt_taps" in rows)==(v==105) and ("conv1" in rows)==(v==89)
+            assert ("prompt_taps" in rows)==(v!=89) and ("conv1" in rows)==(v==89)
             sums = Counter()
             for j in range(count):
                 r = next(intervals)

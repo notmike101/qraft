@@ -2,7 +2,7 @@
 
 ## Restart objective
 
-Continue optimizing Qraft’s standalone C++17/CUDA engine on the RTX 3090 with Qwen4-35B-A3B `UD-Q4_K_XL`. **Start from the latest decision in [Resume here](#resume-here) and the [roadmap](OPTIMIZATION_ROADMAP.md#next-projection-experiment).** Run `python tools/goal_budget.py` to refresh the gaps from saved requests. Use the last paired configuration as the engineering control. Keep v57 (`ba2c2ac`) as the qualified reference and v4-slim as the fallback. Repeat baseline runs for matched qualification or after a material environment change. Retain prior profiling and rejected experiments.
+Continue optimizing Qraft’s standalone C++17/CUDA engine on the RTX 3090 with Qwen4-35B-A3B `UD-Q4_K_XL`. **Start from the latest decision in [Resume here](#resume-here) and the [roadmap](OPTIMIZATION_ROADMAP.md#next-projection-experiment).** Run `python tools/goal_budget.py` to refresh the gaps from saved requests. Use the development control named below. Keep mixed results experimental. Keep v57 (`ba2c2ac`) as the qualified reference and v4-slim as the fallback. Repeat baseline runs for matched qualification or after a material environment change. Retain prior profiling and rejected experiments.
 
 First reduce mean cold prefill to **≤100 s at 150,000 tokens** and **≤135 s at 192,574**. Stretch to 78 and 105 s. Use empty state and account for all work through first token and process exit. In the **same configuration**, reach **≥300 tok/s** on the frozen four-turn review, **≥200 tok/s** on follow-ups including waits and **≥316 tok/s** pooled on fixed with **all 12 replies ≥300 tok/s**. Push review throughput toward 316.32. Keep the 250K transfer tasks and unseen coding workloads separate from tuning. Improve speed and wall time on at least two transfer tasks and report every outcome.
 
@@ -12,12 +12,12 @@ Use Nsight Systems to locate exposed work and Nsight Compute to test mechanisms.
 
 Advance this section after each decision. Earlier checkpoints record what was known at the time.
 
-**Next action on restart.** The [v104 replay and v105 paired requests](PARALLEL_TAPS.md) are complete. Check `python tools/goal_budget.py`, `python tools/request_pairs.py 105`, `python tools/session105.py` and `python tools/taps104.py`. Keep existing result files and use new labels.
+**Next action on restart.** The [v106–108 packed reader and paired trials](LANE_DELTA.md) are complete. Run `python tools/goal_budget.py`, `python tools/request_pairs.py 108`, `python tools/sweep108.py` and `python tools/fold_routes.py`. Preserve the old captures and labels. The v57 reproduction and profiling are already recorded. Use the next unused version and fresh labels.
 
-1. Use **v105** as the development control. Take the exact v89 settings plus `--prompt-taps`. Preserve `--group-delta`, `--compact-down`, `--lean-reserve`, `--quad-gate`, `--pack-norm`, the input hashes, all guards and every required computation. Keep `--quad-index`, `--prefill-select`, folding and Q6 bounds off. Retain v57 as qualified and v4-slim as fallback.
-2. Recover **20.50 s at 150K and 23.46 s on the review**. [v105 Systems](../benchmarks/v105-timeline.csv) measured 71.25 s of exclusive grouped Q8 time, 42.66 s of exclusive routed stages, 6.11 s in the grouped recurrence and only 1.007 s of H2D time outside kernel execution.
-3. Start with the [producer and recurrent reader layout](OPTIMIZATION_ROADMAP.md#next-projection-experiment). Compare the complete step against v105 arm 5, including the history snapshot and any repacking. Test the raw inputs, normalized rows in logical order, gate, final state and repeated histories bitwise. Continue prioritizing larger reductions in Q8 and routed arithmetic. Repeat matched starts in both orders before adopting a change.
-4. Review streaming reached 193.48 tok/s and follow-ups 149.67. At 2,429 rounds per review reduce 9.599 ms per round to 6.190 ms or commit more correct tokens at similar cost. [Widths one and two](../benchmarks/v105-verification.csv) took 13.071 s in the profiled review including concurrency. Check repeated weight reads, narrow joint projections, misses and speculation cost. Keep every target draw and rollback intact.
+1. Keep **v105** as the development control. Use v89 settings plus `--prompt-taps`, including grouped delta, compact down, lean reserve, quad gate and packed norm. Keep `--lane-delta`, `--quad-index`, `--prefill-select`, folding and Q6 bounds off. Retain v57 as qualified and v4-slim as fallback. The v108 experiment improved fixed prefill in both orders. The reverse review pair lost 0.235 s of prefill. Preserve that evidence.
+2. Recover **20.50 s at 150K and 23.46 s on the review** from v105. The latest [paired profile analysis](LANE_DELTA.md#nsight-systems-audit) attributes 71.25 s to Q8 and 42.67 s to routed work in the control sweeps. Only 1.007 s of host transfers ran outside kernels. Stay focused on reducing arithmetic and instructions.
+3. Test the [16-route down projection](OPTIMIZATION_ROADMAP.md#next-projection-experiment) on Q5_K and Q6_K. Start from the checked lane mapping. Verify complete strips, all ranks, scratch and tails, then measure in opposite orders. Preserve every selected expert, original precision and the 640 MiB guard. Require a repeatable reduction in whole-request times before changing the control.
+4. Review streaming reached 193.48 tok/s and follow-ups 149.67 on v105. Reduce 9.599 ms per round to 6.190 ms at 2,429 rounds or commit more correct tokens at similar cost. [Widths one and two](../benchmarks/v108-targets.csv) used 13.050 s of GPU busy time in the v108 review. Check repeated weight reads, narrow joint projections, misses and speculation cost. Keep all target draws and rollback semantics.
 5. Require all gates below in a single build. Freeze it before independent validation, including previously unseen code investigation, multi-file edits, debugging, tool use and long reasoning. Report task correctness separately from replay parity. Keep experiments opt-in and defer serving until the performance work warrants it.
 
 ## What counts as a win
@@ -32,6 +32,19 @@ Advance this section after each decision. Earlier checkpoints record what was kn
 | Slowest fixed reply | 300.95 tok/s | ≥300 tok/s on all 12 | Increase the minimum margin |
 
 ### Current development gaps
+
+The [v108 paired trials](LANE_DELTA.md#paired-requests) improved fixed prefill and wall time in both orders. The second review pair lost 0.235 s of cold prefill. Keep v105 as the experimental control. The latest trial means describe the same binary with one switch toggled.
+
+| Metric | v105 settings in v108 | Packed reader | Remaining candidate gap |
+| --- | ---: | ---: | ---: |
+| 150K prefill | 120.322 s | 119.939 s | 19.939 s |
+| Review prefill | 158.633 s | 157.501 s | 22.501 s |
+| Review streaming | 193.443 tok/s | 193.553 tok/s | 8.270 s of streaming |
+| Follow-ups | 149.656 tok/s | 149.828 tok/s | 4.988 s including waits |
+| Fixed pooled | 317.440 tok/s | 317.627 tok/s | Passed |
+| Fixed minimum | 301.517 tok/s | 300.764 tok/s | Passed |
+
+### Retained development control
 
 [Parallel preparation](PARALLEL_TAPS.md#paired-requests) improved fresh input evaluation, first-token time and total wall time in all four pairs. The candidate becomes the experimental control. No generation gain is established.
 
