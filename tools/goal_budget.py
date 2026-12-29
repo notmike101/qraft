@@ -1,4 +1,4 @@
-"""Compare v57, the v89 control and paired trials through v114 with the goal, without running inference."""
+"""Compare v57, the v89 control and paired trials through v117 with the goal, without running inference."""
 import csv
 from pathlib import Path
 from statistics import mean
@@ -122,6 +122,8 @@ def main():
     development(fixed, agent, 112, "112-fold112", "fold_q6", "1", "v112 folded Q6_K")
     development(fixed, agent, 114, "105-keep114", "fold_mixer", "0", "v105 settings in v114")
     development(fixed, agent, 114, "114-mix114", "fold_mixer", "1", "v114 folded residual mixer")
+    development(fixed, agent, 117, "114-keep117", "inject_mixer", "0", "v114 settings in v117")
+    development(fixed, agent, 117, "117-inject117", "inject_mixer", "1", "v117 injected mixer")
 
 
 if __name__ == "__main__":

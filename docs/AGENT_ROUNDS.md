@@ -42,12 +42,12 @@ The two profiled reviews each contain 944 width-one and 889 width-two rounds. Th
 
 | Version | Target ranges | GPU busy | Inputs | Expert gates | Expert down | Vocabulary | copyPlanes | Concurrent kernels | Other kernels |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| v105 | 15.214 | 13.071 | 1.892 | 1.767 | 1.347 | 0.868 | 0.531 | 0.738 | 5.928 |
-| v112 | 15.106 | 13.073 | 1.885 | 1.769 | 1.350 | 0.868 | 0.532 | 0.736 | 5.932 |
+| v105 | 15.214 | 13.071 | 1.892 | 1.767 | 1.249 | 0.868 | 0.531 | 0.738 | 6.025 |
+| v112 | 15.106 | 13.073 | 1.885 | 1.769 | 1.253 | 0.868 | 0.532 | 0.736 | 6.030 |
 
-Columns after GPU busy partition that time. Each named group counts intervals when only one kernel was running. Overlapping kernel intervals count once under concurrency. Inputs combine `narrowInput`, `subwarpInput` and `jointPanel`. Gates combine `singleGate`, `tiledGate` and `coldGate`. Down includes `teamDown` and `panelDown`. Vocabulary covers `signedHead` and `tileHead`. Background transfers may overlap any group. In particular, `copyPlanes` excludes transfers through other kernels. Treat the larger host-side target ranges as instrumented timings.
+Columns after GPU busy partition that time. Each named group counts intervals when only one kernel was running. Overlapping kernel intervals count once under concurrency. Inputs combine `narrowInput`, `subwarpInput` and `jointPanel`. Gates combine `singleGate`, `tiledGate` and `coldGate`. Down includes `jointDown` at width one and `panelDown` plus `weighted` at width two. The v117 audit corrected an earlier grouping that included the residual mixer's `teamDown` at width one. The source intervals and GPU totals are unchanged. Vocabulary covers `signedHead` and `tileHead`. Background transfers may overlap any group. In particular, `copyPlanes` excludes transfers through other kernels. Treat the larger host-side target ranges as instrumented timings.
 
-Even halving all four named matrix groups would account for only 2.94 s at these call counts. That leaves a substantial gap to the roughly 8.28 s needed on the unprofiled review. To get further, test reductions in verification **rounds** alongside kernel changes. Record the incremental draft and target times, proposal position, correction and rollback costs. Reject predictions that require seeing the future answer. Keep the first-token waits for known tool results separate.
+Even halving all four named matrix groups would account for only 2.89 s at these call counts. That leaves a substantial gap to the roughly 8.28 s needed on the unprofiled review. To get further, test reductions in verification **rounds** alongside kernel changes. Record the incremental draft and target times, proposal position, correction and rollback costs. Reject predictions that require seeing the future answer. Keep the first-token waits for known tool results separate.
 
 ## Decision
 
@@ -73,3 +73,24 @@ The review proposal audit matched the v114 sampler audit byte for byte. The cont
 The first two policies each reused two fixed batches and accepted all seven proposals, saving an estimated 3.7–3.9 ms across six replies at the nominal credit. Restricting reuse to width two made no change there. An initial checker assumed zero fixed reuse because the live control skipped no drafts. Reuse above width one has a different condition. Replacing that assumption with per-width and prefix checks left both exported tables byte-identical.
 
 **Reject these proposals for live integration.** Reusing the tail reduced draft work while adding 39–47 target rounds on the review. Even the largest credit left all four review estimates worse for every policy. Preserve the existing sampler, verification and rollback behavior. Reducing the cost of narrow target work remains more promising.
+
+## v117 narrow verification costs
+
+[Reproduce offline](../tools/width117.py) using the [v105](../benchmarks/v105-verification.csv), [v112](../benchmarks/v112-verification.csv), [v114](../benchmarks/v114-verification.csv) and [v117](../benchmarks/v117-verification.csv) review captures. All four ran the same generation schedule, with 944 scalar and 889 two-position rounds each. They differ in prefill. The analysis checks call counts and reconciles every exclusive kernel interval plus concurrent activity against the target timeline.
+
+The table compares **observed** widths. The draft, context position, route union and fill demand can differ between buckets. These contrasts cannot predict the result of forcing an extra proposal on any particular scalar round. Each number is the median of four per-capture averages or paired differences. Times are microseconds per round.
+
+| Exclusive work | One row | Two rows | Difference | Range of differences |
+| --- | ---: | ---: | ---: | ---: |
+| Expert gate and up | 751.6 | 1,190.3 | +438.5 | 438.3 to 439.2 |
+| Expert down and weighted sum | 571.5 | 802.8 | +231.6 | 230.8 to 232.9 |
+| Residual mixer and normalization | 1,149.1 | 1,390.2 | +241.9 | 237.2 to 243.5 |
+| Input projections | 968.6 | 1,097.5 | +128.3 | 125.8 to 132.0 |
+| Expert plane copies | 264.5 | 317.1 | +53.0 | 52.5 to 53.4 |
+| Vocabulary | 468.9 | 478.9 | +9.9 | 7.3 to 11.5 |
+| Concurrent kernels counted once | 312.3 | 497.7 | +185.7 | 184.7 to 187.0 |
+| **Total GPU busy, all groups** | **6,351.7** | **7,963.6** | **+1,612.8** | **1,609.6 to 1,615.1** |
+
+The two expert groups account for about 42% of the difference. Summed gate time increases by about 870 µs, double its exclusive increase. Keep the concurrent cold path in measurements. The two-row path pays for a separate weighted sum, while scalar `jointDown` includes it. A future matched probe should replay the same inputs, gains, actual resident and missing expert lists and route intersections. Test whether the two-row path can consume down results directly without sacrificing panel reuse. Require bitwise equality for all eight experts, shared contribution, reduction tree and final bytes. Price the cold branch and full graph, then measure unprofiled committed-token speed. The arithmetic difference alone offers much less than the 8 s needed on review.
+
+[Basalt PR 187](https://github.com/jesdga95/basalt/pull/187) describes a proposal from xyehya to prefetch the next layer's FFN weights into L2 while waiting for CPU workers. The PR reports mixed decode results on a different GPU and model format. Qraft's [v117 verification spans](../benchmarks/v117-targets.csv) contain 20.194 s of busy kernels in 20.339 s. Only 0.145 s inside those spans lacks a running kernel, and some gaps may include transfers. This limits the scope for using idle time alone. It does not bound prefetch concurrent with computation. Defer speculative cache traffic until a trace demonstrates spare bandwidth at a suitable producer and a later consumer with exposed load stalls. No external code was imported.

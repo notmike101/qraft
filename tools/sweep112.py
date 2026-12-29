@@ -32,7 +32,7 @@ def narrow():
     groups = {
         "inputs": ("jointPanel","narrowInput","subwarpInput"),
         "gates": ("tiledGate","singleGate","coldGate"),
-        "downs": ("teamDown","panelDown"),
+        "downs": ("jointDown","panelDown","weighted"),
         "heads": ("tileHead","signedHead"),
         "copyPlanes": ("copyPlanes",),
         "overlap": ("overlap",),

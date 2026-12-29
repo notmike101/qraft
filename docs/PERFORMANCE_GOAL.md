@@ -12,12 +12,12 @@ Use Nsight Systems to locate exposed work and Nsight Compute to test mechanisms.
 
 Advance this section after each decision. Earlier checkpoints record what was known at the time.
 
-**Next action on restart.** The [v114 paired trials](FOLDED_MIXER.md#v114-paired-requests) and [v115 draft reuse study](AGENT_ROUNDS.md#v115-reusing-unused-draft-positions) are complete. Run `python tools/goal_budget.py`, `python tools/request_pairs.py 114`, `python tools/sweep114.py` and `python tools/reuse115.py` offline. Use fresh labels. Start with the [projection and residual work](OPTIMIZATION_ROADMAP.md#next-projection-experiment). Do not rerun v109–115 without a changed mechanism.
+**Next action on restart.** [v117 paired trials](INJECTED_MIXER.md#v117-paired-requests) and [v118 route counts](OPTIMIZATION_ROADMAP.md#v118-three-tile-gate-screen) are complete. Run `python tools/goal_budget.py`, `python tools/request_pairs.py 117`, `python tools/sweep117.py`, `python tools/width117.py` and `python tools/tail118.py` offline. Start with the [three-tile gate probe](OPTIMIZATION_ROADMAP.md#next-projection-experiment), using fresh labels. Do not repeat v109–117 without a new mechanism.
 
-1. Keep **v105** as the control that passed both fixed speed gates. Use v89 settings plus `--prompt-taps`, including grouped delta, compact down, lean reserve, quad gate and packed norm. **v114 adds only `--fold-mixer`**. Carry this prefill gain into the next isolated comparison and recheck the combined candidate against v105. Leave `--fold-q6`, `--q6-blocks`, `--lane-delta`, `--quad-index`, `--prefill-select` and general Q8 folding off. Keep v57 qualified and v4-slim as fallback.
-2. Recover **19.39 s fixed and 22.24 s on review** from v114. [Disjoint intervals](FOLDED_MIXER.md#nsight-systems-on-the-full-review) show 54.86 s of Q8 outside the mixer, 42.99 s of routed work, 19.38 s of attention including selection and 18.05 s in the mixer. H2D outside kernels occupied 1.008 s. Keep full latency as the deciding measurement.
-3. Test combining the first residual injection in each layer with packed FFN normalization while retaining the updated residual and the four injection values. Price the eligible half of the launches before committing to integration. For the larger 49.56 s of Q8 projections, require a new way to reduce repeated operations without altering rounded products. Keep parity, profiler and opposite-order checks.
-4. v114 averaged 193.33 tok/s on review and 149.45 on follow-ups. Reduce 9.606 ms per round to 6.190 at 2,429 rounds or commit more correct tokens at similar cost. Widths one and two used 13.079 s of GPU time. The three aligned draft reuse policies added verification rounds. Keep the existing scheduler. Measure narrow target and fixed reply costs before making further scheduling changes. Seed 17 missed the per-reply gate once, so retain every run.
+1. Keep **v105** as the development comparison that passed both fixed gates. It uses v89 settings plus `--prompt-taps`, with grouped delta, compact down, lean reserve, quad gate and packed norm. The prefill candidate **v117** adds `--fold-mixer --inject-mixer`. Compare new work to that candidate in the same binary, then recheck combinations against v105. Leave general Q8 folding, `--fold-q6`, `--q6-blocks`, `--lane-delta`, `--quad-index` and `--prefill-select` off. Keep v57 qualified and v4-slim available.
+2. Recover **19.48 s fixed and 21.38 s on review**. [Exclusive timing](INJECTED_MIXER.md#v117-integration-and-trace) puts 42.73 s in routed work, 19.28 s in attention and selection, 9.41 s in the post-attention FFN mixer and 62.85 s in Q8 outside that mixer, including the earlier attention mixer. H2D outside kernels took 1.007 s.
+3. Test a single width-24 gate for three regular tiles of one expert, retaining original pair and single indices for down. The [offline screen](OPTIMIZATION_ROADMAP.md#v118-three-tile-gate-screen) suggests about 0.49 s before scheduling costs. Require exact scatter and a repeatable win on full strips before integration. The three largest Q8 products still cost 49.21 summed seconds. Use [the issue study](PROJECTION_ISSUE.md) before considering any new microarchitecture.
+4. v117 review averaged 193.65 tok/s and follow-ups 149.84. Reduce 9.590 ms per round to 6.190 at 2,429 rounds or commit more correct tokens at similar cost. [Widths one and two](AGENT_ROUNDS.md#v117-narrow-verification-costs) occupied 13.089 GPU seconds. Replay actual expert intersections before changing the two-row path. Keep the scheduler after the [failed draft reuse study](AGENT_ROUNDS.md#v115-reusing-unused-draft-positions). Both fixed arms missed the individual gate on seed 17 once.
 
 5. Require all gates below in a single build. Freeze it before independent validation, including previously unseen code investigation, multi-file edits, debugging, tool use and long reasoning. Report task correctness separately from replay parity. Keep experiments opt-in and defer serving until the performance work warrants it.
 
@@ -34,16 +34,16 @@ Advance this section after each decision. Earlier checkpoints record what was kn
 
 ### Current development gaps
 
-The [v114 folded mixer](FOLDED_MIXER.md#v114-paired-requests) improved fresh prefill, cold TTFT and process time in all four pairs. All 40 replies matched. No generation improvement is established. The earlier [v112 Q6_K](ROUTE_FOLD.md#v112-paired-requests) and [v108 reader](LANE_DELTA.md#paired-requests) trials failed to repeat on the review.
+The [v117 combined update](INJECTED_MIXER.md#v117-paired-requests) improved prefill, cold TTFT and process time in both orders of both workloads. Review prefill savings ranged from 0.194 to 2.752 s. The largest gain coincided with higher SM clocks. All 40 replies matched. The [previous v114 comparison](FOLDED_MIXER.md#v114-paired-requests) tested folded products alone. Neither change establishes faster generation.
 
-| Metric | v105 settings in v114 | Folded mixer | Remaining candidate gap |
+| Metric | v114 settings in v117 | Injected mixer | Remaining candidate gap |
 | --- | ---: | ---: | ---: |
-| 150K prefill | 120.915 s | 119.387 s | 19.387 s |
-| Review prefill | 159.489 s | 157.244 s | 22.244 s |
-| Review streaming | 193.171 tok/s | 193.335 tok/s | 8.296 s of streaming |
-| Follow-ups | 149.405 tok/s | 149.453 tok/s | 5.038 s including waits |
-| Fixed pooled | 317.244 tok/s | 317.199 tok/s | Passed |
-| Fixed minimum | 301.113 tok/s | 299.655 tok/s | 1 of 12 below 300 |
+| 150K prefill | 119.848 s | 119.479 s | 19.479 s |
+| Review prefill | 157.857 s | 156.384 s | 21.384 s |
+| Review streaming | 193.295 tok/s | 193.655 tok/s | 8.257 s of streaming |
+| Follow-ups | 149.525 tok/s | 149.838 tok/s | 4.986 s including waits |
+| Fixed pooled | 315.541 tok/s | 316.472 tok/s | Passed |
+| Fixed minimum | 292.081 tok/s | 299.448 tok/s | 1 of 12 below 300 |
 
 ### Retained development control
 
