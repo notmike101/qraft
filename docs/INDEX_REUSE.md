@@ -1,6 +1,6 @@
 # Four-key scoring for fresh prefill
 
-**Decision.** Test `--quad-index` in the [paired request sequence](../benchmarks/README.md#v97-through-v99-projection-and-index-reuse). Keep v57 qualified and v89 as the experimental control. The new scorer cut median time for scoring plus selection by **8.98%** in replay. Scaling the measured differences to v89 sweep counts suggests about **0.55 s** on the review. The measured review gap is **25.16 s**. No new request timing or generation rate follows from this result.
+**Decision.** Keep `--quad-index` opt-in. The [eight matched starts](#v99-paired-requests) saved 0.596 s on average at 150K. Review prefill improved in one order and regressed in the other. Scoring plus selection saved 0.486 summed seconds in the separate Nsight trace. Keep v57 qualified and v89 settings as the experimental control.
 
 ## Two ways to reuse data
 
@@ -44,4 +44,45 @@ The [estimate](../benchmarks/v98-estimate.csv) scales the mean of the three laye
 
 Only the optional 256-position prefill branch changes. It keeps two queries and processes four keys per lane group. It uses the existing [indexPanel](../src/index_panel.cuh) implementation, original scratch buffers, exact selector and existing stream. Narrow decoding, tails and controls keep their original dispatch. Disable the flag to return to v89 settings. Check the [instruction comparison](../benchmarks/v99-instructions.csv) before running.
 
-Compare both complete openings in both orders with the same executable. Require exact routes, draws, selected IDs, output IDs, answers, stops, recurrent rollback and the resource guards. Report prefill, first token, full process time, all fixed replies, review and follow-ups. Use a separate Systems capture to confirm dispatch counts and measure exposed scorer savings. If the wall-clock change is indistinguishable from drift, keep the flag experimental. Do not spend the remaining budget on a sequence of subsecond scorer changes while the large products dominate.
+## v99 paired requests
+
+[Unprofiled replies](../benchmarks/v99-trials.csv) · [Process order](../benchmarks/v99-attempts.csv) · [Run settings](../benchmarks/v99-settings.csv) · [Clock and power windows](../benchmarks/v99-power.csv) · [Host and device samples](../benchmarks/v99-hardware.csv)
+
+Both sides used the same executable. The candidate enabled only `--quad-index`. Each row represents two independent starts. Fresh prefill and cold TTFT cover the empty opening, with load and tokenization reported separately. Warm TTFT is the mean across five fixed prefix hits or three agent follow-ups per start. Full time includes process startup, every reply and shutdown. Streaming pools the intervals between first and last visible tokens within each reply.
+
+| Workload | Load s | Tokenize ms | Fresh prefill s | Cold TTFT s | Warm TTFT ms | Full s | Stream tok/s | Worst reply tok/s | Follow-ups incl. waits |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fixed, control | 8.880 | 25.51 | 120.900 | 122.207 | 10.53 | 141.824 | 318.627 | 302.400 | |
+| Fixed, four keys | 8.909 | 24.76 | 120.304 | 121.615 | 10.51 | 141.205 | 318.725 | 300.461 | |
+| Review, control | 7.426 | 110.22 | 161.181 | 162.600 | 1,667.53 | 203.117 | 193.512 | 182.550 | 149.641 |
+| Review, four keys | 7.640 | 97.66 | 159.330 | 160.786 | 1,663.18 | 201.497 | 193.282 | 182.360 | 149.605 |
+
+All 40 replies matched the reference inputs, IDs, rendered answers, stopping points and recorded task outcomes. All 12 fixed replies per arm cleared 300 tok/s. Both arms reached 318.6 tok/s or better pooled on fixed. The scorer does not change decode. No decoding improvement can be attributed to it.
+
+| Order | Control / test prefill s | Saved prefill s | Saved TTFT s | Saved full s |
+| --- | ---: | ---: | ---: | ---: |
+| Review, candidate first | 162.907 / 158.995 | 3.912 | 3.837 | 3.688 |
+| Fixed, control first | 121.234 / 120.506 | 0.728 | 0.724 | 0.802 |
+| Fixed, candidate first | 120.566 / 120.102 | 0.464 | 0.460 | 0.436 |
+| Review, control first | 159.456 / 159.665 | −0.209 | −0.210 | −0.447 |
+
+The first candidate review overlapped a CPU hash check of the original model and dependency files during prefill. This was the first run with the new launcher. Its CUDA module list was collected directly from the live PID. The launcher now hashes before inference and captures the five loaded CUDA libraries on each run. Both artifacts passed validation. Preserve that first pair as a timing caveat. The two review controls differed by 3.451 s. The later pair with no hashing showed no gain. The mean 1.851 s saving is not a reliable effect estimate.
+
+**Resource checks.** The minimum reported free VRAM at reply boundaries for the candidate was 741.65 MiB fixed and 761.29 MiB on review. The 640 MiB guard stayed enabled. The first candidate also showed a transient device-wide free reading of 565 MiB during generation. The largest sampled device use was 24,067 MiB on the first review control. CUDA reply checks, device-wide samples, dedicated allocations and shared mappings describe different quantities. No run failed the reply check. Minimum available host RAM exceeded 65 GiB. PCIe negotiated Gen3 ×8. [Prefill telemetry](../benchmarks/v99-clock-summary.csv) reported software thermal slowdown in 2,157 of 2,170 samples. The control with the slowest opening reached a sampled low of 900 MHz. Clocks and system conditions limit the precision of small timing comparisons.
+
+**Agent cost.** Each review had 4,515 visible tokens, 2,429 rounds, 2,085 accepts from 3,012 proposals, 615 rollbacks, 18.774 GB of expert requests and 3.649 GB of KV requests. The fixed and agent workloads committed 4.19 and 1.86 visible intervals per round respectively. The slowest warm TTFT on the candidate was 1,742.59 ms. [Widths one and two](../benchmarks/v99-verification.csv) still consumed 13.106 s of exclusive target time in the diagnostic, versus a total streaming budget of 15.037 s.
+
+### Nsight Systems audit
+
+A separate four-turn candidate trace reproduced [all 61,623,680 route bytes and 879,547 bytes of draws](../benchmarks/v99-checks.csv) against v89. It used the four-key grid for all 7,510 scorer launches in the three complete prefill sweeps. [The split timeline](../benchmarks/v99-timeline.csv) compares that trace with the earlier v89 trace. Wall time here counts intervals with exactly one kernel active. The last column further excludes simultaneous copies.
+
+| Scoring plus selection | Summed s | Exclusive kernel s | Exclusive without copies s |
+| --- | ---: | ---: | ---: |
+| v89 | 6.683 | 6.682 | 6.603 |
+| v99 | 6.197 | 6.196 | 6.123 |
+
+Scoring fell from 5.184 to 4.695 summed seconds while selection moved from 1.499 to 1.502. Q8 rose from 71.216 to 72.187 summed seconds. The three profiled sweeps took 158.362 s on v99 versus 157.045 s in v89. The profiled processes ran on separate occasions. Use them to identify work and overlap, and use the unprofiled pairs for the decision.
+
+Both traces transferred 22.338 GB host to device during sweeps. On v99, 2.460 of 3.467 copy seconds overlapped kernels. About 1.007 s remained outside GPU kernel time, including first uploads and transitions. This is far short of the 24.33 s review gap even if fully hidden. See [sweep intervals](../benchmarks/v99-sweeps.csv) and [launch shapes](../benchmarks/v99-shapes.csv).
+
+**Decision.** Retain the flag for future combinations and keep it off by default. The fixed prefill improvement repeated and the review result did not. Keep v89 settings as the engineering control. No new near-capacity or unseen-workload qualification is claimed.

@@ -1,4 +1,4 @@
-"""Compare v57 and the v89 development control with the goal, without running inference."""
+"""Compare v57, the v89 control and the v99 paired trials with the goal, without running inference."""
 import csv
 from pathlib import Path
 from statistics import mean
@@ -18,15 +18,15 @@ def budget(label, seconds, target):
           f"{100*(1-target/seconds):8.2f}%")
 
 
-def development(fixed, agent):
-    """Use only the two packed starts per workload, excluding the paired controls."""
-    data = rows("v89-trials.csv", "pack_norm", "1")
-    engine, = rows("v89-checks.csv", "item", "engine")
+def development(fixed, agent, version, tag, flag, value, description):
+    """Check both starts per workload against the frozen outputs before computing gaps."""
+    data = rows(f"v{version}-trials.csv", flag, value)
+    engine, = rows(f"v{version}-checks.csv", "item", "engine")
     assert {r["binary_sha256"] for r in data} == {engine["sha256"]}
     assert len(data) == 20 and all(int(r["free"]) >= 640 * 2**20 for r in data)
     cases = {}
-    for case, label, reference in (("fixed", "v89-norm89", fixed[:6]),
-                                   ("agent", "agent89-cache-norm89", agent)):
+    for case, label, reference in (("fixed", f"v{tag}", fixed[:6]),
+                                   ("agent", "agent"+tag.replace("-", "-cache-"), agent)):
         group = []
         for suffix in ("", "b"):
             start = [r for r in data if r["label"] == label + suffix]
@@ -42,7 +42,7 @@ def development(fixed, agent):
             group.extend(start)
         cases[case] = group
 
-    print("\nv89 experimental control. Each time is per process. Streaming and follow-ups overlap.")
+    print(f"\n{description}. Each time is per process. Streaming and follow-ups overlap.")
     print(f"{'Workload':26s} {'Current':>9s} {'Target':>9s} {'Save':>9s} {'Cut':>9s}")
     for case, label, target in (("fixed", "150K fresh mean", 100), ("agent", "192,574 fresh mean", 135)):
         fresh = [r for r in cases[case] if int(r["cached"]) == 0]
@@ -109,7 +109,9 @@ def main():
     print(f"Follow-ups including TTFT: {followup_tokens/followup:.3f} tok/s")
     print(f"Widths 1 and 2: {100*narrow/verification:.2f}% of target verification time")
     print(f"Time budget at {rounds} rounds: {1000*intervals/300/rounds:.3f} ms/round for 300 tok/s")
-    development(fixed, agent)
+    development(fixed, agent, 89, "89-norm89", "pack_norm", "1", "v89 original experimental control")
+    development(fixed, agent, 99, "89-keep99", "quad_index", "0", "v89 settings in v99")
+    development(fixed, agent, 99, "99-index99", "quad_index", "1", "v99 four-key experiment")
 
 
 if __name__ == "__main__":

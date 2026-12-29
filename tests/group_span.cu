@@ -10,6 +10,9 @@
 #include "quad_routes.cuh"
 #ifdef STAGE_QUADS
 #include "stage_quads.cuh"
+#ifdef STRIDE_GRID
+#include "stride_grid.cuh"
+#endif
 #endif
 #endif
 
@@ -81,7 +84,9 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
 #endif
             fusion_window::compact<<<1,32>>>(list,index);
         stageGateWindow(nullptr,list,input,base,!delayed);
-#ifdef STAGE_QUADS
+#ifdef STRIDE_GRID
+        stride_grid::gate<T>(layout,list,wide,a.gate,a.up,input,base,act);
+#elif defined(STAGE_QUADS)
         stage_quads::apply<T>(layout,list,wide,a.gate,a.up,input,base,act);
 #elif defined(FORMAT_DOWN)
         quad_routes::apply<T>(nullptr,list,wide,a.gate,a.up,input,base,act);
@@ -114,7 +119,9 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
             }
 #endif
         }
-#ifdef STAGE_QUADS
+#ifdef STRIDE_GRID
+        stride_grid::down<D>(layout,list,index,a.down,act,base);
+#elif defined(STAGE_QUADS)
         compact_down::apply<D>(nullptr,list,index,a.down,act,base);
 #elif defined(FORMAT_DOWN)
         // Arm zero is v85 in every layer. The two alternatives are

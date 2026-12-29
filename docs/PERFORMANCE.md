@@ -2,7 +2,7 @@
 
 [Recorded rates](../README.md#benchmarks) · [Protocol and raw data](../benchmarks/README.md) · [Architecture](ARCHITECTURE.md) · [Paired warp test](PAIRED_WARPS.md)
 
-[v97 through v99](INDEX_REUSE.md) tested wider Q8 projections and sparse scoring on actual review inputs. The 32-position projections regressed. Four keys per lane group reduced scoring plus selection time by 8.17–10.39% across all 18 comparisons. The [opt-in request tests](../benchmarks/README.md#v97-through-v99-projection-and-index-reuse) are pending. v89 remains the measured engineering control and v57 remains qualified.
+[v99 paired tests](INDEX_REUSE.md#v99-paired-requests) averaged 120.304 s for 150K and 159.330 s on the review. The same executable with the flag off averaged 120.900 s and 161.181 s. The fixed result improved in both orders. One review pair lost and the other included CPU file hashing. Keep the four-key scorer opt-in. All 40 replies matched. v57 remains qualified. The [next experiments](WEIGHT_AND_GRID.md) test pre-converting Q8 data and reducing unused routed grid blocks.
 
 [v93 through v96](QUERY_LOCALITY.md) measured real sparse selection overlap and tested six group sizes. At 16 queries the median time changed by −0.007% and the sign reversed by run order. Larger groups regressed despite lower DRAM reads. No new executable advanced to request qualification.
 

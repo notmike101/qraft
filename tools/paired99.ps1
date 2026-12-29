@@ -50,14 +50,40 @@ try {
     }
     python -c "import sys;sys.path.insert(0,'tools');from isa99 import NATIVE,BINARY,check;from opening58 import digest;from session59 import idle;assert __debug__ and digest(NATIVE.read_bytes())==BINARY;check();idle()"
     if ($LASTEXITCODE) { throw 'Check candidate identity and GPU availability' }
-    if ($agent) {
-        $tag = $label.Split('-')[-1]
-        .\tools\bench-agent.ps1 @common -Tag $tag -QuadIndex:$on
-    } else {
-        if ($on) { $opts += '--quad-index' }
-        python tools/spec150.py $label @opts
+    # Hash the archived paths once per series. Each process must also prove which DLLs it loaded.
+    $manifest = 'results/v99-files.json'
+    $original = Get-Content -Raw results/v89-files.json | ConvertFrom-Json
+    $expected = Import-Csv benchmarks/v58-artifacts.csv
+    if ($original.Count -ne $expected.Count) { throw 'Invalid input count' }
+    if (!(Test-Path $manifest)) {
+        $checked = foreach ($i in 0..($expected.Count-1)) {
+            $item = Get-FileHash -LiteralPath $original[$i].Path
+            if ((Split-Path $item.Path -Leaf) -ne $expected[$i].file -or $item.Hash -ne $expected[$i].sha256) {
+                throw "Changed artifact $($expected[$i].file)"
+            }
+            $item
+        }
+        $checked | ConvertTo-Json | Out-File -FilePath $manifest -NoClobber -Encoding utf8
     }
-    if ($LASTEXITCODE) { throw "Run failed for $label" }
+    $observer = Start-ThreadJob -ArgumentList $PWD.Path,$label -ScriptBlock {
+        param($root,$name)
+        Set-Location -LiteralPath $root
+        .\tools\modules99.ps1 -Label $name
+    }
+    try {
+        if ($agent) {
+            $tag = $label.Split('-')[-1]
+            .\tools\bench-agent.ps1 @common -Tag $tag -QuadIndex:$on
+        } else {
+            if ($on) { $opts += '--quad-index' }
+            python tools/spec150.py $label @opts
+        }
+        if ($LASTEXITCODE) { throw "Run failed for $label" }
+        Receive-Job -Job $observer -Wait -ErrorAction Stop
+        if ($observer.State -ne 'Completed') { throw "Module capture failed for $label" }
+    } finally {
+        Remove-Job -Job $observer -Force
+    }
     python tools/trials99.py $label
     if ($LASTEXITCODE) { throw "Validation failed for $label" }
 } finally {

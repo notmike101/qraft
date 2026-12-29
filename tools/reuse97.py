@@ -1,4 +1,4 @@
-"""Check v97 Q8 width and v98 index+selector replays against live controls."""
+"""Check Q8 projection and index+selector replays against live controls."""
 from collections import defaultdict
 import json
 from pathlib import Path
@@ -16,6 +16,7 @@ from tiles94 import save
 SERIES = {
     97: ("span",Path("build/span97/span_q8.exe"),"a71fd89775ad5259ca6eee141a83e1d862487829ff66c13228506c54aafa6661"),
     98: ("score",Path("build/score98/score_strip.exe"),"4093c8d45746d6a0cd617073fb80ee04859502e2669f16ae822e140704f31a6c"),
+    100: ("expand",Path("build/expand100/expand_q8.exe"),"d5f3de73d488ae4f050e107edb9e324ea4a035629f9344adcdcad1e9b5c4e5f9"),
 }
 PROBE = Path("build/index97/index_panel.exe")
 PROBE_SHA = "5ded5f18f933b39456763dd8fcc68a9686c9112513c320d14c8647962a12e0ff"
@@ -23,6 +24,7 @@ Q8 = ((4,16,4,3),(2,32,4,3),(2,32,2,2),(4,32,2,2))
 INDEX = ((2,2),(1,4),(2,4),(4,2))
 CASES = {97:[(t,l,n,m) for _,_,t,l,n,m in issue90.SAMPLES_ORDER],
          98:[(t,l,0,0) for t,l in index98.CASES]}
+CASES[100] = CASES[97]
 
 
 def samples(v):
@@ -30,9 +32,9 @@ def samples(v):
     assert digest(exe.read_bytes())==sha
     log = Path(f"results/v{v}-memcheck.log").read_text()
     assert "ERROR SUMMARY: 0 errors" in log
-    refs = read(B/("v90-compute.csv" if v==97 else "v98-samples.csv"))
+    refs = read(B/("v90-compute.csv" if v!=98 else "v98-samples.csv"))
     for (t,l,n,m),r in zip(CASES[v],refs,strict=True):
-        if v==97:
+        if v!=98:
             path = issue90.SAMPLES/f"{t}-{l}-{n}-{m}.bin"
             assert digest(path.read_bytes())==r["sample_sha256"]
             assert f"{t},{l},{n},{m},{256*m}" in log
@@ -48,6 +50,9 @@ def samples(v):
 
 def summary(v,rows):
     data = iter(rows)
+    if v==100:
+        chunks = dict(zip(sorted({c[0] for c in CASES[v]}),
+                          [int(r["chunks"]) for r in read(B/"v89-sweeps.csv")],strict=True))
     for seed in (v,v+1):
         groups = defaultdict(list)
         for p in range(24):
@@ -58,10 +63,16 @@ def summary(v,rows):
                 for j,arm in enumerate(order):
                     r = next(data)
                     assert [int(r[k]) for k in ("seed","token","layer","pass","slot","arm")]==[seed,t,l,p,j,arm]
-                    if v==97:
+                    if v!=98:
                         assert [int(r[k]) for k in ("inputs","outputs","exact")]==[n,m,256*m]
                     assert 0<float(r["us"])<1e6 and min(int(r[k]) for k in ("before_mhz","after_mhz"))>0
                     batch[arm] = float(r["us"])
+                    if v==100:
+                        # One weight conversion per product per layer sweep. Count
+                        # its full measured cost, without crediting the empty event.
+                        assert 0<=float(r["setup_us"])<1e6
+                        if arm:
+                            batch[arm] += float(r["setup_us"])/chunks[t]
                 groups[t,l,n,m].append((order,batch))
         for (t,l,n,m),passes in sorted(groups.items()):
             for arm in range(1,4):
@@ -113,7 +124,7 @@ def counters(v):
     rows = raw(exe,sha,Path(f"profiles/v{v}-{tag}"),"profile")
     for t,l,n,m in CASES[v]:
         for arm in range(4):
-            for _ in range(1 if v==97 else 2):
+            for _ in range(2 if v==98 or (v==100 and arm) else 1):
                 yield dict(token=t,layer=l,inputs=n,outputs=m,arm=arm,**next(rows))
     assert next(rows,None) is None
 
@@ -137,7 +148,10 @@ def check_counters(v):
                 r = next(rows)
                 assert [int(r[k]) for k in ("token","layer","inputs","outputs","arm")]==[t,l,n,m,arm]
                 return r
-            if v==97:
+            if v==100 and arm:
+                check(take(),f"expand_q8::unpack<{arm}>",(n*m//(8192 if arm==1 else 1024),1,1),256)
+                check(take(),f"expand_q8::project<{n}, {arm}>",(4,16,m//64))
+            elif v!=98:
                 a,b,u,c = Q8[arm]
                 check(take(),f"zippedPrompt<{n}, 4, {a}, {b}, {u}, {c}, 0, 128, 0>",(16//a,256//b,m//64))
             else:
@@ -165,6 +179,8 @@ def compare(v):
     _,exe,sha = SERIES[v]
     prior = references(v)
     tags = ("zippedPromptILi2048E","zippedPromptILi4096E") if v==97 else ("indexPanelILi16E",)
+    if v==100:
+        tags = ("expand_q8",)
     names = sorted(n for n in functions(exe) if n in prior or any(t in n for t in tags))
     for name,(count,h) in sorted(instructions(exe,names).items()):
         yield dict(symbol=name,count=count,sha256=h,binary=sha)
@@ -186,6 +202,9 @@ def check(v):
         prior.update({k:h for k,h in index98.reference().items() if index98.SCORER in k})
         pending = {f"zippedPromptILi{n}ELi4ELi{a}ELi{b}ELi{u}ELi{c}ELb0ELi128ELb0E"
                    for n in (2048,4096) for a,b,u,c in Q8[1:]}
+    elif v==100:
+        pending = {f"projectILi{n}ELi{i}E" for n in (2048,4096) for i in (1,2,3)}
+        pending.update(f"unpackILi{i}E" for i in (1,2,3))
     else:
         pending = {f"indexPanelILi16ELi{k}ELi{q}ELi0ELi1E" for k,q in INDEX[1:]}
     for r in read(B/f"v{v}-replay-isa.csv"):

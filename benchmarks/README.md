@@ -148,11 +148,25 @@ The [QSA index experiment](../docs/INDEX_PANEL.md) includes [microbenchmarks](v4
 
 The [Q8 projection experiment](../docs/Q8_ROWS.md) includes [timing medians](v41-matrices.csv), [saved-prefix tests](v41-saved.txt), [verification widths](v41-widths.csv), [prefill segments](v41-prefill.csv), [round costs](v41-cost.txt) and [hardware samples](v41-host.txt). Run `python tools/check41.py` to check the projection data and `python tools/check41.py timing` for the integrated comparison. These two commands use only published data.
 
+## v100 and v101 projection and grid tests
+
+[Study](../docs/WEIGHT_AND_GRID.md) · [Q8 comparison](v100-summary.csv) · [Q8 counters](v100-compute.csv) · [Routed schedule](v101-grid-counts.csv) · [Routed comparison](v101-balanced.csv) · [Routed counters](v101-compute.csv)
+
+Run `python tools/reuse97.py`, `python tools/padding101.py` and `python tools/stride101.py` with assertions enabled to validate the published summaries. The original capture and export steps require the private artifacts and exact binaries. Use Release SM 86 and NVML, with the same [single-process preflight](../docs/PERFORMANCE_GOAL.md#correctness-safety-and-publication). Never overwrite a run, trace or input file.
+
+- Build `expand_q8` in `build/expand100`. Use the [private v90 packed weights and activations](#v90-and-v91-projection-replay-and-shared-gate-inputs). Memcheck the `check` invocation. Run separately with seeds 100 and 101, then with `profile` for 63 Nsight Compute launches. Preserve timings, including setup, error logs and binary hashes under `results/v100-expand-*`. Use the same Compute settings as v97 and export via `python tools/reuse97.py export 100`.
+- `python tools/padding101.py export` needs NumPy, gguf, the v99 local file manifest and the private routing file. It emits counts only. Build `stride_grid` in `build/stride101` and keep the original `results/v64-route.bin`, verified against the [v99 route hash](v99-checks.csv). Run `stride_grid.exe 101 4` and `stride_grid.exe 101 5` separately for memcheck and again for Compute, with 96 launches each after the profiler marker. Run `stride_grid.exe 101` and `stride_grid.exe 102` unprofiled, recording separate CSV, stderr and hashes under `results/v101-strip-*`. Use `python tools/stride101.py export` for the original artifacts.
+- Use `compute-sanitizer --tool memcheck --error-exitcode 13` for the memory checks. Collect [the same metrics](../tools/order92.py) with clock control none, profiling from start off and base-unit CSV. Keep the Nsight reports local. Clock samples, all orders and per-pass event measurements are included in the CSVs.
+
 ## v97 through v99 projection and index reuse
 
 [Study](../docs/INDEX_REUSE.md) · [Q8 observations](v97-span.csv) · [Q8 summary](v97-summary.csv) · [Synthetic profile](v97-index.csv) · [Captured samples](v98-samples.csv) · [Index observations](v98-score.csv) · [Index summary](v98-summary.csv) · [Compute counters](v98-compute.csv) · [Candidate instructions](v99-instructions.csv)
 
-### Restart the paired comparison
+### Check the paired comparison
+
+[Results and caveats](../docs/INDEX_REUSE.md#v99-paired-requests) · [All 40 replies](v99-trials.csv) · [Eight starts](v99-attempts.csv) · [Resource checks](v99-hardware.csv) · [Clock samples](v99-clocks.csv) · [Profiling intervals](v99-timeline.csv) · [Draw and route checks](v99-checks.csv)
+
+Run `python tools/session99.py`, `python tools/trials99.py`, `python tools/request_pairs.py` and `python tools/goal_budget.py` offline with assertions enabled. The original trial labels are occupied. Use a new series and fresh output paths for any additional trials.
 
 Use the [original workstation and preflight](../docs/PERFORMANCE_GOAL.md#correctness-safety-and-publication). The checked-in instructions and original local binary are pinned in [isa99.py](../tools/isa99.py). A rebuild on a different toolchain requires a new fingerprint and fresh control. The [launcher](../tools/paired99.ps1) uses v89 settings, 8 workers, process clock logging, a 640 MiB GPU floor, 16 GiB RAM floor and the original frozen inputs. Its default only displays the trial order and existing result directories.
 
@@ -162,7 +176,7 @@ python tools/isa99.py
 .\tools\paired99.ps1
 ```
 
-When ready, run `.\tools\paired99.ps1 -Step 1` for the candidate review. Use steps 2 through 8 one at a time. Each step checks all preceding results and refuses to overwrite its own artifacts. Stop on failures and preserve partial runs. Check any existing step with `python tools/trials99.py LABEL` before proceeding. After all eight, run `python tools/trials99.py export` and then `python tools/trials99.py`. This series has **no published request results yet**.
+The original sequence used `.\tools\paired99.ps1 -Step 1` through `-Step 8` in PowerShell 7, one at a time. The launcher uses the archived v89 path list to hash the v58 dependencies once per series. It records CUDA DLLs by live PID via `tools/modules99.ps1`. These records stay local. The first trial captured both with separate commands while the model was running. See the timing caveat in the study. Each step checks preceding results and refuses to overwrite its artifacts. Stop on failures. To recheck one trial use `python tools/trials99.py LABEL`.
 
 | Steps | Workload | Order |
 | --- | --- | --- |
@@ -171,7 +185,7 @@ When ready, run `.\tools\paired99.ps1 -Step 1` for the candidate review. Use ste
 | 5–6 | Same fixed workload | Four keys, then v89 |
 | 7–8 | Same review | v89, then four keys |
 
-Use one process at a time. Compare both directions, full wall time and all replies. Separately profile a candidate review with Nsight Systems using the [v89 audit procedure](../tools/session89.py), new output paths and the candidate switch after `--pack-norm`. Compare full prefill routing and draw bytes to v89. Check the actual dispatch and exposed time by sweep before deciding. Keep v57 as the qualified reference.
+Use one GPU process at a time. After the unprofiled trials, the separate diagnostic used `python tools/session99.py capture` with Nsight Systems, node-level graph tracing and 50 ms CUDA flushes. Run `python tools/session99.py export` **before** `python tools/trials99.py export`. Trial validation uses the trace's shape and timing tables. The diagnostic uses the frozen v89 source, adding only the candidate switch and audits. Its timing is excluded from qualification.
 
 ### Replay evidence
 

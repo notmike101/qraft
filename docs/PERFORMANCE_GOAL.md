@@ -12,12 +12,12 @@ Use Nsight Systems to locate exposed work and Nsight Compute to test mechanisms.
 
 Advance this section after each decision. Earlier checkpoints record what was known at the time.
 
-**Next action on restart.** Finish the [v99 paired comparison](../benchmarks/README.md#v97-through-v99-projection-and-index-reuse) before opening another experiment. Use `.\tools\paired99.ps1` to inspect the order without launching anything. No v99 full requests have been measured at this checkpoint. The candidate passed the [v98 replay](INDEX_REUSE.md). The projected 0.55 s review saving is small enough for temperature or run order to obscure it. Keep every attempt.
+**Next action on restart.** The [eight v99 starts](INDEX_REUSE.md#v99-paired-requests), the separate Systems audit and the [v100 and v101 probes](WEIGHT_AND_GRID.md) have been run. Use `python tools/goal_budget.py` and `python tools/request_pairs.py` for the latest gaps and timing ranges. All existing result paths are occupied.
 
-1. Use the **same v99 executable** for both sides. [v89](PACKED_NORM.md) settings include `--compact-down --lean-reserve --quad-gate --pack-norm`. Toggle only `--quad-index` on the candidate. Leave folding and Q6 launch bounds off. Keep v57 qualified and preserve v4-slim. Reuse the verified v57 history and profiles. Do not start over with v57 tuning.
-2. Run the eight independent starts in the listed order. Check all four agent turns and six fixed replies per start, both orders, input counts, output bytes and IDs, EOS, task checks, rollbacks, clocks, RAM, VRAM, TTFT, prefill and process wall time. Audit draws and routes separately against v89. Use a separate Nsight Systems capture to verify that full prefill batches actually use the four-key scorer and isolate exposed savings. Reject promotion on any parity failure, safety violation, speed regression or inconclusive wall-time result.
-3. Recover **21.73 s at 150K and 25.16 s at 192,574** relative to v89. Q8 and routed stages took 71.20 and 42.68 s of exclusive kernel time in [the trace](../benchmarks/v89-timeline.csv). Return to the [large products](OPTIMIZATION_ROADMAP.md#next-projection-experiment) after the paired decision. Retire the three 32-position Q8 layouts, wider query groups and reordered attention tiles. Measure exact FP32 work, preparation costs, issued instructions, occupancy and throughput together.
-4. Raise coding review generation from 193.03 to 300 tok/s and follow-ups from 149.27 to 200. [Widths one and two](../benchmarks/v89-verification.csv) used 13.15 s of exclusive kernel time. At 2,429 rounds the per-round budget is 6.190 ms including draft and rollback, down from 9.621 ms. Target verification alone averaged 20.52 s unprofiled against a total streaming budget of 15.04 s. Test fewer repeated weight reads per committed token, including draft, cache, sampling and rollback costs. Measure missed experts, wasted prefetch bytes and exposed copies before changing residency. Exercise all selected experts.
+1. Keep v57 qualified. Use [v89 settings](PACKED_NORM.md) as the engineering control, including `--compact-down --lean-reserve --quad-gate --pack-norm`. Keep `--quad-index` experimental. It helped fixed prefill in both orders and failed to repeat on the review. Leave folding and Q6 launch bounds off. Reuse existing verified inputs and traces.
+2. Recover **20.90 s at 150K and 26.18 s on the review** from the latest v89 settings in the v99 executable. The [four-key candidate](../benchmarks/v99-trials.csv) still needs 20.30 and 24.33 s. Q8 and routed stages occupied 72.17 and 43.17 s respectively with no other active kernels in its [profile](../benchmarks/v99-timeline.csv). Prioritize exact transformations that change how much work the GPU performs. Keep all 40 layers, all routed and shared experts, full-length states and current guards.
+3. Follow the [next projection experiment](OPTIMIZATION_ROADMAP.md#next-projection-experiment). Test concurrent execution only on independent data and compare time through the join. Require exact scores, selections, FP32 products and ranked scatter. Include setup, scratch, clocks, profiler overhead and transfers in the analysis. Hash dependency files before the series, preserve every attempt and use fresh labels. Run the two workloads in both orders before adopting a change.
+4. The four-key review streamed at 193.28 tok/s, with 149.60 on follow-ups. At 2,429 rounds per review the budget is 6.190 ms including draft and rollback, down from 9.608 ms. [Widths one and two](../benchmarks/v99-verification.csv) occupied 13.106 s of exclusive target time. Measure useful committed tokens per second over the full turn. Examine repeated weight reads, cache misses and speculative policy using only information available before each draw. Protect target sampling and every rollback path.
 5. Require all gates below in a single build. Freeze it before independent validation, including previously unseen code investigation, multi-file edits, debugging, tool use and long reasoning. Report task correctness separately from replay parity. Keep experiments opt-in and defer serving until the performance work warrants it.
 
 ## What counts as a win
@@ -33,6 +33,19 @@ Advance this section after each decision. Earlier checkpoints record what was kn
 
 ### Current development gaps
 
+The latest [v99 comparison](INDEX_REUSE.md#v99-paired-requests) measured v89 settings again in the candidate executable. Both arms passed fixed streaming requirements. The review prefill change reversed with order. Use the same-binary controls for the decision and keep the original v89 measurements below for historical comparison.
+
+| Metric | v89 settings in v99 | Four-key candidate | Remaining candidate gap |
+| --- | ---: | ---: | ---: |
+| 150K prefill | 120.900 s | 120.304 s | 20.304 s |
+| Review prefill | 161.181 s | 159.330 s | 24.330 s |
+| Review streaming | 193.512 tok/s | 193.282 tok/s | 8.302 s of streaming |
+| Follow-ups | 149.641 tok/s | 149.605 tok/s | 5.017 s including waits |
+| Fixed pooled | 318.627 tok/s | 318.725 tok/s | Passed |
+| Fixed minimum | 302.400 tok/s | 300.461 tok/s | Passed |
+
+### Original v89 development gaps
+
 | Metric | v89 experimental | Still needed |
 | --- | ---: | ---: |
 | 150K fresh prefill | 121.734 s | Save 21.734 s (17.85%) |
@@ -42,16 +55,16 @@ Advance this section after each decision. Earlier checkpoints record what was kn
 | Fixed pooled | 315.463 tok/s | Gain 0.537 tok/s |
 | Fixed minimum | 296.902 tok/s | Raise the one miss by 3.098 tok/s |
 
-Run `python tools/goal_budget.py` without a GPU to recompute both tables from [fixed v57](../benchmarks/coding150k.csv), [agent v57](../benchmarks/sessions.csv) and [paired v89](../benchmarks/v89-trials.csv). The calculation checks the v89 binary fingerprint, input counts, cached lengths, all 20 packed replies against the reference ID hashes and stops, and boundary headroom. It excludes both unpacked controls. A timing budget alone cannot qualify a build. Review streaming and follow-up durations overlap.
+Run `python tools/goal_budget.py` without a GPU to recompute the tables from [fixed v57](../benchmarks/coding150k.csv), [agent v57](../benchmarks/sessions.csv) [paired v89](../benchmarks/v89-trials.csv) and [paired v99](../benchmarks/v99-trials.csv). The calculation checks the binary fingerprints, input counts, cached lengths, reply ID hashes, stops and boundary headroom. It excludes the older unpacked controls. A timing budget alone cannot qualify a build. Review streaming and follow-up durations overlap.
 
 - Fresh input starts with empty model state. Average the measured prefill seconds per independent start for each workload. Process all input tokens. Time process launch, model load, tokenization, transfer, prefill, transition to decode, first token and final output. Require lower fresh TTFT and lower full session time than matched controls. Include preparatory work in the wall clock.
 - Visible generation counts the intervals between the first and last visible tokens of each reply. Pool by dividing the sum of interval counts by total streaming seconds. For the 74-file review, 4,511 intervals must fit in **15.037 s** at 300 tok/s, down from 24.157 s. Use unrounded values for decisions. This closes 87.4% of the gap to v57's fixed-prompt rate.
 - Follow-up speed counts all 2,979 visible tokens on turns two through four. Divide by summed request-start to last-token time, including processing tool results and waiting for the first token. The budget is **14.895 s**, down from 20.722 s. Follow-up time overlaps generation time.
 - Keep the 150K exercise and the realistic conversations separate. Show the minimum, median, spread and individual rates, fresh and warm TTFT, p50/p95 token gaps, slowest 64-interval window and full-process rate. Exclude hidden work and rejected drafts from visible output counts.
 
-## v97 through v99 checkpoint
+## v97 through v99 replay checkpoint
 
-[Real Q8 and sparse index replays](INDEX_REUSE.md) ruled out doubling the projection span. Four keys per lane group cut scoring plus selection by 8.98% at the median. Every score and selection matched. The [integrated opt-in build](../benchmarks/v99-instructions.csv) retained all 497 v89 kernels and added the measured scorer. This qualifies it for paired testing only. The original 74-file capture matched all v89 routing and sampling records. No v99 full-session or near-capacity result is available yet.
+[Real Q8 and sparse index replays](INDEX_REUSE.md) ruled out doubling the projection span. Four keys per lane group cut scoring plus selection by 8.98% at the median. Every score and selection matched. The [integrated opt-in build](../benchmarks/v99-instructions.csv) retained all 497 v89 kernels and added the measured scorer. This qualified it for paired testing. The original 74-file capture matched all v89 routing and sampling records. [Full-session results](INDEX_REUSE.md#v99-paired-requests) are now available. There is no new near-capacity qualification.
 
 ## v93 through v96 checkpoint
 

@@ -65,12 +65,12 @@ def balanced(rows):
                        control_mhz=round(clock(a),3),test_mhz=round(clock(b),3))
 
 
-def summary(rows):
+def summary(rows,seeds=SEEDS):
     data = iter(rows)
-    for seed in SEEDS:
+    for seed in seeds:
         for layer in LAYERS:
             gate = 4 if layer<24 else 5
-            down = 5 if layer<8 else 6
+            down = 5 if layer<16 else 6
             for start in (*STARTS,-6):
                 times = defaultdict(list)
                 for p in range(12) if start>=0 else [-1]:

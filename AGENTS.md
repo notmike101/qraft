@@ -170,7 +170,9 @@ For the [v92 gate study](docs/BALANCED_GATE.md), check `python tools/critical92.
 
 For [sparse query locality](docs/QUERY_LOCALITY.md), follow the [v93–96 reproduction](benchmarks/README.md#v93-through-v96-sparse-attention). Keep selections private. Check `python tools/selection93.py`, `python tools/tiles94.py` and `python tools/isa95.py`. Keep the split index unsigned in the normal path. The signed control is retained only to reproduce the initial probe. Compare complete attention and combine time before considering any change to the prefill grid.
 
-For [v97–99](docs/INDEX_REUSE.md), check `python tools/index98.py`, `python tools/reuse97.py` and `python tools/isa99.py`. Run `.\tools\paired99.ps1` without arguments to inspect pending work. Follow the [paired sequence](benchmarks/README.md#v97-through-v99-projection-and-index-reuse) on the original workstation. Use the same executable on both sides. Only the candidate gets `--quad-index`. Protect all capture data and keep profiler runs separate from timings.
+For [v97–99](docs/INDEX_REUSE.md), check `python tools/index98.py`, `python tools/reuse97.py`, `python tools/isa99.py`, `python tools/session99.py`, `python tools/trials99.py` and `python tools/request_pairs.py`. The [eight paired starts](benchmarks/README.md#v97-through-v99-projection-and-index-reuse) are complete. Use fresh labels and paths for new work. Hash inputs before launch, record CUDA modules from the live PID and profile separately. Keep `--quad-index` opt-in. Preserve v89 settings as the control.
+
+For [v100 and v101](docs/WEIGHT_AND_GRID.md), check `python tools/reuse97.py`, `python tools/padding101.py` and `python tools/stride101.py`. Include conversion time and scratch for expanded weights. Keep grid dimensions independent of list capacity. Require full coverage of every list entry, exact ranked scatter, guards, synthetic skew and both timing orders.
 
 ## Repository operations
 
