@@ -320,15 +320,28 @@ __device__ inline float lookup(B data, int i) {
     B b = data + (i / 32) * 18;
     return hf(b) * iq[(b[2 + i % 16] >> ((i % 32) / 16 * 4)) & 15];
 }
+__device__ inline float embeddingValue(B data, int i) {
+    if constexpr (embedType == Q8) {
+        B block = data + (i / 32) * 34;
+        return hf(block) * static_cast<signed char>(block[2 + i % 32]);
+    }
+    return lookup(data, i);
+}
 struct Input {
     int pos;
-    Byte token[1152], ple[1152];
+#ifdef QRAFT_DYNAMIC35
+    int reserved;
+    B token;
+#else
+    Byte token[embedBytes];
+#endif
+    Byte ple[1152];
 };
 __global__ void expand(const Input *in, F residual, F ple, Input *position) {
     int t = blockIdx.y, i = blockIdx.x * 256 + threadIdx.x;
     if (position && i == 0)
         position[t].pos = in[t].pos;
-    float e = lookup(in[t].token, i);
+    float e = embeddingValue(in[t].token, i);
     for (int c = 0; c < 4; c++)
         residual[t * 8192 + c * 2048 + i] = e;
     ple[t * 2048 + i] = lookup(in[t].ple, i);

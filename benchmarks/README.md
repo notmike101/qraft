@@ -6,6 +6,10 @@ For the [v221 independent study](../docs/QUALIFICATION.md), run `python tools/de
 
 [v222 tail reuse](../docs/TAIL_SWEEP.md) includes a [fixed argument file](v222-args.json), [agent options](v222-agent.args), all measurements and one failed timing gate. Run `python tools/decision221.py --tail` and `python tools/tail222.py` for independent checks.
 
+## v225 Dynamic 3.5 Q4 probe
+
+See the [opt-in build and limits](../docs/DYNAMIC35.md), [residency model](v225-residency.csv), [fixed outputs and timing digests](v225-fixed.csv) and [coding review](v225-review.csv). Changed weights require fresh features. Keep v223 available for the original target.
+
 ## v224 Dynamic 3.5 directory probe
 
 See [the compatibility study](../docs/DYNAMIC35.md) and [ten shard records](v224-layout.csv).

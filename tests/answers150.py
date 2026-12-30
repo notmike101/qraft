@@ -2,7 +2,13 @@
 from pathlib import Path
 import sys,subprocess,json,re,gguf
 root=Path('results')
-reader=gguf.GGUFReader(json.loads((root/'hashes.json').read_text())[0]['Path'])
+import argparse
+ap=argparse.ArgumentParser()
+ap.add_argument("--gguf",type=Path,help="first GGUF shard for the tested tokenizer")
+ap.add_argument("names",nargs="+")
+args=ap.parse_args()
+path=args.gguf or Path(json.loads((root/'hashes.json').read_text())[0]['Path'])
+reader=gguf.GGUFReader(str(path))
 tokens=reader.fields['tokenizer.ggml.tokens']
 inv={}
 extra=256
@@ -14,7 +20,7 @@ def piece(i):
     raw=bytes(tokens.parts[tokens.data[i]])
     if i>=248044:return raw
     return bytes(inv[c] for c in raw.decode())
-for name in sys.argv[1:]:
+for name in args.names:
     path=root/name
     lines=(path/'log.txt').read_text().splitlines()
     ids=[list(map(int,x.split()[1:])) for x in lines if x.startswith('generated_ids')]

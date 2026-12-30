@@ -160,6 +160,11 @@ struct GGUF : Mapping {
                 "wrong shard");
     }
 };
+#ifdef QRAFT_DYNAMIC35
+constexpr int embedType = Q8, outputType = Q8, embedBytes = 2176, headBytes = 2176;
+#else
+constexpr int embedType = IQ4, outputType = Q6K, embedBytes = 1152, headBytes = 1680;
+#endif
 struct Weights {
     GGUF a, b;
     Tensor *embed, *table;
@@ -172,7 +177,7 @@ struct Weights {
         validate();
         embed = &a.tensors.at("token_embd.weight");
         table = &b.tensors.at("per_layer_token_embd.weight");
-        require(embed->type == IQ4 && embed->cols == 2048 && embed->rows == 248320 && table->type == IQ4 &&
+        require(embed->type == embedType && embed->cols == 2048 && embed->rows == 248320 && table->type == IQ4 &&
                     table->cols == 128 && table->rows == 160003584,
                 "embedding");
         for (int i = 0; i < 16; i++) {
@@ -204,8 +209,8 @@ struct Weights {
         field("expert_count", 256);
         field("expert_used_count", 8);
         field("rope.dimension_count", 64);
-        check("token_embd.weight", 2048, 248320, 1, IQ4);
-        check("output.weight", 2048, 248320, 1, Q6K);
+        check("token_embd.weight", 2048, 248320, 1, embedType);
+        check("output.weight", 2048, 248320, 1, outputType);
         for (int l = 0; l < 41; l++) {
             auto n = "blk." + std::to_string(l) + ".";
             int t = l == 40 ? Q5K : Q8;

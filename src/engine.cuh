@@ -99,6 +99,10 @@ struct Arena {
 struct DeviceModel {
     Weights &file;
     Arena device, mapped;
+#ifdef QRAFT_DYNAMIC35
+    Arena tokenStore;
+    Byte *tokenBase = nullptr;
+#endif
     int hostLayers = 0;
     Bank banks[40]{};
     Byte *poolBase = nullptr;
@@ -125,6 +129,18 @@ struct DeviceModel {
         fprintf(stderr, "%s SM%d%d free=%zu total=%zu reserve=%zu\n", p.name, p.major, p.minor, available,
                 total, reserve);
         require(available > 20ull * 1024 * MiB, "GPU occupied");
+#ifdef QRAFT_DYNAMIC35
+        // Resolve each token to a read-only UVA row. Keep the original Q8 values
+        // and fit the staged Input array inside every v223 sweep layout.
+        require(!mtp && elastic, "Dynamic 3.5 supports the standalone DFlash path only");
+        MEMORYSTATUSEX memory{};
+        memory.dwLength = sizeof(memory);
+        require(GlobalMemoryStatusEx(&memory) && budget.hostFits(memory.ullAvailPhys, f.embed->bytes),
+                "insufficient host memory for token table");
+        tokenStore.alloc(f.embed->bytes, true);
+        memcpy(tokenStore.data, f.embed->host, f.embed->bytes);
+        CHECK(cudaHostGetDevicePointer(&tokenBase, tokenStore.data, 0));
+#endif
         auto skip = [&](const string &n) {
             return n == "token_embd.weight" || (!mtp && n.find("blk.40.") == 0);
         };
@@ -272,6 +288,8 @@ struct DeviceModel {
         for (auto &[name, t] : file.a.tensors) {
             if (t.type != Q8 || !t.gpu || t.planes != 1)
                 continue;
+            if (name == "output.weight")
+                continue; // packed in bounded stripes by packOutput
             require(t.cols % 128 == 0 && t.bytes <= 210 * MiB, "packing bounds");
             int blocks = t.cols * t.rows / 128;
             packQ8<<<(blocks + 7) / 8, 256>>>(t.gpu, temp, blocks);
@@ -281,7 +299,22 @@ struct DeviceModel {
     }
     void packOutput(Byte *temp) {
         const auto &t = file.a.tensors.at("output.weight");
-        require(t.type == Q6K && t.cols == 2048 && t.rows == 248320, "Q6 output shape");
+        require(t.type == outputType && t.cols == 2048 && t.rows == 248320, "output shape");
+        if (t.type == Q8) {
+            constexpr int stripe = 62080;
+            // packQ8 emits one value plane followed by one scale plane.
+            // Compact forward, keeping scales out of unread source stripes.
+            constexpr size_t values = stripe * 2048, scales = stripe * 128;
+            static_assert(values + 5 * scales <= 210 * MiB);
+            Byte *base = const_cast<Byte *>(t.gpu), *saved = temp + values + scales;
+            for (int j = 0; j < 4; ++j) {
+                packQ8<<<stripe * 2, 256>>>(base + j * (values + scales), temp, stripe * 16);
+                CHECK(cudaMemcpy(base + j * values, temp, values, cudaMemcpyDeviceToDevice));
+                CHECK(cudaMemcpy(saved + j * scales, temp + values, scales, cudaMemcpyDeviceToDevice));
+            }
+            CHECK(cudaMemcpy(base + 4 * values, saved, 4 * scales, cudaMemcpyDeviceToDevice));
+            return;
+        }
         const int stride = 248320 / 2;
         for (int j = 0; j < 2; j++) {
             Byte *dest = (Byte *)t.gpu + j * stride * 1680;
@@ -1218,7 +1251,12 @@ struct Engine {
             require(tok >= 0 && tok < 248320, "token id");
             auto &row = dest[t];
             row.pos = i;
-            memcpy(row.token, f.embed->host + 1152ull * tok, 1152);
+#ifdef QRAFT_DYNAMIC35
+            row.reserved = 0;
+            row.token = model.tokenBase + size_t(embedBytes) * tok;
+#else
+            memcpy(row.token, f.embed->host + size_t(embedBytes) * tok, embedBytes);
+#endif
             auto rows = f.hash(tok, i ? ids[i - 1] : 248044, i > 1 ? ids[i - 2] : 248044);
             for (int j = 0; j < 16; j++)
                 memcpy(row.ple + 72 * j, f.table->host + 72ull * rows[j], 72);
@@ -3185,6 +3223,10 @@ struct Engine {
         require(!alternateMixer, "unbalanced mixer scratch");
         if (head && verifyOutput) {
             hc("output_hc_", b, true);
+            if (outputType == Q8) {
+                linear(s, get("output.weight"), a.input, verifyOutput, b);
+                return;
+            }
             if (signedOutput) {
                 auto w=get("output.weight").gpu;
                 if(b==1) {
@@ -3246,7 +3288,9 @@ struct Engine {
             CHECK(cudaMemcpyAsync(a.res, a.res + (b - 1) * 8192, 8192 * sizeof(float),
                                   cudaMemcpyDeviceToDevice, s));
         hc("output_hc_", 1, true);
-        if (signedOutput)
+        if (outputType == Q8)
+            linear(s, get("output.weight"), a.input, logits, 1);
+        else if (signedOutput)
             signedHead<8,1,0,4><<<62080,128,0,s>>>(get("output.weight").gpu,a.input,logits);
         else if (headLayout)
             packedHead<8><<<62080, 128, 0, s>>>(get("output.weight").gpu, a.input, logits);

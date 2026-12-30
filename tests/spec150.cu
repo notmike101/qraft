@@ -678,7 +678,14 @@ int main(int argc, char **argv) try {
     CHECK(cudaMemGetInfo(&free, &total));
     require(free >= 22000 * MiB, "busy GPU");
     double start = now();
+#ifdef QRAFT_DYNAMIC35
+    const char *modelRoot = std::getenv("QRAFT_DYNAMIC35_ROOT");
+    require(modelRoot && *modelRoot && !shareHead, "set QRAFT_DYNAMIC35_ROOT and use dedicated draft projection");
+    fprintf(stderr, "dynamic35=1 embed_bytes=%d output_bytes=%d input_bytes=%zu\n", embedBytes, headBytes, sizeof(Input));
+    Weights w(modelRoot);
+#else
     Weights w("C:/models/Qwen4-35B-A3B");
+#endif
     Tokenizer tok(w.a);
     double mapped = now();
     vector<proposal::bf> prefix;
@@ -1433,7 +1440,7 @@ int main(int argc, char **argv) try {
             if (auditFile.is_open())
                 e.expertAudit = temp.get<Byte>(40 * 8 * 4096);
             auto finalizeLayout = [&] {
-                if (signedHeadFlag)
+                if (signedHeadFlag && outputType == Q6K)
                     e.packSignedOutput();
                 if (scalarFast) {
                     e.special = e.shareSM = e.filter = e.bins = e.slim = true;
@@ -1451,7 +1458,7 @@ int main(int argc, char **argv) try {
                     draft.warmDraft(prompt.back());
                 e.enterDecode(finalizeLayout, [&] {
                     Range setup("verification graph setup");
-                    require(e.graph && e.verifyList && e.journal && e.signedOutput && e.laneMixer &&
+                    require(e.graph && e.verifyList && e.journal && (e.signedOutput || outputType == Q8) && e.laneMixer &&
                                 !e.journalWidth && !e.capturedList && e.decoding,
                             "graph setup before final layout");
                     double begin = now();

@@ -20,11 +20,14 @@ __global__ void cast(C src, bf *dst) {
 }
 __global__ void embed(B table, F x) {
     int i = blockIdx.x * 256 + threadIdx.x;
-    x[i] = lookup(table + 1152 * (i >= D), i % D);
+    x[i] = embeddingValue(table + embedBytes * (i >= D), i % D);
 }
 __global__ void head(B p, bf *weights) {
     int i = blockIdx.x * 256 + threadIdx.x;
-    weights[i] = __float2bfloat16(kWeight<Q6K>(p + blockIdx.x * 210, threadIdx.x / 32, threadIdx.x % 32));
+    if constexpr (outputType == Q8)
+        weights[i] = __float2bfloat16(embeddingValue(p, i));
+    else
+        weights[i] = __float2bfloat16(kWeight<Q6K>(p + blockIdx.x * 210, threadIdx.x / 32, threadIdx.x % 32));
 }
 __global__ void rms(C x, const bf *w, F y, int width) {
     int base = blockIdx.x * width;
@@ -285,7 +288,7 @@ struct Probe {
         CHECK(cudaMallocHost(&answer, sizeof(Result)));
         require(cublasCreate(&handle) == CUBLAS_STATUS_SUCCESS, "cublas");
         require(cublasSetStream(handle, stream) == CUBLAS_STATUS_SUCCESS, "draft stream");
-        CHECK(cudaMallocHost(&row, 1152));
+        CHECK(cudaMallocHost(&row, embedBytes));
         workRows = borrow ? liveRows : L;
         released = size_t(L - workRows) * rowBytes;
         if (leanReserve) {
@@ -323,10 +326,10 @@ struct Probe {
         }
         require(pred.size() == N * 256 && succ.size() == N * 256, "selector dimensions");
         embeddings = model.embed->host;
-        table = a.get<Byte>(2 * 1152);
-        upload(table + 1152, embeddings + 248077 * 1152, 1152);
+        table = a.get<Byte>(2 * embedBytes);
+        upload(table + embedBytes, embeddings + 248077 * embedBytes, embedBytes);
         auto &lm = model.a.tensors.at("output.weight");
-        require(lm.type == Q6K && lm.bytes == N * 8 * 210, "head type");
+        require(lm.type == outputType && lm.bytes == N * headBytes, "head type");
         // Up to one quarter of draft rows can come from this request's
         // prompt. Fill all other slots in vocabulary order. The vocabulary
         // used by the verifier and the original embedding table never change.
@@ -374,12 +377,12 @@ struct Probe {
         for (int i = 0; !shareHead && i < vocab; i += 16384) {
             int n = std::min(16384, vocab - i);
             if (!ids.empty() && ids[i + n - 1] != i + n - 1) {
-                vector<Byte> rows(1680 * n);
+                vector<Byte> rows(headBytes * n);
                 for (int j = 0; j < n; ++j)
-                    memcpy(rows.data() + 1680 * j, lm.host + 1680ull * ids[i + j], 1680);
+                    memcpy(rows.data() + headBytes * j, lm.host + size_t(headBytes) * ids[i + j], headBytes);
                 upload(stage, rows.data(), rows.size());
             } else
-                upload(stage, lm.host + 1680 * i, 1680 * n);
+                upload(stage, lm.host + headBytes * i, headBytes * n);
             head<<<n * 8, 256>>>(stage, projection + i * D);
             CHECK(cudaDeviceSynchronize());
         }
@@ -578,7 +581,7 @@ struct Probe {
     }
     void launch(bool compact) {
         CHECK(cudaMemcpyAsync(params, request, sizeof(int2), cudaMemcpyHostToDevice, stream));
-        CHECK(cudaMemcpyAsync(table, row, 1152, cudaMemcpyHostToDevice, stream));
+        CHECK(cudaMemcpyAsync(table, row, embedBytes, cudaMemcpyHostToDevice, stream));
         embed<<<64, 256, 0, stream>>>(table, x);
         const bf *prior = nullptr;
         for (int l = 0; l < 5; l++) {
@@ -695,13 +698,13 @@ struct Probe {
     // offset zero. The first actual draft overwrites row, request and answer.
     void warmDraft(int token) {
         require(token >= 0 && token < N && projection, "dedicated draft warmup");
-        memcpy(row, embeddings + 1152 * token, 1152);
+        memcpy(row, embeddings + embedBytes * token, embedBytes);
         *request = make_int2(token, 0);
         launch(true);
     }
     vector<int> next(int anchor, int offset, std::mt19937 *copy = nullptr, double temp = 1, int mode = 0) {
         require(anchor >= 0 && anchor < N && offset >= 0 && offset < historyRows - 2048, "draft position");
-        memcpy(row, embeddings + 1152 * anchor, 1152);
+        memcpy(row, embeddings + embedBytes * anchor, embedBytes);
         *request = make_int2(anchor, offset);
         if (mode == 2) {
             if (!graph) {

@@ -44,7 +44,11 @@ struct Draft {
         require(pos > 0 && pos + b <= int(ids.size()), "draft position");
         for (int t = 0; t < b; t++) {
             e.pinned[t].pos = pos + t - 1;
+#ifdef QRAFT_DYNAMIC35
+            throw std::runtime_error("Dynamic 3.5 MTP unsupported");
+#else
             memcpy(e.pinned[t].token, e.model.file.embed->host + 1152ull * ids[pos + t], 1152);
+#endif
         }
         CHECK(cudaMemcpyAsync(e.tokens, e.pinned, b * sizeof(Input), cudaMemcpyHostToDevice, e.s));
         const string n = "blk.40.nextn.";
