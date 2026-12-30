@@ -327,6 +327,7 @@ def main():
     schedules = p.add_mutually_exclusive_group()
     schedules.add_argument("--cold-gate", action="store_true")
     schedules.add_argument("--cold-separate", action="store_true")
+    p.add_argument("--phase-aging",action="store_true")
     p.add_argument("--row-aging",action="store_true")
     p.add_argument("--tensor-window",action="store_true")
     p.add_argument("--signed-head",action="store_true")
@@ -357,6 +358,9 @@ def main():
     for label, value, minimum in (("vram", a.min_free_vram_mib, 640), ("ram", a.min_free_ram_mib, 16384)):
         if value is not None and not minimum <= value <= 1048576:
             p.error(f"--min-free-{label}-mib must be in [{minimum},1048576]")
+    if a.phase_aging and not (a.row_aging and a.known_input and (a.cold_gate or a.cold_separate)
+                              and a.protected_experts==0):
+        p.error("--phase-aging needs --row-aging --known-input, cold gates and --protected-experts 0")
     if a.quad_index and not a.score_panel:
         p.error("--quad-index needs --score-panel")
     if a.prefill_select and not a.score_panel:
@@ -441,7 +445,7 @@ def main():
     interactive = a.case in ("cursor","retry","ledger","rollout","wheels")
     opts = ["--agent-session",str(root),"--runs", "6" if interactive else "4",
             "--max-new", "768" if interactive else "1536"]
-    for flag in ("group_draft","known_input","warp_scales","window_kv","host_six","split_fill","draft_workspace","byte_gate","joint_panels","static_q8","single_gate","single_overlap","page_filter","interleave_gate","prompt_experts","multi_row","lane_mixer","bias_gate","draft_tiles","signed_down","signed_head","finish_down","tensor_window","finish_gate","finish_panel","tile_norm","group_three","shift_gate","tile_head","row_q8","score_panel","route_panel","panel_down","cold_gate","cold_separate","rotate_state","future_kv","ple_rows","mix_rows","queue_replay","lane_selector","direct_journal","prime_graphs","short_gate","vector_gate","split_pages","shape_q8","pack_mix","pack_output","warp_combine","row_aging","share_head","skip_uncertain"):
+    for flag in ("group_draft","known_input","warp_scales","window_kv","host_six","split_fill","draft_workspace","byte_gate","joint_panels","static_q8","single_gate","single_overlap","page_filter","interleave_gate","prompt_experts","multi_row","lane_mixer","bias_gate","draft_tiles","signed_down","signed_head","finish_down","tensor_window","finish_gate","finish_panel","tile_norm","group_three","shift_gate","tile_head","row_q8","score_panel","route_panel","panel_down","cold_gate","cold_separate","rotate_state","future_kv","ple_rows","mix_rows","queue_replay","lane_selector","direct_journal","prime_graphs","short_gate","vector_gate","split_pages","shape_q8","pack_mix","pack_output","warp_combine","row_aging","phase_aging","share_head","skip_uncertain"):
         if getattr(a,flag):
             opts.append("--"+flag.replace("_","-"))
     if a.wide_q4:

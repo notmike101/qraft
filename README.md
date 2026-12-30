@@ -65,6 +65,8 @@ A separate [four-turn review](docs/PACKED_ACTIVATIONS.md#four-turn-agent-session
 
 Run `python tools/goal_budget.py --latest` to compare the latest development build and its control using the archived benchmarks. This works without a GPU or model files.
 
+The [experimental agent cache policy](docs/LIVE_PHASE.md) reduced requested expert data by 7.99% on the same review. Follow-ups rose from 148.65 to 150.01 tok/s against the v147 control. The fixed-path check missed 316 tok/s pooled, so the policy remains opt-in.
+
 ## Further reading
 
 - [Stable releases and performance previews](https://github.com/notmike101/qraft/releases) · [Engine architecture](docs/ARCHITECTURE.md)

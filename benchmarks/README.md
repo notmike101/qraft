@@ -2134,6 +2134,38 @@ ncu --import "$base.ncu-rep" --page raw --csv --print-units base > "$base-raw.cs
 
 After the private runs, export Q8 samples with `python tools/reuse97.py export 177` and `python tools/reuse97.py export 178`. Use `python tools/trace177.py export` to align all 156 launches by signature, grid and block and to calculate the incremental changes relative to signed conversion.
 
+## v201 live phase aging
+
+[Experiment](../docs/LIVE_PHASE.md) · [All CUDA instructions](v201-instructions.csv) · [Layer checks](v201-layers.csv) · [Route and draw fingerprints](v201-proofs.csv) · [All turns](v201-trials.csv) · [Hardware](v201-hardware.csv) · [Clocks](v201-clocks.csv) · [Clock summaries](v201-clock-summary.csv)
+
+Check the published measurements with `python tools/isa201.py`, `python tools/live201.py` and `python tests/live_phase.py`. The instruction check compares against the v192 dispatch. The performance checks read public tables without model files. The Windows option tests import the native benchmark launcher.
+
+For an independent cache review, use a new label and the [v201 argument list](v201-agent.args) with the documented model, draft, calibration and source tree. This generates a new local history. Its prompt may differ from the archived review. To compare policies, reuse the same initial history and remove only the aging options. The example assumes a PowerShell 7 developer shell, a Release build and an idle GPU.
+
+```powershell
+$opts = Get-Content benchmarks/v201-agent.args
+python tools/agent15.py cache local-blend --candidate build/phase201/spec150.exe @opts
+$control = $opts | Where-Object { $_ -notin '--row-aging','--phase-aging' }
+python tools/agent15.py cache local-control --candidate build/phase201/spec150.exe --history local-blend @control
+```
+
+To reproduce locally, retain the original private v57 cache history, v4 routing calibration, v126 audit, v192 file manifest and `agent147-cache-keep192` control with its executable. Use the registered model paths, CUDA 13.3 and an idle RTX 3090. From the x64 developer shell:
+
+```powershell
+cmake -S . -B build/phase201 -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/phase201 --parallel 2 --target spec150
+python tools/isa201.py export
+.\tools\live201.ps1
+```
+
+The last command prints the run order without launching inference. The validator pins the measured executable SHA-256. For an independent build use a separate archive, verify the entire instruction comparison and record the new binary hash separately. Keep existing results and labels intact.
+
+Use `.\tools\live201.ps1 -Step 1` and advance one step at a time after validation. The first three starts run blend, control and row aging with both `--draw-trace` and `--route-trace`. The control uses v147 options. Row aging adds `--row-aging`. Blend adds both `--row-aging` and `--phase-aging`. `python tools/live201.py audits` checks all three raw captures from local storage. It compares byte-exact inputs and outputs to the frozen review. It excludes only elapsed tool timing from the task-check comparison.
+
+Steps 4–6 use control, blend and row aging. Steps 7–9 reverse that order. These six launches omit both audits. The launcher checks the archived diagnostics before each timed start, enables clock logging, validates the loaded modules and checks the new review. Keep all starts, including adverse orders. Exclude the three diagnostic starts from rate comparisons. Recreate the public tables with `python tools/live201.py export` after completing the series.
+
+Use `python tools/report201.py` for clean agent comparisons and `python tools/fixed201.py` for [fixed-path compatibility](v201-fixed.csv). The latter uses two additional standalone starts with neither aging option. Select the same binary in `QWEN_EXE`, set `QRAFT_CLOCK_LOG=1`, then run `python tools/spec150.py` separately with labels `v201-fixed-a` and `v201-fixed-b`. Use [v69-fixed.args](v69-fixed.args) followed by `--four-chunks --fused-panel --retire-prefill --six-chunks --drain-sweep --compact-down --lean-reserve --quad-gate --pack-norm --prompt-taps --fold-mixer --inject-mixer --pair-values --eight-chunks`. Start `tools/modules99.ps1 -Label <label> -Version 201` alongside each process to record loaded modules. Use `python tools/fixed201.py export` only for the local archive.
+
 ## v199 and v200 GPU lookup replay
 
 [Results and limitations](../docs/GATE_INPUTS.md#v199-and-v200-gpu-lookup-replay) · [v199 event intervals](v199-lookup.csv) · [v200 event intervals](v200-lookup.csv)

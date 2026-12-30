@@ -198,6 +198,7 @@ def summary(name, *, persist=True):
                   source_ranks="--source-ranks" in meta["args"],
                   cold_gate="--cold-gate" in meta["args"],
                   cold_separate="--cold-separate" in meta["args"],
+                  phase_aging="--phase-aging" in meta["args"],
                   row_aging="--row-aging" in meta["args"],
                   route_trace="--audit-experts" in meta["args"],
                   tensor_window="--tensor-window" in meta["args"],

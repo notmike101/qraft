@@ -667,6 +667,17 @@ struct Engine {
     bool graph, warpSelect = false, groupedMode = false, variant = false;
     string traceDir;
     float decay = .985f;
+    Arena phaseStorage;
+    F phaseHeat = nullptr;
+    bool inputHeat = false;
+    void setInputHeat(bool known) {
+        if (!phaseHeat || inputHeat == known)
+            return;
+        require(decoding && !journalWidth, "phase switch outside decode boundary");
+        switchPhaseHeat<<<40, 256, 0, s>>>(phaseHeat, nullptr);
+        CHECK(cudaGetLastError());
+        inputHeat = known;
+    }
     bool rowAging = false;
     bool slim = false, earlyGraph = false, bins = false, narrowList = false, shareSM = false, poolRank = false,
          pairedMix = false, shortKeys = false, vecMixer = false, codes = false, gatherKV = false,
@@ -1041,6 +1052,11 @@ struct Engine {
         }
         CHECK(
             cudaMemcpyAsync(model.directory, table.data(), sizeof(Directory) * 40, cudaMemcpyHostToDevice, s));
+        if (phaseHeat) {
+            switchPhaseHeat<<<40, 256, 0, s>>>(phaseHeat, model.directory);
+            CHECK(cudaGetLastError());
+            inputHeat = false;
+        }
         if (relocate)
             relocateBanks(s, model.poolBase, used, model.banks, live, model.hostLayers, table, groups,
                           sizeof(Groups), recordGraphs);
@@ -2114,7 +2130,16 @@ struct Engine {
                             // With three positions a selected expert occurs at most three times.
                             // The quad descriptor already names its third position twice.
                             const bool largerGroups = b >= 4 || (groupThree && b == 3);
-                            if (partition && rowAging) {
+                            if (phaseHeat) {
+                                require(partition && rowAging, "phase heat requires partitioned row aging");
+                                float rate = float(std::pow(.999, b));
+                                if (largerGroups)
+                                    lookupPhaseBank<true, true><<<1, 256, 0, s>>>(
+                                        d, a.chosen, rate, b * 8, peer, a.router, a.coeff, audit, phaseHeat + 256 * l);
+                                else
+                                    lookupPhaseBank<true><<<1, 256, 0, s>>>(
+                                        d, a.chosen, rate, b * 8, peer, a.router, a.coeff, audit, phaseHeat + 256 * l);
+                            } else if (partition && rowAging) {
                                 // Partition still records the original cold slots and every peer.
                                 // Only the heat update changes. Scalar calls already credit once.
                                 const float retention = float(std::pow(.999, b));
@@ -2160,6 +2185,10 @@ struct Engine {
                         } else
                             lookupBank<true>
                                 <<<1, 256, 0, s>>>(d, a.chosen, decay, b * 8, reinterpret_cast<int *>(a.up));
+                    } else if (phaseHeat) {
+                        require(b == 1 && !pooled, "phase heat scalar path");
+                        lookupPhaseBank<false><<<1, 256, 0, s>>>(
+                            d, a.chosen, decay, 8, nullptr, nullptr, nullptr, audit, phaseHeat + 256 * l);
                     } else if (!pooled)
                         lookupBank<<<1, 256, 0, s>>>(d, a.chosen, decay, b * 8, nullptr, nullptr, nullptr,
                                                      audit);

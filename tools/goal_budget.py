@@ -185,7 +185,7 @@ def restart_results(series, checkpoint):
     assert f"v{series.version}-trials.csv" in checkpoint, "Update the restart checkpoint for this comparison"
     runs = list(starts(series, B))
     assert len(runs)==8
-    yield f"Latest matched runs from v{series.version} by workload and launch order. Positive seconds favor the candidate."
+    yield f"Latest matched fixed and review runs from v{series.version} by launch order. Positive seconds favor the candidate."
     for agent,case in ((False,"Fixed"),(True,"Review")):
         group = [r for r in runs if r[1]==agent]
         assert [on for _,_,on,_ in group]==[agent,not agent,not agent,agent]
@@ -219,6 +219,15 @@ def latest(fixed, agent):
         flag = PAIRS.flags[0]
         development(fixed, agent, PAIRS.version, tag, flag[2:].replace("-", "_"),
                     str(enabled), f"v{PAIRS.version} {name}", detail=True)
+    from live201 import STAGES, check as check_phase
+    from report201 import paired
+    reviews = check_phase(STAGES,verbose=False)
+    print("Separate v201 agent-only comparison, two clean starts per policy.")
+    for arm,values in paired(reviews):
+        print(f"{arm} prefill {values['prefill']:.3f} s, stream {values['rate']:.3f} tok/s, "
+              f"follow-ups {values['follow_rate']:.3f} tok/s, wall {values['wall']:.3f} s.")
+    from fixed201 import check as fixed_check
+    fixed_check()
     print("Development comparison only. Require repeatable matched gains, exact validation,"
           " fresh v57 transfer controls and unseen tasks before promotion.")
 

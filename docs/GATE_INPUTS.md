@@ -1,5 +1,7 @@
 # Gate input layout and expert retention
 
+The subsequent [v201 live reviews](LIVE_PHASE.md) use the same eviction scores in the actual engine.
+
 [Reproduction](../benchmarks/README.md#v197-gate-input-replay-and-v198-expert-retention) · [Route addressing](DOWN_ADDRESS.md) · [Previous eviction tests](EXPERT_INTERSECTIONS.md)
 
 ## v197 moving work into the input stage

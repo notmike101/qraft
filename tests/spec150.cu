@@ -150,6 +150,7 @@ int main(int argc, char **argv) try {
     string rankPath;
     int coldGates = 0;
     bool finishDown = false, tensorWindow = false;
+    bool phaseAging = false;
     bool finishGate = false, finishPanel = false, rowAging = false;
     bool draftTiles = false, multiRow = false, shareHead = false, laneMixer = false, biasGate = false;
     bool promptExperts = false, interleave = false, single = false, singleOverlap = false, pageFilter = false;
@@ -502,6 +503,8 @@ int main(int argc, char **argv) try {
             signedDown = true;
         else if (s == "--finish-gate")
             finishGate = true;
+        else if (s == "--phase-aging")
+            phaseAging = true;
         else if (s == "--row-aging")
             rowAging = true;
         else if (s == "--finish-panel")
@@ -808,6 +811,13 @@ int main(int argc, char **argv) try {
     e.keepExperts = keep;
     e.maskRoutes = masks;
     require(!rowAging || (masks && router && quad && rank && phase), "row aging needs ranked, masked quad routing");
+    require(!phaseAging || (agent && rowAging && knownInput && coldGates && !keep),
+            "phase aging requires an agent session with row aging, known inputs, cold gates and no locked slots");
+    if (phaseAging) {
+        e.phaseStorage.alloc(2 * phaseEntries * sizeof(float));
+        e.phaseHeat = e.phaseStorage.get<float>(2 * phaseEntries);
+        fprintf(stderr, "phase_aging=1 bytes=%zu\n", e.phaseStorage.size);
+    }
     e.rowAging = rowAging;
     if (rowAging)
         fprintf(stderr, "row_aging=1 credit=once retention=.999\n");
@@ -1243,6 +1253,7 @@ int main(int argc, char **argv) try {
             auto next = tok.chat(message("turn-" + std::to_string(r)), true);
             ids.insert(ids.end(), next.begin(), next.end());
             require(ids.size() + Reserve <= size_t(Prefix + suffix), "session reserve exhausted");
+            e.setInputHeat(true);
             // Keep every previous token, including any last unverified bonus token.
             if (knownInput) {
                 // Leave the final verification block unchanged for its logits.
@@ -1262,6 +1273,16 @@ int main(int argc, char **argv) try {
                 if (lastBatch > 1)
                     e.commitPrefix(lastBatch);
                 frontier += lastBatch;
+            }
+            e.setInputHeat(false);
+            if (e.expertAudit) {
+                e.sync();
+                vector<Directory> dirs(40);
+                CHECK(cudaMemcpy(dirs.data(), model.directory, 40 * sizeof(Directory), cudaMemcpyDeviceToHost));
+                fprintf(stderr, "input_faults turn=%d", r);
+                for (const auto &dir : dirs)
+                    fprintf(stderr, " %d", dir.faults);
+                fprintf(stderr, "\n");
             }
             if (workLoan) {
                 // Bulk draft projection may borrow the entire inactive journal.

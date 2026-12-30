@@ -75,19 +75,20 @@ __device__ __forceinline__ void selectRoutes(C logits, int *ids, F weights) {
 
 // Age every expert at the same rate. Never evict an expert used in this step.
 // The selected slots replace the original routed IDs only after lookup.
-template <bool Pair = false, bool Quad = false, bool Select = false, bool Mask = false,
-          bool Once = false, bool Partition = false>
-__global__ void lookupBank(Directory *d, int *ids, float decay = .985f, int active = 8, int *peer = nullptr,
-                           C logits = nullptr, F coeff = nullptr, Byte *audit = nullptr
-#ifdef QRAFT_PHASE_REPLAY
-                           , F phase = nullptr
-#endif
-                           ) {
+template <bool Pair, bool Quad, bool Select, bool Mask, bool Once, bool Partition, bool Phase>
+__device__ __forceinline__ void lookupRoutes(Directory *d, int *ids, float decay, int active, int *peer,
+                                             C logits, F coeff, Byte *audit, F phase) {
     int e = threadIdx.x;
-#ifdef QRAFT_PHASE_EARLY
-    // Issue the independent score read before the router and demand barriers.
-    float previous = phase ? phase[e] : 0.f;
+    [[maybe_unused]] float previous = 0;
+#if defined(QRAFT_PHASE_REPLAY) && !defined(QRAFT_PHASE_EARLY)
+    constexpr bool early = false;
+#else
+    constexpr bool early = true;
 #endif
+    // Issue the independent score read before the router and demand barriers.
+    if constexpr (Phase && early)
+        if (phase)
+            previous = phase[e];
     // A warp owns one token. The first block barrier below publishes
     // every logical expert before any warp can remap it to a bank slot.
     if constexpr (Select) {
@@ -130,17 +131,15 @@ __global__ void lookupBank(Directory *d, int *ids, float decay = .985f, int acti
         hits = wanted[e];
     float h = d->heat[e] * decay + hits;
     d->heat[e] = h;
-#ifdef QRAFT_PHASE_REPLAY
-    // Replay-only second history. The caller passes the current phase explicitly.
-    if (phase) {
-#ifndef QRAFT_PHASE_EARLY
-        float previous = phase[e];
-#endif
-        float local = previous * decay + hits;
-        phase[e] = local;
-        h += local;
+    if constexpr (Phase) {
+        if (phase) {
+            if constexpr (!early)
+                previous = phase[e];
+            float local = previous * decay + hits;
+            phase[e] = local;
+            h += local;
+        }
     }
-#endif
     // Vacant slots are backed by immutable CPU data only. A miss assigns
     // a physical slot here and loadPackedBank fills its three planes before use.
     int assigned = 0;
@@ -255,6 +254,44 @@ __global__ void lookupBank(Directory *d, int *ids, float decay = .985f, int acti
     }
     if (e < active)
         ids[e] = d->slot[ids[e]];
+}
+
+template <bool Pair = false, bool Quad = false, bool Select = false, bool Mask = false,
+          bool Once = false, bool Partition = false>
+__global__ void lookupBank(Directory *d, int *ids, float decay = .985f, int active = 8, int *peer = nullptr,
+                           C logits = nullptr, F coeff = nullptr, Byte *audit = nullptr
+#ifdef QRAFT_PHASE_REPLAY
+                           , F phase = nullptr
+#endif
+                           ) {
+#ifdef QRAFT_PHASE_REPLAY
+    lookupRoutes<Pair, Quad, Select, Mask, Once, Partition, true>(
+        d, ids, decay, active, peer, logits, coeff, audit, phase);
+#else
+    lookupRoutes<Pair, Quad, Select, Mask, Once, Partition, false>(
+        d, ids, decay, active, peer, logits, coeff, audit, nullptr);
+#endif
+}
+
+template <bool Batch, bool Quad = false>
+__global__ void lookupPhaseBank(Directory *d, int *ids, float decay, int active, int *peer,
+                                C logits, F coeff, Byte *audit, F phase) {
+    lookupRoutes<Batch, Quad, Batch, Batch, true, Batch, true>(
+        d, ids, decay, active, peer, logits, coeff, audit, phase);
+}
+
+// All graphs address the first history. Switch once per phase on the same
+// stream as the graph launches, even if the last known group has width eight.
+constexpr int phaseEntries = 40 * 256;
+__global__ void switchPhaseHeat(F heat, const Directory *prior) {
+    int l = blockIdx.x, e = threadIdx.x, i = l * 256 + e;
+    if (prior) {
+        heat[i] = heat[i + phaseEntries] = prior[l].heat[e];
+    } else {
+        float old = heat[i];
+        heat[i] = heat[i + phaseEntries];
+        heat[i + phaseEntries] = old;
+    }
 }
 
 // The PCIe payload stays contiguous. Transpose 32 superblocks in shared
