@@ -77,7 +77,11 @@ def requests(series=PAIRS):
 
 if __name__=="__main__":
     options = sys.argv[1:]
-    if options[:1]==["219"]:
+    if options[:1]==["220"]:
+        from session220 import check
+        from trials220 import PAIRS
+        options = options[1:]
+    elif options[:1]==["219"]:
         from session219 import check
         from trials219 import PAIRS
         options = options[1:]

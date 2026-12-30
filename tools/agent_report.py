@@ -175,6 +175,7 @@ def summary(name, *, persist=True):
                   signed_prompt="--signed-prompt" in meta["args"],
                   bounded_values="--bounded-values" in meta["args"],
                   prompt_filter="--prompt-filter" in meta["args"],
+                  stage_draft="--stage-draft" in meta["args"],
                   quad_values="--quad-values" in meta["args"],
                   pair_values="--pair-values" in meta["args"],
                   triple_gate="--triple-gate" in meta["args"],

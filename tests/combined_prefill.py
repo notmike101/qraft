@@ -10,6 +10,8 @@ import trials209
 import trials218
 import trials219
 import session219
+import session220
+import trials220
 
 
 class Combined(unittest.TestCase):
@@ -34,6 +36,15 @@ class Combined(unittest.TestCase):
         self.assertIn(("boundedValues",9,4,256),session219.SHAPES)
         self.assertIn(("reader",512,1,1),session219.SHAPES)
         self.assertIn(("parityDown",1,32,17),session219.SHAPES)
+
+    def test_stage(self):
+        series = trials220.PAIRS
+        self.assertNotEqual(series.binary,trials219.PAIRS.binary)
+        self.assertEqual(series.arguments,(*trials219.PAIRS.arguments,"--stage-draft"))
+        self.assertEqual(series.inherited,trials219.PAIRS.inherited)
+        self.assertEqual(session220.SHAPES,session219.SHAPES)
+        self.assertEqual([(agent,on) for _,agent,on in series.runs],
+                         [(agent,on) for _,agent,on in trials219.PAIRS.runs])
 
     def test_order(self):
         runs = trials218.PAIRS.runs

@@ -155,7 +155,7 @@ int main(int argc, char **argv) try {
     bool finishDown = false, tensorWindow = false;
     bool phaseAging = false;
     bool finishGate = false, finishPanel = false, rowAging = false;
-    bool draftTiles = false, multiRow = false, shareHead = false, laneMixer = false, biasGate = false;
+    bool stageDraft = false, draftTiles = false, multiRow = false, shareHead = false, laneMixer = false, biasGate = false;
     bool promptExperts = false, interleave = false, single = false, singleOverlap = false, pageFilter = false;
     bool laneUp = false, laneDown = false;
     bool countOnly = false, groupDraft = false, knownInput = false, warpScales = false;
@@ -175,6 +175,10 @@ int main(int argc, char **argv) try {
     for (int i = 1; i < argc; i++) {
         string s = argv[i];
         // Keep the main option chain below MSVC's nested block limit.
+        if (s == "--stage-draft") {
+            stageDraft = true;
+            continue;
+        }
         if (s == "--profile-reply" && i + 1 < argc) {
             require(profileReply < 0, "duplicate profile reply");
             string index = argv[++i];
@@ -740,6 +744,10 @@ int main(int argc, char **argv) try {
     if (draftTiles) draft.packTiles();
     require(!tensorWindow || (draftTiles && groupDraft && split), "tensor window needs grouped draft tiles");
     require(!finishDown || signedDown, "warp reductions require signed down projections");
+    require(!stageDraft || tensorWindow, "staged draft needs tensor window");
+    draft.stageDraft = stageDraft;
+    if (stageDraft)
+        fprintf(stderr, "stage_draft=1\n");
     draft.tensorWindow = tensorWindow;
     draft.groupedScores = groupDraft;
     draft.splitAttention = split;

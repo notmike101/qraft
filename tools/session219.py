@@ -33,12 +33,12 @@ def save(name,rows):
     write(219,name,rows)
 
 
-def options():
+def options(base=BASE,flags=FLAGS):
     _,meta = process(SOURCE)
     args = meta["args"][1:]
     at = args.index("--eight-chunks")+1
-    return [*args[:at],*FLAGS,*args[at:],"--audit-draws",str(BASE.with_suffix(".csv")),
-            "--audit-prefill",str(BASE.with_suffix(".bin"))]
+    return [*args[:at],*flags,*args[at:],"--audit-draws",str(base.with_suffix(".csv")),
+            "--audit-prefill",str(base.with_suffix(".bin"))]
 
 
 def classify(symbol,x,y,z):
@@ -49,19 +49,19 @@ def classify(symbol,x,y,z):
     return session192.classify(symbol,x,y,z)
 
 
-def export():
+def export(study=219,binary=BINARY,exe=EXE,base=BASE,script=__file__,flags=FLAGS,write_table=save):
     prev = session147.BASE
     log = audit_session(SOURCE,PAIRS,prev.with_suffix(".csv"),prev.with_suffix(".bin"),
-                        BINARY,EXE,BASE,__file__,options(),plan(True),save)
-    assert all(k[2:].replace("-","_")+"=1" in log.splitlines() for k in FLAGS)
+                        binary,exe,base,script,options(base,flags),plan(True),write_table)
+    assert all(k[2:].replace("-","_")+"=1" in log.splitlines() for k in flags)
     assert "paired_experts=" not in log and "ten_chunks=1" not in log
-    session147.save_turns(log,save)
-    save("stages",list(capture(BASE,219,mixed=True)))
-    save("timeline",list(timeline71.compute({219:BASE},classify,by_grid=True)))
-    save("products",list(products(BASE,219)))
-    save("periods",list(shapes(BASE,SHAPES)))
-    check_products(219)
-    save("joined",list(session105.joined({147:prev,219:BASE},classify)))
+    session147.save_turns(log,write_table)
+    write_table("stages",list(capture(base,study,mixed=True)))
+    write_table("timeline",list(timeline71.compute({study:base},classify,by_grid=True)))
+    write_table("products",list(products(base,study)))
+    write_table("periods",list(shapes(base,SHAPES)))
+    check_products(study)
+    write_table("joined",list(session105.joined({147:prev,study:base},classify)))
 
 
 def grids(v):
@@ -72,7 +72,7 @@ def grids(v):
     return result
 
 
-def check():
+def check(study=219,binary=BINARY):
     # Apply compact attention relative to ordinary v147. The reader difference
     # relative to v209 cancels the paired expert changes present in both traces.
     expected = grids(192)
@@ -80,13 +80,13 @@ def check():
         expected.update(grids(new))
         expected.subtract(grids(base))
     assert min(expected.values())>=0
-    actual = grids(219)
+    actual = grids(study)
     assert actual==expected,(actual-expected,expected-actual)
     calls = Counter()
     for key,n in expected.items():
         calls[key[0]]+=n
-    assert len(calls)==3 and sum(calls.values())==sum(int(r["calls"]) for r in read(B/"v219-sweeps.csv"))
-    session218.check(219, verification=161, expected_calls=calls)
+    assert len(calls)==3 and sum(calls.values())==sum(int(r["calls"]) for r in read(B/f"v{study}-sweeps.csv"))
+    session218.check(study, binary=binary, verification=161, expected_calls=calls)
 
 
 if __name__=="__main__":

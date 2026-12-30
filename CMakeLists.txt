@@ -519,6 +519,9 @@ add_executable(bias_gate EXCLUDE_FROM_ALL tests/gate_tiles.cu)
 target_compile_definitions(bias_gate PRIVATE Q4_BIAS_GATE)
 target_compile_options(bias_gate PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 
+add_executable(draft_stage EXCLUDE_FROM_ALL tests/draft_stage.cu)
+target_link_libraries(draft_stage PRIVATE CUDA::cublas)
+
 add_executable(draft_edges EXCLUDE_FROM_ALL tests/draft_edges.cu)
 target_link_libraries(draft_edges PRIVATE CUDA::cublas)
 

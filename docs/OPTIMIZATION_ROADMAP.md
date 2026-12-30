@@ -4,9 +4,9 @@
 
 Start with a complete request. Measure one user from empty state, then the remaining turns including tool results. Keep v57 and v4-slim available. Keep both workloads, all 40 layers, all selected experts, the target sampler and the 640 MiB minimum at reply boundaries. No candidate has met the combined performance goals yet.
 
-## Priorities after v219
+## Priorities after v220
 
-The [combined path](COMBINED_RECURRENT.md#eight-independent-starts) passed both Dec 30 fresh means, review and follow-ups. Prioritize a lossless fixed-generation improvement. The slowest stream needs 11.930 ms over 127 rounds. Eliminate repeated BF16 conversion of the same draft inputs, then test whether combining normalization and rotary updates saves enough launch time. Medium complexity and high uncertainty. Keep only changes that preserve draft and target decisions. Validate against the unchanged path, then freeze the strongest configuration for [independent qualification](PERFORMANCE_GOAL.md#restart-objective). The deeper work below addresses the longer-term targets.
+Advance [staged draft inputs](STAGED_DRAFT.md) and the v219 prefill combination to [independent qualification](PERFORMANCE_GOAL.md#restart-objective). All four fresh process comparisons improved. The fixed individual margin is only 7.50 ms, so require a separate matched evaluation. Hold engine code and settings fixed through qualification. Assess transfer, output parity and task results before deciding release scope. Longer term, prioritize more useful causal proposals and cheaper target verification alongside Q8 and routed projections.
 
 The [three-tile gate](TRIPLE_GATE.md) reduced the residual grids by 59 ms but added 53 ms to the complete routed interval. In paired requests, launch order predicted every prefill winner. The [CPU split](SHARED_CPU.md) left 160–164 µs of return delay per sampled graph window at 192 positions. Keep both off. Revisit the split only with a submission change that overlaps the returns under replay.
 

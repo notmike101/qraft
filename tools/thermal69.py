@@ -81,14 +81,14 @@ def products(base=BASE,version=69):
                 params = re.findall(r"\(int\)(\d+)",name)
                 if "first_rows::project<" in name:
                     # Logical output positions. The fixed grid exits early on padded tiles.
-                    assert version in (192,219) and (x,y,z)==(4,16,192)
+                    assert version in (192,219,220) and (x,y,z)==(4,16,192)
                     inputs,outputs,tile = 2048,12288,16
                 elif "packed_norm::downActivated(" in name or "packed_norm::parityDown(" in name:
                     assert (x,y,z)==(1,32,17)
                     inputs,outputs,tile = 8192,260,8
                 elif "signed_fold::signedFold<" in name:
                     assert len(params)==2 and params[1]=="4"
-                    if version in (192,219):
+                    if version in (192,219,220):
                         assert params[0]=="2048" and (x,y,z)==(8,128,4)
                     else:
                         assert (x,y)==(4,16)
@@ -115,14 +115,14 @@ def products(base=BASE,version=69):
 def check_products(version=69):
     data = read(B/f"v{version}-products.csv")
     names = ("zippedPrompt","projection","prompt_fold::projection","downActivated","upCombined")
-    if version in (192,219):
+    if version in (192,219,220):
         names += ("parityDown","parityUp","signedFold")
     if version==179:
         names += ("signedFold",)
     if version in (142,143,149,169):
         names += ("product",)
     prior = [r for r in read(B/f"v{version}-shapes.csv") if r["kernel"] in names or
-             (version in (192,219) and r["kernel"]=="project" and
+             (version in (192,219,220) and r["kernel"]=="project" and
               (r["grid_x"],r["grid_y"],r["grid_z"])==("4","16","192"))]
     scans = read(B/f"v{version}-sweeps.csv")
     assert len(data)==len(scans)*len(PROJECTIONS)

@@ -72,6 +72,7 @@ __global__ void gate(F g, C u) {
     int i = blockIdx.x * 256 + threadIdx.x;
     g[i] = silu(g[i]) * u[i];
 }
+#include "draft_stage.cuh"
 // The history buffer can contain later teacher-forced rows. The key index
 // below is always less than the anchor. The new masked block attends to itself.
 __global__ void attention(C q, C k, C v, C pastK, C pastV, F out, const int2 *args) {
@@ -410,7 +411,7 @@ struct Probe {
         cudaFreeHost(request);
         cudaFreeHost(answer);
     }
-    bool tileDraft=false;
+    bool tileDraft=false, stageDraft=false;
     // Called once while the history is still empty. Key/value and fc are
     // shared by large prefill and small accepted-token updates. Leave their
     // layout unchanged so every history update keeps the original GEMM.
@@ -454,6 +455,9 @@ struct Probe {
     void linear(string name, C input, F out, int rows, int cols = D, int b = 8, bf *stage = nullptr) {
         if (!stage) stage = scratch;
         cast<<<b * cols / 256, 256, 0, stream>>>(input, stage);
+        project(name,stage,out,rows,cols,b);
+    }
+    void project(const string &name, bf *stage, F out, int rows, int cols = D, int b = 8) {
         auto weight=w(name+".weight",rows*cols);
         if(!tileDraft || rows==256) {
             mm(weight,stage,out,rows,cols,b);
@@ -473,6 +477,15 @@ struct Probe {
     }
     void key(string name, F input, F keys, F values, int b, int position, const int2 *args = nullptr,
              bf *stage = nullptr) {
+        // Fresh history uses the bulk workspace with no request parameters.
+        // Only accepted rows and live queries have an existing staged input.
+        if (stageDraft && args) {
+            require(!stage && b <= 8, "draft key scratch");
+            project(name + "k_proj", scratch, keys, 256, D, b);
+            project(name + "v_proj", scratch, values, 256, D, b);
+            normRotate<<<b * 2, 256, 0, stream>>>(keys, w(name + "k_norm.weight",128), position,2,args);
+            return;
+        }
         linear(name + "k_proj", input, keys, 256, D, b, stage);
         linear(name + "v_proj", input, values, 256, D, b, stage);
         norm(name + "k_norm", keys, keys, b * 2, 128);
@@ -497,7 +510,10 @@ struct Probe {
     void recordAccepted(int b) {
         stageAccepted<<<b * 5 * D / (8 * 256), 256, 0, stream>>>(feature, scratch, params);
         mm(w("fc.weight", 5 * D * D), scratch, x, D, 5 * D, b);
-        norm("hidden_norm", x, y, b);
+        if (stageDraft)
+            stagedRms<<<b,256,0,stream>>>(x,w("hidden_norm.weight",D),y,scratch);
+        else
+            norm("hidden_norm", x, y, b);
         for (int l = 0; l < 5; l++) {
             key("layers." + std::to_string(l) + ".self_attn.", y, k, v, b, prefixLength, params);
             publishAccepted<<<b, 256, 0, stream>>>(k, v, pastK + l * historyRows * 256,
@@ -553,14 +569,26 @@ struct Probe {
             string base = "layers." + std::to_string(l) + ".", att = base + "self_attn.";
             for (int part = 0; part < 2; part++) {
                 string name = base + (part ? "mlp_conv." : "attention_conv.");
-                norm(base + (part ? "post_attention_layernorm" : "input_layernorm"), x, y);
-                linear(name + "kernel_projection", y, change, 512);
+                string scale = base + (part ? "post_attention_layernorm" : "input_layernorm");
                 bf *kernel = w(name + "base_kernel", 8192);
-                conv<<<64, 256, 0, stream>>>(y, change, kernel, z, 0);
+                if (stageDraft) {
+                    stagedRms<<<8,256,0,stream>>>(x,w(scale+".weight",D),y,scratch);
+                    project(name+"kernel_projection",scratch,change,512);
+                    stagedConv<<<64,256,0,stream>>>(y,change,kernel,scratch);
+                } else {
+                    norm(scale,x,y);
+                    linear(name + "kernel_projection", y, change, 512);
+                    conv<<<64, 256, 0, stream>>>(y, change, kernel, z, 0);
+                }
                 if (!part) {
-                    linear(att + "q_proj", z, q, D);
-                    norm(att + "q_norm", q, q, 128, 128);
-                    rotate<<<128, 64, 0, stream>>>(q, prefixLength, 16, params);
+                    if (stageDraft) {
+                        project(att+"q_proj",scratch,q,D);
+                        normRotate<<<128,256,0,stream>>>(q,w(att+"q_norm.weight",128),prefixLength,16,params);
+                    } else {
+                        linear(att + "q_proj", z, q, D);
+                        norm(att + "q_norm", q, q, 128, 128);
+                        rotate<<<128, 64, 0, stream>>>(q, prefixLength, 16, params);
+                    }
                     key(att, z, k, v, 8, prefixLength, params);
                     if (tensorWindow) {
                         windowDots<4,16><<<dim3(33,16),128,0,stream>>>(
@@ -580,6 +608,11 @@ struct Probe {
                         attention<<<128, 256, 0, stream>>>(q, k, v, pastK + l * historyRows * 256,
                                                            pastV + l * historyRows * 256, z, params);
                     linear(att + "o_proj", z, y, D);
+                } else if (stageDraft) {
+                    project(base+"mlp.gate_proj",scratch,g,6144);
+                    project(base+"mlp.up_proj",scratch,u,6144);
+                    stagedGate<<<192,256,0,stream>>>(g,u,scratch);
+                    project(base+"mlp.down_proj",scratch,y,D,6144);
                 } else {
                     linear(base + "mlp.gate_proj", z, g, 6144);
                     linear(base + "mlp.up_proj", z, u, 6144);
@@ -589,8 +622,13 @@ struct Probe {
                 conv<<<64, 256, 0, stream>>>(y, change, kernel, x, 1);
             }
         }
-        norm("norm", x + D, y, 7);
-        linear("candidate_selector.hidden_projection", y, h, 256, D, 7);
+        if (stageDraft) {
+            stagedRms<<<7,256,0,stream>>>(x+D,w("norm.weight",D),y,scratch);
+            project("candidate_selector.hidden_projection",scratch,h,256,D,7);
+        } else {
+            norm("norm", x + D, y, 7);
+            linear("candidate_selector.hidden_projection", y, h, 256, D, 7);
+        }
         if(tileDraft) {
             draftTile<2,4,7><<<vocab/16,64,0,stream>>>(reinterpret_cast<const uint4 *>(projection),scratch,logits,vocab,D);
         } else if (projection) {

@@ -2619,3 +2619,14 @@ Use the [v218 build and process isolation](#v218-combined-recurrent-and-expert-p
 1. Verify `python tools/isa218.py`. Capture and export the separate diagnostic with `python tools/session219.py capture` then `python tools/session219.py export`. Check the module and model hashes against the eleven v58 records in a fresh local `results/v219-files.json`.
 2. Inspect `.\tools\trials209.ps1 -Mix` and launch steps 1 through 8 individually with `-Mix -Step N`. Each label is single use. Preserve the original logs even if validation stops.
 3. Run `python tools/trials219.py export`. Recheck published results without inference using `python tools/session219.py`, `python tools/trials219.py`, `python tools/impact218.py 219`, `python tests/combined_prefill.py` and the four reports listed above with argument `219`.
+
+## v220 staged draft inputs
+
+[Method and evidence](../docs/STAGED_DRAFT.md) · [CUDA test](../tests/draft_stage.cu) · [Trial order](../tools/trials220.py)
+
+Use the [v219 inputs and build protocol](#v219-compact-attention-and-projection-reuse). Keep v147 as the control. Add `--stage-draft` to the v219 candidate. Both arms use the same v220 executable.
+
+1. Configure Release SM86 in `build/staged220` and build `spec150` and `draft_stage`. Run `build/staged220/draft_stage.exe`, then `compute-sanitizer --tool memcheck --error-exitcode 17 build/staged220/draft_stage.exe`. Verify the archived engine with `python tools/isa220.py export`. A different local binary needs its own identity and evidence.
+2. Preserve the original v147 and v219 traces. Run `python tools/session220.py capture` and `python tools/session220.py export` for the separate Nsight Systems check. Rehash the eleven v58 artifacts to local `results/v220-files.json`.
+3. Inspect `.\tools\trials209.ps1 -Staged`. Run `-Staged -Step N` for N from 1 through 8 in order, with one GPU user. Export with `python tools/trials220.py export`.
+4. For CPU-only checks use `python tools/isa220.py`, `python tools/session220.py`, `python tools/trials220.py`, `python tools/impact218.py 220`, `python tools/decode220.py` and `python tests/combined_prefill.py`. Pass `220` to request_pairs, sweep121, variation142 and verification161.

@@ -12,7 +12,9 @@ Retain qualified ba2c2ac (v57), v4-slim rollback and the v147 eight-chunk contro
 
 ## Resume here
 
-**Next action on restart.** Test a separate opt-in producer path for DFlash2. Stage BF16 inputs once for projections using the same activations. Keep the original FP32 normalization and rotary order. Verify bit patterns, launch counts and every draft decision against the v219 trace before comparing fresh starts. Retain the v219 prefill combination. Freeze by 02:52 and stop at 04:52 Central on 30 December 2026.
+**Next action on restart.** Freeze v220 for independent qualification. Use the exact staged220 executable and switches, compare fresh v57 and v147 in both orders, then run independent batch and mail tasks and ledger, rollout and hot using frozen initial histories. Record every attempt. Stop at 04:52 Central on 30 December 2026. Retain v57 and v4-slim.
+
+[v220](../benchmarks/v220-trials.csv) passed the six overnight timing gates in development. [Draft input reuse](STAGED_DRAFT.md) reached 116.778/153.772 s prefill, 318.416 fixed with all 12 at least 301.407 tok/s, and 194.109/149.879 review and follow-ups. Run `python tools/goal_budget.py --latest`, `python tools/impact218.py 220` and `python tools/decode220.py`. Qualification and release decision remain open.
 
 [v219](../benchmarks/v219-trials.csv) completed all eight starts. [Prefill and process time improved in both orders](COMBINED_RECURRENT.md#v219-compact-attention-and-projection-reuse). Mean prefill reached 117.796 and 154.463 s. Both fixed speed gates failed. Keep it experimental. No release. Run `python tools/impact218.py 219` and `python tools/goal_budget.py --latest`.
 

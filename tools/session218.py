@@ -67,8 +67,8 @@ def export():
     save("joined",list(session105.joined({147:prev,218:BASE},classify)))
 
 
-def check(study=218,*,verification=147,expected_calls=None):
-    session209.check(study,BINARY,verification=verification,expected_calls=expected_calls)
+def check(study=218,*,binary=BINARY,verification=147,expected_calls=None):
+    session209.check(study,binary,verification=verification,expected_calls=expected_calls)
     rows = read(B/f"v{study}-shapes.csv")
     assert not any(r["kernel"] in ("deltaGroup","prepareJournal") for r in rows)
     for span in read(B/f"v{study}-sweeps.csv"):

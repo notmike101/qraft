@@ -43,7 +43,10 @@ def report(series,reference=131):
                     assert int(row["pair_values"])==1
                     if reference==147:
                         assert int(row["eight_chunks"])==1
-                        if v==219:
+                        if v==220:
+                            from isa220 import BINARY
+                            assert trial.binary==BINARY and all(int(row[k[2:].replace("-","_")])==0 for k in trial.flags)
+                        elif v==219:
                             from isa218 import BINARY
                             assert trial.binary==BINARY and all(int(row[k[2:].replace("-","_")])==0 for k in trial.flags)
                         elif v==218:
@@ -81,9 +84,9 @@ def report(series,reference=131):
 
 
 if __name__=="__main__":
-    if not __debug__ or sys.argv[1:] not in ([],["143"],["147"],["148"],["149"],["154"],["179"],["192"],["209"],["218"],["219"]):
-        raise SystemExit("Enable assertions. Use 143 or 147 for six-chunk controls, 148, 149, 154, 179, 192, 209, 218 or 219 for eight.")
-    if sys.argv[1:] in (["179"],["192"],["209"],["218"],["219"]):
+    if not __debug__ or sys.argv[1:] not in ([],["143"],["147"],["148"],["149"],["154"],["179"],["192"],["209"],["218"],["219"],["220"]):
+        raise SystemExit("Enable assertions. Use 143 or 147 for six-chunk controls, 148, 149, 154, 179, 192, 209, 218, 219 or 220 for eight.")
+    if sys.argv[1:] in (["179"],["192"],["209"],["218"],["219"],["220"]):
         import trials154
         import trials179
         import isa154
@@ -91,24 +94,28 @@ if __name__=="__main__":
         isa154.check()
         isa179.check()
         series=[trials147.PAIRS,trials148.PAIRS,trials149.PAIRS,trials154.PAIRS,trials179.PAIRS]
-        if sys.argv[1:] in (["192"],["209"],["218"],["219"]):
+        if sys.argv[1:] in (["192"],["209"],["218"],["219"],["220"]):
             import trials192
             import isa192
             isa192.check()
             series.append(trials192.PAIRS)
-        if sys.argv[1:] in (["209"],["218"],["219"]):
+        if sys.argv[1:] in (["209"],["218"],["219"],["220"]):
             import trials209
             import isa209
             isa209.check()
             series.append(trials209.PAIRS)
-        if sys.argv[1:] in (["218"],["219"]):
+        if sys.argv[1:] in (["218"],["219"],["220"]):
             import trials218
             import isa218
             isa218.check()
             series.append(trials218.PAIRS)
-        if sys.argv[1:]==["219"]:
+        if sys.argv[1:] in (["219"],["220"]):
             import trials219
             series.append(trials219.PAIRS)
+        if sys.argv[1:]==["220"]:
+            import trials220, isa220
+            isa220.check()
+            series.append(trials220.PAIRS)
         report(series,147)
         sys.exit()
     if sys.argv[1:]==["154"]:
