@@ -52,6 +52,12 @@ inline size_t rowBytes(int t, int n) {
     case IQ4:
         require(n % 32 == 0, "block width");
         return n / 32 * (t == Q8 ? 34 : t == Q51 ? 24 : 18);
+#ifdef QRAFT_REFERENCE_IQ4_XS
+    // Reference tokenizer validation only. Inference is performed by b12973.
+    case 23:
+        require(n % 256 == 0, "IQ4_XS block width");
+        return size_t(n / 256) * 136;
+#endif
     case Q4K:
     case Q5K:
     case Q6K:
