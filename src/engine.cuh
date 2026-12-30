@@ -35,6 +35,7 @@
 #include "q5_gate.cuh"
 #ifdef QRAFT_DYNAMIC5M
 #include "six_verify.cuh"
+#include "prompt_six.cuh"
 #endif
 #endif
 #include "relocate.cuh"
@@ -808,7 +809,7 @@ struct Engine {
     bool rowQ8 = false, scorePanel = false, quadIndex = false;
     bool packMix = false, packOutput = false, warpCombine = false;
 #ifdef QRAFT_DYNAMIC5M
-    bool panelGdnQ6 = false;
+    bool panelGdnQ6 = false, promptGdnQ6 = false;
 #endif
     bool mixedPanel(int b) const {
         return packMix && mixBatch && blockHc == 2 && verifyOutput && decoding && !laneUp && blockWidth(b);
@@ -1595,7 +1596,9 @@ struct Engine {
 #ifdef QRAFT_DYNAMIC5M
         require(prefill.packed, "dense Q6 requires packed GDN");
         B projection = get(n+"attn_qkv_gate.weight").gpu;
-        if (panelGdnQ6 && mixedPanel(b)) {
+        if (promptGdnQ6 && !decoding && b == 256) {
+            dense_six::prompt256(s,projection,a.input,raw,a.routed);
+        } else if (panelGdnQ6 && mixedPanel(b)) {
             // hc_attn_ wrote both layouts. Leave a.input intact for beta.
             auto x = reinterpret_cast<const float4 *>(a.gate);
             switch (b) {

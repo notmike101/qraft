@@ -2,7 +2,7 @@
 
 Start at `a54e4eb1821001ef8466ba342ef52b18c04121c2` on `perf/mixer-v188`. See [the initial compatibility, storage and panel evidence](DYNAMIC35.md). This is separate from the completed overnight preview trial.
 
-**Decision after v244** — Neither tested Q5 profile qualifies. Keep v223 and the existing defaults. The v240 Q5_K_M panel passes all four automated review checks and improves same-weight decode. See [the independent replays and remaining gaps](#v244--independent-replays-and-qualification-blockers) before using it.
+**Decision after v247** — Both prefill means pass with Q5_K_M and the opt-in v247 prompt tile plus v240 verification panel. One review start exceeded 155 s. Decode and independent quality still miss qualification. Keep v223 and the existing defaults. See [the matched starts](#v247--lower-fresh-prefill-time-on-both-long-prompts).
 
 ## Objective as received
 
@@ -296,3 +296,28 @@ Build `q6_prompt` in a fresh v236 CMake configuration. Set the same model root a
 | 5–9 | Expanded, varying shape and unroll | 12.81–48.73% slower |
 
 Arm 3 won every panel in both directions, 28.20–34.32% faster in elapsed time. Expanded products lost even before charging the 96 MiB temporary and roughly 149 µs setup (arm 10). [Nsight Compute](../benchmarks/v246-counters.csv) on the middle panel measured 332.43 vs 24.34 MB DRAM reads, 415.24 vs 213.91 million global load sectors, 34.79% vs 46.92% FMA pipe activity and no local load sectors for arms 0 and 3. Arm 1 achieved most of the time improvement without reducing DRAM reads. Do not attribute the whole gain to DRAM. No release for this replay. Integrate only arm 3 for full chunks and rerun both orders.
+
+## v247 — Lower fresh prefill time on both long prompts
+
+**Keep the new prompt path opt-in. No release.** Both prefill means met the time targets, with little margin on the review. All four matched pairs improved full-process wall time. Fixed and agent generation, individual fixed replies and independent task quality still miss qualification.
+
+Build a fresh Release configuration with only `QRAFT_DYNAMIC5M=ON`. The v247 spec150 SHA-256 is `1ce9893759824491fb2dea28667d2f0ffa7ddb923ebea8864bbe440f46545585`. Use the v236 shard pair, mapped PLE and the v240 verification panel. The new setting is `QRAFT_Q6_PROMPT=1` for tile247, 0 for base247. It defaults to 0. Keep `QRAFT_Q6_PANEL=1` and `QRAFT_Q8_PANEL_HEAD=1` on both arms. Only full 256-row GDN prompt calls change. They use v246 arm 3, retaining the original packed coefficients, float4 panel, FMA order and warp reduction. No additional buffers or persistent allocations. The expanded-weight experiment remains in the probe. The integrated arithmetic check matched all 8,192 GGML embedding values and 20,914,176 projection outputs.
+
+Run fresh starts in [this order](../tools/compare247.py) using the same v223 fixture options and frozen review history as v240. Run `python tools/compare247.py LABEL` after each and omit the label to export all tables. The shared exporter was also checked against all five v240 tables.
+
+| [All matched starts](../benchmarks/v247-starts.csv) | Control A / B | Tile A / B | Mean control → tile |
+|---|---:|---:|---:|
+| 150K prefill s | 121.869 / 125.712 | 112.419 / 117.157 | 123.791 → 114.788 |
+| 192,574 prefill s | 163.178 / 165.333 | 154.567 / 155.097 | 164.256 → 154.832 |
+| Fixed full process s | 144.834 / 148.487 | 135.409 / 140.434 | 146.661 → 137.922 |
+| Review full process s | 215.270 / 217.716 | 206.875 / 207.376 | 216.493 → 207.126 |
+
+The reductions in prefill time were 7.27% and 5.74%. Review B exceeded 155 s by 97 ms. With just two independent starts per arm, do not assume consistent sub-155 performance. Mean cold TTFT fell from 125.29 to 116.30 s fixed and from 165.87 to 156.44 s review.
+
+[Fixed decode](../benchmarks/v247-fixed.csv) pooled 287.19 → 288.55 tok/s. The minimum was 254.20 → 253.81 and 5 of 12 tiled replies reached 300. [Review](../benchmarks/v247-review.csv) pooled 173.07 → 173.14 tok/s, with follow-ups averaging 135.46 → 135.50 including waits. All review runs passed the four historical checks. Treat generation as essentially unchanged. [All eight starts](../benchmarks/v247-parity.csv) matched the corresponding v240 panel A generated IDs, output bytes, stop and rollback counts, cache and traffic counters. The v241 unit error remains.
+
+[Resource measurements](../benchmarks/v247-resources.csv) show at least 783.89 MiB free fixed and 905.89 review, over 61 GiB available RAM, active clocks of 1,293–1,361 MHz and a 78.34 °C peak. Mean sampled GPU energy fell from 41.08 to 38.44 kJ fixed and 62.04 to 58.85 kJ review. No hardware changes.
+
+### Independent replays
+
+Run `q247-batch-a` and `q247-mail-a` as in v244 with the tiled prompt option. Export via `python tools/heldout244.py --tile`. The [810 visible IDs and eight answers](../benchmarks/v247-heldout-parity.csv) match v237 and v244. Both [independent tasks](../benchmarks/v247-heldout.csv) still score 3/4. Batch opens at 194,007 tokens with 154.45 s prefill and 171.65 s wall time. Mail opens at 195,398 with 156.31 s prefill and 176.06 s wall time. Both [sampled](../benchmarks/v247-heldout-resources.csv) at least 905.89 MiB free. These are individual reruns. Mail still adds prose after the correct JSON. Investigate the sampler boundary rather than silently truncating it.

@@ -1,4 +1,5 @@
 // Validate the actual Q5_K_M input and packed recurrent projections.
+#include <cstring>
 #include <fstream>
 #include "../src/engine.cuh"
 
@@ -56,6 +57,13 @@ int main(int argc,char **argv) try {
                                              std::to_string(b)+"/"+std::to_string(i));
             for (int i=b*M;i<256*M;++i)
                 require(std::isnan(got[i]),"wrote beyond requested batch");
+            if (b==256) {
+                CHECK(cudaMemset(out,255,got.size()*4));
+                dense_six::prompt256(nullptr,packed,x,out,panel);
+                CHECK(cudaMemcpy(got.data(),out,got.size()*4,cudaMemcpyDeviceToHost));
+                require(!std::memcmp(ref.data(),got.data(),got.size()*4),"Q6 prompt tile mismatch");
+                count+=size_t(b)*M;
+            }
             count+=size_t(b)*M;
         }
     }

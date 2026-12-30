@@ -863,6 +863,11 @@ int main(int argc, char **argv) try {
     Engine e(model, cap, chunk, true, false, phase ? 8 : 2);
 #ifdef QRAFT_DYNAMIC35
 #ifdef QRAFT_DYNAMIC5M
+    if (auto value = std::getenv("QRAFT_Q6_PROMPT")) {
+        require(string(value)=="0" || string(value)=="1", "QRAFT_Q6_PROMPT expects 0 or 1");
+        e.promptGdnQ6 = *value == '1';
+    }
+    fprintf(stderr, "prompt_gdn_q6=%d\n", int(e.promptGdnQ6));
     if (auto value = std::getenv("QRAFT_Q6_PANEL")) {
         require(string(value)=="0" || string(value)=="1", "QRAFT_Q6_PANEL expects 0 or 1");
         e.panelGdnQ6 = *value == '1';

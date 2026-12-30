@@ -27,16 +27,16 @@ def check(label):
     return verify(label,reference)
 
 
-def compare():
-    parity=[check(k) for k in ORDER]
+def export_pairs(version,order,validate,candidate):
+    parity=[validate(k) for k in order]
     assert len({r["sha256"] for r in parity})==1
     fixed,turns=[],[]
-    starts=[summarize(k,fixed,turns) for k in ORDER]
-    resources=[counters(k) for k in ORDER]
+    starts=[summarize(k,fixed,turns) for k in order]
+    resources=[counters(k) for k in order]
     for family in ("fixed","cache"):
         assert len({r["prompt"] for r in starts if family in r["name"]})==1
-        for variant in ("base","panel"):
-            pair=[r for r in starts if r["name"].startswith(variant+"240-"+family)]
+        for variant in ("base",candidate):
+            pair=[r for r in starts if r["name"].startswith(variant+str(version)+"-"+family)]
             replies=6 if family=="fixed" else 4
             assert len(pair)==2 and all(r["checks"]==4 for r in pair if family=="cache")
             pooled=sum(r["visible"]-replies for r in pair)/sum(r["seconds"] for r in pair)
@@ -44,7 +44,11 @@ def compare():
                   "pooled",pooled,"min",min(r["min_reply_tps"] for r in pair),
                   "wall",mean(r["wall_s"] for r in pair))
     for kind,rows in (("parity",parity),("fixed",fixed),("review",turns),("starts",starts),("resources",resources)):
-        save(f"benchmarks/v240-{kind}.csv",rows)
+        save(f"benchmarks/v{version}-{kind}.csv",rows)
+
+
+def compare():
+    export_pairs(240,ORDER,check,"panel")
 
 
 if __name__=="__main__":
