@@ -690,6 +690,9 @@ int main(int argc, char **argv) try {
     double mapped = now();
     vector<proposal::bf> prefix;
     bool agent = !session.empty(), fresh = agent || !promptText.empty();
+#ifdef QRAFT_DYNAMIC35
+    require(fresh, "Dynamic 3.5 cannot use legacy v223 prefix features");
+#endif
     require(agent || (!countOnly && Reserve == 512), "agent options require --agent-session");
     require(!(policy.custom || policy.marginal) || adaptive, "width policy requires adaptive drafting");
     require(!policy.intermediate() || (dual && router && quad && fuseHc && vectorHead &&
@@ -800,6 +803,10 @@ int main(int argc, char **argv) try {
             "long KV window requires 150K+ agent with phase and overlap");
     require(!signedDown || (six && biasGate && splitFill && hostPack && !laneDown && !sharedGroup), "signed down requires standard packed experts");
     require(!signedHeadFlag || (biasGate && vectorHead && !shareHead), "signed head requires a dedicated draft head");
+#ifdef QRAFT_DYNAMIC35
+    auto mode = std::getenv("QRAFT_PLE_MODE");
+    PleStore lookupStore(w, modelRoot, mode && *mode ? mode : "mapped");
+#endif
     auto loadBegin = now();
     DeviceModel model(w,
                       (phase ? Engine::stripBytes(cap, 8) : 0) + Engine::bytes(cap, chunk) +
@@ -829,6 +836,9 @@ int main(int argc, char **argv) try {
         draft.materialize(0, 2048);
     Arena routeLog;
     Engine e(model, cap, chunk, true, false, phase ? 8 : 2);
+#ifdef QRAFT_DYNAMIC35
+    e.pleStore = &lookupStore;
+#endif
 #ifdef QRAFT_CAPTURE_GATE
     e.gateProbe.init();
 #endif
@@ -1243,6 +1253,9 @@ int main(int argc, char **argv) try {
             fresh ? "fresh" : "prefix-hit", 1000 * (now() - start), free, draft.a.used, vocab, Vocab);
     checkDevice("insufficient spare VRAM");
     checkRam();
+#ifdef QRAFT_DYNAMIC35
+    lookupStore.report("load");
+#endif
     std::ofstream draws;
     if (!drawPath.empty()) {
         require(!profile && !greedy && adaptive && !std::filesystem::exists(drawPath),
@@ -1419,6 +1432,9 @@ int main(int argc, char **argv) try {
                 fprintf(stderr, "retire_prefill count=%zu before=%zu after=%zu ms=%.6f\n",
                         count,before,after,1000*(now()-begin));
             }
+#ifdef QRAFT_DYNAMIC35
+            lookupStore.report("prefix");
+#endif
             fprintf(stderr, "prefill_ms=%.6f\n", 1000 * (now() - request));
             if (e.promptRoutes) {
                 e.promptRoutes = nullptr;
@@ -1702,6 +1718,9 @@ int main(int argc, char **argv) try {
         for (double x : times)
             fprintf(stderr, " %.7f", x);
         fprintf(stderr, "\n");
+#ifdef QRAFT_DYNAMIC35
+        lookupStore.report("turn");
+#endif
         if (e.expertAudit) {
             int count = int(batchLog.size());
             int positions = std::accumulate(batchLog.begin(), batchLog.end(), 0);

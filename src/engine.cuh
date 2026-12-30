@@ -8,6 +8,9 @@
 #include "launch_clock.h"
 #include "page_filter.cuh"
 #include "kvfifo.cuh"
+#ifdef QRAFT_DYNAMIC35
+#include "ple_store.h"
+#endif
 #include <cfloat>
 #include <cmath>
 #include "grouped.cuh"
@@ -448,6 +451,9 @@ __global__ void recordPages(unsigned short *out, const int *ids, const Directory
 #endif
 
 struct Engine {
+#ifdef QRAFT_DYNAMIC35
+    PleStore *pleStore = nullptr;
+#endif
     VerifyJournal *journal = nullptr;
     int journalWidth = 0;
     // The two DeltaNet banks are the existing live and rollback arrays. A
@@ -1246,6 +1252,16 @@ struct Engine {
     }
     void gatherRows(const vector<int> &ids, int begin, int count, Input *dest) const {
         auto &f = model.file;
+        const Byte *data = f.table->host;
+#ifdef QRAFT_DYNAMIC35
+        if (pleStore) {
+            if (pleStore->direct()) {
+                pleStore->gather(ids, begin, count, dest);
+                data = nullptr;
+            } else
+                data = pleStore->data();
+        }
+#endif
         for (int t = 0; t < count; t++) {
             int i = begin + t, tok = ids.at(i);
             require(tok >= 0 && tok < 248320, "token id");
@@ -1254,12 +1270,13 @@ struct Engine {
 #ifdef QRAFT_DYNAMIC35
             row.reserved = 0;
             row.token = model.tokenBase + size_t(embedBytes) * tok;
+            if (!data) continue;
 #else
             memcpy(row.token, f.embed->host + size_t(embedBytes) * tok, embedBytes);
 #endif
             auto rows = f.hash(tok, i ? ids[i - 1] : 248044, i > 1 ? ids[i - 2] : 248044);
             for (int j = 0; j < 16; j++)
-                memcpy(row.ple + 72 * j, f.table->host + 72ull * rows[j], 72);
+                memcpy(row.ple + 72 * j, data + 72ull * rows[j], 72);
         }
     }
     bool packedMixer(const string &name, int b, C delta = nullptr) {
@@ -2980,9 +2997,14 @@ struct Engine {
             auto dst = reinterpret_cast<Input *>(sweepHost.data);
             {
                 Range r("parallel ngram gather");
-                hostWorkers->run(rows, [&](size_t lo, size_t hi) {
-                    gatherRows(ids, pos + int(lo), int(hi - lo), dst + lo);
-                });
+#ifdef QRAFT_DYNAMIC35
+                if (pleStore && pleStore->direct())
+                    gatherRows(ids, pos, rows, dst);
+                else
+#endif
+                    hostWorkers->run(rows, [&](size_t lo, size_t hi) {
+                        gatherRows(ids, pos + int(lo), int(hi - lo), dst + lo);
+                    });
             }
             Range r("bulk ngram transfer");
             CHECK(cudaMemcpyAsync(all, dst, bytes, cudaMemcpyHostToDevice, s));

@@ -1,0 +1,62 @@
+--- a/results/striped227.h
++++ b/results/striped227.h
+@@ -2,0 +3 @@
++#include "host_workers.h"
+@@ -48,0 +50,4 @@
++    static constexpr int lanes = 8;
++    Handle files[lanes];
++    std::unique_ptr<HostWorkers> pool;
++    vector<size_t> starts;
+@@ -50,0 +56,29 @@
++    // Each lane owns one file position and one aligned buffer. A page
++    // straddler has two disjoint destinations. Publish only after the join.
++    void striped() {
++        starts.clear();
++        for (size_t i = 0; i < parts.size(); ++i)
++            if (!i || parts[i-1].block != parts[i].block)
++                starts.push_back(i);
++        size_t count = starts.size();
++        starts.push_back(parts.size());
++        uint64_t bytes[lanes]{};
++        pool->run(lanes, [&](size_t lane, size_t end) {
++            Byte *buf = payload.p + lane * page;
++            for (size_t j = lane; j < count; j += lanes) {
++                LARGE_INTEGER offset;
++                offset.QuadPart = uint64_t(parts[starts[j]].block)*page;
++                DWORD got = 0;
++                require(SetFilePointerEx(files[lane].h, offset, nullptr, FILE_BEGIN) &&
++                        ReadFile(files[lane].h, buf, page, &got, nullptr), "PLE striped read");
++                for (size_t k = starts[j]; k < starts[j+1]; ++k) {
++                    const auto &p = parts[k];
++                    require(p.at+p.bytes<=got, "PLE short stripe");
++                    memcpy(p.out+p.offset, buf+p.at, p.bytes);
++                }
++                bytes[lane] += got;
++            }
++        });
++        reads += count;
++        for (auto n : bytes) transferred += n;
++    }
+@@ -93 +127 @@
+-        require(mode=="ram" || mode=="ssd" || mode=="mapped", "QRAFT_PLE_MODE must be mapped, ram or ssd");
++        require(mode=="ram" || direct() || mode=="mapped", "QRAFT_PLE_MODE must be mapped, ram, ssd or striped");
+@@ -123,0 +158,8 @@
++            if (mode=="striped") {
++                for (auto &handle : files) {
++                    handle.h = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
++                                           FILE_FLAG_NO_BUFFERING | FILE_FLAG_RANDOM_ACCESS, nullptr);
++                    require(handle.h != INVALID_HANDLE_VALUE, "PLE striped open");
++                }
++                pool = std::make_unique<HostWorkers>(lanes);
++            }
+@@ -139 +181 @@
+-    bool direct() const { return mode=="ssd"; }
++    bool direct() const { return mode=="ssd" || mode=="striped"; }
+@@ -174 +216 @@
+-            serve();
++            if (pool && parts.size() >= 4) striped(); else serve();
+--- a/results/striped227.cpp
++++ b/results/striped227.cpp
+@@ -2 +2 @@
+-#include "ple_store.h"
++#include "striped227.h"

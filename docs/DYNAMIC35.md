@@ -49,3 +49,76 @@ Both Q4 shards matched their full SHA256 digests in the v224 manifest. The looku
 [Four-turn review](../benchmarks/v225-review.csv) with the frozen 74-file opening. The first request evaluated 192,574 tokens in 151.632 s, with 7.830 s load and 153.120 s request TTFT. The run ended at 198,875 occupied tokens, 909.898 MiB free, 4,196 visible tokens, 184.536 tok/s pooled, 150.851 tok/s follow-ups including waits and 194.102 s wall. Only two of four cue checks passed. The opening stopped at 32 visible tokens with a request to read another file, and the final handoff missed rollback. The middle two passed. The two historical v223 controls passed all four with 4,515 visible each at 193.949 and 194.057 tok/s. Different replies change subsequent context and costs.
 
 **Decision** — Neither release nor preview. Q4 fits the measured workloads with the existing guard, but misses fixed and review performance gates and fails task checks. There is no demonstrated quality improvement or engine speedup. Preserve the pinned control and test storage modes against identical new-target replies. Rebuild the CSV files with `python tools/dynamic225.py q223-fixed-223-a q223-fixed-223-b q225-fixed-a --csv NEW.csv` and `python tools/review225.py OTHER.csv q223-cache-223-a q223-cache-223-b q225-cache-a` from the local logs.
+
+## v226 • Bounded SSD lookup versus mapped and copied weights
+
+The model card describes SSD support. In Qraft the original PLE table was already a read-only Windows mapping. A mapped range reserves address space, but the physical pages resident at each instant depend on the workload and the Windows cache. There was never a required 11.52 GB VRAM allocation to remove.
+
+The [upstream host](https://github.com/alesha-pro/llm.asm/blob/796c74be457307b3bc5319939b5fa923eb0ff760/00-engine/kernels/sm86/qwen35-moe/host_qwen4.asm) stages a batch of token and n-gram lookups together. Our independent test keeps 16 exact 72-byte IQ4_NL rows per token and the existing CUDA expansion. It collects up to 4,096 positions per batch, sorts misses by page, coalesces duplicates and scatters each fragment back to its original slot. Cross-page rows are cached only after both fragments arrive. The key is the final table row, so replacement never changes any hash or value. The direct path uses a single submitting thread, a Windows completion port and up to 64 outstanding reads. It does not read through the payload mapping. None of these paths skips any expert computation.
+
+Use the v225 CMake command with a new `build/dynamic226` directory and the same model environment. The fresh-only check now rejects legacy prefix features. Set `QRAFT_PLE_MODE` before each launch.
+
+| Mode | Storage | What is timed |
+|---|---|---|
+| mapped (default) | Existing file mapping | Pages on demand, parallel gather. OS cache state uncontrolled |
+| ram | Separate private 11,520,258,048-byte payload | Sequential copy in load, then parallel RAM gather |
+| ssd | Unbuffered 4 KiB reads, 2,097,152 direct-mapped entries (152 MiB) plus queue and sort scratch | Empty application cache at launch, reused across replies |
+
+Cold here means empty Qraft state and no application row cache entries. No system cache flush, storage reset or claim of cold NAND. Unbuffered reads bypass Windows file caching. Mapped page faults can be soft. Process counters include unrelated files and allocations within the CLI. Only explicit table bytes and read calls are attributed to PLE. The host probe uses an independent reference mapping outside timed lookup and checks every byte. Pass 1 repeats exactly the same positions after pass 0. Its scalar segment uses the first 394 committed tokens without speculative work. The real application has proposals, rejections and repeated prompts. Its later answers have different seeds, so they do not measure a perfect cache replay.
+
+### Reproduction
+
+Use the x64 VS environment from the project guide. Create fresh run names and retain the input logs. Run each app command only after the preceding process exits.
+
+```powershell
+cl /nologo /std:c++17 /EHsc /O2 /DQRAFT_DYNAMIC35 /I src /Fo:build\ple_probe.obj /Fe:build\ple_probe.exe tests\ple_probe.cpp
+foreach ($trial in 'ssd-a','ram-a','mapped-a','ram-b','ssd-b') {
+    $mode = $trial.Split('-')[0]
+    build/ple_probe.exe $env:QRAFT_DYNAMIC35_ROOT results/q225-fixed-a/log.txt $mode *> "results/cpu226-$trial.log"
+    if ($LASTEXITCODE) { throw 'lookup mismatch' }
+}
+python tools/storage226.py host
+$names = @()
+foreach ($trial in 'ssd-a','ram-a','mapped-a','mapped-b','ram-b','ssd-b') {
+    $env:QRAFT_PLE_MODE = $trial.Split('-')[0]
+    $names += "q226-$trial"
+    python tools/dynamic225.py "q226-$trial" --launch build/dynamic226/spec150.exe
+    if ($LASTEXITCODE) { throw 'application trial' }
+}
+python tools/storage226.py @names
+python tools/dynamic225.py @names --csv benchmarks/v226-turns.csv
+```
+
+For a fresh export use a separate output checkout or unused CSV filenames. The exporters refuse to overwrite existing results. [Host evidence](../benchmarks/v226-host.csv) covers both orders. All 173,253,888 bytes per pass matched. First-pass SSD prompt gather took 1.689–1.699 s, warm 59–60 ms. The first 394 scalar lookups took 385–389 ms cold and 3.91–4.87 ms warm. RAM gather cost 27–31 ms for the prefix after a 3.18–3.33 s copy. Mapped gather took 60 ms then 27 ms with the OS cache already exercised.
+
+### Application decision
+
+[Six independent starts](../benchmarks/v226-app.csv) used one executable and the same v225 inputs, seeds and v223 tuning switches. All 36 replies matched v225 in target IDs, bytes, counts, rounds, proposals, acceptances and EOS. Every trial retained 783.898 MiB minimum free GPU memory. See [each reply](../benchmarks/v226-turns.csv) and [all stage counters](../benchmarks/v226-phases.csv). Load includes preload. TTFT starts at the request. Wall includes six answers and teardown. GPU clock and power means use samples at 90% GPU utilization or higher.
+
+| Mode | Load s | Fresh 150K s | First TTFT s | Pooled visible tok/s | Process wall s | Peak working set GiB |
+|---|---|---|---|---|---|---|
+| SSD | 9.28 / 9.11 | 116.77 / 118.94 | 118.15 / 120.29 | 253.99 / 253.51 | 139.80 / 141.81 | 47.24 / 47.24 |
+| RAM | 12.78 / 15.31 | 116.72 / 117.09 | 118.11 / 118.47 | 308.09 / 308.34 | 142.63 / 145.64 | 57.82 / 57.82 |
+| Mapped | 9.05 / 8.99 | 117.88 / 116.91 | 119.22 / 118.26 | 237.42 / 307.10 | 141.28 / 138.42 | 47.15 / 47.25 |
+
+The 150K fixture repeats many n-grams. In each SSD start the prefix needed just 67,874,816 unbuffered bytes for 2.4 million row requests. Generation read another 48,570,368 bytes in 11,858 calls. Lookup occupied 1.596 and 1.543 s across six replies, including rejected speculation. Relative to RAM, SSD cost 17.6% and 17.8% in generation but saved 2.83 and 3.83 s of process wall and about 10.6 GiB at peak. The original mapping already avoids the private copy. The mapped starts had similar page-fault counts yet very different generation speeds, with the slow run following the sequential RAM preload. Windows cache residency was uncontrolled. This comparison cannot establish the cause or a reliable mapped speed advantage. Additional high-entropy workloads would be needed to generalize.
+
+**Keep mapping.** Neither direct storage mode earns a release. Unbuffered lookup is viable when a bounded cache is necessary, at a visible generation cost. The full copy offers consistent warm throughput at higher startup and memory cost. The observed changes in process wall do not demonstrate a repeatable win over the existing default. All modes share v225's task failures.
+
+## v227 • Eight independent NVMe readers
+
+[Four host replays](../benchmarks/v227-host.csv), single queue / eight readers / eight readers / single queue. Each reader owns an independent file handle, file position and aligned page buffer. A join precedes publication. All bytes matched. Cold prefix time increased from 1.707–1.729 s to 2.041–2.059 s, and cold scalar time increased from 388–389 ms to 448–458 ms. Warm prefix cost also rose. This host-only screen ran during the v226 CUDA build. Reject the added complexity, with no application performance claim or release.
+
+Reproduce the exact host variant in ignored files, leaving the engine unchanged.
+
+```powershell
+Copy-Item src/ple_store.h results/striped227.h
+Copy-Item tests/ple_probe.cpp results/striped227.cpp
+git apply --unidiff-zero tests/striped227.patch
+cl /nologo /std:c++17 /EHsc /O2 /DQRAFT_DYNAMIC35 /I src /Fo:build\striped227.obj /Fe:build\striped227.exe results\striped227.cpp
+foreach ($trial in 'ssd-a','striped-a','striped-b','ssd-b') {
+    build/striped227.exe $env:QRAFT_DYNAMIC35_ROOT results/q225-fixed-a/log.txt $trial.Split('-')[0] *> "results/cpu227-$trial.log"
+    if ($LASTEXITCODE) { throw 'lookup mismatch' }
+}
+python tools/storage226.py striped
+```
