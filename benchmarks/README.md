@@ -2134,6 +2134,40 @@ ncu --import "$base.ncu-rep" --page raw --csv --print-units base > "$base-raw.cs
 
 After the private runs, export Q8 samples with `python tools/reuse97.py export 177` and `python tools/reuse97.py export 178`. Use `python tools/trace177.py export` to align all 156 launches by signature, grid and block and to calculate the incremental changes relative to signed conversion.
 
+## v206 and v207 Q6_K paired scales
+
+[Findings](../docs/Q6_PAIRS.md) · [Kernel](../tests/six_pair.cuh) · [Source analysis](../tools/six206.py) · [Paired analysis](../tools/six207.py)
+
+Use `python tools/six206.py`, `python tools/six207.py` and `python tests/six_pair.py` on the saved data. Keep assertions enabled. These commands do not require CUDA or private operands.
+
+To repeat the measurements use the [v195 setup](#v194-and-v195-routed-down-addressing), the original v195 control binary, the v147 route fingerprint and the local Qwen4 model. Configure Release Ninja in `build/phase201` with CUDA 13.3, architecture 86. Work in a fresh output directory with the same relative paths and empty output labels. Verify executable hashes before running. The exporters pin the archived binaries. For a new build verify the control instructions before recording the new executable hash separately. Start each program on an idle GPU with at least 23,000 MiB free. Run sequentially from x64 Developer PowerShell, stopping on any error.
+
+```powershell
+cmake --build build/phase201 --target six_pair
+$env:PYTHONPATH = 'C:\Program Files\NVIDIA Corporation\Nsight Compute 2026.2.1\extras\python;tools'
+$metrics = python -c "from issue90 import FIELDS; print(','.join(FIELDS.values()))"
+$common = @('--profile-from-start','off','--section','SourceCounters','--warp-sampling-interval','5','--metrics',$metrics,'--kernel-name-base','mangled')
+$exe = 'build/phase201/six_pair.exe'
+ncu @common --kernel-name 'regex:eight_window7projectILi14ELi4ELi16ELi3' -o profiles/v206-six build/address195/down_address.exe 195 5
+python tools/six206.py export
+foreach ($b in 5,4) {
+    $base = "results/v207-memcheck-$b"
+    Get-FileHash $exe | ConvertTo-Json | Set-Content "$base.hash" -Encoding utf8
+    compute-sanitizer --tool memcheck --error-exitcode 71 $exe 207 $b *> "$base.log"
+    if ($LASTEXITCODE) { throw 'memcheck' }
+}
+ncu @common --kernel-name 'regex:_ZN.*ILi[12].*EEEvPK11RouteGroupsILi2048EEPKN13fusion_window13PanelScheduleIS2_EEPKhPKfPf' -o profiles/v207-six $exe 207 5
+foreach ($seed in 207,208) {
+    $base = "results/v207-strip-$seed"
+    Get-FileHash $exe | ConvertTo-Json | Set-Content "$base.hash" -Encoding utf8
+    cmd.exe /d /c "build\phase201\six_pair.exe $seed > $base.csv 2> $base.err"
+    if ($LASTEXITCODE) { throw 'strip replay' }
+}
+python tools/six207.py export
+```
+
+The v206 filter selects three control grids. The v207 filter selects 18 grids. Its exporter checks interleaved eight-route kernel identities and retains only the nine 16-route grids in the comparison. Control and candidate use the same precision, lane mapping, expert assignment and strip scratch allocation. The data files contain measurements and instruction fingerprints only. Keep weight files, raw route IDs and Compute reports local.
+
 ## v202 through v205 Q8 loop replay
 
 [Findings and all tables](../docs/Q8_LOOP.md) · [Original panel capture](#v90-and-v91-projection-replay-and-shared-gate-inputs) · [PC samples](../tools/sites202.py) · [Four-arm analysis](../tools/carry203.py) · [Two-arm analysis](../tools/pair205.py)

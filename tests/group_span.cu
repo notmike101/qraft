@@ -4,6 +4,9 @@
 #ifdef FOLDED_GATE
 #include "folded_gate.cuh"
 #endif
+#ifdef SIX_PAIR
+#include "six_pair.cuh"
+#endif
 #ifdef DOWN_ADDRESS
 #include "down_address.cuh"
 #endif
@@ -364,6 +367,14 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
         else
             eight_window::down<D>(nullptr,list,index,a.down,act,base);
 #elif defined(EIGHT_WINDOW)
+#ifdef SIX_PAIR
+        static_assert(big && D==Q6K);
+        if (layout==1)
+            six_pair::apply<1>(list,index,a.down,act,base);
+        else if (layout==2)
+            six_pair::apply<2>(list,index,a.down,act,base);
+        else
+#endif
 #ifdef DOWN_ADDRESS
         if (layout==1)
             down_address::apply<D>(list,index,reinterpret_cast<unsigned *>(records),a.down,act,base);
@@ -540,7 +551,7 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
             if (parts==10) strip<2560,T,D>(a,nullptr,0,1);
             else strip<2048,T,D>(a,nullptr,0,1);
         };
-#elif defined(LINKED_GATE) || defined(SHARED_STRIP) || defined(DOWN_ADDRESS) || defined(FOLDED_GATE)
+#elif defined(LINKED_GATE) || defined(SHARED_STRIP) || defined(DOWN_ADDRESS) || defined(SIX_PAIR) || defined(FOLDED_GATE)
         constexpr int count = 3;
         constexpr int order[] = {0,1,2};
         strip<2048,T,D>(a,ref.data(),start,0);
@@ -671,14 +682,14 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
         }
         // Each observation covers a whole strip. Include clear, list
         // construction, down, tail staging and host launch overhead.
-#if defined(BALANCED_GATE) || defined(QUAD_DOWN) || defined(LINKED_GATE) || defined(SHARED_STRIP) || defined(DOWN_ADDRESS) || defined(FOLDED_GATE)
+#if defined(BALANCED_GATE) || defined(QUAD_DOWN) || defined(LINKED_GATE) || defined(SHARED_STRIP) || defined(DOWN_ADDRESS) || defined(SIX_PAIR) || defined(FOLDED_GATE)
         constexpr int passes = 12;
 #else
         constexpr int passes = 10;
 #endif
         for (int pass=-1;pass<passes;pass++) {
             for (int j=0;j<count;j++) {
-#if defined(LINKED_GATE) || defined(SHARED_STRIP) || defined(DOWN_ADDRESS) || defined(FOLDED_GATE)
+#if defined(LINKED_GATE) || defined(SHARED_STRIP) || defined(DOWN_ADDRESS) || defined(SIX_PAIR) || defined(FOLDED_GATE)
                 int cycle = (pass+seed)%6;
                 int parts = (cycle/2+(cycle%2 ? 2-j : j))%3;
 #elif defined(QUAD_DOWN)
@@ -730,7 +741,7 @@ int main(int argc, char **argv) try {
 #else
     puts("seed,layer,gate,down,start,exact,pass,parts,order,strip_ms");
 #endif
-#ifdef QUAD_DOWN
+#if defined(QUAD_DOWN) || defined(SIX_PAIR)
     for (int l : {16,23,24,25,32,39}) {
         if (bits && l!=(bits==4?16:25)) continue;
         require(model.a.tensors.at("blk."+std::to_string(l)+".ffn_down_exps.weight").type==Q6K,"expected Q6_K");

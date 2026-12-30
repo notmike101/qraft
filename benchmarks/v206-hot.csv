@@ -1,0 +1,37 @@
+window,offset,op,group,long_scoreboard
+0,0xad0,"SHF.L.U32 R13, R14, 0x1a, RZ",signed_code,6968
+0,0x2610,"FMUL R46, R11.reuse, R36",FMUL,6745
+0,0x9e0,"SHF.L.U32 R54, R16, 0x1a, RZ",signed_code,4670
+0,0x4820,"FMUL R28, R13, R48.reuse",FMUL,2860
+0,0xa10,"SHF.R.U32.HI R12, RZ, 0x8, R53",signed_scale,1234
+0,0x6960,"LEA R4, R2, R7, 0xb",scatter_control,872
+0,0x3930,"FMUL R69, R11.reuse, R20",FMUL,651
+0,0x160,"IMAD.WIDE R4, R156, R163, c[0x0][0x160]",route_setup,543
+0,0x60,"ISETP.GE.AND P0, PT, R0, R2, PT",route_setup,521
+0,0xa00,"SHF.L.U32 R58, R7, 0x1a, RZ",signed_code,517
+0,0x190,"IADD3 R160, R5, -R158, RZ",route_setup,435
+0,0x4700,"FMUL R28, R13, R56.reuse",FMUL,425
+1,0xad0,"SHF.L.U32 R13, R14, 0x1a, RZ",signed_code,7046
+1,0x2610,"FMUL R46, R11.reuse, R36",FMUL,6634
+1,0x9e0,"SHF.L.U32 R54, R16, 0x1a, RZ",signed_code,4371
+1,0x4820,"FMUL R28, R13, R48.reuse",FMUL,3026
+1,0xa10,"SHF.R.U32.HI R12, RZ, 0x8, R53",signed_scale,1203
+1,0x6960,"LEA R4, R2, R7, 0xb",scatter_control,876
+1,0x3930,"FMUL R69, R11.reuse, R20",FMUL,679
+1,0x160,"IMAD.WIDE R4, R156, R163, c[0x0][0x160]",route_setup,577
+1,0x60,"ISETP.GE.AND P0, PT, R0, R2, PT",route_setup,512
+1,0xa00,"SHF.L.U32 R58, R7, 0x1a, RZ",signed_code,450
+1,0x4700,"FMUL R28, R13, R56.reuse",FMUL,433
+1,0x1fb0,"IMAD.WIDE R32, R143, 0x2, R100",loop_address_control,424
+2,0xad0,"SHF.L.U32 R13, R14, 0x1a, RZ",signed_code,7001
+2,0x2610,"FMUL R46, R11.reuse, R36",FMUL,6813
+2,0x9e0,"SHF.L.U32 R54, R16, 0x1a, RZ",signed_code,4667
+2,0x4820,"FMUL R28, R13, R48.reuse",FMUL,3067
+2,0xa10,"SHF.R.U32.HI R12, RZ, 0x8, R53",signed_scale,1173
+2,0x6960,"LEA R4, R2, R7, 0xb",scatter_control,825
+2,0x3930,"FMUL R69, R11.reuse, R20",FMUL,697
+2,0x60,"ISETP.GE.AND P0, PT, R0, R2, PT",route_setup,519
+2,0x160,"IMAD.WIDE R4, R156, R163, c[0x0][0x160]",route_setup,518
+2,0xa00,"SHF.L.U32 R58, R7, 0x1a, RZ",signed_code,472
+2,0xe0,"ISETP.GT.U32.AND P0, PT, R5, R0, PT",route_setup,424
+2,0x4700,"FMUL R28, R13, R56.reuse",FMUL,414

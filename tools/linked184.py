@@ -33,10 +33,10 @@ def samples(v):
         yield from read(base.with_suffix(".csv"))
 
 
-def summary(rows,seeds=SEEDS):
+def summary(rows,seeds=SEEDS,layers=LAYERS):
     stream = iter(rows)
     for seed in seeds:
-        for layer in LAYERS:
+        for layer in layers:
             gate,down = (4 if layer<24 else 5),(5 if layer<16 else 6)
             for start in STARTS:
                 times = defaultdict(list)

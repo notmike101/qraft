@@ -178,6 +178,8 @@ For [v102–103](docs/QUERY_JOIN.md), run `python tools/join102.py`, `python too
 
 Check [the combined v143 runs](benchmarks/README.md#v143-combined-prefill) with `python tools/session143.py`, `python tools/joint143.py`, `python tools/phase142.py 143`, `python tools/trials143.py`, `python tools/request_pairs.py 143`, `python tools/variation142.py 143` and `python tools/goal_budget.py --latest`. Keep the seed 17 misses from both arms. Only the original v142 binary is valid for that export. Check [v144](docs/DRAFT_ALTERNATES.md) with `python tests/side144_case.py` and `python tools/side144.py`. Keep private proposal files local.
 
+See [v206 and v207](docs/Q6_PAIRS.md) for eight-chunk Q6_K down work. Compare the complete routed strip, including list construction, gate, tails and ranked scatter. Verify against the original eight-chunk kernel fingerprints and keep the paired scale experiment separate from qualified defaults.
+
 Use [v202 through v205](docs/Q8_LOOP.md) for large Q8 loop comparisons. Verify the nine v90 operands and both production kernel fingerprints. Keep the replay targets out of normal builds. Treat Nsight stall samples and trace-weighted estimates as diagnostics. Require unprofiled paired requests before claiming faster prefill.
 
 [v201 live phase aging](docs/LIVE_PHASE.md) uses the [three-arm review protocol](benchmarks/README.md#v201-live-phase-aging). Keep `--phase-aging` opt-in, use it with `--row-aging`, and switch score histories around the entire known input on the target stream. Validate `python tools/isa201.py`, `python tools/live201.py` and `python tests/live_phase.py`. Never include the three route and draw diagnostics in clean timing comparisons.
