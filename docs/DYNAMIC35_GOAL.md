@@ -2,7 +2,7 @@
 
 Start at `a54e4eb1821001ef8466ba342ef52b18c04121c2` on `perf/mixer-v188`. See [the initial compatibility, storage and panel evidence](DYNAMIC35.md). This is separate from the completed overnight preview trial.
 
-**Decision after v256** — No Dynamic 3.5 Q5 profile qualifies. The [v250 M experiment](#v250--age-eviction-scores-only-around-appended-input) meets both mean prefill gates and improves follow-ups, but misses decode and quality gates. [S](#v254--native-q5_k_s-compatibility-and-rejection-screen) fixes the independent mail case while missing the review opening and throughput requirements. Keep v223. See [remaining request budgets](../benchmarks/v254-gaps.csv).
+**Decision after v257** — No Dynamic 3.5 Q5 profile qualifies. The [v250 M experiment](#v250--age-eviction-scores-only-around-appended-input) meets both mean prefill gates and improves follow-ups, but misses decode and quality gates. [S](#v254--native-q5_k_s-compatibility-and-rejection-screen) fixes the independent mail case while missing the review opening and throughput requirements. Keep v223. See [remaining request budgets](../benchmarks/v254-gaps.csv).
 
 ## Objective as received
 
@@ -465,3 +465,21 @@ The diagnostic mode compared valid counts and all **5,214,720** masked float ent
 Masking fell 77.76% on average. The index is built **after** prefill. Both index starts had slower prefill and mean wall increased 1.123 s. No cold request win demonstrated. Keep opt-in. At reply boundaries 905.90 MiB remained free, with at least 61.39 GiB available host RAM across sampled points. No listener or hardware changes.
 
 Build Release in build/q5m256 with QRAFT_DYNAMIC5M and QRAFT_TOOL_PROBE on. Run tool_grammar, verify, selector_test and host_workers. All passed, including comparisons across every first byte, UTF-8 splits, escapes, reserved tokens and terminal rejection. Use the v251 environment, mapped lookup, Q8 head panel, both Q6 panels and no append aging. With the v247 and v251 mail fixtures present, run [mail256.py](../tools/mail256.py) once per argument in order `check scan-a index-a index-b scan-b`, then without arguments to export. The check start executes both paths and is excluded from timings. The v255 recheck also matched all 20 archived review inputs and reproduced both CSV sets.
+
+## v257 — Can uncertain draft rankings predict the next target draw?
+
+A direct draw from the proposal distribution assumes the draft ranks tokens like the target. Test that assumption by perturbing the top 16 selector logits with 16 fixed Gaussian error vectors and their negatives. Each perturbed ranking samples its own 95% nucleus at the same preview quantile. Pick the most frequent token, breaking ties in favor of the original higher rank. Feed that proposal to the next selector row. The [offline predictor](../tests/proposal_replay.cpp) does this for seven rows without any future label, using a copy of the MSVC sampler and an independent noise source. Keep the original leader confidence rule for planning and the original scalar skip. No target sampler or live policy change.
+
+[All 140 per-turn results](../benchmarks/v257-votes.csv) use the v255 paths and both v250 prices. The greedy path exactly reproduced the 489 fixed and 2,585 review rounds. The first-guess counts below compare **all** archived anchors including those a given policy would never visit. Columns all_anchor_gains and all_anchor_losses repeat across scopes. Time estimates instead follow each policy's actual simulated visits. Positive time here means extra work, the opposite sign from the CSV saving columns.
+
+| At every eligible round | Review first guesses gained / lost | Review rounds | Added review ms A / B | Added fixed ms A / B |
+| --- | ---: | ---: | ---: | ---: |
+| Direct sampler preview | 182 / 328 | 2,633 | 521 / 521 | 334 / 334 |
+| Voting, logit standard deviation 1 | 92 / 161 | 2,610 | 258 / 258 | 194 / 195 |
+| Voting, logit standard deviation 2 | 58 / 83 | 2,589 | 27 / 27 | 30 / 29 |
+
+Even limiting changes to low-yield rounds, the best review estimate adds about 23 ms before charging for voting. Reject the change. Build proposal_replay in build/q5m256 with the v256 toolchain, then run [votes257.py](../tools/votes257.py) with v255 inputs and the original selector codebooks. Both rankings and reuse traces matched the older replay binary byte for byte. Repeating both vote traces and recomputing the 140 exported rows gave identical results.
+
+### Qualification decision
+
+The pinned [Unsloth revision](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/e1bd2361e113c6445bcacb4f1f9c8b99e46a2dda) offers XL, M and S in the Dynamic Q5 family. The revision was unchanged when rechecked December 30. XL and S failed the frozen review. M passed it and met both mean prefill gates, but the [unrestricted mail boundary](../benchmarks/v248-boundary.csv) also continued in the independent runtime. A verifier preserving those exact IDs cannot repair that behavior. The [timing shortfalls](../benchmarks/v254-gaps.csv) also persist. Retain the existing release, v223 preview and opt-in M configuration. A new model revision would need separate independent quality checks before promotion. The highest-value engine work remaining is reducing target verification cost, especially routed products at wide widths and the combined expert fill and projection path at narrow widths. Use fresh profiles with the v250 residency policy before committing to a kernel redesign.

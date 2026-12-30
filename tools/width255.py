@@ -62,14 +62,18 @@ def audit(case):
     actual=np.ndarray((len(a),3),dtype="<i4",buffer=frames,offset=(5+26624)*4,strides=(36752,4))
     assert np.array_equal(a[:,:2],actual[:,:2])
     assert actual[:,2].tolist()==[tok for t in turns for tok in t]
-    assert sha256(TOOL.read_bytes()).hexdigest()=="2694a3d723fe2add31737b3cbe8bf65b310d8da60a319337d81fc34f601868d3"
+    binary=TOOL if TOOL.exists() else Path("build/q5m256/proposal_replay.exe")
+    assert sha256(binary.read_bytes()).hexdigest() in {
+        "2694a3d723fe2add31737b3cbe8bf65b310d8da60a319337d81fc34f601868d3",
+        "2b852d68aebecdb452996f80518496a8cf57ead5fbc4b95348e23407aee86978",
+    }
     head=folder/"ranks.csv"
     cache=folder/"reuse.csv"
     if not head.exists():
-        subprocess.run([TOOL,choices,head],stdout=subprocess.DEVNULL,check=True)
+        subprocess.run([binary,choices,head],stdout=subprocess.DEVNULL,check=True)
     if not cache.exists():
         with cache.open("xb") as f:
-            subprocess.run([TOOL,choices,"reuse"],stdout=f,check=True)
+            subprocess.run([binary,choices,"reuse"],stdout=f,check=True)
     rank=np.loadtxt(head,delimiter=",")
     assert np.array_equal(rank[:,:2],a[:,:2])
     u=rank[:,2:9]
@@ -145,8 +149,13 @@ def choose(p,u,mode):
     raise ValueError(name)
 
 
-def simulate(case,a,u,skip,mode):
+def simulate(case,a,u,skip,mode,*,alternative=None,weak_only=False):
     high,low=choose(a[:,5:12],u,mode)
+    if alternative is not None:
+        assert mode!="control" and np.array_equal(a[:,:2],alternative[:,:2])
+        alt_high,low=choose(alternative[:,5:12],u,mode)
+        if not weak_only:
+            high=alt_high
     result=[]
     for t in range(int(a[-1,0])+1):
         begin,end=np.flatnonzero(a[:,0]==t)[[0,-1]]
@@ -164,7 +173,8 @@ def simulate(case,a,u,skip,mode):
             width=1 if scalar else planned
             if allowed and not scalar:
                 last=position
-            keep=min(int(a[ix,3])+1,width)
+            path=alternative if alternative is not None and (weak or not weak_only) else a
+            keep=min(int(path[ix,3])+1,width)
             if mode=="control":
                 assert planned==a[ix,4],(case,t,position,planned,a[ix,4])
                 assert (-2 if scalar else width)==a[ix,12] and keep==a[ix,13],(case,t,position,width,keep,a[ix,12:14])

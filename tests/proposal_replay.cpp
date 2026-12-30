@@ -106,10 +106,81 @@ static void reuse(const Codes &codes,const Frame &f,int start,int anchor) {
     std::printf("\n");
 }
 
+// Offline only. Use a fixed antithetic sample of logit errors shared by
+// every frame. It never reads target answers or consumes the sampler RNG.
+struct Votes {
+    static constexpr int trials = 32;
+    double noise[trials][16];
+    Votes() {
+        std::mt19937 source(781);
+        std::normal_distribution<double> normal;
+        for (int s = 0; s < trials; s += 2)
+            for (int i = 0; i < 16; ++i) {
+                noise[s][i] = normal(source);
+                noise[s + 1][i] = -noise[s][i];
+            }
+    }
+
+    int predict(const Ranking &r, double u, double sigma) const {
+        int votes[16] = {};
+        for (const auto &sample : noise) {
+            double weight[16];
+            int order[16];
+            double total = 0;
+            for (int i = 0; i < 16; ++i) {
+                weight[i] = std::exp(double(r.sorted[i].value - r.sorted[0].value) + sigma * sample[i]);
+                total += weight[i];
+                order[i] = i;
+            }
+            std::sort(order, order + 16, [&](int a, int b) {
+                return weight[a] != weight[b] ? weight[a] > weight[b] : a < b;
+            });
+            double mass = 0;
+            int end = 0;
+            while (end < 16 && mass < .95 * total)
+                mass += weight[order[end++]];
+            int k = 0;
+            double threshold = u * mass;
+            while (k + 1 < end && (threshold -= weight[order[k]]) > 0)
+                ++k;
+            ++votes[order[k]];
+        }
+        return r.sorted[std::max_element(votes, votes + 16) - votes].id;
+    }
+};
+
+static void voteReplay(const Codes &codes, const Recording &frames) {
+    Votes votes;
+    for (int mode = 0; mode <= 6; ++mode) {
+        const double scale[] = {0., 0., .25, .5, 1., 1.5, 2.};
+        std::mt19937 target;
+        for (const auto &f : frames.frames) {
+            if (!f.pos)
+                target.seed(16 + f.turn);
+            VerifyPolicy::quantile(target);
+            auto shadow = target;
+            int prev = f.anchor;
+            std::printf("%d,%d,%d", f.turn, f.pos, mode);
+            for (int t = 0; t < 7; ++t) {
+                Ranking r(codes, f, t, prev, 1.);
+                double u = VerifyPolicy::quantile(shadow);
+                prev = mode == 0 ? r.greedy : mode == 1 ? r.draw(u, 1.) : votes.predict(r, u, scale[mode]);
+                std::printf(",%d,%.17g", prev, r.lead);
+            }
+            std::printf("\n");
+        }
+    }
+    check(!std::ferror(stdout), "vote output");
+}
+
 int main(int argc, char **argv) try {
-    check(argc==3,"usage: proposal_replay proposals.bin first-ranks.csv|reuse|siblings");
+    check(argc==3,"usage: proposal_replay proposals.bin first-ranks.csv|reuse|siblings|votes");
     Recording frames(argv[1]);
     Codes codes;
+    if (std::string(argv[2])=="votes") {
+        voteReplay(codes, frames);
+        return 0;
+    }
     if (std::string(argv[2])=="siblings") {
         // Each alternate is a leaf off the greedy path. Rank it against
         // the same predecessor, without consulting later target frames.
