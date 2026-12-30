@@ -33,16 +33,24 @@ def check_layout():
 
 def fingerprints(exe=EXE):
     names = [name for name in functions(exe) if any(k in name for k in SYMBOLS)
-             or name.startswith(("_ZN10lane_delta","_ZN9recurrent10deltaGroupILi16ELi2E"))]
+             or name.startswith(("_ZN11delta_eight","_ZN10lane_delta","_ZN9recurrent10deltaGroupILi16ELi2E"))]
     for key,(n,sha) in sorted(instructions(exe,sorted(names)).items()):
         yield dict(symbol=key,count=n,sha256=sha)
+
+
+def reader_threads(version,arm):
+    if version==217:
+        return 64 if arm else 128
+    return (128,32,64,256)[arm%4] if version==216 else 128
 
 
 def kernels(version):
     # (vector width, shared transpose, head-major storage, time unroll)
     designs = {
         106: [(1,0,0,4),(2,0,0,4),(4,0,0,4),(4,1,0,4),(1,0,0,4),(4,1,1,4),(4,1,0,2),(4,1,0,8)],
-        107: [(1,0,0,4),(1,0,0,8),(1,0,0,16),(4,1,0,8),(1,0,0,4),(4,0,0,8),(4,1,0,16),(4,1,0,32)]
+        107: [(1,0,0,4),(1,0,0,8),(1,0,0,16),(4,1,0,8),(1,0,0,4),(4,0,0,8),(4,1,0,16),(4,1,0,32)],
+        216: [(1,0,0,4)]*4+[(4,0,0,8)]*4,
+        217: [(1,0,0,4)]+[(4,0,0,u) for u in (8,8,8,8,4,2,1)]
     }
     for t,l in CASES:
         for arm,(w,shared,major,u) in enumerate(designs[version]):
@@ -51,7 +59,14 @@ def kernels(version):
                          f"void lane_delta::reader<{w}, {major}, {u}>")
             else:
                 names = ("prepareJournal",f"void recurrent::deltaGroup<16, 2, {u}>")
-            for i,(name,grid) in enumerate(zip((*names,"void gated<0>"),((64,256,1),(256,1,1),(8192,1,1)),strict=True)):
+            threads = reader_threads(version,arm)
+            size = 32768
+            if version==217 and arm in (2,3,5,6,7):
+                rows = 2 if arm==3 else 1
+                names = (names[0],f"void delta_eight::step<{rows}, {u}>")
+                size //= rows
+            grids = ((64,256,1),(size//threads,1,1),(8192,1,1))
+            for i,(name,grid) in enumerate(zip((*names,"void gated<0>"),grids,strict=True)):
                 yield t,l,arm,i,name,grid
 
 
@@ -74,20 +89,29 @@ def check(version=106):
             if name.startswith(("_ZN10lane_delta8producerILi4ELb0ELb0E", "_ZN10lane_delta8producerILi4ELb1ELb0E")) or "readerILi4ELb0ELi8E" in name:
                 prior[name] = r
         assert len(prior)==6
+    if version in (216,217):
+        for r in read(B/"v107-instructions.csv"):
+            if "readerILi4ELb0ELi8E" in r["symbol"] or "producerILi4ELb0ELb0E" in r["symbol"]:
+                prior[r["symbol"]] = r
+        assert len(prior)==5
     new = set()
     for r in read(B/f"v{version}-instructions.csv"):
         name = r["symbol"]
         if name in prior:
             assert prior.pop(name)==r
         else:
-            assert name.startswith(("_ZN10lane_delta","_ZN9recurrent10deltaGroupILi16ELi2E"))
+            if version==217:
+                assert name.startswith("_ZN11delta_eight4step")
+            else:
+                assert name.startswith(("_ZN10lane_delta","_ZN9recurrent10deltaGroupILi16ELi2E"))
             assert int(r["count"])>0 and len(r["sha256"])==64
             new.add(name)
-    assert not prior and len(new)==(9 if version==106 else 4)
+    assert not prior and len(new)=={106:9,107:4,216:0,217:5}[version]
     compute = read(B/f"v{version}-compute.csv")
     for (t,l,arm,i,name,grid),r in zip(kernels(version),compute,strict=True):
         assert (t,l,arm,i)==tuple(int(r[k]) for k in ("token","layer","arm","stage"))
-        assert name==r["kernel"] and r["grid"]==str(grid) and r["block"]=="(128, 1, 1)"
+        threads = reader_threads(version,arm) if i==1 else 128
+        assert name==r["kernel"] and r["grid"]==str(grid) and r["block"]==str((threads,1,1))
         assert int(r["elapsed_ns"])>0 and all(float(r[k])>=0 for k in FIELDS)
     for arm in ARMS:
         group = [r for r in rows if r["arm"]==arm]

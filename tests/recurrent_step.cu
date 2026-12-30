@@ -4,6 +4,9 @@
 #include "balanced_order.cuh"
 #ifdef QRAFT_LANE_DELTA
 #include "lane_delta.cuh"
+#ifdef QRAFT_EIGHT_DELTA
+#include "delta_eight.cuh"
+#endif
 #else
 #include "prompt_taps.cuh"
 #endif
@@ -19,6 +22,35 @@ struct Step {
     void run(cudaStream_t s,int arm) {
 #ifdef QRAFT_LANE_DELTA
         CHECK(cudaMemcpyAsync(before,history,nh*4,cudaMemcpyDeviceToDevice,s));
+#ifdef QRAFT_EIGHT_DELTA
+        if (arm==0) {
+            prepareJournal<<<dim3(64,batch),128,0,s>>>(raw,ba,before,history,w,A,bias,tmp,ba);
+            recurrent::deltaGroup<16,2,4><<<256,128,0,s>>>(tmp,ba,state,output,batch);
+        } else {
+            lane_delta::producer<4,false,false><<<dim3(64,batch),128,0,s>>>(raw,before,history,w,A,bias,tmp,ba);
+            switch (arm) {
+                case 1:
+                case 4: lane_delta::reader<4,false,8><<<512,64,0,s>>>(tmp,ba,state,output,batch); break;
+                case 2: delta_eight::step<1,8><<<512,64,0,s>>>(tmp,ba,state,output,batch); break;
+                case 3: delta_eight::step<2,8><<<256,64,0,s>>>(tmp,ba,state,output,batch); break;
+                case 5: delta_eight::step<1,4><<<512,64,0,s>>>(tmp,ba,state,output,batch); break;
+                case 6: delta_eight::step<1,2><<<512,64,0,s>>>(tmp,ba,state,output,batch); break;
+                case 7: delta_eight::step<1,1><<<512,64,0,s>>>(tmp,ba,state,output,batch); break;
+            }
+        }
+#elif defined(QRAFT_BLOCK_DELTA)
+        // Only the grid changes within each four-arm group. Both readers
+        // own two rows per half warp and have no inter-warp communication.
+        constexpr int sizes[4]={128,32,64,256};
+        const int threads=sizes[arm%4], blocks=32768/threads;
+        if (arm<4) {
+            prepareJournal<<<dim3(64,batch),128,0,s>>>(raw,ba,before,history,w,A,bias,tmp,ba);
+            recurrent::deltaGroup<16,2,4><<<blocks,threads,0,s>>>(tmp,ba,state,output,batch);
+        } else {
+            lane_delta::producer<4,false,false><<<dim3(64,batch),128,0,s>>>(raw,before,history,w,A,bias,tmp,ba);
+            lane_delta::reader<4,false,8><<<blocks,threads,0,s>>>(tmp,ba,state,output,batch);
+        }
+#else
         switch (arm) {
             case 0:
             case 4:
@@ -47,6 +79,7 @@ struct Step {
             case 7: lane_delta::launch<4,true,false,8>(s,*this); break;
 #endif
         }
+#endif
 #else
         F x=raw;
         if (arm<5) {
@@ -151,7 +184,11 @@ struct Trial {
                 auto scratch=fetch(r.before,nh);
 #ifdef QRAFT_LANE_DELTA
                 require(!memcmp(x.data(),product.ref.data(),nx*4),"mutated projection");
-#ifdef QRAFT_UNROLL_DELTA
+#ifdef QRAFT_EIGHT_DELTA
+                lane_delta::unpack(arm==0 ? 0 : 3,y,x);
+#elif defined(QRAFT_BLOCK_DELTA)
+                lane_delta::unpack(arm<4 ? 0 : 3,y,x);
+#elif defined(QRAFT_UNROLL_DELTA)
                 lane_delta::unpack(arm<=2 || arm==4 ? 0 : 3,y,x);
 #else
                 lane_delta::unpack(arm,y,x);
@@ -203,7 +240,15 @@ struct Trial {
 }
 
 int main(int argc,char **argv) try {
-#ifdef QRAFT_UNROLL_DELTA
+#ifdef QRAFT_EIGHT_DELTA
+    require(argc==2,"usage: eight_delta check|profile|217|218");
+    string mode=argv[1];
+    require(mode=="check" || mode=="profile" || mode=="217" || mode=="218","bad mode");
+#elif defined(QRAFT_BLOCK_DELTA)
+    require(argc==2,"usage: block_delta check|profile|216|217");
+    string mode=argv[1];
+    require(mode=="check" || mode=="profile" || mode=="216" || mode=="217","bad mode");
+#elif defined(QRAFT_UNROLL_DELTA)
     require(argc==2,"usage: unroll_delta check|profile|107|108");
     string mode=argv[1];
     require(mode=="check" || mode=="profile" || mode=="107" || mode=="108","bad mode");

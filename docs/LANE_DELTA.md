@@ -104,3 +104,43 @@ Each review committed 4,515 visible tokens in 2,429 rounds, with 2,085 accepts f
 [Hardware samples](../benchmarks/v108-hardware.csv) show peak device use of 23,488 MiB, at least 66.9 GiB of available host memory and PCIe Gen3 ×8. Both arms reported minimum free VRAM of 739.71 MiB fixed and 865.71 MiB on review at reply boundaries. The 640 MiB guard remains in force. [Mean prefill utilization](../benchmarks/v108-power.csv) ranged from 99.69 to 99.80% at 300.12–306.23 W. [Software thermal slowdown](../benchmarks/v108-clock-summary.csv) was active in 2,138 of 2,158 prefill samples. Median clocks ranged from 1,335 to 1,365 MHz. All hardware protections remained enabled.
 
 **Decision.** Keep `--lane-delta` as a reproducible experiment. Fixed prefill, TTFT and process time improved in both orders. Both review processes finished earlier, but one cold prefill and TTFT regressed. Keep v105 as the development control. Retest packing with a larger change if the combined timings warrant it. Preserve v57 and v4-slim. Neither configuration meets the joint goals. The near-250K comparisons and held-out tasks remain pending.
+
+## v216 recurrent block sizes
+
+The v147 and v209 review traces still dispatch the ordinary `deltaGroup<16,2,4>` for the 22,530 full recurrent steps in three sweeps. In [v209](../benchmarks/v209-shapes.csv) the state kernel took 6.231 summed seconds. Is a smaller block helpful when only 1,024 warps cover the entire state? Keep the 32,768 threads and all arithmetic fixed. Compare 32, 64 and 256 threads against 128, independently for the ordinary reader and the v108 direct four-wide reader. The latter retains its eight-step unroll.
+
+Both studies below use the same [complete recurrent graph](../tests/recurrent_step.cu) and two-chunk exact protocol as v106. Positions 38,400, 116,736 and 181,248 use real projections, checkpoint weights and deterministic initial state. Each cell uses 24 balanced timings of eight steps. Two processes reverse sample and arm orders. A negative change means a shorter step. Each arm's comparison checks 4,759,552 words per step plus fences. The v216 idle check briefly observed 11% utilization after the initial correctness run. The next process waited for idle. The full memcheck then reported zero errors. The five [control fingerprints](../benchmarks/v216-instructions.csv) match their earlier versions.
+
+| Layout | Threads | Median change | Control first / test first | Faster cells | Median saved µs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ordinary | 32 | −5.35% | −5.42 / −5.47% | 6/6 | 13.73 |
+| Ordinary | 64 | −4.82% | −5.06 / −5.00% | 6/6 | 12.35 |
+| Ordinary | 256 | +1.64% | +1.34 / +1.63% | 0/6 | −4.22 |
+| Packed | 32 | +0.42% | +0.30 / +0.44% | 1/6 | −0.99 |
+| Packed | 64 | −0.55% | −0.59 / −0.57% | 6/6 | 1.31 |
+| Packed | 256 | +3.60% | +3.70 / +3.66% | 0/6 | −8.51 |
+
+[Events](../benchmarks/v216-step.csv) · [Orders](../benchmarks/v216-summary.csv) · [Nsight Compute](../benchmarks/v216-compute.csv) · [Estimated savings](../benchmarks/v216-weights.csv)
+
+The ordinary reader always executed 35,593,216 warp instructions at 56 registers per thread. The packed path used 30,675,968 at 63 registers. Both issued 9,502,720 global load sectors. The ordinary 64-thread reader was faster than 32 in Compute medians, while the unprofiled graphs favored 32. Use the graph timings for ranking. This experiment does not isolate how much of the change came from scheduling.
+
+[Weighting](../tools/delta_cost216.py) applies the measured step ratios separately to each sweep's producer, reader and gate intervals with no concurrent kernels or transfers. The v209 total was 7.182 s. Exclude the snapshot copy from this weight even though replay times include it. Across v147 and v209 and both orders, ordinary 32 projects 0.363–0.400 s saved. Packed 64 projects 0.588–0.620 s against ordinary 128 across timing groups. Just 0.037–0.042 s is incremental over packed 128. Test the combined path in a single timing group before considering integration.
+
+## v217 packing and eight-lane reduction
+
+Compare the packed reader at 64 threads directly to the ordinary 128-thread control. In parallel, ask if [eight lanes per state row](../tests/delta_eight.cuh) can replace another shuffle with local work. Each lane owns the original partials at offsets 0, 8, 16 and 24. Accumulate four terms independently in each partial, combine first across distance 16, then 8, then finish with XOR 4, 2, 1. This retains the packed four-wide producer while changing how prepared Q/K data are read. Unlike the original v65 experiment, both eight-lane layouts consume packed inputs. The [host test](../tests/narrow_decisions.py) also checks the mapping and addition tree.
+
+| Arm | Reader | Rows per group | Unroll | Compared with | Median change | Control first / test first | Faster cells |
+| --- | --- | ---: | ---: | --- | ---: | ---: | ---: |
+| 1 | Packed, 16 lanes | 2 | 8 | Ordinary 128 | −7.05% | −7.20 / −7.36% | 6/6 |
+| 2 | Packed, 8 lanes | 1 | 8 | Ordinary 128 | +7.00% | +7.05 / +6.95% | 0/6 |
+| 3 | Packed, 8 lanes | 2 | 8 | Ordinary 128 | +16.16% | +16.18 / +16.15% | 0/6 |
+| 5 | Packed, 8 lanes | 1 | 4 | Packed 64 | +13.69% | +13.68 / +13.80% | 0/6 |
+| 6 | Packed, 8 lanes | 1 | 2 | Packed 64 | +7.54% | +7.58 / +7.47% | 0/6 |
+| 7 | Packed, 8 lanes | 1 | 1 | Packed 64 | +12.28% | +12.20 / +12.29% | 0/6 |
+
+[Events](../benchmarks/v217-step.csv) · [Order splits](../benchmarks/v217-summary.csv) · [Compute](../benchmarks/v217-compute.csv) · [Instructions](../benchmarks/v217-instructions.csv) · [Sweep estimates](../benchmarks/v217-weights.csv)
+
+All variants passed the two-chunk exact checks and memcheck. All five control hashes match. The two-row eight-lane reader cut global load sectors from 9.50 million to 4.78 million but also halved the number of warps. Median active occupancy fell from 25.92% to 12.99% and issue activity from 26.85% to 16.12%. The one-row eight-lane reader at unroll eight preserved occupancy but had 79.71% long scoreboard stalls versus 66.08% in arm 1. No reader reported local load or store sectors. Compute ran with unmodified clocks. Offline CPU validation ran during part of v217, with no competing inference job.
+
+**Decision.** Reject the five eight-lane configurations. Keep the 16-lane packed 64-thread candidate for a combined trial. It saved a median 17.41 µs per complete step. Applying the within-group ratios to both traces gives 0.508–0.515 s of projected review savings. The cross-group v216 estimates were larger. Retain both. The 7.05% step reduction does not establish any new request timing or generation rate. These changes are confined to standalone tests.

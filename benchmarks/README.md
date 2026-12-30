@@ -2593,3 +2593,13 @@ python tools/floors179.py
 ### v213 input and weight sharing
 
 Run `python tools/budget213.py` to verify [the layout estimates](v213-layouts.csv) against v209 timings, v212 counters and historical controls. Use `python tools/budget213.py export` to regenerate them. See [assumptions and decision](../docs/PREFILL_HEAT.md#v213-pricing-two-dimensional-warp-groups). No model or GPU is needed.
+
+## v214 and v215 verification reads and draft value
+
+[Trace boundaries and decisions](../docs/NARROW_DECISIONS.md). Run `python tools/reads214.py`, `python tools/yield215.py` and `python tests/narrow_decisions.py` offline. Recreate the read study with `python tools/reads214.py export` using the original v147 and v209 session SQLite exports. The counter estimates use the archived v158 panels. Run `python tools/yield215.py export` with the original private v65 agent and v62 fixed proposal replays including their first, pred and reuse tables. An optional argument after export selects the archive's results directory. This comparison uses no GPU. Publish aggregates only.
+
+## v216 and v217 recurrent block size and lane grouping
+
+[Results](../docs/LANE_DELTA.md#v216-recurrent-block-sizes). Reuse the [v104 recurrent step replay](#v104-recurrent-step-replay) with its original three private panels, model and NVML. Use separate unused output paths. The Release executables in this study were built under `build/paired209` with targets `block_delta` and `eight_delta`. First run the executable with `check`, then run that check with `compute-sanitizer --tool memcheck --error-exitcode 61`. Keep combined sanitizer output in `results/v216-memcheck.log` or `results/v217-memcheck.log`. Check GPU availability before each process.
+
+For v216 use seeds 216 and 217. For v217 use 217 and 218. Preserve the v104 file suffixes, hashes and profile argument. For each version collect all 72 Compute launches with `--clock-control none`, the v104 metrics, and the executable's `profile` argument. Keep separate unprofiled timings for both orders. Export the raw table with base units. Use `python tools/block216.py export` and `python tools/eight217.py export` on the captured builds, then `python tools/delta_cost216.py export` for both trace weightings. Omit `export` to verify checked-in measurements. A rebuilt executable must be fingerprinted separately.

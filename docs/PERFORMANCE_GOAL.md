@@ -10,7 +10,11 @@ Finish active experiments first. Use Nsight Systems and Compute to prioritize ex
 
 ## Resume here
 
-**Next action on restart.** Compare jointPanel and narrowInput at widths one and two in the [v209 exclusive costs](../benchmarks/v209-verification.csv) and the v147 trace. Identify repeated reads that could be shared across phases, separate bytes requested from measured traffic and price the exposed time per round. Check v150 width pricing, v115 draft reuse and v158 through v161 input changes before implementing anything. Preserve draw order, rollback and the ability to run all context sizes. Leave v57 qualified and use v147 for development.
+**Next action on restart.** Test a combined opt-in prefill path. Add a distinct 64-thread launch for the existing packed 16-lane reader on full chunks only. Preserve the v108 128-thread switch, ordinary v147, v57 and v4-slim. Combine the new launch with v209 paired experts and compare against ordinary v147. Recheck SM86 instruction fingerprints, draw and route logs, complete step intervals and routed windows in a separate Systems run before eight matched fresh fixed and review starts. Record thermal and transfer counters, guard, every output and both launch orders. Use the existing v209 launcher and validators as the starting point. No further listener approval is active.
+
+[v216 and v217](LANE_DELTA.md#v216-recurrent-block-sizes) passed exact replay on two successive chunks. Packed 64 saved 7.05% on the recurrent step versus ordinary 128. Its estimated 0.51 s review opportunity is too small for a standalone integration. Reject the eight-lane readers. Run `python tools/block216.py`, `python tools/eight217.py` and `python tools/delta_cost216.py`.
+
+[v214 and v215](NARROW_DECISIONS.md) finished the narrow-read and draft screens. The same layer sees at least 980 MB of other input weights before reuse in adjacent narrow rounds. Additional learned scalar skips cost an estimated 183–196 ms on review. Keep the scheduler unchanged.
 
 [v213](PREFILL_HEAT.md#v213-pricing-two-dimensional-warp-groups) deferred both two-dimensional layouts after pricing conversion, staging, synchronization and tail work. Verify with `python tools/budget213.py`.
 
