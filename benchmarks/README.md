@@ -2611,3 +2611,11 @@ For v216 use seeds 216 and 217. For v217 use 217 and 218. Preserve the v104 file
 1. Run `python tools/isa218.py export` to compare the GPU instructions against v209 and v216. On an idle device run `python tools/session218.py capture` followed by `python tools/session218.py export`. Keep the original v147 session SQLite, log and route and draw audits available. Use `python tools/impact218.py trace` for the sweep comparison.
 2. Rehash all eleven v58 artifacts to `results/v218-files.json`. Keep the original five loaded-module paths. Run `.\tools\trials209.ps1 -Combined` to print the order, then add `-Step 1` through `-Step 8` in sequence. Each launch starts a new process and checks the previous flags and outputs. Only the candidate adds `--lane-delta --lane-delta-64 --paired-experts both`. Do not combine with `-Cooling`.
 3. After all eight exit, run `python tools/trials218.py export`. For offline verification omit `export` on isa218, session218 and trials218. Run `python tools/impact218.py`, `python tests/combined_prefill.py` and the four v209 reports request_pairs, sweep121, variation142 and verification161 with argument `218`. Keep raw private inputs and generated text outside the repository.
+
+## v219 compact attention and projection reuse
+
+Use the [v218 build and process isolation](#v218-combined-recurrent-and-expert-path). The [configuration](../tools/session219.py) combines `--lane-delta --lane-delta-64 --stream-narrow --reuse-prefill --bounded-values --prompt-filter` with v147. Leave paired experts off. Use [the same historical control](../docs/EIGHT_CHUNKS.md#matched-requests) for both workloads.
+
+1. Verify `python tools/isa218.py`. Capture and export the separate diagnostic with `python tools/session219.py capture` then `python tools/session219.py export`. Check the module and model hashes against the eleven v58 records in a fresh local `results/v219-files.json`.
+2. Inspect `.\tools\trials209.ps1 -Mix` and launch steps 1 through 8 individually with `-Mix -Step N`. Each label is single use. Preserve the original logs even if validation stops.
+3. Run `python tools/trials219.py export`. Recheck published results without inference using `python tools/session219.py`, `python tools/trials219.py`, `python tools/impact218.py 219`, `python tests/combined_prefill.py` and the four reports listed above with argument `219`.

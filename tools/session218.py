@@ -67,17 +67,17 @@ def export():
     save("joined",list(session105.joined({147:prev,218:BASE},classify)))
 
 
-def check():
-    session209.check(218,BINARY)
-    rows = read(B/"v218-shapes.csv")
+def check(study=218,*,verification=147,expected_calls=None):
+    session209.check(study,BINARY,verification=verification,expected_calls=expected_calls)
+    rows = read(B/f"v{study}-shapes.csv")
     assert not any(r["kernel"] in ("deltaGroup","prepareJournal") for r in rows)
-    for span in read(B/"v218-sweeps.csv"):
+    for span in read(B/f"v{study}-sweeps.csv"):
         for key,blocks,threads in (("producer",64,128),("reader",512,64)):
             row, = [r for r in rows if r["kernel"]==key and r["start_token"]==span["start_token"]]
             assert int(row["calls"])==30*int(span["chunks"])
             assert (int(row["grid_x"]),int(row["block_x"]))==(blocks,threads)
-    joined = iter(read(B/"v218-joined.csv"))
-    for version in (147,218):
+    joined = iter(read(B/f"v{study}-joined.csv"))
+    for version in (147,study):
         table = read(B/f"v{version}-timeline.csv")
         for sweep in read(B/f"v{version}-sweeps.csv"):
             t = sweep["start_token"]

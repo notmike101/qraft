@@ -1,12 +1,12 @@
 # One independent fresh process per step. Step 0 prints the order only.
-param([ValidateRange(0,8)][int]$Step=0,[switch]$Cooling,[switch]$Combined)
+param([ValidateRange(0,8)][int]$Step=0,[switch]$Cooling,[switch]$Combined,[switch]$Mix)
 $ErrorActionPreference='Stop'
 Push-Location "$PSScriptRoot\.."
 $oldClock = $env:QRAFT_CLOCK_LOG
 $oldExe = $env:QWEN_EXE
 try {
-    if ($Cooling -and $Combined) { throw 'Select a single study' }
-    $module,$version,$count = if ($Combined) { 'trials218',218,8 } elseif ($Cooling) { 'cooling210',210,4 } else { 'trials209',209,8 }
+    if (([int]$Cooling.IsPresent+[int]$Combined.IsPresent+[int]$Mix.IsPresent) -gt 1) { throw 'Select a single study' }
+    $module,$version,$count = if ($Mix) { 'trials219',219,8 } elseif ($Combined) { 'trials218',218,8 } elseif ($Cooling) { 'cooling210',210,4 } else { 'trials209',209,8 }
     $runs = python -c "import sys,json;sys.path.insert(0,'tools');from $module import RUNS;print(json.dumps(RUNS))" | ConvertFrom-Json
     if ($LASTEXITCODE -or $runs.Count -ne $count -or $Step -gt $count) { throw 'Missing plan' }
     if (!$Step) {
@@ -16,9 +16,9 @@ try {
     $label,$agent,$on = $runs[$Step-1]
     if ((Test-Path "results/$label") -or (Test-Path "results/$label-*") -or (Test-Path "build/v4-$label.exe") -or
         (Test-Path "results/v$version-loaded-$label.json")) { throw "Already used $label" }
-    $exe = if ($Combined) { 'build/combined218/spec150.exe' } else { 'build/paired209/spec150.exe' }
-    $build = if ($Combined) { 218 } else { 209 }
-    python -c "import sys;sys.path.insert(0,'tools');import isa$build as isa,session$build as session;assert __debug__ and isa.digest(isa.NATIVE.read_bytes())==isa.BINARY;isa.check();session.check()"
+    $exe = if ($Combined -or $Mix) { 'build/combined218/spec150.exe' } else { 'build/paired209/spec150.exe' }
+    $build = if ($Combined -or $Mix) { 218 } else { 209 }
+    python -c "import sys;sys.path.insert(0,'tools');import isa$build as isa,session$(if($Mix){219}else{$build}) as session;assert __debug__ and isa.digest(isa.NATIVE.read_bytes())==isa.BINARY;isa.check();session.check()"
     if ($LASTEXITCODE) { throw 'Invalid diagnostic or build' }
     $files = Import-Csv benchmarks/v58-artifacts.csv
     $manifest = Get-Content -Raw "results/v$version-files.json" | ConvertFrom-Json
@@ -40,7 +40,9 @@ try {
     }
     if ($opts -notcontains '--eight-chunks') { throw 'Unexpected control' }
     if ($on -and $Combined) { $opts += '--lane-delta','--lane-delta-64' }
-    if ($on) { $opts += '--paired-experts','both' }
+    if ($on -and $Mix) {
+        $opts += '--lane-delta','--lane-delta-64','--stream-narrow','--reuse-prefill','--bounded-values','--prompt-filter'
+    } elseif ($on) { $opts += '--paired-experts','both' }
     if ($Cooling) {
         python tools/cooling210.py prepare $label
         if ($LASTEXITCODE) { throw 'Idle check failed' }

@@ -12,7 +12,9 @@ Retain qualified ba2c2ac (v57), v4-slim rollback and the v147 eight-chunk contro
 
 ## Resume here
 
-**Next action on restart.** Test the same executable with the packed 64-thread reader, v148 compact attention, v192 projection reuse and v161 streaming narrow loads on the ordinary eight-chunk expert path. Check the combined graph and exact routing before both fresh orders. Compare against v147, then qualify the strongest configuration against fresh v57 as well. Freeze by 02:52 and stop at 04:52 Central on 30 December 2026.
+**Next action on restart.** Test a separate opt-in producer path for DFlash2. Stage BF16 inputs once for projections using the same activations. Keep the original FP32 normalization and rotary order. Verify bit patterns, launch counts and every draft decision against the v219 trace before comparing fresh starts. Retain the v219 prefill combination. Freeze by 02:52 and stop at 04:52 Central on 30 December 2026.
+
+[v219](../benchmarks/v219-trials.csv) completed all eight starts. [Prefill and process time improved in both orders](COMBINED_RECURRENT.md#v219-compact-attention-and-projection-reuse). Mean prefill reached 117.796 and 154.463 s. Both fixed speed gates failed. Keep it experimental. No release. Run `python tools/impact218.py 219` and `python tools/goal_budget.py --latest`.
 
 [v218](../benchmarks/v218-trials.csv) completed all eight starts. [The combined path](COMBINED_RECURRENT.md#matched-requests) missed fixed prefill and one reply. Review prefill saved 6.125 s then lost 0.600 s. No release. Run `python tools/goal_budget.py --latest` for the Dec 30 screen and `python tools/impact218.py` for timing and thermal evidence.
 

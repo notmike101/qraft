@@ -2,6 +2,8 @@
 
 [Recorded rates](../README.md#benchmarks) · [Protocol and raw data](../benchmarks/README.md) · [Architecture](ARCHITECTURE.md) · [Paired warp test](PAIRED_WARPS.md)
 
+[v219](COMBINED_RECURRENT.md#eight-independent-starts) cut mean fresh prefill to 117.796 and 154.463 s. All four pairings improved through exit. Review and follow-up rates were 192.655 and 148.949 tok/s. Fixed throughput reached 315.595 tok/s with 10/12 replies above 300. Retain v57 as qualified.
+
 [v218](COMBINED_RECURRENT.md#matched-requests) saved 0.877 s on mean 150K prefill against matched v147, with 316.161 tok/s fixed and 192.753 tok/s review. One fixed reply reached only 299.134 tok/s and the second review lost time. Keep it experimental.
 
 [v216 and v217](LANE_DELTA.md#v216-recurrent-block-sizes) saved a median 7.05% on complete recurrent replay steps using a packed 64-thread reader. Only about 0.51 s is projected across the full review. [v214 and v215](NARROW_DECISIONS.md) measured long projection reuse distances and rejected four draft skip policies. No new full-request result or change to v57.

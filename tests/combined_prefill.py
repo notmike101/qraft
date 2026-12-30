@@ -8,6 +8,8 @@ import session218
 import trials108
 import trials209
 import trials218
+import trials219
+import session219
 
 
 class Combined(unittest.TestCase):
@@ -19,6 +21,19 @@ class Combined(unittest.TestCase):
         self.assertEqual(series.inherited,trials209.PAIRS.inherited)
         self.assertEqual(series.inherited[-1],"--eight-chunks")
         self.assertFalse(set(series.inherited).intersection(series.arguments))
+
+    def test_mix(self):
+        series = trials219.PAIRS
+        self.assertEqual(series.binary,trials218.PAIRS.binary)
+        self.assertEqual(series.arguments,("--lane-delta","--lane-delta-64","--stream-narrow",
+                                           "--reuse-prefill","--bounded-values","--prompt-filter"))
+        self.assertEqual(series.inherited,trials218.PAIRS.inherited)
+        self.assertEqual([(agent,on) for _,agent,on in series.runs],
+                         [(agent,on) for _,agent,on in trials218.PAIRS.runs])
+        self.assertFalse(set(series.arguments).intersection(series.inherited))
+        self.assertIn(("boundedValues",9,4,256),session219.SHAPES)
+        self.assertIn(("reader",512,1,1),session219.SHAPES)
+        self.assertIn(("parityDown",1,32,17),session219.SHAPES)
 
     def test_order(self):
         runs = trials218.PAIRS.runs

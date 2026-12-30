@@ -8,10 +8,10 @@ from session218 import check
 from trials218 import PAIRS
 
 
-def trace():
-    check()
-    joined = read(B/"v218-joined.csv")
-    for v in (147,218):
+def trace(study=218,validate=check):
+    validate()
+    joined = read(B/f"v{study}-joined.csv")
+    for v in (147,study):
         timeline = [r for r in read(B/f"v{v}-timeline.csv") if int(r["version"])==v]
         steps = [r for r in joined if int(r["version"])==v]
         windows = read(B/f"v{v}-stages.csv")
@@ -37,10 +37,11 @@ def trace():
         print(v,"H2D bytes",sum(int(r["h2d_bytes"]) for r in sweeps))
 
 
-def requests():
-    runs = list(starts(PAIRS))
-    power = {r["label"]:r for r in read(B/"v218-power.csv")}
-    clocks = read(B/"v218-clock-summary.csv")
+def requests(series=PAIRS):
+    study = series.version
+    runs = list(starts(series))
+    power = {r["label"]:r for r in read(B/f"v{study}-power.csv")}
+    clocks = read(B/f"v{study}-clock-summary.csv")
     assert len(power)==len(runs)==8
     for agent in (False,True):
         group = [r for r in runs if r[1]==agent]
@@ -75,8 +76,13 @@ def requests():
 
 
 if __name__=="__main__":
-    if not __debug__ or sys.argv[1:] not in ([],["trace"]):
+    options = sys.argv[1:]
+    if options[:1]==["219"]:
+        from session219 import check
+        from trials219 import PAIRS
+        options = options[1:]
+    if not __debug__ or options not in ([],["trace"]):
         raise SystemExit("Enable assertions. Use trace to omit clean requests.")
-    trace()
-    if not sys.argv[1:]:
-        requests()
+    trace(PAIRS.version,check)
+    if not options:
+        requests(PAIRS)

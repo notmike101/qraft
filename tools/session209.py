@@ -71,7 +71,7 @@ def costs():
     check_products(209)
 
 
-def check(study=209,binary=BINARY):
+def check(study=209,binary=BINARY,*,verification=147,expected_calls=None):
     refs = {r["item"]:r for r in read(B/"v147-checks.csv")}
     data = {r["item"]:r for r in read(B/f"v{study}-checks.csv")}
     assert data["engine"]["sha256"]==binary
@@ -90,7 +90,7 @@ def check(study=209,binary=BINARY):
         assert all(a[k]==b[k] for k in ("turn","step","width","nodes"))
     def counts(rows):
         return sorted((r["width"],r["kernel"],r["calls"]) for r in rows)
-    assert counts(kernels)==counts(read(B/"v147-verification.csv"))
+    assert counts(kernels)==counts(read(B/f"v{verification}-verification.csv"))
     for width in WIDTHS:
         parts = [r for r in kernels if int(r["width"])==width]
         rounds = [r for r in targets if int(r["width"])==width]
@@ -105,7 +105,9 @@ def check(study=209,binary=BINARY):
         assert span==int(new["span_ns"])>0
     timeline = read(B/f"v{study}-timeline.csv")
     for a,b in zip(read(B/"v147-sweeps.csv"),read(B/f"v{study}-sweeps.csv"),strict=True):
-        assert all(a[k]==b[k] for k in ("start_token","chunks","h2d_bytes","h2d_copies","d2d_bytes","d2d_copies","calls"))
+        assert all(a[k]==b[k] for k in ("start_token","chunks","h2d_bytes","h2d_copies","d2d_bytes","d2d_copies"))
+        expected = int(a["calls"]) if expected_calls is None else expected_calls[b["start_token"]]
+        assert int(b["calls"])==expected
         t = [r for r in timeline if r["start_token"]==b["start_token"]]
         assert sum(int(r["calls"]) for r in t)==int(b["calls"])
         assert sum(int(r["summed_ns"]) for r in t)==int(b["summed_ns"])

@@ -1,6 +1,6 @@
 # Combining packed recurrence with paired experts
 
-[Reproduction](../benchmarks/README.md#v218-combined-recurrent-and-expert-path) Â· [v217 step study](LANE_DELTA.md#v217-packing-and-eight-lane-reduction) Â· [v209 expert study](PAIRED_STAGE.md) Â· [Development control](EIGHT_CHUNKS.md#matched-requests)
+[Reproduction](../benchmarks/README.md#v218-combined-recurrent-and-expert-path) · [v217 step study](LANE_DELTA.md#v217-packing-and-eight-lane-reduction) · [v209 expert study](PAIRED_STAGE.md) · [Development control](EIGHT_CHUNKS.md#matched-requests)
 
 ## Hypothesis
 
@@ -16,11 +16,11 @@ The [engine](../src/engine.cuh) uses 512 blocks of 64 threads for the packed rea
 | --- | ---: | ---: | ---: |
 | Snapshot through output gate, 22,530 steps | 7.279 | 6.161 | 1.118 |
 | Recurrent kernels alone | 7.087 | 5.981 | 1.106 |
-| Routed operation, 3,572 windows | 38.836 | 39.123 | âˆ’0.288 |
-| Routed kernels alone | 38.325 | 38.592 | âˆ’0.267 |
-| Q8 kernels alone | 70.050 | 71.421 | âˆ’1.371 |
+| Routed operation, 3,572 windows | 38.836 | 39.123 | −0.288 |
+| Routed kernels alone | 38.325 | 38.592 | −0.267 |
+| Q8 kernels alone | 70.050 | 71.421 | −1.371 |
 | H2D outside kernels | 1.014 | 1.014 | 0.001 |
-| Complete sweeps | 148.525 | 149.447 | âˆ’0.922 |
+| Complete sweeps | 148.525 | 149.447 | −0.922 |
 
 The [joined steps](../benchmarks/v218-joined.csv) start at the history snapshot and include preparation, state update, gate and any gaps. Savings by sweep were 437, 445 and 236 ms. The [reader grids](../benchmarks/v218-shapes.csv) cover exactly 9,360, 8,580 and 4,590 steps. The [routed windows](../benchmarks/v218-stages.csv) include staging and incidental gaps. Q6_K main down time on eight-chunk windows fell from 9.867 to 9.639 s while the whole routed operation took longer. The [sole-kernel columns](../benchmarks/v218-timeline.csv) exclude concurrent kernels and copies. The intervals overlap and cannot be added together. Both [sweep captures](../benchmarks/v218-sweeps.csv) requested 22,337,993,728 H2D bytes. [Target verification](../benchmarks/v218-verification.csv) retained all [2,429 round shapes](../benchmarks/v218-targets.csv).
 
@@ -49,3 +49,37 @@ TTFT starts at request entry. Process time includes load and every reply. The fo
 Software thermal slowdown appeared in 2,112 of 2,126 prefill samples and hardware thermal slowdown in two. The first review gained clock speed as well as time. Neither pair isolates the reader's effect. Hardware settings stayed unchanged.
 
 **Decision.** Keep this path opt-in. Both arms passed 11/12 fixed replies. Seed 17 exceeded the allowed duration by 4.651 ms on the candidate and 1.395 ms on the control. The candidate missed the 118 s mean fixed prefill gate by 0.248 s. Four other timing gates passed. The review process gain did not repeat. No release or preview. Test the reader alongside other compatible paths without the paired experts.
+
+## v219 compact attention and projection reuse
+
+[Reproduction](../benchmarks/README.md#v219-compact-attention-and-projection-reuse) · [Grid counts](../benchmarks/v219-shapes.csv) · [Joined steps](../benchmarks/v219-joined.csv) · [Complete sweeps](../benchmarks/v219-sweeps.csv)
+
+The paired experts lost time in the v218 diagnostic. Keep ordinary eight-chunk experts and combine the reader with [v148 compact attention](COMPACT_ATTENTION.md), [v192 projection reuse](PREFILL_REUSE.md) and [v161 narrow verification](NARROW_INPUTS.md). The hypothesis is that earlier small reductions in distinct operations can jointly cross the fresh prefill thresholds and retain fixed speed. Both paths use the same [SM86 executable](../benchmarks/v218-instructions.csv).
+
+Before unprofiled timing, verify each kernel name, grid, thread count and call count in each sweep. Start with v192. Add the difference between v148 and v147 and the difference between v218 and v209. The latter cancels the paired experts. This predicts all 632,838 launches exactly. The four-turn trace matched [sampling draws and expert routes](../benchmarks/v219-checks.csv), all [2,429 verification shapes](../benchmarks/v219-targets.csv), the v161 verification kernel counts and 3,572 routed windows.
+
+The joined recurrence took 6.275 s versus 7.279 s on the earlier v147 trace. The routed span rose from 38.836 to 41.192 s and Q8 sole occupancy rose from 70.050 to 73.356 s. Exposed H2D took 1.055 s. The three profiled sweeps totaled 152.673 s versus 148.525 s. These separate profiled processes do not establish a net request gain.
+
+### Eight independent starts
+
+[Attempts](../benchmarks/v219-attempts.csv) · [Every turn](../benchmarks/v219-trials.csv) · [Power](../benchmarks/v219-power.csv) · [Clock limits](../benchmarks/v219-clocks.csv) · [Memory and traffic](../benchmarks/v219-hardware.csv)
+
+All 40 turns matched their reference inputs, generated IDs, rendered bytes and stopping points. Free device memory at reply boundaries stayed at or above 703.90 MiB fixed and 827.90 MiB review. Historical sampling, context, expert computation, model precision, state and the 640 MiB guard remained unchanged. Each arm has two independent fresh starts per workload. Report sample SD across starts.
+
+| Case | Prefill s ± SD | Cold TTFT s | Process s ± SD | Pooled tok/s | Minimum fixed or follow-up tok/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fixed v147 | 119.976 ± 0.144 | 121.287 | 141.165 ± 0.184 | 315.581 | 300.385902 |
+| Fixed v219 | 117.796 ± 0.331 | 119.106 | 138.911 ± 0.223 | 315.595 | 297.788782 |
+| Review v147 | 158.571 ± 0.213 | 160.004 | 200.543 ± 0.262 | 192.361 | 148.805 |
+| Review v219 | 154.463 ± 3.911 | 155.881 | 196.597 ± 3.748 | 192.655 | 148.949 |
+
+| First arm | Prefill saved s | Through exit saved s | Candidate minus control MHz | Sampled prefill kJ, control → candidate |
+| --- | ---: | ---: | ---: | ---: |
+| Fixed control | 2.312 | 2.282 | −14.6 | 34.160 → 33.642 |
+| Fixed candidate | 2.048 | 2.226 | −14.9 | 34.260 → 33.562 |
+| Review candidate | 6.724 | 6.411 | +25.9 | 45.454 → 44.465 |
+| Review control | 1.494 | 1.481 | −25.6 | 45.551 → 44.893 |
+
+The review candidate ran in 151.697 and 157.228 s. Clock variation affects the size of the gain. Three of four wins came with lower clocks. Of 2,132 prefill samples, 2,118 showed software and one hardware thermal slowdown. No driver or cooling changes were made. The paired runs measure the full combination and do not isolate individual switches.
+
+**Decision.** Both fresh means and both agent rates clear the Dec 30 timing screen. Fixed speed missed the pooled gate by 0.405 tok/s. Both replies at seed 17 missed 300 tok/s, by 11.930 and 4.119 ms. The control cleared 12/12 but missed the pooled gate. No release or preview. Retain the combination for a separate lossless draft experiment. The historical v57 prefill means exceed v219 by 38.057 and 55.087 s. Fresh matched v57 controls and independent tasks remain required for qualification.

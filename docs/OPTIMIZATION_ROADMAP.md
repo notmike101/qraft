@@ -4,9 +4,9 @@
 
 Start with a complete request. Measure one user from empty state, then the remaining turns including tool results. Keep v57 and v4-slim available. Keep both workloads, all 40 layers, all selected experts, the target sampler and the 640 MiB minimum at reply boundaries. No candidate has met the combined performance goals yet.
 
-## Priorities after v218
+## Priorities after v219
 
-For the [Dec 30 milestone](PERFORMANCE_GOAL.md#restart-objective), first test whether [the faster reader](COMBINED_RECURRENT.md) retains its gain alongside compact attention, projection reuse and narrow streaming loads. The individual estimates overlap. Expect seconds of prefill opportunity and less than 1% in generation. Complexity is low because the same executable supports all four. Uncertainty is high because the prior review comparisons changed sign with order and clocks. Require exact dispatch, fresh timings, fixed reply floors and transfer checks. Reserve the last two hours for qualification. The deeper work below addresses the longer-term targets.
+The [combined path](COMBINED_RECURRENT.md#eight-independent-starts) passed both Dec 30 fresh means, review and follow-ups. Prioritize a lossless fixed-generation improvement. The slowest stream needs 11.930 ms over 127 rounds. Eliminate repeated BF16 conversion of the same draft inputs, then test whether combining normalization and rotary updates saves enough launch time. Medium complexity and high uncertainty. Keep only changes that preserve draft and target decisions. Validate against the unchanged path, then freeze the strongest configuration for [independent qualification](PERFORMANCE_GOAL.md#restart-objective). The deeper work below addresses the longer-term targets.
 
 The [three-tile gate](TRIPLE_GATE.md) reduced the residual grids by 59 ms but added 53 ms to the complete routed interval. In paired requests, launch order predicted every prefill winner. The [CPU split](SHARED_CPU.md) left 160–164 µs of return delay per sampled graph window at 192 positions. Keep both off. Revisit the split only with a submission change that overlaps the returns under replay.
 
