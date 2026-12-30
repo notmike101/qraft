@@ -133,6 +133,13 @@ static bool skipFromTail(const proposal::Probe &draft, const proposal::Result &e
 #endif
 }
 
+#ifdef QRAFT_DYNAMIC5M
+// Only eviction scores change. Retain the mapped slots and all active experts.
+__global__ void ageExpertHistory(Directory *directory) {
+    directory[blockIdx.x].heat[threadIdx.x] *= .125f;
+}
+#endif
+
 int main(int argc, char **argv) try {
     VerifyPolicy policy;
     int vocab = 65536;
@@ -863,6 +870,21 @@ int main(int argc, char **argv) try {
     Engine e(model, cap, chunk, true, false, phase ? 8 : 2);
 #ifdef QRAFT_DYNAMIC35
 #ifdef QRAFT_DYNAMIC5M
+    bool ageOnAppend = false;
+    if (auto value = std::getenv("QRAFT_AGE_ON_APPEND")) {
+        require(string(value) == "0" || string(value) == "1", "QRAFT_AGE_ON_APPEND expects 0 or 1");
+        ageOnAppend = *value == '1';
+    }
+    require(!ageOnAppend || (rank && !keep && !rowAging && !phaseAging && (!agent || knownInput)),
+            "append aging requires ranked, unlocked banks and ordinary known-input routing");
+    fprintf(stderr, "age_on_append=%d\n", int(ageOnAppend));
+    auto ageHistory = [&]() {
+        if (!ageOnAppend)
+            return;
+        require(e.decoding && !e.journalWidth, "cannot age experts with a pending journal");
+        ageExpertHistory<<<40, 256, 0, e.s>>>(model.directory);
+        CHECK(cudaGetLastError());
+    };
     if (auto value = std::getenv("QRAFT_Q6_PROMPT")) {
         require(string(value)=="0" || string(value)=="1", "QRAFT_Q6_PROMPT expects 0 or 1");
         e.promptGdnQ6 = *value == '1';
@@ -1365,6 +1387,9 @@ int main(int argc, char **argv) try {
             auto next = tok.chat(message("turn-" + std::to_string(r)), true);
             ids.insert(ids.end(), next.begin(), next.end());
             require(ids.size() + Reserve <= size_t(Prefix + suffix), "session reserve exhausted");
+#ifdef QRAFT_DYNAMIC5M
+            ageHistory();
+#endif
             e.setInputHeat(true);
             // Keep every previous token, including any last unverified bonus token.
             if (knownInput) {
@@ -1386,6 +1411,9 @@ int main(int argc, char **argv) try {
                     e.commitPrefix(lastBatch);
                 frontier += lastBatch;
             }
+#ifdef QRAFT_DYNAMIC5M
+            ageHistory();
+#endif
             e.setInputHeat(false);
             if (e.expertAudit) {
                 e.sync();

@@ -9,7 +9,7 @@ from runs233 import counters
 from storage226 import save
 
 
-def verify(label,control, *, fused_gate=False):
+def verify(label,control, *, fused_gate=False, expected_fills=None, audit_routes=False):
     a,b = ROOT/label,ROOT/control
     def lines(folder):
         info=json.loads((folder/"identity.json").read_text())
@@ -19,10 +19,22 @@ def verify(label,control, *, fused_gate=False):
             return [s for s in log if s.startswith(k)]
         state=select(("cached=","agent_done=","bank_steps=","kv_misses="))
         assert state
+        if expected_fills is not None:
+            # A changed eviction policy must account for every changed byte.
+            # Retain the step counts and compare everything else as before.
+            fills=select("bank_steps=")
+            if folder==a:
+                assert [s.partition(" ")[2] for s in fills]==expected_fills
+            state=[s.partition(" ")[0] if s.startswith("bank_steps=") else s for s in state]
         keys=("run","seed","visible","eos","rounds","proposals","accepted","rollbacks","fallbacks")
         runs=[{k:line[k] for k in keys} for line in
               [dict(re.findall(r"(\w+)=([\d.]+)",s)) for s in select("run=")]]
         settings=[v for v in info["args"][1:] if not v.endswith("-inputs")]
+        if audit_routes and folder==a:
+            assert settings.count("--audit-experts")==1
+            i=settings.index("--audit-experts")
+            assert settings[i+1].replace("\\","/")==f"results/{label}-routes.bin"
+            del settings[i:i+2]
         if fused_gate and folder==a:
             assert settings.count("--cold-gate")==1 and "--cold-separate" not in settings
             settings[settings.index("--cold-gate")]="--cold-separate"

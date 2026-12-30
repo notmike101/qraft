@@ -1,0 +1,9 @@
+case,turn,task,passed,visible,prior_misses,aged_misses,prior_bytes,aged_bytes
+batch,0,trace_request,True,45,437,437,1005953024,1005953024
+batch,1,two_file_edit,False,42,928,936,2136211456,2154627072
+batch,2,fixture,True,86,717,722,1650499584,1662009344
+batch,3,review,True,38,446,454,1026670592,1045086208
+mail,0,trace_request,False,431,1993,1993,4587790336,4587790336
+mail,1,two_file_edit,True,37,674,662,1551515648,1523892224
+mail,2,fixture,True,99,1450,1282,3337830400,2951102464
+mail,3,review,True,32,375,453,863232000,1042784256

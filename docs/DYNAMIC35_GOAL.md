@@ -357,3 +357,23 @@ Two diagnostic runs with the v247 tile executable reproduced the original output
 Test the last option in the engine. It leaves initial generation and independent samples alone. On entry to a follow-up, reduce the influence of the previous answer. On exit, reduce the influence of its bulk input. Keep every resident slot and never evict an active expert. Full clearing lost useful history (22,976 fills). [Aging the initial prior too](../benchmarks/v249-boundaries.csv) only saved 41 more fills. For the selected option 3,401 fewer fills would avoid 7.83 GB of logical requests, but only 45 fewer batches need any transfer. Overlap and the time spent on each affected layer determine actual benefit.
 
 Reproduce with v247 tile settings. Use agent15.py cache audit249-cache-a with the frozen v223 history and add --route-trace --draw-trace. For audit249-fixed-a append --audit-prefill, --audit-experts and --audit-draws to dynamic225.ARGS with results/audit249-fixed-a-{prefix.bin,routes.bin,draws.csv} respectively. Run [residency249.py](../tools/residency249.py) with cache, fixed and append separately in a fresh output tree. See the [review](../benchmarks/v249-cache-check.csv) and [fixed](../benchmarks/v249-fixed-check.csv) capture hashes. Calibration, sizes, prior precision and workload ordering are unchanged. The sweep uses observed routes as requests only. No lookahead or route trace is needed in production.
+
+## v250 — Age eviction scores only around appended input
+
+With Q5_K_M and the v247 tile options, QRAFT_AGE_ON_APPEND=1 scales expert eviction scores by 1/8 on the target stream at entry to and exit from appended input. It changes no slot, projection, precision or token. Default off. A clean Release build with QRAFT_DYNAMIC5M=ON passed q5m_check (8,192 Q5 and 20,914,176 Q6 comparisons). Binary hashes in [parity](../benchmarks/v250-parity.csv) and v249 forecast validated for every turn.
+
+| [Both orders](../benchmarks/v250-starts.csv) | Off | On | Gate |
+| --- | ---: | ---: | ---: |
+| Mean 150K prefill s | 116.57 | 116.73 | ≤118 |
+| Mean review prefill s | 152.12 | 153.26 | ≤155 |
+| [Fixed pooled tok/s](../benchmarks/v250-fixed.csv) | 287.54 | 287.07 | ≥316 |
+| Minimum fixed tok/s | 253.33 | 253.28 | ≥300 each, 4/12 on |
+| [Review pooled tok/s](../benchmarks/v250-review.csv) | 173.40 | 175.79 | ≥190 |
+| Mean follow-up tok/s including waits | 135.74 | 140.48 | ≥148 |
+| Mean review wall s | 204.453 | 204.455 | No demonstrated saving |
+
+The experiment avoided exactly 3,401 of 24,148 review fills (7.83 GB of requested data, not a physical bus measurement). All 5,308 review IDs and 2,085 fixed IDs, answer bytes, stops, widths, rollbacks, frontier and KV counters matched v247 for every start. All four review checks passed. Follow-ups took 26.848 vs 27.760 s and 26.854 vs 27.818 s. Full-session paired changes were +2.303 and −2.299 s. Prefill varied before the first changed operation. [Sampling](../benchmarks/v250-resources.csv) recorded 1,300–1,389 MHz active clocks, 58.25–58.93 kJ per review, at least 783.89 MiB free device memory at checks and 62.16 GiB available host memory (rounded). No hardware adjustment.
+
+The [held-out audits](../benchmarks/v250-heldout.csv) independently replayed both policies on observed routes. Mail improved by 102 fills while batch regressed by 21. [Outputs](../benchmarks/v250-heldout-parity.csv) were unchanged across all eight turns, including the extra prose on mail and missed edit on batch. Both score 3/4. These instrumented runs establish traffic and parity only. Keep optional for repeated long follow-ups. No promotion.
+
+Use [compare250.py](../tools/compare250.py) ORDER with independent fresh starts and v247 tile arguments. Set the flag to 0 for base and 1 for fade. Run the script with a label to validate immediately and without arguments for a fresh export. For [heldout250.py](../tools/heldout250.py) repeat v247 held-out launches with q250 labels, flag 1 and --route-trace. See [resources](../benchmarks/v250-heldout-resources.csv).
