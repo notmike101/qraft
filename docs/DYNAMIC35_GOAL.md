@@ -278,3 +278,21 @@ Profile the verified v240 binary with panel verification, mapped PLE and separat
 The original report assumed floor division for full batches. The review tail has **318** rows split 128 + 190. The corrected report checks all 751 full chunks plus both tails against all 30 GDN layers. Fixed has 585 chunks plus 240 rows. The SQLite sweep counts a kernel alone only where no other GPU kernel, memset or copy is active. This is neither a measured critical path nor an unprofiled latency guarantee. Profiles changed the available sweep capacity, so use matched uninstrumented starts for decisions.
 
 Q6 is the largest individual kernel on both prompts. Covering the v244 gaps from full Q6 alone would require roughly 15.7% and 27.8% savings on these intervals. Test compact row reuse against an exact FP32 expansion amortized across a window. No release for a diagnostic.
+
+## v246 — Compact versus expanded Q6 GDN prompt products
+
+The 16-position v236 warp owns two weight rows. Try four or eight rows to reuse the same activation reads, and group neighboring blocks along the position axis to reuse a small weight stripe. Separately decode to a full FP32 plane with adjacent weights in float4. Its setup could be shared by an entire layer sweep or a short eight-chunk window. Preserve the FMA chain and XOR reduction for every lane in both families.
+
+Build `q6_prompt` in a fresh v236 CMake configuration. Set the same model root and run `python tools/prompt246.py` with each action in order, `forward`, `reverse`, `summary`, `profile` and `counters`. [Binary and sample digests](../benchmarks/v246-inputs.csv) identify the inputs. Use the private v90 256 × 2048 activation panels at positions 38,400, 116,736 and 181,248. Only those FP32 activations come from the older model, with real Q5_K_M GDN weights from layers 2, 6 and 14. Compare against raw scalar Q6 GEMV. Each of ten arms matched 9,437,184 output words per direction with 64 intact fence words per panel. Compute Sanitizer memcheck on the profile path reported zero errors.
+
+[Each direction](../benchmarks/v246-events.csv) used a fresh process, ten rotated orders per panel and six calls per CUDA event. Reverse flips panel and slot order. [Across the six panel-direction medians](../benchmarks/v246-summary.csv), relative to arm 0:
+
+| Arm | Layout | Median time reduction |
+|---|---|---:|
+| 1 | Compact 16 × 4, linear grid | 27.47% |
+| 2 | Compact 16 × 4, four-block stripe | 27.78% |
+| 3 | Same stripe, unroll two weight blocks | **29.92%** |
+| 4 | Compact 8 × 8 | 20.86% |
+| 5–9 | Expanded, varying shape and unroll | 12.81–48.73% slower |
+
+Arm 3 won every panel in both directions, 28.20–34.32% faster in elapsed time. Expanded products lost even before charging the 96 MiB temporary and roughly 149 µs setup (arm 10). [Nsight Compute](../benchmarks/v246-counters.csv) on the middle panel measured 332.43 vs 24.34 MB DRAM reads, 415.24 vs 213.91 million global load sectors, 34.79% vs 46.92% FMA pipe activity and no local load sectors for arms 0 and 3. Arm 1 achieved most of the time improvement without reducing DRAM reads. Do not attribute the whole gain to DRAM. No release for this replay. Integrate only arm 3 for full chunks and rerun both orders.
