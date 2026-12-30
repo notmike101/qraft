@@ -33,6 +33,9 @@
 #include "cold_gate.cuh"
 #ifdef QRAFT_DYNAMIC5
 #include "q5_gate.cuh"
+#ifdef QRAFT_DYNAMIC5M
+#include "dense_six.cuh"
+#endif
 #endif
 #include "relocate.cuh"
 #include "mixer.cuh"
@@ -295,6 +298,13 @@ struct DeviceModel {
     }
     void pack(Byte *temp) {
         for (auto &[name, t] : file.a.tensors) {
+#ifdef QRAFT_DYNAMIC5M
+            if (t.type == Q6K && t.gpu && name.find(".attn_qkv_gate.weight") != string::npos) {
+                require(t.planes==1 && t.cols==2048 && t.rows==12288, "dense Q6 shape");
+                dense_six::pack(t.gpu,temp);
+                continue;
+            }
+#endif
             if (t.type != Q8 || !t.gpu || t.planes != 1)
                 continue;
             if (name == "output.weight")
@@ -1579,6 +1589,11 @@ struct Engine {
         bool direct = directJournal && journal && b > 1;
         F raw = direct ? journal->x[l] : a.x;
         F beta = direct ? journal->beta[l] : a.ba;
+#ifdef QRAFT_DYNAMIC5M
+        require(prefill.packed, "dense Q6 requires packed GDN");
+        dense_six::launch(s,get(n+"attn_qkv_gate.weight").gpu,a.input,raw,a.routed,b);
+        linear(s,get(n+"ssm_beta_alpha.weight"),a.input,beta,b);
+#else
         if (narrowQ8 && decoding && b == 1 && fusedHc && prefill.packed &&
             canJoin(get(n + "attn_qkv_gate.weight"), 12288) && canJoin(get(n + "ssm_beta_alpha.weight"), 64)) {
             B main = get(n + "attn_qkv_gate.weight").gpu, side = get(n + "ssm_beta_alpha.weight").gpu;
@@ -1612,6 +1627,7 @@ struct Engine {
                 attentionProjection(w, a.input, raw, b);
             linear(s, get(n + "ssm_beta_alpha.weight"), a.input, beta, b);
         }
+#endif
 #ifdef QRAFT_CAPTURE_NARROW
         if (decoding && b<=2) {
             require(narrowQ8 && (b==1 || mixedPanel(b)), "capture expects the v147 projection producer");

@@ -168,7 +168,9 @@ constexpr char shardStem[] = "/UD-Q5_K_XL/Qwen4-35B-A3B-UD-Q5_K_XL-";
 constexpr int pleType = IQ4, pleRowBytes = 72, nextType = Q5K;
 constexpr char shardStem[] = "/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-";
 #endif
-#ifdef QRAFT_DYNAMIC5
+#ifdef QRAFT_DYNAMIC5M
+constexpr int embedType = Q5K, outputType = Q8, embedBytes = 1408, headBytes = 2176;
+#elif defined(QRAFT_DYNAMIC5)
 constexpr int embedType = Q6K, outputType = Q8, embedBytes = 1680, headBytes = 2176;
 #elif defined(QRAFT_DYNAMIC35)
 constexpr int embedType = Q8, outputType = Q8, embedBytes = 2176, headBytes = 2176;
@@ -180,7 +182,12 @@ struct Weights {
     Tensor *embed, *table;
     uint64_t mult[3], start[16], mod[16];
     explicit Weights(const string &root)
+#ifdef QRAFT_DYNAMIC5M
+        // The two variants share the identical second shard (see fetch236).
+        : a(root + "/UD-Q5_K_M/Qwen4-35B-A3B-UD-Q5_K_M-00001-of-00002.gguf"),
+#else
         : a(root + shardStem + "00001-of-00002.gguf"),
+#endif
           b(root + shardStem + "00002-of-00002.gguf") {
         a.split(0);
         b.split(1);
@@ -237,7 +244,9 @@ struct Weights {
             matrix("ffn_gate_inp", 2048, 256, F32);
             for (string key : {"gate", "down", "up"}) {
                 int x = key == "down" ? 512 : 2048, y = key == "down" ? 2048 : 512;
-#ifdef QRAFT_DYNAMIC5
+#ifdef QRAFT_DYNAMIC5M
+                const int expert = key == "down" || l == 40 ? Q6K : Q5K;
+#elif defined(QRAFT_DYNAMIC5)
                 const int expert = (key == "down" || l >= 32) ? Q6K : Q5K;
 #else
                 const int expert = l == 40 ? nextType : -1;
@@ -269,7 +278,11 @@ struct Weights {
                 vec("ssm_norm", 128);
                 matrix("ssm_conv1d", 4, 8192, F32);
                 matrix("ssm_beta_alpha", 2048, 64, Q8);
+#ifdef QRAFT_DYNAMIC5M
+                matrix("attn_qkv_gate", 2048, 12288, Q6K);
+#else
                 matrix("attn_qkv_gate", 2048, 12288, Q8);
+#endif
                 matrix("ssm_out", 4096, 2048, Q8);
             }
         }

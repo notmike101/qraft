@@ -331,6 +331,13 @@ __device__ inline float rawQ8(B data, int i) {
 }
 __device__ inline float embeddingValue(B data, int i) {
     if constexpr (embedType == Q8) return rawQ8(data, i);
+    if constexpr (embedType == Q5K) {
+        B p = data + (i/256)*176;
+        int j = i/32%8, lane = i%32;
+        int lo = (p[48 + (j/2)*32 + lane] >> (4*(j%2))) & 15;
+        int hi = (p[16 + lane] >> j) & 1;
+        return hf(p) * (scale(p+4,j) * (lo+16*hi)) - hf(p+2) * minimum(p+4,j);
+    }
     if constexpr (embedType == Q6K) {
         B p = data + (i / 256) * 210;
         int j = i / 32 % 8, lane = i % 32;

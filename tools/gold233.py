@@ -11,18 +11,20 @@ class Traits(Structure):
                 ("size", c_size_t), ("quantized", c_bool), ("to_float", c_void_p)]
 
 
-def samples(runtime, root):
+def samples(runtime, root, medium=False):
     lib = CDLL(str(runtime.resolve() / "ggml-base.dll"))
     lib.ggml_get_type_traits.argtypes = [c_int]
     lib.ggml_get_type_traits.restype = POINTER(Traits)
     tensors = {}
-    for f in (root / "UD-Q5_K_XL").glob("*.gguf"):
+    first = "UD-Q5_K_M" if medium else "UD-Q5_K_XL"
+    for folder,pattern in ((first,"*00001-of*.gguf"),("UD-Q5_K_XL","*00002-of*.gguf")):
+        f, = (root/folder).glob(pattern)
         with f.open("rb") as handle:
             base, records = directory(handle.read(16 << 20))
         for name, (_, kind, pos) in records.items():
             tensors[name] = f, base+pos, kind
     for i in (0, 5555, 248077, 248319):
-        for name, kind, stride in (("token_embd", "Q6_K", 1680),
+        for name, kind, stride in (("token_embd", "Q5_K" if medium else "Q6_K", 1408 if medium else 1680),
                                    ("per_layer_token_embd", "Q5_1", 1536), ("output", "Q8_0", 2176)):
             f, pos, fmt = tensors[name+".weight"]
             assert fmt == kind
@@ -40,6 +42,8 @@ def samples(runtime, root):
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Enable assertions")
-    data = b"".join(samples(Path(sys.argv[1]), Path(sys.argv[2])))
+    if sys.argv[4:] not in ([],["--medium"]):
+        raise SystemExit("gold233.py runtime revision-root destination [--medium]")
+    data = b"".join(samples(Path(sys.argv[1]), Path(sys.argv[2]), bool(sys.argv[4:])))
     with open(sys.argv[3], "xb") as stream:
         stream.write(data)

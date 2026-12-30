@@ -37,8 +37,8 @@ template<typename F> F api(HMODULE module,const char *symbol) {
 }
 #define BIND(lib,name) auto call_##name=api<decltype(&name)>(lib,#name)
 int main(int argc,char **argv) try {
-    require(argc==7 || argc==8,"ref230 RUNTIME MODEL INPUT_DIR RUN MODE OUTPUT_DIR [BATCH]");
-    int batchSize=argc==8 ? std::stoi(argv[7]) : 256;
+    require(argc>=7 && argc<=9,"ref230 RUNTIME MODEL INPUT_DIR RUN MODE OUTPUT_DIR [BATCH [SECOND_SHARD]]");
+    int batchSize=argc>=8 ? std::stoi(argv[7]) : 256;
     require(batchSize==256 || batchSize==1024 || batchSize==2048,"batch size");
     string runtime=argv[1],model=argv[2],root=string(argv[3])+"/",run=argv[4],mode=argv[5],out=string(argv[6])+"/";
     bool fixed=mode=="fixed",handoff=mode=="handoff",bound=mode=="bound";
@@ -88,7 +88,12 @@ int main(int argc,char **argv) try {
     mp.load_mode=LLAMA_LOAD_MODE_MMAP;
     mp.lazy_mode=LLAMA_LAZY_MODE_ON;
     mp.vocab_only=mode=="tokens";
-    auto m=call_llama_model_load_from_file(model.c_str(),mp);
+    llama_model *m=nullptr;
+    if (argc==9) {
+        BIND(ll,llama_model_load_from_splits);
+        const char *paths[]={model.c_str(),argv[8]};
+        m=call_llama_model_load_from_splits(paths,2,mp);
+    } else m=call_llama_model_load_from_file(model.c_str(),mp);
     require(m,"model");
     const auto vocab=call_llama_model_get_vocab(m);
     constexpr int N=248320;
