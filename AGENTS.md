@@ -230,6 +230,13 @@ The [v106–108 packed reader](docs/LANE_DELTA.md) replays, profile and [eight s
 
 For [v104–105](docs/PARALLEL_TAPS.md), use `python tools/taps104.py`, `python tools/isa105.py`, `python tools/session105.py`, `python tools/trials105.py` and `python tools/request_pairs.py 105`. The [eight starts](benchmarks/README.md#v105-parallel-prompt-taps) are complete. Use v89 settings plus `--prompt-taps` as the new development control. Keep both sparse scheduling switches off. Preserve the unmodified raw projection and the history snapshot until the fused reader finishes. Reclaim attention scratch only after the grouped state update. Keep short inputs, journals and decode on their existing paths.
 
+## Research version tags
+
+- Give every numbered experiment an immutable annotated `research/vN` tag when its evidence is committed. Include successful, failed, inconclusive and probe-only experiments. Use the actual version number, for example `research/v217`.
+- Prefer the exact version-specific source commit. If several experiments share a commit, tag each version and identify the grouped evidence checkpoint in each annotation. For historical evidence record which files or results survive and whether an exact source snapshot is missing. Never imply that a grouped checkpoint reproduces an individual binary.
+- Check local and remote tags before creating one. Never reuse, replace, move or force-push a tag. Use the GitHub bot and verify the tagger name and email. After pushing, compare the remote annotated tag object ID and peeled commit ID with the local tag object and intended commit.
+- Research tags are independent of release qualification. Preserve existing releases and their tags. Apply the criteria below before publishing any stable release or prerelease.
+
 ## GitHub releases
 
 - Publish a release for every stable, measurable improvement that users can reproduce, even a small one. Group the implementation and its validation into one milestone. Keep probe numbers, documentation-only changes, isolated kernel wins and inconclusive results in the research history.
