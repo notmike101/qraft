@@ -25,7 +25,7 @@ __global__ void embed(B table, F x) {
 __global__ void head(B p, bf *weights) {
     int i = blockIdx.x * 256 + threadIdx.x;
     if constexpr (outputType == Q8)
-        weights[i] = __float2bfloat16(embeddingValue(p, i));
+        weights[i] = __float2bfloat16(rawQ8(p, i));
     else
         weights[i] = __float2bfloat16(kWeight<Q6K>(p + blockIdx.x * 210, threadIdx.x / 32, threadIdx.x % 32));
 }

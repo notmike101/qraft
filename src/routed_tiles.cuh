@@ -27,14 +27,14 @@ __device__ __forceinline__ void routedProduct(const G *groups, B weights, Input 
     static_assert(!Joint || ((Rows >= 4 || wide) && Zipped));
     static_assert(!Joint || !Cooperative || (wide && Rows==4 && Width==32));
     constexpr int channels = Joint ? Rows/2 : Rows;
-    static_assert(Type == Q4K || Type == Q5K);
+    static_assert(Type == Q4K || Type == Q5K || (Type == Q6K && !Cooperative));
     static_assert(Rows == 2 || Rows == 4 || Rows == 8);
     static_assert((Width == 4 || Width == 8 || Width == 16 || wide) && Rows * Width % 32 == 0);
     static_assert(!Pair || Width != 4);
     static_assert(Width != 16 || Pair);
     static_assert(!Cooperative || (Rows % 4 == 0 && Zipped));
     constexpr bool tail = Width == 4;
-    constexpr int blockBytes = Type == Q4K ? 144 : 176, bytes = 8 * blockBytes;
+    constexpr int blockBytes = Type == Q4K ? 144 : Type == Q5K ? 176 : 210, bytes = 8 * blockBytes;
     int lane = threadIdx.x % 32;
     if (!Indexed && tileIndex >= (tail ? groups->shortCount : groups->used))
         return;
@@ -82,6 +82,7 @@ __device__ __forceinline__ void routedProduct(const G *groups, B weights, Input 
         [[maybe_unused]] unsigned scales[Rows][2], mins[Rows][2], q[Rows], high[Rows];
 #pragma unroll
         for (int r = 0; r < Rows; ++r) {
+            if constexpr (Type == Q6K) continue;  // raw GGUF blocks, no affine header
             B bank = Joint && r >= channels ? up : weights;
             B p = bank + ((tile.expert * 512 + row + r%channels) * bytes + k * blockBytes);
             if constexpr (!Cooperative) {
@@ -105,6 +106,12 @@ __device__ __forceinline__ void routedProduct(const G *groups, B weights, Input 
             float w[Rows];
 #pragma unroll
             for (int r = 0; r < Rows; ++r) {
+                if constexpr (Type == Q6K) {
+                    B bank = Joint && r >= channels ? up : weights;
+                    B p = bank + ((tile.expert*512 + row + r%channels)*bytes + k*blockBytes);
+                    w[r] = kWeight<Q6K>(p,j,lane);
+                    continue;
+                }
                 unsigned code;
                 if constexpr (Type == Q4K)
                     code = (q[r] >> (4*j)) & 15;

@@ -64,7 +64,12 @@ template <int T> __device__ inline float dot(B p, C x, int n) {
                 int low = (p[64 * (j / 4) + 32 * (j % 2) + l] >> (4 * ((j / 2) % 2))) & 15;
                 int high = (p[128 + 32 * (j / 4) + l] >> (2 * (j % 4))) & 3;
                 int sc = ((const signed char *)p)[192 + j * 2 + l / 16];
+#ifdef QRAFT_DYNAMIC5
+                // Match the grouped gate's dequantize-before-FMA order.
+                sum += x[k + 32 * j + l] * (d * (sc * (low + high * 16 - 32)));
+#else
                 sum += x[k + 32 * j + l] * d * (sc * (low + high * 16 - 32));
+#endif
             }
         }
     } else {
@@ -320,10 +325,28 @@ __device__ inline float lookup(B data, int i) {
     B b = data + (i / 32) * 18;
     return hf(b) * iq[(b[2 + i % 16] >> ((i % 32) / 16 * 4)) & 15];
 }
+__device__ inline float rawQ8(B data, int i) {
+    B block = data + (i / 32) * 34;
+    return hf(block) * static_cast<signed char>(block[2 + i % 32]);
+}
 __device__ inline float embeddingValue(B data, int i) {
-    if constexpr (embedType == Q8) {
-        B block = data + (i / 32) * 34;
-        return hf(block) * static_cast<signed char>(block[2 + i % 32]);
+    if constexpr (embedType == Q8) return rawQ8(data, i);
+    if constexpr (embedType == Q6K) {
+        B p = data + (i / 256) * 210;
+        int j = i / 32 % 8, lane = i % 32;
+        int lo = (p[64*(j/4) + 32*(j%2) + lane] >> (4*(j/2%2))) & 15;
+        int hi = (p[128 + 32*(j/4) + lane] >> (2*(j%4))) & 3;
+        int scale = reinterpret_cast<const signed char *>(p)[192 + j*2 + lane/16];
+        return hf(p + 208) * (scale * (lo + hi*16 - 32));
+    }
+    return lookup(data, i);
+}
+__device__ inline float pleValue(B data, int i) {
+    if constexpr (pleType == Q51) {
+        B p = data + (i / 32) * 24;
+        int low = (p[8 + i%16] >> (4*(i/16%2))) & 15;
+        int high = (p[4 + i/8%4] >> (i%8)) & 1;
+        return hf(p) * (low + 16*high) + hf(p + 2);
     }
     return lookup(data, i);
 }
@@ -335,7 +358,7 @@ struct Input {
 #else
     Byte token[embedBytes];
 #endif
-    Byte ple[1152];
+    Byte ple[16 * pleRowBytes];
 };
 __global__ void expand(const Input *in, F residual, F ple, Input *position) {
     int t = blockIdx.y, i = blockIdx.x * 256 + threadIdx.x;
@@ -344,7 +367,7 @@ __global__ void expand(const Input *in, F residual, F ple, Input *position) {
     float e = embeddingValue(in[t].token, i);
     for (int c = 0; c < 4; c++)
         residual[t * 8192 + c * 2048 + i] = e;
-    ple[t * 2048 + i] = lookup(in[t].ple, i);
+    ple[t * 2048 + i] = pleValue(in[t].ple, i);
 }
 __global__ void norm(C x, C w, F out, int n, int groups) {
     int t = blockIdx.x, base = t * n, off = (t % groups) * n;

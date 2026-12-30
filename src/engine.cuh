@@ -31,6 +31,9 @@
 #include "route_panel.cuh"
 #include "panel_down.cuh"
 #include "cold_gate.cuh"
+#ifdef QRAFT_DYNAMIC5
+#include "q5_gate.cuh"
+#endif
 #include "relocate.cuh"
 #include "mixer.cuh"
 #include "verify_hc.cuh"
@@ -133,7 +136,7 @@ struct DeviceModel {
                 total, reserve);
         require(available > 20ull * 1024 * MiB, "GPU occupied");
 #ifdef QRAFT_DYNAMIC35
-        // Resolve each token to a read-only UVA row. Keep the original Q8 values
+        // Resolve each token to a read-only UVA row. Keep the original block format
         // and fit the staged Input array inside every v223 sweep layout.
         require(!mtp && elastic, "Dynamic 3.5 supports the standalone DFlash path only");
         MEMORYSTATUSEX memory{};
@@ -238,7 +241,7 @@ struct DeviceModel {
                     Byte *dest = job.backing;
                     if (loader) {
                         // Previously enqueued DMA reads immutable, disjoint ranges.
-                        if (hostSix && a.type == Q6K) {
+                        if (hostSix && a.type == Q6K && plane == 2) {
                             require(a.bytes == size_t(256) * 860160 && plane == 2, "Q6 expert plane");
                             loader->run(a.bytes / 6720, [&](size_t lo, size_t hi) {
                                 if (signedSix) packSignedSix(dest+6720*lo,a.host+6720*lo,hi-lo);
@@ -1280,7 +1283,7 @@ struct Engine {
 #endif
             auto rows = f.hash(tok, i ? ids[i - 1] : 248044, i > 1 ? ids[i - 2] : 248044);
             for (int j = 0; j < 16; j++)
-                memcpy(row.ple + 72 * j, data + 72ull * rows[j], 72);
+                memcpy(row.ple + pleRowBytes * j, data + size_t(pleRowBytes) * rows[j], pleRowBytes);
         }
     }
     bool packedMixer(const string &name, int b, C delta = nullptr) {
@@ -1922,7 +1925,7 @@ struct Engine {
             return nullptr;
         const auto &gate = get(n + "ffn_gate_exps.weight");
         const auto &up = get(n + "ffn_up_exps.weight");
-        if (gate.type != up.type || (gate.type != Q4K && gate.type != Q5K) ||
+        if (gate.type != up.type || (gate.type != Q4K && gate.type != Q5K && gate.type != Q6K) ||
             gate.cols != 2048 || up.cols != 2048 || gate.rows != 512 || up.rows != 512 ||
             gate.planes != 256 || up.planes != 256)
             return nullptr;
@@ -1993,6 +1996,14 @@ struct Engine {
         if (down && !zipped)
             swiglu<<<16 * b, 256, 0, s>>>(x, up);
         auto groupedProduct = [&] {
+#ifdef QRAFT_DYNAMIC5
+            if (!down && a.type == Q6K) {
+                // The final partial window uses ordinary, unzipped rows.
+                require(b <= 512 && !decoding && layer >= model.hostLayers, "Q6 gate tail shape");
+                gemv<Q6K><<<dim3(128,b,8),128,0,s>>>(a.gpu,x,y,2048,512,1680,work->chosen,8,false,2048);
+                return;
+            }
+#endif
             if (tenGroups) {
                 require(b == 2560 && windowBatch(b) && activated && zipped && tenIndex && !decoding,
                         "unsupported ten-chunk down product");
@@ -2106,6 +2117,14 @@ struct Engine {
             second = sweptBase + model.banks[layer].offset(1,256);
         } else
             require(layer >= model.hostLayers, "missing fused expert bank");
+#ifdef QRAFT_DYNAMIC5
+        if (gate.type == Q6K) {
+            require(!foldedWindow(down.type) && !tenGroups, "unsupported Q6 activation order");
+            if (eightGroups) return rawSixWindow(s,eightGroups,first,second,a.input,partial,a.x);
+            if (sixGroups) return rawSixWindow(s,sixGroups,first,second,a.input,partial,a.x);
+            return rawSixWindow(s,fourGroups,first,second,a.input,partial,a.x);
+        }
+#endif
         if (tenGroups) {
             require(panel == partial && tenIndex, "missing staged ten-chunk inputs");
             if (gate.type == Q4K)
@@ -2159,7 +2178,13 @@ struct Engine {
         const bool scalarRoute = singleOverlap && decoding && b == 1;
         require(!scalarRoute || (combined && jointExpert && overlapDown), "single fill needs fused scalar experts");
         const bool splitFill = overlapDown && (batchRoute || scalarRoute);
+#ifdef QRAFT_DYNAMIC5
+        // Cold Q4/Q5 kernels assume affine headers. For raw Q6 keep
+        // the split plane fill and use the complete peer table.
+        const bool partition = coldGates && batchRoute && get(n + "ffn_gate_exps.weight").type != Q6K;
+#else
         const bool partition = coldGates && batchRoute;
+#endif
         require(!partition || (splitFill && maskRoutes && quadRoutes && groupThree && byteGate &&
                                verifyPairs && codes && b <= 8), "cold gates require masked verifier groups");
         require(!splitFill || (side && model.hostSix && bankLayout && dualGate && verifyDown && verifyPairs &&
@@ -2358,6 +2383,11 @@ struct Engine {
                 // lookupBank protects the union of all routes through the block.
                 // Each plane is ready before its consumer, including split fills.
                 dim3 upGrid(72 * b, 32), downGrid(32 * b, 64);
+#ifdef QRAFT_DYNAMIC5
+                if (bank.gate == 860160)
+                    rawSixVerify<<<dim3(128,9*b),128,0,s>>>(bank,g,u,a.input,a.x,a.chosen);
+                else
+#endif
                 if (verifyPairs) {
                     // Only the gate skips cold slots. Down uses the full table after joining.
                     auto peers = reinterpret_cast<const int *>(a.up) + (partition ? 64 : 0);
@@ -2619,6 +2649,11 @@ struct Engine {
                 return;
             }
             if (combined && b == 1) {
+#ifdef QRAFT_DYNAMIC5
+                if (bank.gate == 860160)
+                    rawSixVerify<<<dim3(128,9),128,0,s>>>(bank,g,u,a.input,a.x,a.chosen);
+                else
+#endif
                 if (singleGateEnabled && bankLayout && codes && !pooled) {
                     if (shortGate && bank.gate == 589824)
                         singleGate<Q4K,128,8,4,20><<<1152,128,0,s>>>(bank,g,u,a.input,a.x,a.chosen);

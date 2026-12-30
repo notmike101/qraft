@@ -818,6 +818,10 @@ int main(int argc, char **argv) try {
     require(!signedDown || (six && biasGate && splitFill && hostPack && !laneDown && !sharedGroup), "signed down requires standard packed experts");
     require(!signedHeadFlag || (biasGate && vectorHead && !shareHead), "signed head requires a dedicated draft head");
 #ifdef QRAFT_DYNAMIC35
+#ifdef QRAFT_DYNAMIC5
+    require(signedDown && hostLoad && hostPack && futureKV && eightChunks && fusedPanel && single &&
+            byteGate && !shareHead && (!agent || windowKV), "Q5 needs the packed v223 benchmark configuration");
+#endif
     auto mode = std::getenv("QRAFT_PLE_MODE");
     PleStore lookupStore(w, modelRoot, mode && *mode ? mode : "mapped");
 #endif
@@ -827,7 +831,11 @@ int main(int argc, char **argv) try {
                           draft.released + Checkpoint::budget + 210 * MiB + sizeof(VerifyJournal) + (agent ? 160 : 32) * MiB,
                       -1, false, true, 210 * MiB + (phase ? Engine::stripBytes(cap, chunk) : 0),
                       !agent || windowKV, padBanks, hostLoad ? team.get() : nullptr, hostPack,
+#ifdef QRAFT_DYNAMIC5
+                      16,
+#else
                       agent ? (windowKV ? 16 : 15) : 12,
+#endif
                       cap, six, shareHead ? 256 * MiB : 0, signedDown, budget);
     if (workers)
         fprintf(stderr, "host_workers=%d host_load=%d model_ms=%.3f\n", workers, int(hostLoad),

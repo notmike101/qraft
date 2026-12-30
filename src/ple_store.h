@@ -7,7 +7,7 @@
 // Single submitting thread, many reads in flight. The read-only file mapping
 // remains the reference, but no payload byte is fetched through it in SSD mode.
 class PleStore {
-    static constexpr unsigned page = 4096, depth = 64, width = 72;
+    static constexpr unsigned page = 4096, depth = 64, width = pleRowBytes;
     struct Entry {
         uint32_t key;
         Byte row[width];
@@ -91,14 +91,17 @@ public:
     PleStore(const Weights &w, const string &root, const string &kind)
         : weights(w), base(w.table->host - w.b.p), mode(kind) {
         require(mode=="ram" || mode=="ssd" || mode=="mapped", "QRAFT_PLE_MODE must be mapped, ram or ssd");
-        require(w.table->bytes == size_t(w.table->rows) * width, "IQ4_NL PLE required");
+#ifdef QRAFT_DYNAMIC5
+        require(mode=="mapped", "Q5_1 PLE requires mapped rows");
+#endif
+        require(w.table->bytes == size_t(w.table->rows) * width, "PLE row width");
         report("start");
         if (mode=="mapped") return;
         size_t extra = mode=="ram" ? w.table->bytes : (sizeof(Entry) << 21) + depth * page;
         MEMORYSTATUSEX memory{};
         memory.dwLength = sizeof(memory);
         require(GlobalMemoryStatusEx(&memory) && memory.ullAvailPhys >= extra + (16ull << 30), "PLE host headroom");
-        const string path = root + "/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf";
+        const string path = root + shardStem + "00002-of-00002.gguf";
         DWORD flags = mode=="ram" ? FILE_FLAG_SEQUENTIAL_SCAN : FILE_FLAG_NO_BUFFERING | FILE_FLAG_OVERLAPPED;
         file.h = CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, flags, nullptr);
         require(file.h != INVALID_HANDLE_VALUE, "open PLE payload");

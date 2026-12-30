@@ -39,7 +39,7 @@ struct Mapping {
     Mapping(const Mapping &) = delete;
     ~Mapping() { UnmapViewOfFile(p); }
 };
-enum Type { F32 = 0, F16 = 1, Q8 = 8, Q4K = 12, Q5K = 13, Q6K = 14, IQ4 = 20, BF = 30 };
+enum Type { F32 = 0, F16 = 1, Q51 = 7, Q8 = 8, Q4K = 12, Q5K = 13, Q6K = 14, IQ4 = 20, BF = 30 };
 inline size_t rowBytes(int t, int n) {
     switch (t) {
     case F32:
@@ -48,9 +48,10 @@ inline size_t rowBytes(int t, int n) {
     case F16:
         return 2ull * n;
     case Q8:
+    case Q51:
     case IQ4:
         require(n % 32 == 0, "block width");
-        return n / 32 * (t == Q8 ? 34 : 18);
+        return n / 32 * (t == Q8 ? 34 : t == Q51 ? 24 : 18);
     case Q4K:
     case Q5K:
     case Q6K:
@@ -160,7 +161,16 @@ struct GGUF : Mapping {
                 "wrong shard");
     }
 };
-#ifdef QRAFT_DYNAMIC35
+#ifdef QRAFT_DYNAMIC5
+constexpr int pleType = Q51, pleRowBytes = 96, nextType = Q6K;
+constexpr char shardStem[] = "/UD-Q5_K_XL/Qwen4-35B-A3B-UD-Q5_K_XL-";
+#else
+constexpr int pleType = IQ4, pleRowBytes = 72, nextType = Q5K;
+constexpr char shardStem[] = "/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-";
+#endif
+#ifdef QRAFT_DYNAMIC5
+constexpr int embedType = Q6K, outputType = Q8, embedBytes = 1680, headBytes = 2176;
+#elif defined(QRAFT_DYNAMIC35)
 constexpr int embedType = Q8, outputType = Q8, embedBytes = 2176, headBytes = 2176;
 #else
 constexpr int embedType = IQ4, outputType = Q6K, embedBytes = 1152, headBytes = 1680;
@@ -170,14 +180,14 @@ struct Weights {
     Tensor *embed, *table;
     uint64_t mult[3], start[16], mod[16];
     explicit Weights(const string &root)
-        : a(root + "/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf"),
-          b(root + "/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf") {
+        : a(root + shardStem + "00001-of-00002.gguf"),
+          b(root + shardStem + "00002-of-00002.gguf") {
         a.split(0);
         b.split(1);
         validate();
         embed = &a.tensors.at("token_embd.weight");
         table = &b.tensors.at("per_layer_token_embd.weight");
-        require(embed->type == embedType && embed->cols == 2048 && embed->rows == 248320 && table->type == IQ4 &&
+        require(embed->type == embedType && embed->cols == 2048 && embed->rows == 248320 && table->type == pleType &&
                     table->cols == 128 && table->rows == 160003584,
                 "embedding");
         for (int i = 0; i < 16; i++) {
@@ -213,7 +223,7 @@ struct Weights {
         check("output.weight", 2048, 248320, 1, outputType);
         for (int l = 0; l < 41; l++) {
             auto n = "blk." + std::to_string(l) + ".";
-            int t = l == 40 ? Q5K : Q8;
+            int t = l == 40 ? nextType : Q8;
             auto matrix = [&](string key, int cols, int rows, int type) {
                 check(n + key + ".weight", cols, rows, 1, type);
             };
@@ -227,7 +237,12 @@ struct Weights {
             matrix("ffn_gate_inp", 2048, 256, F32);
             for (string key : {"gate", "down", "up"}) {
                 int x = key == "down" ? 512 : 2048, y = key == "down" ? 2048 : 512;
-                check(n + "ffn_" + key + "_exps.weight", x, y, 256, l == 40 ? Q5K : -1);
+#ifdef QRAFT_DYNAMIC5
+                const int expert = (key == "down" || l >= 32) ? Q6K : Q5K;
+#else
+                const int expert = l == 40 ? nextType : -1;
+#endif
+                check(n + "ffn_" + key + "_exps.weight", x, y, 256, expert);
                 matrix("ffn_" + key + "_shexp", x, y, t);
             }
             if (l == 1) {
@@ -259,12 +274,12 @@ struct Weights {
             }
         }
         for (string prefix : {"output_hc_", "blk.40.nextn.hc_head_"}) {
-            int t = prefix == "output_hc_" ? Q8 : Q5K;
+            int t = prefix == "output_hc_" ? Q8 : nextType;
             check(prefix + "norm.weight", 8192, 1, 1, F32);
             check(prefix + "down.weight", 8192, 256, 1, t);
             check(prefix + "up.weight", 256, 8192, 1, t);
         }
-        check("blk.40.nextn.eh_proj.weight", 4096, 2048, 1, Q5K);
+        check("blk.40.nextn.eh_proj.weight", 4096, 2048, 1, nextType);
         check("blk.40.nextn.enorm.weight", 2048, 1, 1, F32);
         check("blk.40.nextn.hnorm.weight", 8192, 1, 1, F32);
     }

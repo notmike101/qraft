@@ -2,7 +2,7 @@
 // Diagnostic exit before inference. Use the same mapped weights, CUDA
 // stream, scratch and per-token hashes as the real cold sweep.
 inline void checkHostStage(Engine &e, const vector<int> &ids) {
-    static_assert(sizeof(Input) == (embedType == Q8 ? 1168 : 2308));
+    static_assert(sizeof(Input) == (embedType == Q8 ? 1168 : embedType == Q6K ? 1552 : 2308));
     require(e.chunk == 256 && ids.size() == 150000, "150K staging fixture");
     vector<Input> ref(6144), copy(6144);
     auto gpu = reinterpret_cast<Input *>(prefill.staging);
