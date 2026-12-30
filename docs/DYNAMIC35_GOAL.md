@@ -69,3 +69,44 @@ The first 150K start took 119.887 s, with 277.636 pooled tok/s and 235.144 at th
 All six fixed answers recover the key and pass the 100 independent integer cases. Only two preserve both fractional intervals. The strict code checker passed four complete replies. Seed 18 uses the name data in the main guard. Substituting only the allowed name original in a separate diagnostic passed all six assertions. Seed 19 has an unsupported top-level assignment and independently expects the disjoint intervals ending at 4 and starting at 5 to merge. The checker flag alone cannot distinguish unsupported syntax and wrong output. The original bytes and strict results stand.
 
 The new weights fit on this start with less than 2 MiB above the fixed guard. That is not enough evidence for reliable operation. The review moved 60.907 GB of expert fills across 25,841 misses. First-pass thresholds and the behavioral gate fail. Keep this build opt-in. Repeat against the actual v223 executable before attributing a slowdown to kernel cost, transfer traffic or draft acceptance.
+
+## v234 — Qualification decision
+
+**Fail.** Keep [v223](https://github.com/notmike101/qraft/commit/a0dfad1fababf678843efca06f7ddfbdf46d40c0) and its original Q4 files. The v233 Q5 binary reads and evaluates both contexts and produces repeatable answers. It fails the absolute performance gates and the frozen review. There is no qualified Dynamic 3.5 replacement here. The prior opt-in Q4 path also misses the review (2/4). A different speculation depth cannot fix the third Q5 answer while preserving the tested target IDs and cap.
+
+| Two independent starts per workload | v223 control A / B | Q5 A / B | Pooled or mean Q5 | Gate |
+| --- | --- | --- | ---: | ---: |
+| Fresh 150,000, s | 118.307 / 117.556 | 119.887 / 123.220 | 121.553 | ≤118 |
+| Fresh review, s | 185.665 / 155.335 | 158.976 / 161.329 | 160.153 | ≤155 |
+| Fixed generation, tok/s | 243.51 / 317.69 | 277.64 / 277.20 | 277.42 | ≥316 |
+| Slowest fixed reply, tok/s | 199.91 / 302.72 | 235.14 / 234.36 | 234.36 | ≥300 each |
+| Review generation, tok/s | 141.91 / 193.80 | 172.93 / 172.62 | 172.77 | ≥190 |
+| Follow-ups with waits, tok/s | 113.22 / 149.49 | 127.09 / 126.82 | 126.95 | ≥148 |
+| Review checks | 4/4 / 4/4 | 3/4 / 3/4 | 3/4 each | 4/4 each |
+
+Two Q5 fixed replies out of 12 meet the unrounded per-reply gate. Q5 needs 3.55 s and 5.15 s less mean prefill, 13.9% more fixed throughput, 10.0% more review throughput and 16.6% more follow-up throughput. Its fixed CUDA low point was 641.898 MiB on both starts. Review had 909.898 MiB. Available RAM stayed above 60 GiB for the primary Q5 starts. Preserve both guards. Beyond Q5 the [layout estimates](../benchmarks/v225-residency.csv) require 18 host layers for Q6 and 25 for Q8 on review, beyond the current 16-layer planner. These are estimates, not executed models.
+
+### Controls and variability
+
+Run order was Q5 fixed, Q5 review, v223 review, v223 fixed, v223 fixed, v223 review, Q5 review, Q5 fixed. These are eight fresh processes without prefix restore. The first Q5 pair is v233, not two extra samples. The old executable matches the published binary hash. CLI arguments excluding per-run paths, the entire initial source history and fixed prompt IDs match across arms. Same-arm IDs, answer bytes, stop flags, round, proposal, acceptance, rollback and fallback counts matched on repeats. Both fresh v223 controls also reproduced the historical output paths. No claim of bitwise hidden-state equality across different quantizations.
+
+The [aggregate](../benchmarks/v234-aggregate.csv) includes all starts. Mean control prefill was 117.931 s fixed and 170.500 s review. The review deltas Q5 minus v223 were −26.689 s in A and +5.994 s in B. Control A spent about 35.26 s below 50% GPU utilization in its approximate review prefill interval, including gaps of 19.2, 8.0 and 8.1 s near sweep boundaries. Control B had no such long gap. The control also went from 243.51 to 317.69 fixed tok/s. The two-start control pool was 275.70 fixed, 163.85 review and 128.85 follow-up. This variability prevents claiming a Q5 gain from the pooled comparison. The old preview remains the historical reference, not a guarantee about every fresh start.
+
+[Utilization](../benchmarks/v234-utilization.csv) uses board samples with an approximate interval based on load and prefill duration. PCIe samples cover the process and can miss bursts. [System counters](../benchmarks/v234-paging.csv) started during the second fixed control. They cover the second review control and both last Q5 starts. They cannot prove what caused the earlier idle periods. No page cache flush, clock change, preloading or selective rerun.
+
+### What limits throughput
+
+* Fixed Q5 averages 4.382 visible tokens per round against 4.203 for v223. Review averages 2.007 versus 1.859. Fixed draft acceptance is 83.2% versus 83.5%, review 69.9% versus 69.2%. The different continuations prevent interpreting those differences as improvements to the draft algorithm.
+* Review verification took 10.50 and 10.52 ms/round on Q5, compared with 12.00 and 8.50 ms on v223. Q5 fixed verification took 14.36 and 14.39 ms, compared with 15.74 and 11.73 ms. The fixed Q5 visible interval would need to shrink from 15.34 to at most 13.47 seconds across both starts at the same outputs. Review would need to shrink from 56.66 to 51.53 seconds.
+* The review cache has 180 initial slots per layer before ranking on Q5 versus 206 for v223. It missed 25,841 versus 8,972 times per session and filled 60.91 versus 18.77 GB. Fixed fell from 223 slots to 197, with 3,313 versus 825 misses and 7.89 versus 1.74 GB. Prompt sweeps transferred 26.52 GB fixed and 31.82 GB review on Q5, versus 17.52 GB and 21.89 GB. Counters include overlapping work. No estimate of exclusive transfer time is subtracted from latency.
+* For a future engine experiment, first isolate exposed demand fills and Q6 gate time with an Nsight trace on the same input and output trajectory. Only then try reusing resident groups in the Q6 verifier. For quality, evaluate a separately versioned model or prompting change on held-out data. Keep the historical sampling and current checks intact.
+
+### Independent tasks
+
+Use the full v221 batch and mail histories. One fresh Q5 run each, compared with the first archived v223 start with matching arguments and initial history. The batch-debugging conversation opens at 194,007 tokens. Both score 3/4 and miss the two-file edit. Wall time rises from 171.14 to 185.80 s. Email corruption opens at 195,398 tokens. The old control scores 4/4. Q5 scores 3/4 because the first tool response includes extra prose. The remaining edit, fixture and review pass. Wall time rises from 171.34 to 188.07 s. These are separate validation histories and unequal answer lengths, not a general estimate of model accuracy or a replicated speed comparison. The extra miss blocks a claim of quality equivalence.
+
+### Reproduce
+
+Use the v233 instructions and fresh labels in `tools/qualification234.py` order. The control is build/join223/spec150.exe with the original pinned model and no Dynamic options. Use the same v223 fixed args and agent options in both arms. For q234-batch-a and q234-mail-a replace cache and the source label with batch and hold221-batch-full, then mail and hold221-mail-full. Launch `tools/paging234.ps1` before control B's review to record system activity until mail finishes. Run `python tools/qualification234.py` with fresh output paths.
+
+[All starts](../benchmarks/v234-starts.csv) · [Fixed replies](../benchmarks/v234-fixed.csv) · [Review turns](../benchmarks/v234-review.csv) · [Round counts](../benchmarks/v234-draws.csv) · [Resources](../benchmarks/v234-resources.csv) · [Independent checks](../benchmarks/v234-holdouts.csv) · [Independent resources](../benchmarks/v234-independent-memory.csv)

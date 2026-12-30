@@ -1,5 +1,7 @@
 # Dynamic 3.5 on Qraft
 
+**Qualification update.** [v230–234](DYNAMIC35_GOAL.md) adds the independent sampler audit and real Q5 runs. Q5 fits both contexts on the tested system but misses the performance and correctness gates. Keep v223 as the rollback.
+
 ## v224 • Directory probe
 
 Start from [v223](https://github.com/notmike101/qraft/commit/a0dfad1fababf678843efca06f7ddfbdf46d40c0) on the research branch. Preserve [its two GGUF shards and draft](../benchmarks/v58-artifacts.csv). The [new model revision](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/e1bd2361e113c6445bcacb4f1f9c8b99e46a2dda) is a different target, even where block types match. Compare throughput, work and task correctness separately. Exact replay between two storage modes of the same target is required.
