@@ -2,7 +2,7 @@
 
 Start at `a54e4eb1821001ef8466ba342ef52b18c04121c2` on `perf/mixer-v188`. See [the initial compatibility, storage and panel evidence](DYNAMIC35.md). This is separate from the completed overnight preview trial.
 
-**Decision after v235** — Q5 fits the two tested contexts and fails qualification. Use the [matched measurements](#v234--qualification-decision) and [independent Q5 check](#v235--independent-q5-control-and-clean-builds) below. Keep the existing v223 preview and defaults.
+**Decision after v238** — Both Q5 profiles fit. Only Q5_K_M passes all four automated review checks, with remaining quality and speed gaps in v237. Keep v223 and the existing defaults.
 
 ## Objective as received
 
@@ -172,3 +172,12 @@ The first v223 review reproduced the stall seen in v234. In the [one-second obse
 Follow v233 using the v236 model, executable, mapped PLE and Q8 panel. Use the v223 executable for ref237 labels. Use q237-cache-a, q237-fixed-a, ref237-fixed-a, ref237-cache-a, ref237-cache-b, ref237-fixed-b, q237-fixed-b, q237-cache-b in order, followed by q237-mail-a and q237-batch-a with the v234 holdout settings. All processes start independently. Start `tools/paging234.ps1 -Destination results/paging237.csv -LastReport results/q237-batch-a/agent.json` before ref237-fixed-a. Run `python tools/qualification237.py` on fresh output paths. Recover the six fixed answers from q237-fixed-a via tests/answers150.py with the M first shard and score via tools/quality232.py. B repeats the same IDs and bytes.
 
 [Starts](../benchmarks/v237-starts.csv) · [Fixed](../benchmarks/v237-fixed.csv) · [Counts](../benchmarks/v237-draws.csv) · [Resources](../benchmarks/v237-resources.csv) · [Utilization](../benchmarks/v237-utilization.csv) · [Paging](../benchmarks/v237-paging.csv) · [Holdout resources](../benchmarks/v237-independent-memory.csv)
+
+## v238 — Where the Q5_K_M verifier spends time
+
+Use the v236 binary and the two v237 A manifests. Run `python tools/profile238.py fixed capture` then `python tools/profile238.py fixed report` and repeat with `cache`. Nsight Systems captured CUDA graph nodes at occupied context. Both runs reproduced the unprofiled generated IDs, cache boundaries and decoded text prefix (normalize the Windows harness CRLF). The SQLite sweep counts a copy, memset or kernel alone only where no other recorded GPU activity intersects it. The GPU union excludes gaps. Neither the summed kernel times nor the alone intervals measure removable critical-path latency.
+
+* [Fixed reply 2](../benchmarks/v238-fixed.csv) after a fresh 150K prompt took [1,286.56 ms across recorded GPU activities](../benchmarks/v238-fixed-span.csv), with 1,165.89 ms busy. Across 74 verification rounds, Q6 GDN input projections ran alone for 182.06 ms, ahead of tiledGate at 154.50 and panelDown at 112.92 ms. Widths 6 and 8 account for 1,230 calls and 140.52 ms of that Q6 time. Reuse the existing full-precision HC panel and share loads across rows first. Even eliminating those 140.52 ms entirely would save only 10.9% of the span.
+* [Review opening](../benchmarks/v238-cache.csv) after 192,574 tokens captures **only rounds 12–15** of 845, two scalar and two width-two rounds. Of the [72.06 ms span](../benchmarks/v238-cache-span.csv), 61.60 ms was busy. Expert copyPlanes ran alone for 20.34 ms, coldGate for 9.51 and Q6 for 3.47. This small window motivates checking expert traffic across a longer trace before changing cache policy. It cannot establish a whole-session bottleneck.
+
+Keep the original profiles and SQLite databases locally. Use unprofiled sessions for any throughput decision.
