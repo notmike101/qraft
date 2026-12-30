@@ -155,6 +155,7 @@ int main(int argc, char **argv) try {
     bool finishDown = false, tensorWindow = false;
     bool phaseAging = false;
     bool finishGate = false, finishPanel = false, rowAging = false;
+    bool sweepTail = false;
     bool stageDraft = false, draftTiles = false, multiRow = false, shareHead = false, laneMixer = false, biasGate = false;
     bool promptExperts = false, interleave = false, single = false, singleOverlap = false, pageFilter = false;
     bool laneUp = false, laneDown = false;
@@ -175,6 +176,10 @@ int main(int argc, char **argv) try {
     for (int i = 1; i < argc; i++) {
         string s = argv[i];
         // Keep the main option chain below MSVC's nested block limit.
+        if (s == "--sweep-tail") {
+            sweepTail = true;
+            continue;
+        }
         if (s == "--stage-draft") {
             stageDraft = true;
             continue;
@@ -1059,6 +1064,8 @@ int main(int argc, char **argv) try {
     require(!eightChunks || (sixChunks && drainSweep && quadGate && !tripleGate && !q6Blocks && !foldQ6),
             "eight chunks require drained six-chunk prefill and the ordinary quad gate and compact down");
     require(!tenChunks || eightChunks, "ten chunks require eight-chunk prefill");
+    require(!sweepTail || (fresh && eightChunks && !tenChunks && hostPack && budget.overlap && chunk == 256),
+            "tail sweep requires fresh, overlapped packed eight-chunk prefill");
     e.tenChunks = tenChunks;
     if (tenChunks)
         fprintf(stderr, "ten_chunks=1\n");
@@ -1348,7 +1355,7 @@ int main(int argc, char **argv) try {
             }
             for (int pos = 0; pos < Prefix;) {
                 auto plan = prefillPlan(Prefix - pos, chunk, hostPack);
-                int n = e.sweep(ids, pos, plan.sweepInput);
+                int n = e.sweep(ids, pos, plan.sweepInput, sweepTail ? Prefix - pos : 0);
                 if (!n) {
                     n = plan.next;
                     e.run(ids, pos, n, pos + n == Prefix);

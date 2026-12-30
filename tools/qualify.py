@@ -13,22 +13,36 @@ from opening58 import B, digest, process, read, request_rows, signatures
 from request_pairs import stream, follow
 from thermal71 import windows
 from tiles94 import save
-from trials220 import PAIRS
-from isa220 import NATIVE
+from trials220 import PAIRS as STAGED
 
-VERSION = 221
+# Keep both historical runs replayable. Select only at a launcher boundary.
+if sys.argv[1:2]==["--tail"]:
+    del sys.argv[1]
+    from isa222 import NATIVE,BINARY
+    from types import SimpleNamespace
+    PAIRS = SimpleNamespace(version=222, reference=STAGED.reference, binary=BINARY,
+                            arguments=(*STAGED.arguments,"--sweep-tail"))
+    VERSION = 222
+else:
+    from isa220 import NATIVE
+    PAIRS = STAGED
+    VERSION = 221
 V57 = "99b717d6c6522286a5188feffdcf55c8eac193c1528d3269dca192c402a977a9"
 OLD = Path("../../build/pack57/spec150.exe")
 ROOT = Path("results")
 BASE = {True:"agent57-cache-packed",False:"v4-v57-live-packed-a"}
 CONTROL = {True:"agent147-cache-eight147",False:"v147-eight147"}
 HISTORY = {"cache":BASE[True],**{k:"agent30-"+k+"-live" for k in ("ledger","rollout","hot")},
-           **{k:f"hold{VERSION}-{k}-full" for k in ("batch","mail")}}
+           **{k:f"hold221-{k}-full" for k in ("batch","mail")}}
 FIRST = {"fixed":150000,"cache":192574,"ledger":251669,"rollout":248830,"hot":251633}
 # Start with the two modern arms adjacent, then invert all three. Alternate across workloads.
 ORDER = {"fixed":(57,147,PAIRS.version),"cache":(PAIRS.version,147,57),
          "batch":(57,PAIRS.version),"mail":(PAIRS.version,57),
          "ledger":(57,PAIRS.version),"rollout":(PAIRS.version,57),"hot":(57,PAIRS.version)}
+if VERSION==222:
+    FIRST.update(batch=194007,mail=195398)
+    ORDER["fixed"] = (57,147,220,222)
+    ORDER["cache"] = (222,220,147,57)
 RUNS = [(f"q{VERSION}-{case}-{arm}-{side}",case,arm)
         for case,arms in ORDER.items()
         for side,order in (("a",arms),("b",arms[::-1])) for arm in order]
@@ -87,10 +101,10 @@ def original(case,arm):
     assert args[args.index("--vocab")+1]=="26624"
     assert args[args.index("--expert-keep")+1]==("96" if arm==57 else "0")
     assert args[args.index("--host-workers")+1]=="8"
-    assert arm in {57,147,PAIRS.version}
-    if arm==PAIRS.version:
+    assert arm in {57,147,220,PAIRS.version}
+    if arm in (220,PAIRS.version):
         at = args.index("--eight-chunks")+1
-        args[at:at] = PAIRS.arguments
+        args[at:at] = STAGED.arguments if arm==220 else PAIRS.arguments
     return args
 
 
@@ -132,6 +146,12 @@ def audit(label,case,arm):
     assert len(loaded)==5 and loaded==[r["Path"] for r in manifest[-5:]]
     assert [(Path(r["Path"]).name,r["Hash"].lower()) for r in manifest]==[
         (r["file"],r["sha256"]) for r in read(B/"v58-artifacts.csv")]
+    tails = signatures(root,"sweep_tail ")
+    if arm!=222:
+        assert not tails
+    elif case in ("fixed","cache"):
+        assert tails==(["sweep_tail pos=149760 rows=240 first=240 second=0"] if case=="fixed" else
+                       ["sweep_tail pos=192256 rows=318 first=128 second=190"])
     if arm!=57:
         assert signatures(root,"min_free_vram_mib=")==["min_free_vram_mib=640 min_free_ram_mib=16384"]
     agent = case!="fixed"

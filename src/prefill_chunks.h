@@ -13,6 +13,24 @@ constexpr PrefillPlan prefillPlan(int remaining, int chunk, bool packed) {
             remaining <= chunk ? remaining : (split && remaining < 2 * chunk ? chunk / 2 : chunk)};
 }
 
+// The last strip may absorb the ordinary one or two forward calls only
+// when it can reserve a full residual plane for each. Keep their widths
+// and input offsets exactly as prefillPlan would have supplied them.
+struct SweepTail {
+    int first = 0, second = 0;
+    constexpr int rows() const { return first + second; }
+    constexpr int slots() const { return int(first != 0) + int(second != 0); }
+    constexpr int last() const { return second ? second : first; }
+};
+
+constexpr SweepTail sweepTailPlan(int remaining, int chunk, int count) {
+    if (chunk != 256 || count < 2 || (prefillPlan(remaining, chunk, true).sweepInput - 1) / chunk != count)
+        return {};
+    const int rows = remaining - count * chunk;
+    const int first = prefillPlan(rows, chunk, true).next;
+    return {first, rows - first};
+}
+
 // Experimental expert windows. Use only two multi-chunk graph sizes.
 // Minimize singleton chunks, then maximize tens. Four more tens equal
 // five eights, so examining four consecutive candidates is sufficient.

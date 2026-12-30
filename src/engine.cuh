@@ -793,6 +793,7 @@ struct Engine {
     F indexProbes = nullptr;
     int probePrompt = 0;
     int sweptLayer = -1;
+    bool tailStep = false; // Preserve the ordinary final forward's projection choices.
     bool pipeline = false, special = false, combined = false, headLayout = false, bankLayout = false;
     Byte *sweptBase = nullptr;
     Bank live[40]{};
@@ -1232,7 +1233,7 @@ struct Engine {
         auto &a = *work;
         C normWeight = get(name + "norm.weight").fp();
 #ifdef QRAFT_REUSE_PREFILL
-        if (reusePrefill && sweptLayer >= 0 && groupedPrompt(b) && foldMixer) {
+        if (reusePrefill && !tailStep && sweptLayer >= 0 && groupedPrompt(b) && foldMixer) {
             auto packed = reinterpret_cast<float4 *>(a.normalized);
             // Injection consumes the low record before down overwrites it.
             if (delta)
@@ -1538,7 +1539,7 @@ struct Engine {
 #ifdef QRAFT_REUSE_PREFILL
             // The mixer panel in routed is dead until the FFN. Restore
             // all positions before convolution and recurrent processing.
-            if (reusePrefill && l == 0 && sweptLayer == 0 && b == 256 &&
+            if (reusePrefill && !tailStep && l == 0 && sweptLayer == 0 && b == 256 &&
                 groupedPrompt(b) && zipQ8 && canJoin(w, 12288))
                 reuse_prefill::first(s,w.gpu,a.input,raw,a.routed);
             else
@@ -2925,21 +2926,23 @@ struct Engine {
     // Advance the mapped layers over a strip of prompt chunks. The temporary
     // residuals use the existing stage allocation, and the first resident bank
     // is borrowed until its own weights are restored for the remaining layers.
-    // Leave at least one chunk to the ordinary forward path for the final head.
+    // By default the ordinary forward path runs the final head.
     void reserveSweepHost() {
         if (!sweepHost.data)
             sweepHost.alloc(size_t(sweepCapacity()) * chunk * sizeof(Input), true);
     }
-    void stageSweep(const vector<int> &ids, int pos, int count, int b, Input *all) {
+    void stageSweep(const vector<int> &ids, int pos, int count, int b, Input *all, int tailRows = 0) {
+        require(!tailRows || hostWorkers, "partial sweep needs parallel input staging");
         if (hostWorkers) {
             // sweep() joins the stream before the next call can reuse this buffer.
-            const size_t bytes = size_t(count) * b * sizeof(Input);
+            const int rows = count * b + tailRows;
+            const size_t bytes = size_t(rows) * sizeof(Input);
             reserveSweepHost();
             require(sweepHost.size >= bytes, "host sweep staging too small");
             auto dst = reinterpret_cast<Input *>(sweepHost.data);
             {
                 Range r("parallel ngram gather");
-                hostWorkers->run(count * b, [&](size_t lo, size_t hi) {
+                hostWorkers->run(rows, [&](size_t lo, size_t hi) {
                     gatherRows(ids, pos + int(lo), int(hi - lo), dst + lo);
                 });
             }
@@ -2953,7 +2956,7 @@ struct Engine {
             }
         }
     }
-    int sweep(const vector<int> &ids, int pos, int remaining) {
+    int sweep(const vector<int> &ids, int pos, int remaining, int throughHead = 0) {
         constexpr int width = 8192;
         int limit = (remaining - 1) / chunk;
         int parked = parkedPlanes();
@@ -2961,6 +2964,24 @@ struct Engine {
         int count = futureKV ? borrowed.count : std::min(limit, sweepCapacity());
         if (!sweepMode || count < 2)
             return 0;
+        SweepTail tail;
+        if (throughHead && count == limit) {
+            require(futureKV && hostOverlap && useEight() && !useTen() && model.hostPacked && !decoding &&
+                        !journal && !verifyOutput && !mappedInput && traceDir.empty() &&
+                        throughHead <= cap - pos && size_t(pos + throughHead) <= ids.size(),
+                    "unsupported tail sweep");
+            auto plan = sweepTailPlan(throughHead, chunk, count);
+            // Reserve whole planes even for short batches. Do not change the
+            // original full chunks or shrink the prompt if the loan won't fit.
+            int slots = count + plan.slots();
+            auto extended = futurePlan(pos, slots);
+            if (plan.rows() && extended.count == slots && slots <= sweepCapacity()) {
+                tail = plan;
+                borrowed = extended;
+                fprintf(stderr, "sweep_tail pos=%d rows=%d first=%d second=%d\n",
+                        pos + count * chunk, tail.rows(), tail.first, tail.second);
+            }
+        }
         int b = chunk, first = model.hostLayers, stop = first + int(pipeline);
         // A stripe alternates between the first two resident banks. Choose parity
         // so the last two copies restore both original resident banks in place.
@@ -3024,7 +3045,7 @@ struct Engine {
             reserveSweepHost();
             copyLayer(0, s);
         }
-        stageSweep(ids, pos, count, b, all);
+        stageSweep(ids, pos, count, b, all, tail.rows());
         for (int l = 0; l <= stop; l++) {
             if (pipeline && l)
                 CHECK(cudaStreamWaitEvent(s, joinEvent));
@@ -3039,7 +3060,10 @@ struct Engine {
                 CHECK(cudaEventRecord(joinEvent, side));
             }
             sweptLayer = l;
-            for (int j = 0; j < count; j++) {
+            for (int j = 0; j < count + tail.slots(); j++) {
+                tailStep = j >= count;
+                const int n = !tailStep ? b : j == count ? tail.first : tail.second;
+                const int offset = !tailStep ? j*b : count*b + (j == count ? 0 : tail.first);
                 // Keep token and PLE expansion and any leftovers on the
                 // single path. Keep a six-chunk remainder before falling
                 // back to individual chunks when eight no longer fit.
@@ -3061,8 +3085,8 @@ struct Engine {
                 Input *dst = parts == 10 ? tenRecords(extra) :
                              parts >= 4 ? reinterpret_cast<Input *>(scratch.up) :
                              parts == 2 ? reinterpret_cast<Input *>(scratch.shared) : tokens;
-                size_t bytes = size_t(b) * width * sizeof(float);
-                CHECK(cudaMemcpyAsync(dst, all + j*b, parts*b*sizeof(Input), cudaMemcpyDeviceToDevice, s));
+                size_t bytes = size_t(n) * width * sizeof(float);
+                CHECK(cudaMemcpyAsync(dst, all + offset, parts*n*sizeof(Input), cudaMemcpyDeviceToDevice, s));
                 if (l > 0)
                     CHECK(cudaMemcpyAsync(work->res, residual(j), bytes, cudaMemcpyDeviceToDevice, s));
                 F second = scratch.routed + b*8192;
@@ -3086,25 +3110,26 @@ struct Engine {
                         return;
                     }
                     if (l == 0)
-                        expand<<<dim3(8, b), 256, 0, s>>>(tokens, work->res, work->ngram, nullptr);
+                        expand<<<dim3(8, n), 256, 0, s>>>(tokens, work->res, work->ngram, nullptr);
                     if (l == 1)
-                        expand<<<dim3(8, b), 256, 0, s>>>(tokens, work->normalized, work->ngram, nullptr);
+                        expand<<<dim3(8, n), 256, 0, s>>>(tokens, work->normalized, work->ngram, nullptr);
                     if (l < stop)
-                        layer(l, b);
+                        layer(l, n);
                     else
                         for (int i = l; i < 40; i++)
-                            layer(i, b);
+                            layer(i, n);
                 };
 #if defined(QRAFT_CAPTURE_Q8) || defined(QRAFT_CAPTURE_SELECTION)
                 // Observe one real window without capturing host I/O in a CUDA graph.
                 if (probe.request(pos,l,j,stop,parts)) {
-                    probe.token = pos + j*b;
+                    probe.token = pos + offset;
                     observeWindow = true;
                     step();
                     observeWindow = false;
                 } else
 #endif
-                if (graph) {
+                // One-shot tail widths must never reuse a full-width graph.
+                if (graph && !tailStep) {
                     auto &exec = graphs[(parts == 10 ? 15000 : parts == 8 ? 14000 : parts == 6 ? 13000 : parts == 4 ? 12000 : parts == 2 ? 11000 : 10000) + l];
                     if (!exec) {
                         cudaGraph_t g;
@@ -3126,8 +3151,14 @@ struct Engine {
             }
         }
         sweptLayer = -1;
+        tailStep = false;
+        if (tail.rows()) {
+            require(!alternateMixer, "unbalanced tail mixer");
+            finalHead(tail.last());
+            CHECK(cudaGetLastError());
+        }
         sync();
-        return count * b;
+        return count * b + tail.rows();
     }
     void forward(int b, bool head) {
         require(!strip.data || !decoding || b == 1 || (verifyOutput && b <= decodeRows),
@@ -3206,19 +3237,22 @@ struct Engine {
                                                         verifyOutput + j * 248320);
             return;
         }
-        if (head) {
-            if (b > 1)
-                CHECK(cudaMemcpyAsync(a.res, a.res + (b - 1) * 8192, 8192 * sizeof(float),
-                                      cudaMemcpyDeviceToDevice, s));
-            hc("output_hc_", 1, true);
-            if (signedOutput)
-                signedHead<8,1,0,4><<<62080,128,0,s>>>(get("output.weight").gpu,a.input,logits);
-            else if (headLayout)
-                packedHead<8><<<62080, 128, 0, s>>>(get("output.weight").gpu, a.input, logits);
-            else
-                linear(s, get("output.weight"), a.input, logits, 1);
-            trace("logits", logits, 248320);
-        }
+        if (head)
+            finalHead(b);
+    }
+    void finalHead(int b) {
+        auto &a = *work;
+        if (b > 1)
+            CHECK(cudaMemcpyAsync(a.res, a.res + (b - 1) * 8192, 8192 * sizeof(float),
+                                  cudaMemcpyDeviceToDevice, s));
+        hc("output_hc_", 1, true);
+        if (signedOutput)
+            signedHead<8,1,0,4><<<62080,128,0,s>>>(get("output.weight").gpu,a.input,logits);
+        else if (headLayout)
+            packedHead<8><<<62080, 128, 0, s>>>(get("output.weight").gpu, a.input, logits);
+        else
+            linear(s, get("output.weight"), a.input, logits, 1);
+        trace("logits", logits, 248320);
     }
     cudaGraphExec_t captured(int b, bool head, bool io) {
         bool batchIO = decoding && head && verifyList;

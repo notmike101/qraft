@@ -4,6 +4,10 @@
 
 Start with a complete request. Measure one user from empty state, then the remaining turns including tool results. Keep v57 and v4-slim available. Keep both workloads, all 40 layers, all selected experts, the target sampler and the 640 MiB minimum at reply boundaries. No candidate has met the combined performance goals yet.
 
+## Priorities after v222
+
+[Tail reuse](TAIL_SWEEP.md) passed both fresh latency gates. Protect the remaining fixed margin by removing redundant draft normalization and accepted-state copies. This is a moderate implementation risk for a potential gain of tens of microseconds per round. Require a full draft and route audit and check the entire reply distribution. Avoid changes to the scoring policy or a retry of the missed configuration under another name.
+
 ## Priorities after v221
 
 The [independent series](QUALIFICATION.md) missed one gate. First test keeping the original partial batches in the last layer sweep. Nsight Systems recorded 78 separate weight copies after that sweep on the staged draft. Potential saving is about 1 s fixed and 2 s review. Complexity is moderate and exact state parity depends on safe residual storage, true batch lengths and correct head placement. Reject a gain that costs context, rollback or verification speed. Next investigate causal proposal quality and cheaper short verification. Both have higher uncertainty and depend on independent histories and full target sampling.

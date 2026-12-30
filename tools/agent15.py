@@ -302,6 +302,7 @@ def main():
     p.add_argument("--signed-prompt", action="store_true")
     p.add_argument("--bounded-values", action="store_true")
     p.add_argument("--prompt-filter", action="store_true")
+    p.add_argument("--sweep-tail", action="store_true")
     p.add_argument("--stage-draft", action="store_true")
     p.add_argument("--quad-values", action="store_true")
     p.add_argument("--retire-prefill", action="store_true")
@@ -545,6 +546,8 @@ def main():
         opts.append("--prompt-filter")
     if a.stage_draft:
         opts.append("--stage-draft")
+    if a.sweep_tail:
+        opts.append("--sweep-tail")
     if a.quad_values:
         opts.append("--quad-values")
     if a.triple_gate:

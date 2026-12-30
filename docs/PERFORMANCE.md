@@ -2,6 +2,8 @@
 
 [Recorded rates](../README.md#benchmarks) · [Protocol and raw data](../benchmarks/README.md) · [Architecture](ARCHITECTURE.md) · [Paired warp test](PAIRED_WARPS.md)
 
+[v222](TAIL_SWEEP.md) removed 12.65 GB of exposed review tail transfers. Mean prefill fell to 116.978 and 154.853 s. One fixed reply at 299.265291 tok/s prevents release.
+
 [v221 independent qualification](QUALIFICATION.md) matched outputs on 156 turns across seven workloads. All 12 fixed replies cleared 300 tok/s. Mean review prefill missed the 155 s gate by 0.592 s. Keep v220 experimental.
 
 [v220](STAGED_DRAFT.md#matched-requests) passed the six Dec 30 timing thresholds in development. Its mean fresh times were 116.778 and 153.772 s. All 12 fixed replies exceeded 300 tok/s and pooled 318.416. The review reached 194.109 tok/s and follow-ups 149.879. Freeze for independent validation.

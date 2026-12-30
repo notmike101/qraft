@@ -4,6 +4,8 @@
 
 For the [v221 independent study](../docs/QUALIFICATION.md), run `python tools/decision221.py`. The [v220 native arguments](v220-args.json) include the fixed prompt. The [agent arguments](v220-agent.args) supply one option or value per line for `tools/agent15.py`. The frozen histories require local archives. Use unique labels and never substitute a generated history for a frozen replay.
 
+[v222 tail reuse](../docs/TAIL_SWEEP.md) includes a [fixed argument file](v222-args.json), [agent options](v222-agent.args), all measurements and one failed timing gate. Run `python tools/decision221.py --tail` and `python tools/tail222.py` for independent checks.
+
 ## Inspect the saved measurements without a GPU
 
 [Fixed prompt](coding150k.csv) has 300 rows across twenty-five configurations. [Sessions](sessions.csv) has 108 turns across twenty-six runs. Each fixed row records the seed, occupied and cached input, prefill and first-token times, visible count, stop state, duration and SHA-256 of the token IDs. Times with an `_ms` suffix use milliseconds. `free` is reported device memory in bytes. Empty fields were unavailable or inapplicable.

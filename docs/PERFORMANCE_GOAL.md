@@ -12,7 +12,7 @@ Retain qualified ba2c2ac (v57), v4-slim rollback and the v147 eight-chunk contro
 
 ## Resume here
 
-**Next action on restart.** [v221 independent qualification](QUALIFICATION.md) finished. The 155.592 s mean review missed by 0.592 s. Test keeping short final batches inside the last full sweep. Check exact routes and draws with Nsight Systems and run matched controls in both orders before considering a release. Retain v57 and v4-slim. Pause by 04:52 Central on 30 December 2026.
+**Next action on restart.** [v222](TAIL_SWEEP.md) completed all 36 starts. Both prefill means passed at 116.978 and 154.853 s. One fixed reply missed by 0.735 tok/s. The previous [v221 independent study](QUALIFICATION.md) missed review prefill. Keep both failures. Qualify the staged draft with joined residual normalization and accepted publication on top of v222. Freeze by 02:52 Central. Stop and pause at 04:52 Central.
 
 [v220](../benchmarks/v220-trials.csv) passed the six overnight timing gates in development. [Draft input reuse](STAGED_DRAFT.md) reached 116.778/153.772 s prefill, 318.416 fixed with all 12 at least 301.407 tok/s, and 194.109/149.879 review and follow-ups. Run `python tools/goal_budget.py --latest`, `python tools/impact218.py 220` and `python tools/decode220.py`. Qualification and release decision remain open.
 

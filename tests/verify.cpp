@@ -259,10 +259,22 @@ static void checkPrefillPlan() {
     for (int remaining = 64; remaining <= 262144; ++remaining) {
         auto plan = prefillPlan(remaining, 256, true);
         int swept = (plan.sweepInput - 1) / 256 * 256;
+        const int count = swept / 256;
+        auto folded = sweepTailPlan(remaining, 256, count);
+        if (count >= 2) {
+            if (swept + folded.rows() != remaining || folded.first != prefillPlan(remaining - swept, 256, true).next ||
+                folded.first < 64 || folded.first > 256 || folded.last() < 64 || folded.last() > 256 ||
+                sweepTailPlan(remaining, 256, count - 1).slots())
+                throw std::runtime_error("wrong last sweep");
+        } else if (folded.slots())
+            throw std::runtime_error("swept a short prompt");
         if (remaining - swept < 64 || plan.next < 64 || plan.next > 256 || plan.next > remaining ||
             (plan.next < remaining && remaining - plan.next < 64))
             throw std::runtime_error("short prefill tail");
     }
+    static_assert(sweepTailPlan(192574, 256, 751).second == 190);
+    static_assert(sweepTailPlan(150000, 256, 585).first == 240);
+    static_assert(sweepTailPlan(1024, 256, 3).last() == 256);
     constexpr auto tail = prefillPlan(318, 256, true);
     static_assert(tail.next == 128 && tail.sweepInput == 256);
     static_assert(prefillPlan(318, 256, false).next == 256);

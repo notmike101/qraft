@@ -1,16 +1,18 @@
 # One empty-state process per step. No service, prompt cache or preloaded model.
-param([ValidateRange(0,32)][int]$Step=0)
+param([ValidateRange(0,36)][int]$Step=0,[switch]$Tail)
+$study = @()
+if ($Tail) { $study += '--tail' }
 $ErrorActionPreference='Stop'
 Push-Location "$PSScriptRoot\.."
 $oldClock = $env:QRAFT_CLOCK_LOG
 $oldExe = $env:QWEN_EXE
 try {
     if (!$Step) {
-        python tools/qualify.py order
+        python tools/qualify.py @study order
         if ($LASTEXITCODE) { throw 'Invalid plan' }
         return
     }
-    $run = python tools/qualify.py plan $Step | ConvertFrom-Json
+    $run = python tools/qualify.py @study plan $Step | ConvertFrom-Json
     if ($LASTEXITCODE -or !$run.cmd) { throw "Cannot launch step $Step" }
     $label = $run.label
     $version = $run.version
@@ -45,7 +47,7 @@ try {
     } finally {
         Remove-Job $observer -Force
     }
-    python tools/qualify.py audit $Step
+    python tools/qualify.py @study audit $Step
     if ($LASTEXITCODE) { throw "Audit failed $label" }
 } finally {
     $env:QRAFT_CLOCK_LOG = $oldClock
