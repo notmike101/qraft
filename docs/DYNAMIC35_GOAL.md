@@ -341,3 +341,19 @@ The native full-vocabulary redraws agreed with the actual shortlist sampler on 4
 1. Set `QRAFT_AUDIT_STEP=44` for each diagnostic. This only saves an extra FP32 score row. Rebuild [ref230.cpp](../tests/ref230.cpp) as in v241 and pass the same runtime and two shards with `results/q247-mail-a-inputs results/q247-mail-a mail results/ref248-mail 2048` between them. Reference executable SHA-256 `b1ee341bfdfc68a9fecebd62a8c14f72614a4b5111330061023201588728f1a4`. The independent run kept at least 5,688,545,280 bytes of device memory free.
 2. Build spec150 with `QRAFT_REFERENCE_AUDIT=ON` in a clean Release tree. Use `build/audit248` for the v247 configuration with Q5_K_M enabled (SHA-256 `a4c21cc8bea20468f4824f336be585934b572c481e2790102275796d401594c2`), and `build/oldaudit248` for the default model (SHA-256 `beed5a7975734e76ae5699356ca45786fc6e30fece0c75e05d407e187aa1a96f`). These are diagnostic rebuilds, not the release executables.
 3. Run [mail248.py](../tools/mail248.py) with `launch` under the v247 tile environment, setting `QRAFT_AUDIT_ROOT=results/q248-native`. Run `old` with the original model and `QRAFT_AUDIT_ROOT=results/q248-legacy`. Run `compare` after all three starts. Retain private full rows and histories locally. The result compares natural draws only through their shared prefix.
+
+## v249 — Does recent demand predict which Q5 experts to retain?
+
+Two diagnostic runs with the v247 tile executable reproduced the original outputs, verification widths, bank and KV counters. The CPU replay reproduced all 240 fixed and 160 review layer-by-reply fill counts. Each miss requests 2,301,952 bytes. No timing inference from the audits.
+
+| Eviction score | [Fixed fills](../benchmarks/v249-fixed.csv) | [Review fills](../benchmarks/v249-cache.csv) |
+| --- | ---: | ---: |
+| Current .999 retention per batch | 2,334 | 24,148 |
+| Prompt mix .25 instead of .001 | 2,764 | 24,034 |
+| .985 per batch | 2,481 | 20,843 |
+| Second recent-use score weighted 64 | 2,384 | 20,763 |
+| [Multiply scores by 1/8 at both edges of an appended input](../benchmarks/v249-appends.csv) | 2,334 unchanged by construction | 20,747 |
+
+Test the last option in the engine. It leaves initial generation and independent samples alone. On entry to a follow-up, reduce the influence of the previous answer. On exit, reduce the influence of its bulk input. Keep every resident slot and never evict an active expert. Full clearing lost useful history (22,976 fills). [Aging the initial prior too](../benchmarks/v249-boundaries.csv) only saved 41 more fills. For the selected option 3,401 fewer fills would avoid 7.83 GB of logical requests, but only 45 fewer batches need any transfer. Overlap and the time spent on each affected layer determine actual benefit.
+
+Reproduce with v247 tile settings. Use agent15.py cache audit249-cache-a with the frozen v223 history and add --route-trace --draw-trace. For audit249-fixed-a append --audit-prefill, --audit-experts and --audit-draws to dynamic225.ARGS with results/audit249-fixed-a-{prefix.bin,routes.bin,draws.csv} respectively. Run [residency249.py](../tools/residency249.py) with cache, fixed and append separately in a fresh output tree. See the [review](../benchmarks/v249-cache-check.csv) and [fixed](../benchmarks/v249-fixed-check.csv) capture hashes. Calibration, sizes, prior precision and workload ordering are unchanged. The sweep uses observed routes as requests only. No lookahead or route trace is needed in production.
