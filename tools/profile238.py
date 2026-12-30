@@ -34,10 +34,11 @@ def capture(case, base, source, args):
                         base.with_suffix(".nsys-rep")],stdout=log,stderr=subprocess.STDOUT,check=True)
 
 
-def summary(base,folder,case):
+def summary(base,folder,case,count=None):
     def lines(file,key):
         return [s for s in file.read_text().splitlines() if s.startswith(key)]
-    count=2 if case=="fixed" else 1
+    if count is None:
+        count=2 if case=="fixed" else 1
     output=base.with_suffix(".out").read_bytes().replace(b"\r\n",b"\n")
     assert output and (folder/"out.txt").read_bytes().replace(b"\r\n",b"\n").startswith(output)
     for key in ("generated_ids ","cached="):

@@ -729,8 +729,8 @@ int main(int argc, char **argv) try {
             throw std::runtime_error("unknown integration option " + s);
     }
     require(runs >= 1 && runs <= 6, "runs");
-    require(profileReply < 0 || (profile && profileReply < runs && (session.empty() || profileReply == 0)),
-            "--profile-reply requires --profile and a fixed reply within --runs or session reply 0");
+    require(profileReply < 0 || (profile && profileReply < runs),
+            "--profile-reply requires --profile and a reply within --runs");
     size_t free, total;
     CHECK(cudaMemGetInfo(&free, &total));
     require(free >= 22000 * MiB, "busy GPU");

@@ -483,3 +483,20 @@ Even limiting changes to low-yield rounds, the best review estimate adds about 2
 ### Qualification decision
 
 The pinned [Unsloth revision](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/tree/e1bd2361e113c6445bcacb4f1f9c8b99e46a2dda) offers XL, M and S in the Dynamic Q5 family. The revision was unchanged when rechecked December 30. XL and S failed the frozen review. M passed it and met both mean prefill gates, but the [unrestricted mail boundary](../benchmarks/v248-boundary.csv) also continued in the independent runtime. A verifier preserving those exact IDs cannot repair that behavior. The [timing shortfalls](../benchmarks/v254-gaps.csv) also persist. Retain the existing release, v223 preview and opt-in M configuration. A new model revision would need separate independent quality checks before promotion. The highest-value engine work remaining is reducing target verification cost, especially routed products at wide widths and the combined expert fill and projection path at narrow widths. Use fresh profiles with the v250 residency policy before committing to a kernel redesign.
+
+## v258 — Fixed opening and final review reply under Nsight Systems
+
+Allow --profile-reply to select a later session reply inside --runs. Capture only the selected verification loop after the real preceding requests, without changing prompt handling or computation. [Driver](../tools/profile258.py) uses v250 fade A arguments and the same Q5_K_M panels, tile, mapped lookup and append aging. Build spec150 in build/q5m258 with QRAFT_DYNAMIC5M on. Set QRAFT_DYNAMIC35_ROOT to the v236 model directory, run `python tools/profile258.py fixed capture`, repeat with report and do the same for cache. Run `python tools/budget258.py profile` and repeat with forecast using the v249 expert recordings. Keep trace databases local.
+
+| [Grouped GPU times](../benchmarks/v258-groups.csv) | [150K first reply](../benchmarks/v258-fixed.csv) | [192,574 last follow-up](../benchmarks/v258-cache.csv) |
+| --- | ---: | ---: |
+| Verification rounds | 76 | 790 |
+| Activity span / busy union, ms | 1,428 / 1,278 | 10,238 / 9,127 |
+| All copyPlanes + coldGate alone, ms | 287.54 | 1,494.46 |
+| KV fills alone, ms | 20.29 | 195.77 |
+| Resident tiledGate + panelDown alone, ms | 242.11 | 1,317.30 |
+| Q6 verification panels and scalar alone, ms | 78.61 | 700.02 |
+
+The [fixed span](../benchmarks/v258-fixed-span.csv) includes 80,225 GPU events and the [review span](../benchmarks/v258-cache-span.csv) 796,186. The earlier 283 ms fixed estimate counted only the two largest rows. The table includes all grids and streams. Alone time excludes other recorded GPU activity, does not subtract dependencies or CPU overlap and cannot be interpreted as removable latency. coldGate computes products and transfers down weights. The profiled runs matched generated IDs, output text prefix after newline normalization, stop, speculation and KV counters. The profiler left 8,101 versus 8,108 fixed expert slots and 7,469 versus 7,484 review slots. Fixed misses rose from 938 to 944 and last-turn misses including appended input from 6,709 to 6,812. No speed claim from these traces.
+
+[Offline replay](../benchmarks/v258-forecast.csv) starts from the original calibration and prompt histogram and accounts for all active experts across the v250 review. Keeping the same 96,000 page slots but paging 192,000 immutable tokens instead of 150,000 would require another 688,128,000 host bytes for the eight layers and free the same device bytes for caching experts. Predicted capacity rises from 7,484 to 7,783 slots, cutting expert misses from 20,747 to 16,192 and requested expert bytes by 10.485 GB. This excludes the extra page traffic and initial transfer. Test live and retain only with exact state checks and repeatable request savings. Probe only, no release.
