@@ -26,11 +26,11 @@ def read(folder,file):
         return list(csv.DictReader(f))
 
 
-def identify(label):
+def identify(label, candidate=Q5):
     run = ROOT/label
     info = json.loads((run/"identity.json").read_text())
     assert info["code"]==0
-    assert info["sha256"]==(OLD if label.startswith(("ref","q223")) else Q5)
+    assert info["sha256"]==(OLD if label.startswith(("ref","q223")) else candidate)
     return [a for a in info["args"][1:] if not a.endswith("-inputs")]
 
 
@@ -51,11 +51,11 @@ def path(label):
                    draft_ms=float(ms.split()[1]),verify_ms=float(ms.split()[2]))
 
 
-def paired():
+def paired(order=ORDER,candidate=Q5):
     out=[]
     for case in ("fixed","cache"):
-        labels = [l for l in ORDER if f"-{case}-" in l]
-        assert len(labels)==4 and all(identify(l)==identify(labels[0]) for l in labels)
+        labels = [l for l in order if f"-{case}-" in l]
+        assert len(labels)==4 and all(identify(l,candidate)==identify(labels[0],candidate) for l in labels)
         if case=="cache":
             assert len({opening(l) for l in labels})==1
         for i,l in enumerate(labels):
@@ -74,9 +74,9 @@ def paired():
     return out
 
 
-def heldout(case):
-    old,new = f"q223-{case}-223-a-full",f"q234-{case}-a"
-    assert opening(old)==opening(new) and identify(old)==identify(new)
+def heldout(case, version=234, candidate=Q5):
+    old,new = f"q223-{case}-223-a-full",f"q{version}-{case}-a"
+    assert opening(old)==opening(new) and identify(old)==identify(new,candidate)
     for label in (old,new):
         folder = ROOT/label
         agent = json.loads((folder/"agent.json").read_text())
@@ -139,11 +139,11 @@ def paging(label, source):
                 peak_page_reads_s=max(int(r["reads_s"]) for r in selected))
 
 
-def aggregate(root,rows):
-    starts = read(root,"v234-starts.csv")
-    review = read(root,"v234-review.csv")
+def aggregate(root,rows,version=234,candidate=Q5,name='v35-Q5'):
+    starts = read(root,f"v{version}-starts.csv")
+    review = read(root,f"v{version}-review.csv")
     for case in ("fixed","cache"):
-        for sha in (OLD,Q5):
+        for sha in (OLD,candidate):
             series = [r for r in starts if f"-{case}-" in r["name"] and r["binary"]==sha]
             names = {s["name"] for s in series}
             times = [float(s["prefill_s"]) for s in series]
@@ -152,7 +152,7 @@ def aggregate(root,rows):
             rounds = sum(r["rounds"] for r in turns)
             visible = sum(r["visible"] for r in turns)
             assert len(series)==2 and len(turns)==(12 if case=="fixed" else 8)
-            yield dict(case=case,model=("v223" if sha==OLD else "v35-Q5"),starts=len(series),
+            yield dict(case=case,model=("v223" if sha==OLD else name),starts=len(series),
                        mean_prefill_s=mean(times),sd_prefill_s=stdev(times),
                        mean_wall_s=mean(float(s["wall_s"]) for s in series),
                        min_reply=min(float(s["min_reply_tps"]) for s in series),

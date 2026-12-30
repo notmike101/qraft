@@ -136,3 +136,39 @@ Fetch with `python tools/fetch236.py C:\models\Qraft-v35` using the same pinned 
 Build Release in build/q5m236 with only `-DQRAFT_DYNAMIC5M=ON`. Compile spec150 and q5m_check. Runtime variables are the same as v233. The new GDN reader packs the signed six-bit codes without changing block size and keeps the original FP16 scales. Each lane decodes before the FP32 FMA. Prefill groups sixteen positions and two output rows per warp. Verification consumes only the active inputs. Both feed the original convolution and state journal.
 
 [Checks](../benchmarks/v236-checks.csv) used `python tools/gold233.py RUNTIME REVISION_ROOT results/q236-gold.bin --medium` then `build/q5m236/q5m_check.exe REVISION_ROOT results/q236-gold.bin` on an idle GPU. All 8,192 sampled input values matched the b12973 GGML CPU reader. All 14,622,720 packed GDN outputs matched raw scalar Q6_K on layers 0 and 38 at widths 1 through 8, 15, 16, 32, 240 and 256. Sentinel checks covered writes beyond each requested width. The v230 native driver now accepts an optional explicit second path after the batch size. In tokens mode using the q225-cache-a fixture, batch 2048 and the shared second file, the independent tokenizer matched every ID of the 192,574-token opening. This is a format and arithmetic test only.
+
+## v237 — Repeated Q5_K_M qualification
+
+**Fail.** The M variant recovered all four automated review checks and increased minimum fixed free VRAM from 641.90 to 783.90 MiB. All 12 fixed replies were below 300 tok/s. The text review also found errors the keyword checks missed. Keep this variant opt-in and preserve the v223 release.
+
+| Measurement | M start A | M start B | M combined | Fresh v223 A / B |
+| --- | ---: | ---: | ---: | ---: |
+| Fixed prefill, s | 123.741 | 123.867 | 123.804 | 119.157 / 119.544 |
+| Review prefill, s | 159.195 | 164.057 | 161.626 | 183.127 / 156.154 |
+| Fixed pooled, tok/s | 266.15 | 265.50 | 265.82 | 210.10 / 316.51 |
+| Minimum fixed, tok/s | 237.16 | 236.36 | 236.36 | 163.84 / 300.30 |
+| Review pooled, tok/s | 166.78 | 166.19 | 166.48 | 148.51 / 193.59 |
+| Follow-ups, tok/s | 129.38 | 128.86 | 129.12 | 115.36 / 148.57 |
+| Review rubric | 4/4 | 4/4 | 4/4 each | 4/4 each |
+
+The [two-order aggregate](../benchmarks/v237-aggregate.csv) includes every start. Each fresh request evaluates all input tokens. Q5_K_M reached 199,987 occupied tokens on both reviews. The model used 12 host layers for fixed and 15 for review. The review minimum sampled free memory was 905.90 MiB. All same-arm target IDs, output bytes, stops, acceptance, fallback and rollback counts repeated. Different model outputs explain part of the change in speculative efficiency. M committed 4.264 visible tokens/round on fixed and 2.053 on review. Verification averaged 14.58 and 11.10 ms/round respectively. The first reply is particularly expensive on fixed.
+
+The M model's initial cache grew to 202 fixed and 187 review slots compared to XL's 197 and 180. Review misses fell from 25,841 to 24,148 per session and fills from 60.91 to 55.59 GB. Fixed misses dropped from 3,313 to 2,334 and fills from 7.89 to 5.37 GB. Neither workload improved pooled decode over XL. M needs at least 5.80 s and 6.63 s off the two mean prefills, and 18.9%, 14.1% and 14.6% higher fixed, review and follow-up rates respectively. The slowest fixed reply alone requires a 26.9% gain. Use a same-weight profile to select optimization targets.
+
+### Behavioral validation
+
+All review cue checks pass in the [two complete sessions](../benchmarks/v237-review.csv). Both opening and handoff reached the 1,536-token cap. The handoff ended in an incomplete JSON write request. The speed-bound answer treated a 3.874 ms four-round total as one round. The correct optimistic saving is 0.9685 ms/round before accounting for overlap. The response concluded that cache changes alone fall short but overstated the available saving. These outputs were scored, never executed. The original automated rubric remains unchanged.
+
+The [fixed code probes](../benchmarks/v237-quality.csv) recovered the key and passed 100 independent integer cases in each of six unique responses. Five pass their own assertions and five preserve fractional endpoints. Seed 19 incorrectly expects touching intervals to remain separate. The corresponding v223 pass counts were six, five and three.
+
+[Independent workloads](../benchmarks/v237-holdouts.csv) use the same source histories and the archived v223 A controls. M passed 3/4 on batch, missing the same two-file edit as v223. Wall time was 182.41 versus 171.14 seconds. M passed 3/4 on mail versus v223's 4/4, with 187.68 versus 171.34 seconds of wall time. Its first response contained prose after the required single tool object, just as XL's did. No repair or retry. The extra independent failure and unfinished handoff preclude a quality-equivalence claim.
+
+### Run-order effects
+
+The first v223 review reproduced the stall seen in v234. In the [one-second observations](../benchmarks/v237-phases.csv), approximately 31.16 s of prefill samples below 50% GPU utilization coincided with 40.91 GB of system disk reads. The active portion had 1.80 GB of reads. The immediate repeat saw roughly 3.4 MB of total prefill reads and completed 26.97 s earlier. During generation the first fixed control also coincided with page-ins. These are system counters, not file attribution or causal latency measurements. The driver samples board utilization at a different cadence. A cold prompt does not guarantee cold or warm OS pages. No run was excluded, and no OS caches were flushed.
+
+### Reproduction
+
+Follow v233 using the v236 model, executable, mapped PLE and Q8 panel. Use the v223 executable for ref237 labels. Use q237-cache-a, q237-fixed-a, ref237-fixed-a, ref237-cache-a, ref237-cache-b, ref237-fixed-b, q237-fixed-b, q237-cache-b in order, followed by q237-mail-a and q237-batch-a with the v234 holdout settings. All processes start independently. Start `tools/paging234.ps1 -Destination results/paging237.csv -LastReport results/q237-batch-a/agent.json` before ref237-fixed-a. Run `python tools/qualification237.py` on fresh output paths. Recover the six fixed answers from q237-fixed-a via tests/answers150.py with the M first shard and score via tools/quality232.py. B repeats the same IDs and bytes.
+
+[Starts](../benchmarks/v237-starts.csv) · [Fixed](../benchmarks/v237-fixed.csv) · [Counts](../benchmarks/v237-draws.csv) · [Resources](../benchmarks/v237-resources.csv) · [Utilization](../benchmarks/v237-utilization.csv) · [Paging](../benchmarks/v237-paging.csv) · [Holdout resources](../benchmarks/v237-independent-memory.csv)
