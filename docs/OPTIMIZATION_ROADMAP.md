@@ -4,6 +4,17 @@
 
 Start with a complete request. Measure one user from empty state, then the remaining turns including tool results. Keep v57 and v4-slim available. Keep both workloads, all 40 layers, all selected experts, the target sampler and the 640 MiB minimum at reply boundaries. No candidate has met the combined performance goals yet.
 
+## Dynamic 3.5 research checkpoint
+
+[Versions 224–229](DYNAMIC35.md) are independent of the frozen v223 preview. Preserve both model digests and the original rollback configuration. The Q8 panel improved fixed generation on the new target. The task failures and mixed full-request results prevent promotion.
+
+| Next measurement | Potential and uncertainty | Complexity and dependency |
+|---|---|---|
+| Separate changed-model behavior from engine behavior on the failed review turns | High correctness value. Need a trusted evaluation of the same target and tokenizer before attributing differences | Medium. Compare scalar logits, sampler and stopping on identical histories and weights |
+| Trace hard faults on a high-entropy coding opening with repeated warm sessions | High uncertainty. Explicit direct SSD reads cost about 18% of fixed generation versus a dedicated RAM copy | Medium. Distinguish physical I/O from soft faults, no global cache reset |
+| Assess more host layers only alongside support for Q5_1 and Q6_K gates | Possible quality gain with more PCIe and less workspace. No throughput prediction | High. Validate scheduling, all routed planes and the device floor first |
+| External engine comparison | Unknown. Host here lacks a compatible native driver path | Separate isolated hardware and authorization. Keep system boot and storage untouched |
+
 ## Priorities after v223
 
 [Overnight results](JOINED_DRAFT.md) support a long-context preview. Keep the full improvement separate from the inconclusive draft-only change. Preserve v57, v4-slim and the v147 control.

@@ -139,3 +139,52 @@ build/head228.exe $env:QRAFT_DYNAMIC35_ROOT
 ```
 
 Use the captured v226 executable, its mapped-b identity and logs. Run on an idle GPU and export into an unused results location. The source and trace driver were tested in the ignored results directory before archiving here.
+
+## v229 • Exact-width Q8 output panels
+
+The experimental standalone executable can now select the two-row panel only for the new Q8 head and only for widths 2, 3, 4, 6 and 8. It uses the existing FP32 verifier workspace and preserves scalar and unsupported widths. Both switches are off by default. The baseline v223 release and original weights are unchanged.
+
+Build with the v225 instructions into `build/dynamic229`. Use the pinned revision, original DFlash artifacts and fresh historical fixture. For the comparison, the private RAM copy on both sides isolates computation from mapped page residency. The runner sets the switches in its own process and verifies target IDs and bytes against v225. For an individual experimental invocation set `QRAFT_Q8_PANEL_HEAD=1` before launching. Set it to `0` for the control.
+
+```powershell
+python tools/panels229.py --launch
+$env:QRAFT_PLE_MODE = 'ram'
+$opts = Get-Content benchmarks/v223-agent.args
+foreach ($mode in 'panel','control') {
+    $env:QRAFT_Q8_PANEL_HEAD = if ($mode -eq 'panel') { '1' } else { '0' }
+    python tools/agent15.py cache "q229-review-$mode" --candidate build/dynamic229/spec150.exe --history q223-cache-223-a @opts
+    if ($LASTEXITCODE) { throw 'review failed' }
+}
+python tools/panels229.py --review
+```
+
+The archived measurements used separate launcher processes per start and the offline form `python tools/panels229.py`. Use empty output destinations. [Starts](../benchmarks/v229-starts.csv) · [all 24 replies](../benchmarks/v229-turns.csv) · [resources](../benchmarks/v229-resources.csv) · [review](../benchmarks/v229-review.csv).
+
+| Fixed 150K | First pair, control → panel | Second pair, panel → control |
+|---|---:|---:|
+| Pooled visible tok/s | 309.436 → 314.175 | 313.986 → 307.281 |
+| Verification ms/round | 12.151 → 11.944 | 11.951 → 12.239 |
+| Fresh prefill s | 115.545 → 116.235 | 117.049 → 117.003 |
+| Process wall s | 145.622 → 145.050 | 146.245 → 145.801 |
+
+The 12 replies per arm pooled at 308.355 versus 314.081 tok/s (+1.86%). Both paired improvements (+1.53% and +2.18%) matched output, EOS and speculation counts, with 787.336 MiB free. Worst panel reply was 291.103 tok/s. The change runs during verification. It did not speed up prefill. Process time fell by 0.572 s then rose by 0.444 s. Keep the original release. The first control also had a concurrent read-only log inspection during prefill, outside the projection timing. Phase timers, launch costs and wall time should be interpreted separately.
+
+### Coding review and decision
+
+One panel-first, control-second comparison on the same frozen 192,574-token opening, 74 files and four turns. The controller reused the opening and applied the same deterministic feedback rules. All 4,196 visible IDs, decoded bytes, stop flags, context counts, round counts and task outcomes matched the v225 run. Both arms ended at 198,875 occupied tokens, with 913.336 MiB minimum free. Verification was faster in this pair. The sample is too small to claim a replicated session gain.
+
+| Metric | Control | Panel |
+|---|---:|---:|
+| Load (s) | 14.507 | 14.580 |
+| Fresh prefill (s) | 155.041 | 154.016 |
+| First request TTFT (s) | 156.542 | 155.519 |
+| Pooled visible tok/s | 185.267 | 188.543 |
+| Follow-up tok/s including waits | 151.301 | 153.475 |
+| Full process (s) | 204.733 | 203.220 |
+| Passed cue checks | 2/4 | 2/4 |
+
+The panel applies after the cold prompt, so attribute no prefill change to it. Active clocks averaged 1,341 and 1,348 MHz respectively, at 293.54 and 294.66 W in samples at 90% or more utilization. Peak dedicated GPU usage was 22,660 MiB in both arms. Host working sets peaked at 57.77 GiB. The resource CSV reports sampled process and system values separately.
+
+Retain behind the explicit switch for research. Neither release nor preview. The original Q4 control has better qualified results. The new target misses the 316 pooled and 300 per-reply fixed thresholds, falls below 190 pooled on review and still fails the opening and rollback checks. The changed target and prompt continuations prevent attributing those differences to the loader alone. No approximation, context reduction, service change or hardware tuning was used.
+
+The fallback also built from this source with `-DQRAFT_DYNAMIC35=OFF`. Five CTest targets passed (verify, draw_policy, selector_test, host_budget and host_workers). The CUDA draft_stage test matched 2,605,056 outputs. This is a build and regression check. The original v223 binary and qualification evidence remain separate.

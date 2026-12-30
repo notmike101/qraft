@@ -453,6 +453,10 @@ __global__ void recordPages(unsigned short *out, const int *ids, const Directory
 struct Engine {
 #ifdef QRAFT_DYNAMIC35
     PleStore *pleStore = nullptr;
+    bool panelHeadQ8 = false;
+    template<int T> void projectQ8(B w, C x) {
+        launchPanel<2048,T,2,4,128>(s, w, x, verifyOutput, 248320, 2048, prefill.verifyScratch);
+    }
 #endif
     VerifyJournal *journal = nullptr;
     int journalWidth = 0;
@@ -3246,6 +3250,18 @@ struct Engine {
         if (head && verifyOutput) {
             hc("output_hc_", b, true);
             if (outputType == Q8) {
+#ifdef QRAFT_DYNAMIC35
+                if (panelHeadQ8 && prefill.verifyScratch && prefill.packed) {
+                    B w = get("output.weight").gpu;
+                    switch (b) {
+                    case 2: return projectQ8<2>(w, a.input);
+                    case 3: return projectQ8<3>(w, a.input);
+                    case 4: return projectQ8<4>(w, a.input);
+                    case 6: return projectQ8<6>(w, a.input);
+                    case 8: return projectQ8<8>(w, a.input);
+                    }
+                }
+#endif
                 linear(s, get("output.weight"), a.input, verifyOutput, b);
                 return;
             }

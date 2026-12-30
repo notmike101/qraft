@@ -838,6 +838,11 @@ int main(int argc, char **argv) try {
     Engine e(model, cap, chunk, true, false, phase ? 8 : 2);
 #ifdef QRAFT_DYNAMIC35
     e.pleStore = &lookupStore;
+    if (auto value = std::getenv("QRAFT_Q8_PANEL_HEAD")) {
+        require(string(value)=="0" || string(value)=="1", "QRAFT_Q8_PANEL_HEAD expects 0 or 1");
+        e.panelHeadQ8 = *value == '1';
+    }
+    fprintf(stderr, "panel_head_q8=%d\n", int(e.panelHeadQ8));
 #endif
 #ifdef QRAFT_CAPTURE_GATE
     e.gateProbe.init();
