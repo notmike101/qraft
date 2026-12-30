@@ -1,7 +1,9 @@
 # One empty-state process per step. No service, prompt cache or preloaded model.
-param([ValidateRange(0,36)][int]$Step=0,[switch]$Tail)
+param([ValidateRange(0,36)][int]$Step=0,[switch]$Tail,[switch]$Join)
 $study = @()
+if ($Tail -and $Join) { throw 'Select one study' }
 if ($Tail) { $study += '--tail' }
+if ($Join) { $study += '--join' }
 $ErrorActionPreference='Stop'
 Push-Location "$PSScriptRoot\.."
 $oldClock = $env:QRAFT_CLOCK_LOG

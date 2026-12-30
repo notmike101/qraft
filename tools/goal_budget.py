@@ -1,4 +1,4 @@
-"""Compare v57, the v89 control and paired trials through v220 with the goal, without running inference."""
+"""Compare v57, the v89 control and paired trials through v223 with the goal, without running inference."""
 import csv
 from pathlib import Path
 from statistics import mean
@@ -164,12 +164,35 @@ def main(latest_only=False):
     development(fixed, agent, 162, "162-ten162", "ten_chunks", "1", "v162 ten-chunk experts with streaming")
     development(fixed, agent, 169, "161-keep169", "signed_prompt", "0", "v161 settings in v169")
     development(fixed, agent, 169, "169-signed169", "signed_prompt", "1", "v169 signed prompt with streaming verification")
+    staged_development(fixed,agent)
     latest(fixed, agent)
 
 
 def latest_series():
-    from trials220 import PAIRS
-    return PAIRS
+    from types import SimpleNamespace
+    from isa223 import BINARY
+    return SimpleNamespace(version=223,binary=BINARY)
+
+
+def matched(series):
+    """Pair the modern control and candidate within the four-arm qualification."""
+    if getattr(series,"version",None)!=223:
+        from request_pairs import starts
+        yield from starts(series)
+        return
+    with (B/"v223-trials.csv").open(encoding="utf-8",newline="") as f:
+        records = list(csv.DictReader(f))
+    for name in dict.fromkeys(r["label"] for r in records):
+        group = [r for r in records if r["label"]==name]
+        first = group[0]
+        if first["case"] not in ("cache","fixed") or first["arm"] not in ("147","223"):
+            continue
+        agent = first["case"]=="cache"
+        assert [int(t["seed"]) for t in group]==list(range(16,20 if agent else 22))
+        assert all(t["binary_sha256"]==series.binary and int(t["free"])>=640*2**20 for t in group)
+        assert int(first["evaluated"])==(192574 if agent else 150000) and not int(first["cached"])
+        assert all(int(r["cached"])>0 for r in group[1:])
+        yield name,agent,first["arm"]=="223",group
 
 
 def minimum_reply(rates):
@@ -181,9 +204,9 @@ def minimum_reply(rates):
 
 def restart_results(series, checkpoint):
     """Tie the restart handoff to the same paired measurements as --latest."""
-    from request_pairs import starts, stream, follow
+    from request_pairs import stream, follow
     assert f"v{series.version}-trials.csv" in checkpoint, "Update the restart checkpoint for this comparison"
-    runs = list(starts(series, B))
+    runs = list(matched(series))
     assert len(runs)==8
     yield f"Latest matched fixed and review runs from v{series.version} by launch order. Positive seconds favor the candidate."
     for agent,case in ((False,"Fixed"),(True,"Review")):
@@ -209,8 +232,8 @@ def restart_results(series, checkpoint):
 
 def milestone(series):
     """Compare unrounded Dec 30 timing gates. This cannot establish release eligibility."""
-    from request_pairs import starts, stream, follow
-    runs = list(starts(series))
+    from request_pairs import stream, follow
+    runs = list(matched(series))
     assert len(runs)==8
     arms = []
     for enabled in (False,True):
@@ -234,8 +257,17 @@ def milestone(series):
 
 def latest(fixed, agent):
     """Keep both sides tied to the same experiment and report all misses."""
+    current = latest_series()
+    print("\n".join(restart_results(current,"v223-trials.csv")))
+    for name,control,value,limit,ok in milestone(current):
+        print(name,f"v147 {control:.6f}, v223 {value:.6f}, gate {limit}","PASS" if ok else "FAIL")
+    print("For the full comparison and individual tasks run python tools/decision221.py --join")
+
+
+def staged_development(fixed,agent):
+    """Archived paired v220 screen."""
     from request_pairs import summarize
-    PAIRS = latest_series()
+    from trials220 import PAIRS
     summarize(PAIRS)
     for enabled, name in enumerate(("v147 eight-chunk control", "combined prefill and staged draft")):
         labels = [label for label,is_agent,on in PAIRS.runs if not is_agent and on==enabled]

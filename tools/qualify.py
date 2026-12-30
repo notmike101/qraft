@@ -15,14 +15,18 @@ from thermal71 import windows
 from tiles94 import save
 from trials220 import PAIRS as STAGED
 
-# Keep both historical runs replayable. Select only at a launcher boundary.
-if sys.argv[1:2]==["--tail"]:
-    del sys.argv[1]
-    from isa222 import NATIVE,BINARY
+# Keep all three qualifications replayable. Consume the optional study selector first.
+if sys.argv[1:2] in (["--tail"],["--join"]):
     from types import SimpleNamespace
-    PAIRS = SimpleNamespace(version=222, reference=STAGED.reference, binary=BINARY,
-                            arguments=(*STAGED.arguments,"--sweep-tail"))
-    VERSION = 222
+    args = (*STAGED.arguments,"--sweep-tail")
+    if sys.argv.pop(1)=="--join":
+        from isa223 import NATIVE,BINARY
+        VERSION = 223
+        args += ("--join-draft",)
+    else:
+        from isa222 import NATIVE,BINARY
+        VERSION = 222
+    PAIRS = SimpleNamespace(version=VERSION,reference=STAGED.reference,binary=BINARY,arguments=args)
 else:
     from isa220 import NATIVE
     PAIRS = STAGED
@@ -39,16 +43,24 @@ FIRST = {"fixed":150000,"cache":192574,"ledger":251669,"rollout":248830,"hot":25
 ORDER = {"fixed":(57,147,PAIRS.version),"cache":(PAIRS.version,147,57),
          "batch":(57,PAIRS.version),"mail":(PAIRS.version,57),
          "ledger":(57,PAIRS.version),"rollout":(PAIRS.version,57),"hot":(57,PAIRS.version)}
-if VERSION==222:
+if VERSION>=222:
     FIRST.update(batch=194007,mail=195398)
-    ORDER["fixed"] = (57,147,220,222)
-    ORDER["cache"] = (222,220,147,57)
+    before = 220 if VERSION==222 else 222
+    ORDER["fixed"] = (57,147,before,VERSION)
+    ORDER["cache"] = ORDER["fixed"][::-1]
 RUNS = [(f"q{VERSION}-{case}-{arm}-{side}",case,arm)
         for case,arms in ORDER.items()
         for side,order in (("a",arms),("b",arms[::-1])) for arm in order]
 # The first batch fixture had only 121,247 tokens. Retain the failed start and
 # use a different label for every expanded independent case.
 RUNS = [(name+"-full" if case in ("batch","mail") else name,case,arm) for name,case,arm in RUNS]
+
+
+SINGLE = ("ledger","rollout","hot")
+if VERSION==223:
+    # Within the remaining time, use both orders on the primary and
+    # independent cases. Reserve one fresh pair for each capacity check.
+    RUNS = [(n,c,a) for n,c,a in RUNS if c not in SINGLE or n.endswith("-a")]
 
 
 if VERSION==221:
@@ -101,10 +113,11 @@ def original(case,arm):
     assert args[args.index("--vocab")+1]=="26624"
     assert args[args.index("--expert-keep")+1]==("96" if arm==57 else "0")
     assert args[args.index("--host-workers")+1]=="8"
-    assert arm in {57,147,220,PAIRS.version}
-    if arm in (220,PAIRS.version):
+    assert arm in ORDER[case]
+    if arm>=220:
         at = args.index("--eight-chunks")+1
-        args[at:at] = STAGED.arguments if arm==220 else PAIRS.arguments
+        args[at:at] = PAIRS.arguments if arm==PAIRS.version else (
+            STAGED.arguments if arm==220 else (*STAGED.arguments,"--sweep-tail"))
     return args
 
 
@@ -147,7 +160,8 @@ def audit(label,case,arm):
     assert [(Path(r["Path"]).name,r["Hash"].lower()) for r in manifest]==[
         (r["file"],r["sha256"]) for r in read(B/"v58-artifacts.csv")]
     tails = signatures(root,"sweep_tail ")
-    if arm!=222:
+    assert signatures(root,"join_draft=")==(["join_draft=1"] if arm==223 else [])
+    if arm<222:
         assert not tails
     elif case in ("fixed","cache"):
         assert tails==(["sweep_tail pos=149760 rows=240 first=240 second=0"] if case=="fixed" else
@@ -287,7 +301,7 @@ def check(runs):
             result = metrics(rows)
             summary_rows[arm] = result
             print(case,arm,{k:round(v,6) for k,v in result.items()},"SD",
-                  {k:round(stdev(p[k] for p in pairs[arm]),4) for k in ("prefill","wall","pooled","follow")})
+                  {k:round(stdev(p[k] for p in pairs[arm]),4) if len(pairs[arm])>1 else None for k in ("prefill","wall","pooled","follow")})
         candidate = summary_rows[PAIRS.version]
         for arm in arms:
             if arm==PAIRS.version:

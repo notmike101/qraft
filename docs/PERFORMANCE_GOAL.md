@@ -12,9 +12,11 @@ Retain qualified ba2c2ac (v57), v4-slim rollback and the v147 eight-chunk contro
 
 ## Resume here
 
-**Next action on restart.** [v222](TAIL_SWEEP.md) completed all 36 starts. Both prefill means passed at 116.978 and 154.853 s. One fixed reply missed by 0.735 tok/s. The previous [v221 independent study](QUALIFICATION.md) missed review prefill. Keep both failures. Qualify the staged draft with joined residual normalization and accepted publication on top of v222. Freeze by 02:52 Central. Stop and pause at 04:52 Central.
+**Next action on restart.** The Dec 30 milestone is closed for this time box. The [frozen v223 measurements](../benchmarks/v223-trials.csv) passed the six timing gates with 116.728/154.445 s prefill, 317.766 pooled and 301.403 minimum fixed, and 194.003/149.777 review and follow-ups. Keep this an [opt-in preview](JOINED_DRAFT.md) and retain v57 and v4-slim. No automatic continuation after 04:52 Central. On explicit resumption, follow the [prioritized backlog](OPTIMIZATION_ROADMAP.md#priorities-after-v223). Recheck the narrow margins, then pursue stronger causal proposals and cheaper narrow verification. The original 100/135 s and 300/200 tok/s goals remain open.
 
-[v220](../benchmarks/v220-trials.csv) passed the six overnight timing gates in development. [Draft input reuse](STAGED_DRAFT.md) reached 116.778/153.772 s prefill, 318.416 fixed with all 12 at least 301.407 tok/s, and 194.109/149.879 review and follow-ups. Run `python tools/goal_budget.py --latest`, `python tools/impact218.py 220` and `python tools/decode220.py`. Qualification and release decision remain open.
+[v222](TAIL_SWEEP.md) missed one fixed reply at 299.265 tok/s. [v221](QUALIFICATION.md) missed the review prefill mean at 155.592 s. Keep all starts and exclusions. Use `python tools/decision221.py --join` and `python tools/join223.py` to inspect qualification.
+
+[v220](../benchmarks/v220-trials.csv) passed the six overnight timing gates in development. [Draft input reuse](STAGED_DRAFT.md) reached 116.778/153.772 s prefill, 318.416 fixed with all 12 at least 301.407 tok/s, and 194.109/149.879 review and follow-ups. Run `python tools/goal_budget.py --latest`, `python tools/impact218.py 220` and `python tools/decode220.py`. The subsequent independent qualification missed the review threshold.
 
 [v219](../benchmarks/v219-trials.csv) completed all eight starts. [Prefill and process time improved in both orders](COMBINED_RECURRENT.md#v219-compact-attention-and-projection-reuse). Mean prefill reached 117.796 and 154.463 s. Both fixed speed gates failed. Keep it experimental. No release. Run `python tools/impact218.py 219` and `python tools/goal_budget.py --latest`.
 

@@ -50,6 +50,8 @@ With the [model files](benchmarks/README.md#model-files) in place, smoke-test a 
 
 For the [fresh prefill and agent campaign](docs/PERFORMANCE_GOAL.md), run `python tools/goal_budget.py` to reproduce the v57 budgets. Use frozen history inputs for matched measurements. Establish v57 controls for the three near-capacity cases and reserve those histories for independent validation. Keep first-token waits in the follow-up metric and report the full process wall time.
 
+For the v223 preview, run `python tools/decision221.py --join` and `python tools/join223.py` on the public records. Use the [lab protocol](docs/JOINED_DRAFT.md#method-and-evidence) for new measurements. The historical v221 and v222 misses remain part of the evidence. Keep joins and tail reuse opt-in. Never infer a benefit from a single flag using a comparison in which several flags changed.
+
 ## Comparing CUDA changes
 
 - For a change that affects certain verification widths, keep the other widths in the timing report. Compare the same prompts and seeds in both execution orders and check round counts, accepted proposals, rollback counts, expert fills and KV requests. If the schedule changes by design, explain it and still check the final outputs.

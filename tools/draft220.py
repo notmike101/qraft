@@ -13,13 +13,13 @@ NAMES = ("embed","stageAccepted","publishAccepted","mergeRuns","draftTile","cast
          "conv","gate","rotate","stagedRms","stagedConv","stagedGate","normRotate")
 
 
-def capture(v):
+def capture(v,names=NAMES):
     file = Path(f"profiles/v{v}-session.sqlite").resolve()
     with closing(sqlite3.connect(file.as_uri()+"?mode=ro",uri=True)) as db:
         spans = list(db.execute("SELECT start,end FROM NVTX_EVENTS WHERE text='draft' ORDER BY start"))
         assert len(spans)==1919 and all(a[1]<=b[0] for a,b in zip(spans,spans[1:]))
         ends = [b for a,b in spans]
-        ids = {i:k for i,k in db.execute("SELECT id,value FROM StringIds") if k in NAMES}
+        ids = {i:k for i,k in db.execute("SELECT id,value FROM StringIds") if k in names}
         query = ("SELECT start,end,shortName FROM CUPTI_ACTIVITY_KIND_KERNEL WHERE shortName IN ("+
                  ",".join("?" for _ in ids)+")")
         elapsed,calls,live,count = Counter(),Counter(),Counter(),Counter()
@@ -33,7 +33,7 @@ def capture(v):
                 count[k]+=1
         yield dict(version=v,kernel="draft_ranges",calls=len(spans),ns=sum(b-a for a,b in spans),
                    inside_calls="",inside_ns="")
-        for k in NAMES:
+        for k in names:
             yield dict(version=v,kernel=k,calls=calls[k],ns=elapsed[k],inside_calls=count[k],inside_ns=live[k])
 
 

@@ -4,6 +4,17 @@
 
 Start with a complete request. Measure one user from empty state, then the remaining turns including tool results. Keep v57 and v4-slim available. Keep both workloads, all 40 layers, all selected experts, the target sampler and the 640 MiB minimum at reply boundaries. No candidate has met the combined performance goals yet.
 
+## Priorities after v223
+
+[Overnight results](JOINED_DRAFT.md) support a long-context preview. Keep the full improvement separate from the inconclusive draft-only change. Preserve v57, v4-slim and the v147 control.
+
+| Next measurement | Potential and uncertainty | Complexity and dependency |
+|---|---|---|
+| Repeat the weakest fixed reply and both review orders across thermal conditions | High confidence in a better reliability estimate, no inherent speedup. Current review mean has 0.56 s margin. | Low. Same controls and telemetry, no hardware changes. |
+| Test a stronger causal proposer against real tool-use histories | High potential and high uncertainty. The review still yields only 1.86 intervals per round. | High. Require fresh independent tasks, exact target RNG order, rejection audit and total round time. |
+| Cut width-one and width-two target cost | A 5% cut in the dominant verification share saves less than 5% of the whole stream. Moderate uncertainty. | Medium to high. Use the verification traces, targeted Nsight Compute counters and byte parity before full starts. |
+| Reduce projection and routed GEMM traffic during prefill | About 17 s fixed and 19 s review remain to the long-term goals. High uncertainty per kernel. | High. Preserve precision, overlap and workspace headroom at every phase. |
+
 ## Priorities after v222
 
 [Tail reuse](TAIL_SWEEP.md) passed both fresh latency gates. Protect the remaining fixed margin by removing redundant draft normalization and accepted-state copies. This is a moderate implementation risk for a potential gain of tens of microseconds per round. Require a full draft and route audit and check the entire reply distribution. Avoid changes to the scoring policy or a retry of the missed configuration under another name.

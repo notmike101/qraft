@@ -155,7 +155,7 @@ int main(int argc, char **argv) try {
     bool finishDown = false, tensorWindow = false;
     bool phaseAging = false;
     bool finishGate = false, finishPanel = false, rowAging = false;
-    bool sweepTail = false;
+    bool sweepTail = false, joinDraft = false;
     bool stageDraft = false, draftTiles = false, multiRow = false, shareHead = false, laneMixer = false, biasGate = false;
     bool promptExperts = false, interleave = false, single = false, singleOverlap = false, pageFilter = false;
     bool laneUp = false, laneDown = false;
@@ -176,6 +176,10 @@ int main(int argc, char **argv) try {
     for (int i = 1; i < argc; i++) {
         string s = argv[i];
         // Keep the main option chain below MSVC's nested block limit.
+        if (s == "--join-draft") {
+            joinDraft = true;
+            continue;
+        }
         if (s == "--sweep-tail") {
             sweepTail = true;
             continue;
@@ -750,6 +754,10 @@ int main(int argc, char **argv) try {
     require(!tensorWindow || (draftTiles && groupDraft && split), "tensor window needs grouped draft tiles");
     require(!finishDown || signedDown, "warp reductions require signed down projections");
     require(!stageDraft || tensorWindow, "staged draft needs tensor window");
+    require(!joinDraft || stageDraft, "joined draft needs staged draft");
+    draft.joinDraft = joinDraft;
+    if (joinDraft)
+        fprintf(stderr, "join_draft=1\n");
     draft.stageDraft = stageDraft;
     if (stageDraft)
         fprintf(stderr, "stage_draft=1\n");

@@ -73,6 +73,7 @@ __global__ void gate(F g, C u) {
     g[i] = silu(g[i]) * u[i];
 }
 #include "draft_stage.cuh"
+#include "draft_join.cuh"
 // The history buffer can contain later teacher-forced rows. The key index
 // below is always less than the anchor. The new masked block attends to itself.
 __global__ void attention(C q, C k, C v, C pastK, C pastV, F out, const int2 *args) {
@@ -411,7 +412,7 @@ struct Probe {
         cudaFreeHost(request);
         cudaFreeHost(answer);
     }
-    bool tileDraft=false, stageDraft=false;
+    bool tileDraft=false, stageDraft=false, joinDraft=false;
     // Called once while the history is still empty. Key/value and fc are
     // shared by large prefill and small accepted-token updates. Leave their
     // layout unchanged so every history update keeps the original GEMM.
@@ -483,7 +484,11 @@ struct Probe {
             require(!stage && b <= 8, "draft key scratch");
             project(name + "k_proj", scratch, keys, 256, D, b);
             project(name + "v_proj", scratch, values, 256, D, b);
-            normRotate<<<b * 2, 256, 0, stream>>>(keys, w(name + "k_norm.weight",128), position,2,args);
+            if (joinDraft)
+                joinedRotate<false><<<b*2,128,0,stream>>>(keys,w(name+"k_norm.weight",128),position,2,args,
+                                                          nullptr,nullptr,nullptr);
+            else
+                normRotate<<<b * 2, 256, 0, stream>>>(keys, w(name + "k_norm.weight",128), position,2,args);
             return;
         }
         linear(name + "k_proj", input, keys, 256, D, b, stage);
@@ -510,11 +515,21 @@ struct Probe {
     void recordAccepted(int b) {
         stageAccepted<<<b * 5 * D / (8 * 256), 256, 0, stream>>>(feature, scratch, params);
         mm(w("fc.weight", 5 * D * D), scratch, x, D, 5 * D, b);
-        if (stageDraft)
+        if (joinDraft)
+            joinedRms<false><<<b,256,0,stream>>>(x,nullptr,nullptr,nullptr,w("hidden_norm.weight",D),y,scratch);
+        else if (stageDraft)
             stagedRms<<<b,256,0,stream>>>(x,w("hidden_norm.weight",D),y,scratch);
         else
             norm("hidden_norm", x, y, b);
         for (int l = 0; l < 5; l++) {
+            if (joinDraft) {
+                string att = "layers." + std::to_string(l) + ".self_attn.";
+                project(att+"k_proj",scratch,k,256,D,b);
+                project(att+"v_proj",scratch,v,256,D,b);
+                joinedRotate<true><<<b*2,128,0,stream>>>(k,w(att+"k_norm.weight",128),prefixLength,2,params,v,
+                                                         pastK+l*historyRows*256,pastV+l*historyRows*256);
+                continue;
+            }
             key("layers." + std::to_string(l) + ".self_attn.", y, k, v, b, prefixLength, params);
             publishAccepted<<<b, 256, 0, stream>>>(k, v, pastK + l * historyRows * 256,
                                                    pastV + l * historyRows * 256, params);
@@ -565,6 +580,7 @@ struct Probe {
         CHECK(cudaMemcpyAsync(params, request, sizeof(int2), cudaMemcpyHostToDevice, stream));
         CHECK(cudaMemcpyAsync(table, row, 1152, cudaMemcpyHostToDevice, stream));
         embed<<<64, 256, 0, stream>>>(table, x);
+        const bf *prior = nullptr;
         for (int l = 0; l < 5; l++) {
             string base = "layers." + std::to_string(l) + ".", att = base + "self_attn.";
             for (int part = 0; part < 2; part++) {
@@ -572,9 +588,15 @@ struct Probe {
                 string scale = base + (part ? "post_attention_layernorm" : "input_layernorm");
                 bf *kernel = w(name + "base_kernel", 8192);
                 if (stageDraft) {
-                    stagedRms<<<8,256,0,stream>>>(x,w(scale+".weight",D),y,scratch);
+                    auto weights = w(scale+".weight",D);
+                    if (joinDraft && prior)
+                        joinedRms<true><<<8,256,0,stream>>>(x,y,change,prior,weights,z,scratch);
+                    else if (joinDraft)
+                        joinedRms<false><<<8,256,0,stream>>>(x,nullptr,nullptr,nullptr,weights,z,scratch);
+                    else
+                        stagedRms<<<8,256,0,stream>>>(x,weights,y,scratch);
                     project(name+"kernel_projection",scratch,change,512);
-                    stagedConv<<<64,256,0,stream>>>(y,change,kernel,scratch);
+                    stagedConv<<<64,256,0,stream>>>(joinDraft ? z : y,change,kernel,scratch);
                 } else {
                     norm(scale,x,y);
                     linear(name + "kernel_projection", y, change, 512);
@@ -583,7 +605,11 @@ struct Probe {
                 if (!part) {
                     if (stageDraft) {
                         project(att+"q_proj",scratch,q,D);
-                        normRotate<<<128,256,0,stream>>>(q,w(att+"q_norm.weight",128),prefixLength,16,params);
+                        if (joinDraft)
+                            joinedRotate<false><<<128,128,0,stream>>>(q,w(att+"q_norm.weight",128),prefixLength,
+                                                                      16,params,nullptr,nullptr,nullptr);
+                        else
+                            normRotate<<<128,256,0,stream>>>(q,w(att+"q_norm.weight",128),prefixLength,16,params);
                     } else {
                         linear(att + "q_proj", z, q, D);
                         norm(att + "q_norm", q, q, 128, 128);
@@ -619,11 +645,19 @@ struct Probe {
                     gate<<<192, 256, 0, stream>>>(g, u);
                     linear(base + "mlp.down_proj", g, y, D, 6144);
                 }
-                conv<<<64, 256, 0, stream>>>(y, change, kernel, x, 1);
+                // y and change remain live until the following RMS. The
+                // last convolution still updates position zero as normal.
+                if (joinDraft && !(l == 4 && part))
+                    prior = kernel;
+                else
+                    conv<<<64, 256, 0, stream>>>(y, change, kernel, x, 1);
             }
         }
         if (stageDraft) {
-            stagedRms<<<7,256,0,stream>>>(x+D,w("norm.weight",D),y,scratch);
+            if (joinDraft)
+                joinedRms<false><<<7,256,0,stream>>>(x+D,nullptr,nullptr,nullptr,w("norm.weight",D),y,scratch);
+            else
+                stagedRms<<<7,256,0,stream>>>(x+D,w("norm.weight",D),y,scratch);
             project("candidate_selector.hidden_projection",scratch,h,256,D,7);
         } else {
             norm("norm", x + D, y, 7);

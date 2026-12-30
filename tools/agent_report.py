@@ -176,6 +176,7 @@ def summary(name, *, persist=True):
                   bounded_values="--bounded-values" in meta["args"],
                   prompt_filter="--prompt-filter" in meta["args"],
                   sweep_tail="--sweep-tail" in meta["args"],
+                  join_draft="--join-draft" in meta["args"],
                   stage_draft="--stage-draft" in meta["args"],
                   quad_values="--quad-values" in meta["args"],
                   pair_values="--pair-values" in meta["args"],

@@ -6,6 +6,36 @@ For the [v221 independent study](../docs/QUALIFICATION.md), run `python tools/de
 
 [v222 tail reuse](../docs/TAIL_SWEEP.md) includes a [fixed argument file](v222-args.json), [agent options](v222-agent.args), all measurements and one failed timing gate. Run `python tools/decision221.py --tail` and `python tools/tail222.py` for independent checks.
 
+## v223 long-context benchmark
+
+Use the [build instructions](../README.md#compile) and [original weights](#model-files). Install the matching DFlash2 file as well as both GGUF shards. Use an idle GPU with at least 23,000 MiB free on the reference machine. Run from a VS Developer PowerShell 7.4+ with Python assertions enabled. Use separate labels for every run. The following is an opt-in standalone benchmark with the historical sampler.
+
+```powershell
+cmake --build build --parallel 2 --target spec150 draft_stage
+if ($LASTEXITCODE) { throw "Build failed" }
+.\build\draft_stage.exe
+if ($LASTEXITCODE) { throw "Draft parity failed" }
+nvidia-smi
+$options = @(Get-Content benchmarks/v223-args.json -Raw | ConvertFrom-Json)
+$trial = "joined-" + (Get-Date -Format yyyyMMdd-HHmmss)
+$dest = New-Item -ItemType Directory -Path "results/$trial"
+& .\build\spec150.exe @options 1> "$dest/fixed.txt" 2> "$dest/fixed.log"
+if ($LASTEXITCODE) { throw "Fixed failed" }
+Select-String -Path "$dest/fixed.log" -Pattern '^prefill_ms=|^run=|^sweep_tail '
+```
+
+The [fixed argument file](v223-args.json) includes the prompt. Keep it unchanged for each fresh process. For the direct control omit only `--join-draft`. The [agent argument file](v223-agent.args) is for the Python harness. It uses one argument per line. A new investigation uses current sources, so token counts, tool feedback and task outcomes can differ from the frozen evaluation.
+
+```powershell
+$opts = @(Get-Content benchmarks/v223-agent.args)
+$label = "review-" + (Get-Date -Format yyyyMMdd-HHmmss)
+python tools/agent15.py batch $label --candidate build/spec150.exe @opts
+if ($LASTEXITCODE) { throw "Session failed" }
+Get-Content "results/$label/turns.csv"
+```
+
+Use `mail` for the email defect investigation. Both use installed Python library sources. The historical environment used Python 3.14. Keep the 150K long-KV lower limit and all upper context and free-memory checks. For subsequent runs of the same investigation, supply `--history $label` with a new destination label. To inspect the published data without weights, run `python tools/decision221.py --join`, `python tools/producers223.py` and `python tools/join223.py`. See [methods, comparisons and limits](../docs/JOINED_DRAFT.md).
+
 ## Inspect the saved measurements without a GPU
 
 [Fixed prompt](coding150k.csv) has 300 rows across twenty-five configurations. [Sessions](sessions.csv) has 108 turns across twenty-six runs. Each fixed row records the seed, occupied and cached input, prefill and first-token times, visible count, stop state, duration and SHA-256 of the token IDs. Times with an `_ms` suffix use milliseconds. `free` is reported device memory in bytes. Empty fields were unavailable or inapplicable.

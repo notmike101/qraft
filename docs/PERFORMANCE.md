@@ -2,6 +2,8 @@
 
 [Recorded rates](../README.md#benchmarks) · [Protocol and raw data](../benchmarks/README.md) · [Architecture](ARCHITECTURE.md) · [Paired warp test](PAIRED_WARPS.md)
 
+[v223 long-context preview](JOINED_DRAFT.md) passed the six overnight thresholds. Fresh prefill averaged 116.728 and 154.445 seconds, fixed pooled 317.766 tok/s with a 301.403 minimum, and review reached 194.003 tok/s with 149.777 on follow-ups. The complete configuration improved process time against v147 in both orders. The draft change alone did not.
+
 [v222](TAIL_SWEEP.md) removed 12.65 GB of exposed review tail transfers. Mean prefill fell to 116.978 and 154.853 s. One fixed reply at 299.265291 tok/s prevents release.
 
 [v221 independent qualification](QUALIFICATION.md) matched outputs on 156 turns across seven workloads. All 12 fixed replies cleared 300 tok/s. Mean review prefill missed the 155 s gate by 0.592 s. Keep v220 experimental.

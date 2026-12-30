@@ -46,22 +46,23 @@ def extract(runs):
 
 def statistics(rows,power):
     starts = [r for r in rows if not int(r["turn"])]
-    assert len(starts)==2
+    count = len(starts)
+    assert count==(1 if VERSION==223 and rows[0]["case"] in ("ledger","rollout","hot") else 2)
     result = metrics(rows)
     def average(field):
         values = [float(t[field]) for t in starts if t[field]!=""]
-        return mean(values) if len(values)==2 else ""
+        return mean(values) if len(values)==count else ""
     def total(field):
         return sum(int(r[field]) for r in rows)
     energy = [power[s["label"]] for s in starts]
     result.update(initial=int(starts[0]["evaluated"]),load_ms=average("load_ms"),tokenize_ms=average("tokenize_ms"),
-                  free_mib=min(int(r["free"]) for r in rows)/2**20,rounds=total("rounds")//2,
+                  free_mib=min(int(r["free"]) for r in rows)/2**20,rounds=total("rounds")//count,
                   acceptance=total("accepted")/total("proposals") if total("proposals") else "",
-                  requested_expert=total("expert_bytes")//2,requested_kv=total("kv_bytes")//2,
+                  requested_expert=total("expert_bytes")//count,requested_kv=total("kv_bytes")//count,
                   mean_kj=mean(float(r["board_kj"]) for r in energy),mean_mhz=mean(float(r["mean_mhz"]) for r in energy))
     for field in ("prefill","wall","pooled","follow"):
         run_metrics = [metrics([r for r in rows if r["label"]==s["label"]])[field] for s in starts]
-        result[field+"_sd"] = stdev(run_metrics)
+        result[field+"_sd"] = stdev(run_metrics) if count>1 else ""
     return result
 
 

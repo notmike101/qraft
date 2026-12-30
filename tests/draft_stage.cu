@@ -46,6 +46,9 @@ int main() try {
     Plane<float> x(count), u(count), a(count+32), b(count+32);
     Plane<bf> base(8192), r(count+32), s(count+32);
     Plane<int2> args(1);
+    Plane<float> refState(count+32), state(count+32);
+    constexpr int slots = (2048+8192+8)*256+32;
+    Plane<float> oldK(slots), oldV(slots), newK(slots), newV(slots);
     std::mt19937 rng(227791);
     for (int trial=0;trial<4;trial++) {
         auto randomValue = [&]() { return float(int(rng()%131071)-65535)*(trial==0 ? 0.0f : 0.000137f); };
@@ -64,6 +67,23 @@ int main() try {
             proposal::stagedRms<<<rows,256>>>(x.p,base.p,b.p,s.p);
             compare("normalized",a,b,n);
             compare("normalized bf16",r,s,n);
+            poison(a,b,n);
+            poison(r,s,n);
+            proposal::stagedRms<<<rows,256>>>(x.p,base.p,a.p,r.p);
+            proposal::joinedRms<false><<<rows,256>>>(x.p,nullptr,nullptr,nullptr,base.p,b.p,s.p);
+            compare("joined plain",a,b,n);
+            compare("joined plain bf16",r,s,n);
+            poison(refState,state,n);
+            CHECK(cudaMemcpy(state.p,u.p,n*sizeof(float),cudaMemcpyDeviceToDevice));
+            CHECK(cudaMemcpy(refState.p,u.p,n*sizeof(float),cudaMemcpyDeviceToDevice));
+            poison(a,b,n);
+            poison(r,s,n);
+            proposal::conv<<<rows*8,256>>>(x.p,u.p,base.p,refState.p,1);
+            proposal::stagedRms<<<rows,256>>>(refState.p,base.p,a.p,r.p);
+            proposal::joinedRms<true><<<rows,256>>>(state.p,x.p,u.p,base.p,base.p,b.p,s.p);
+            compare("joined state",refState,state,n);
+            compare("joined RMS",a,b,n);
+            compare("joined RMS bf16",r,s,n);
             for(int heads:{2,16}) {
                 if (heads==16 && rows!=8) continue;
                 int blocks=rows*heads;
@@ -74,6 +94,29 @@ int main() try {
                 proposal::rms<<<blocks,256>>>(a.p,base.p,a.p,128);
                 proposal::rotate<<<blocks,64>>>(a.p,pos,heads,args.p);
                 proposal::normRotate<<<blocks,256>>>(b.p,base.p,pos,heads,args.p);
+                compare("staged rotary",a,b,blocks*128);
+                CHECK(cudaMemcpy(b.p,x.p,blocks*128*sizeof(float),cudaMemcpyDeviceToDevice));
+                proposal::joinedRotate<false><<<blocks,128>>>(b.p,base.p,pos,heads,args.p,nullptr,nullptr,nullptr);
+                if (heads==2) {
+                    const int start=(2048+args.host[0].y)*256;
+                    const int width=rows*256;
+                    // Blank every slot, then compare the complete arenas. Both
+                    // the preceding prefix and unaccepted suffix must be intact.
+                    poison(oldK,newK,0);
+                    poison(oldV,newV,0);
+                    proposal::publishAccepted<<<rows,256>>>(a.p,u.p,oldK.p,oldV.p,args.p);
+                    CHECK(cudaMemcpy(state.p,x.p,width*sizeof(float),cudaMemcpyDeviceToDevice));
+                    proposal::joinedRotate<true><<<blocks,128>>>(state.p,base.p,pos,heads,args.p,u.p,newK.p,newV.p);
+                    for (auto pair : {std::make_pair(&oldK,&newK),std::make_pair(&oldV,&newV)}) {
+                        pair.first->fetch();
+                        pair.second->fetch();
+                        require(!memcmp(pair.first->host.data(),pair.second->host.data(),slots*sizeof(float)),
+                                "joined publication boundary");
+                        for (int j=start;j<start+width;j++)
+                            require(std::isfinite(pair.second->host[j]),"invalid publication");
+                        checks+=width;
+                    }
+                }
                 compare("rotary",a,b,blocks*128);
             }
         }
