@@ -34,7 +34,7 @@
 #ifdef QRAFT_DYNAMIC5
 #include "q5_gate.cuh"
 #ifdef QRAFT_DYNAMIC5M
-#include "dense_six.cuh"
+#include "six_verify.cuh"
 #endif
 #endif
 #include "relocate.cuh"
@@ -807,6 +807,9 @@ struct Engine {
     bool interleaveGate = false, multiRow = false;
     bool rowQ8 = false, scorePanel = false, quadIndex = false;
     bool packMix = false, packOutput = false, warpCombine = false;
+#ifdef QRAFT_DYNAMIC5M
+    bool panelGdnQ6 = false;
+#endif
     bool mixedPanel(int b) const {
         return packMix && mixBatch && blockHc == 2 && verifyOutput && decoding && !laneUp && blockWidth(b);
     }
@@ -1591,7 +1594,21 @@ struct Engine {
         F beta = direct ? journal->beta[l] : a.ba;
 #ifdef QRAFT_DYNAMIC5M
         require(prefill.packed, "dense Q6 requires packed GDN");
-        dense_six::launch(s,get(n+"attn_qkv_gate.weight").gpu,a.input,raw,a.routed,b);
+        B projection = get(n+"attn_qkv_gate.weight").gpu;
+        if (panelGdnQ6 && mixedPanel(b)) {
+            // hc_attn_ wrote both layouts. Leave a.input intact for beta.
+            auto x = reinterpret_cast<const float4 *>(a.gate);
+            switch (b) {
+            case 2: dense_six::panel<2,2>(s,projection,x,raw); break;
+            case 3: dense_six::panel<3,2>(s,projection,x,raw); break;
+            case 4: dense_six::panel<4,2>(s,projection,x,raw); break;
+            case 6: dense_six::panel<6,4>(s,projection,x,raw); break;
+            case 8: dense_six::panel<8,4>(s,projection,x,raw); break;
+            default: require(false,"unsupported GDN panel width");
+            }
+        } else {
+            dense_six::launch(s,projection,a.input,raw,a.routed,b);
+        }
         linear(s,get(n+"ssm_beta_alpha.weight"),a.input,beta,b);
 #else
         if (narrowQ8 && decoding && b == 1 && fusedHc && prefill.packed &&

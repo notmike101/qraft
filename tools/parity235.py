@@ -27,7 +27,7 @@ def verify(label,control):
     left,right=lines(a),lines(b)
     assert left==right
     assert (a/"out.txt").read_bytes()==(b/"out.txt").read_bytes()
-    if label.endswith("cache"):
+    if "-cache" in label:
         assert opening(label)==opening(control)
         for t in range(4):
             assert (a/f"answer-{t}.txt").read_bytes()==(b/f"answer-{t}.txt").read_bytes()

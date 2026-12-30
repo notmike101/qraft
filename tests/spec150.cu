@@ -686,8 +686,8 @@ int main(int argc, char **argv) try {
             throw std::runtime_error("unknown integration option " + s);
     }
     require(runs >= 1 && runs <= 6, "runs");
-    require(profileReply < 0 || (profile && session.empty() && profileReply < runs),
-            "--profile-reply requires --profile and a fixed reply within --runs");
+    require(profileReply < 0 || (profile && profileReply < runs && (session.empty() || profileReply == 0)),
+            "--profile-reply requires --profile and a fixed reply within --runs or session reply 0");
     size_t free, total;
     CHECK(cudaMemGetInfo(&free, &total));
     require(free >= 22000 * MiB, "busy GPU");
@@ -862,6 +862,13 @@ int main(int argc, char **argv) try {
     Arena routeLog;
     Engine e(model, cap, chunk, true, false, phase ? 8 : 2);
 #ifdef QRAFT_DYNAMIC35
+#ifdef QRAFT_DYNAMIC5M
+    if (auto value = std::getenv("QRAFT_Q6_PANEL")) {
+        require(string(value)=="0" || string(value)=="1", "QRAFT_Q6_PANEL expects 0 or 1");
+        e.panelGdnQ6 = *value == '1';
+    }
+    fprintf(stderr, "panel_gdn_q6=%d\n", int(e.panelGdnQ6));
+#endif
     e.pleStore = &lookupStore;
     if (auto value = std::getenv("QRAFT_Q8_PANEL_HEAD")) {
         require(string(value)=="0" || string(value)=="1", "QRAFT_Q8_PANEL_HEAD expects 0 or 1");

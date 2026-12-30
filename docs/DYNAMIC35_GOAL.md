@@ -2,7 +2,7 @@
 
 Start at `a54e4eb1821001ef8466ba342ef52b18c04121c2` on `perf/mixer-v188`. See [the initial compatibility, storage and panel evidence](DYNAMIC35.md). This is separate from the completed overnight preview trial.
 
-**Decision after v238** — Both Q5 profiles fit. Only Q5_K_M passes all four automated review checks, with remaining quality and speed gaps in v237. Keep v223 and the existing defaults.
+**Decision after v240** — Both Q5 profiles fit. Only Q5_K_M passes all four automated review checks, with remaining quality gaps in v237 and speed gaps in v240. Keep v223 and the existing defaults.
 
 ## Objective as received
 
@@ -197,3 +197,24 @@ Build `q5m_probe` with the same CMake profile as v236 and pass the verified mode
 | 8 | 120.81 / 140.89 | 3 | 45.27 / 48.65 |
 
 Use two rows for widths 2–4 and four for 6 and 8. Check full sessions with the actual mixer and CUDA graphs before drawing any application-level conclusion. The engine still uses v236 here.
+
+## v240 — Opt-in Q6 verification in real Q5_K_M sessions
+
+**Keep as a decode optimization only. No qualification or release.** With `QRAFT_DYNAMIC5M=ON`, set `QRAFT_Q6_PANEL=1` to consume the mixed HC panel at verification widths 2, 3, 4, 6 and 8. The default is still 0. The original path remains for all other cases including scalar and full prefill. This adds no persistent buffers. The harness now also accepts `--profile --profile-reply 0` for a session opening. No profiling flags were used for timing.
+
+Build spec150 and q5m_check in a fresh Release directory as in v236. The check passed all 8,192 embedding and 14,622,720 projection values again. Run v237's fixed and frozen review commands with the same mapped PLE and Q8 head, using spec150 SHA-256 `22a306ee1142e42f06fbaf7c6e91e2081474021e129a57d16acf98c8a116d274`. Use the [exact order](../tools/compare240.py), base240 with the flag 0, panel240 with 1. Run `python tools/compare240.py LABEL` after each independent process and omit LABEL to export. Both orders are included, with no excluded starts.
+
+| Measure | Control | Panel | Required |
+|---|---:|---:|---:|
+| Mean 150K prefill | 123.81 s | 122.21 s | ≤118 s |
+| Mean 192,574 prefill | 163.86 s | 164.74 s | ≤155 s |
+| Fixed pooled tok/s | 265.96 | 288.17 | ≥316 |
+| Lowest fixed tok/s | 236.83 | 252.88 | ≥300 |
+| Fixed replies ≥300 | 0/12 | 5/12 | 12/12 |
+| Review pooled tok/s | 166.25 | 173.03 | ≥190 |
+| Mean follow-up tok/s with waits | 128.83 | 135.27 | ≥148 |
+| Automated review checks per start | 4/4 | 4/4 | 4/4 |
+
+[Fixed](../benchmarks/v240-fixed.csv) control → panel rates were 266.11 → 288.64 and 265.80 → 287.71. Round-weighted verification fell from 14.574 to 13.342 ms. [Review](../benchmarks/v240-review.csv) rates were 166.43 → 173.10 and 166.07 → 172.96. Pooled decode rose 8.35% fixed and 4.08% review. The gains saved 0.60 and 1.25 s on average in visible generation. The unchanged prefill path varied by several seconds, so avoid crediting it to the new kernel. [Full process](../benchmarks/v240-starts.csv) wall time fell by 2.97 and 1.35 s fixed. Review wall time rose by 1.03 and fell by 2.29 s. The latter is inconclusive across orders.
+
+[All eight replays](../benchmarks/v240-parity.csv) matched v237 A on generated IDs, bytes, stop flags, speculation and rollback counts, cache boundaries, final occupied positions and expert and KV counters. These are observable state checks, not a dump of every internal tensor. The v237 math, handoff and independent quality issues remain. [Resource samples](../benchmarks/v240-resources.csv) show ≥783.89 MiB free fixed, ≥905.89 review, ≥62.13 GiB available host RAM, active clocks 1,297–1,367 MHz, maximum 78.5 °C. Sampled GPU energy ranged from 40.67–41.56 kJ fixed and 62.18–62.71 kJ review. No change to safety guards, settings or v223.
