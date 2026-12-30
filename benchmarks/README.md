@@ -6,6 +6,10 @@ For the [v221 independent study](../docs/QUALIFICATION.md), run `python tools/de
 
 [v222 tail reuse](../docs/TAIL_SWEEP.md) includes a [fixed argument file](v222-args.json), [agent options](v222-agent.args), all measurements and one failed timing gate. Run `python tools/decision221.py --tail` and `python tools/tail222.py` for independent checks.
 
+## v231 Historical versus Dynamic 3.5 payload audit
+
+[Tensor-level SHA256 inventory](v231-payloads.csv) compares the two Q4 first shards after whole-file validation. [Interpretation](../docs/DYNAMIC35_GOAL.md) distinguishes a format change from a payload change.
+
 ## v230 Independent opening tokenizer check
 
 [Objective and setup](../docs/DYNAMIC35_GOAL.md) · [b12973 binaries](v230-reference.csv) · [all history boundaries](v230-tokens.csv). The full review opening matches token for token.
