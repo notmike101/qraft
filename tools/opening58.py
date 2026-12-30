@@ -104,11 +104,11 @@ def request_rows(name, root, meta, agent, enabled):
         assert ms == sorted(ms) and abs(ms[0]-float(run["ttft_ms"])) < .001
         assert int(run["free"]) >= 640 * 2**20
         gaps = sorted(b-a for a,b in zip(ms,ms[1:]))
-        worst = max(b-a for a,b in zip(ms,ms[64:]))
+        worst = max((b-a for a,b in zip(ms,ms[64:])), default=None)
         rows.append(dict(label=name, shape_q8=int(enabled),
                          pid=meta["pid"], map_tokenizer_ms=mapped[1] if not i and mapped else "",
                          p50_ms=round(median(gaps),5), p95_ms=round(gaps[(95*len(gaps)-1)//100],5),
-                         min64_tps=round(64000/worst,5), case="agent" if agent else "fixed", seed=run["seed"],
+                         min64_tps=round(64000/worst,5) if worst is not None else "", case="agent" if agent else "fixed", seed=run["seed"],
                          load_ms=load if not i else "", prefill_ms=pre if not i else "",
                          tokenize_ms=tokenization[1] if not i and tokenization else "",
                          process_s=meta["wall"] if not i else "", cached=entry["cached"],

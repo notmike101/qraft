@@ -193,6 +193,9 @@ from my initial message means for this implementation."""
 
 
 def followup(case,i,answer,root):
+    if case in ("batch","mail"):
+        from holdout import feedback
+        return feedback(case,i,answer)
     if case=="wheels":
         from wheels_case import feedback
         return feedback(i,answer)

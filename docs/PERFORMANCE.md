@@ -2,6 +2,8 @@
 
 [Recorded rates](../README.md#benchmarks) · [Protocol and raw data](../benchmarks/README.md) · [Architecture](ARCHITECTURE.md) · [Paired warp test](PAIRED_WARPS.md)
 
+[v221 independent qualification](QUALIFICATION.md) matched outputs on 156 turns across seven workloads. All 12 fixed replies cleared 300 tok/s. Mean review prefill missed the 155 s gate by 0.592 s. Keep v220 experimental.
+
 [v220](STAGED_DRAFT.md#matched-requests) passed the six Dec 30 timing thresholds in development. Its mean fresh times were 116.778 and 153.772 s. All 12 fixed replies exceeded 300 tok/s and pooled 318.416. The review reached 194.109 tok/s and follow-ups 149.879. Freeze for independent validation.
 
 [v219](COMBINED_RECURRENT.md#eight-independent-starts) cut mean fresh prefill to 117.796 and 154.463 s. All four pairings improved through exit. Review and follow-up rates were 192.655 and 148.949 tok/s. Fixed throughput reached 315.595 tok/s with 10/12 replies above 300. Retain v57 as qualified.

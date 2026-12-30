@@ -4,6 +4,10 @@
 
 Start with a complete request. Measure one user from empty state, then the remaining turns including tool results. Keep v57 and v4-slim available. Keep both workloads, all 40 layers, all selected experts, the target sampler and the 640 MiB minimum at reply boundaries. No candidate has met the combined performance goals yet.
 
+## Priorities after v221
+
+The [independent series](QUALIFICATION.md) missed one gate. First test keeping the original partial batches in the last layer sweep. Nsight Systems recorded 78 separate weight copies after that sweep on the staged draft. Potential saving is about 1 s fixed and 2 s review. Complexity is moderate and exact state parity depends on safe residual storage, true batch lengths and correct head placement. Reject a gain that costs context, rollback or verification speed. Next investigate causal proposal quality and cheaper short verification. Both have higher uncertainty and depend on independent histories and full target sampling.
+
 ## Priorities after v220
 
 Advance [staged draft inputs](STAGED_DRAFT.md) and the v219 prefill combination to [independent qualification](PERFORMANCE_GOAL.md#restart-objective). All four fresh process comparisons improved. The fixed individual margin is only 7.50 ms, so require a separate matched evaluation. Hold engine code and settings fixed through qualification. Assess transfer, output parity and task results before deciding release scope. Longer term, prioritize more useful causal proposals and cheaper target verification alongside Q8 and routed projections.

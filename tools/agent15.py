@@ -127,7 +127,11 @@ def prepare(root, case, smoke):
     scenarios = {"wheels":lambda:wheel_incident(smoke),"pytest":lambda:ci_incident(smoke),
                  "retry":retry,"cursor":cursor,"archive":archive,"invoices":invoices,
                  "release":scenario,"report":engine,"async":lambda:service(root),"cache":cache_review}
-    intro, groups, question = scenarios[case]()
+    if case in ("batch","mail"):
+        from holdout import scenario as independent
+        intro, groups, question = independent(case,smoke)
+    else:
+        intro, groups, question = scenarios[case]()
     save(root/"turn-0.txt", intro)
     save(root/"case.txt",case)
     entries, seen = [], set()
@@ -135,7 +139,7 @@ def prepare(root, case, smoke):
         groups=[("Check the glob matcher.",[Path(sysconfig.get_path("stdlib"))/"glob.py"])]
     elif smoke and case=="invoices":
         groups=[("Inspect how CSV fields become dictionaries.",[Path(sysconfig.get_path("stdlib"))/"csv.py"])]
-    elif smoke and case not in ("pytest","wheels"):
+    elif smoke and case not in ("pytest","wheels","batch","mail"):
         groups = [("Inspect the expert cache.",[Path("src/residency.cuh")])] if case=="cache" else [("Inspect the launcher and host instrumentation.", [Path("tools/bench.py"),Path("tools/host_samples.py")])]
     for i, (reason, paths) in enumerate(groups):
         files, names = [], []
@@ -173,7 +177,7 @@ def reuse(root, source, case):
         raise ValueError("history case mismatch")
     save(root/"case.txt",case)
     manifest = json.loads((original/"manifest.json").read_text(encoding="utf-8"))
-    if (case in ("async","invoices","reopen","archive","cursor","retry","ledger")) != all(e["path"].startswith("Lib/") for e in manifest):
+    if (case in ("async","invoices","reopen","archive","cursor","retry","ledger","batch","mail")) != all(e["path"].startswith("Lib/") for e in manifest):
         raise ValueError("choose a source from the same case")
     for filename in ["manifest.json","turn-0.txt"]:
         shutil.copyfile(original/filename,root/filename)
@@ -232,7 +236,7 @@ def main():
     if not __debug__:
         raise RuntimeError("Run with assertions enabled")
     p = argparse.ArgumentParser()
-    p.add_argument("case", choices=["report","async","cache","release","invoices","reopen","archive","cursor","retry","transfers","ledger","rollout","hot","pytest","wheels"])
+    p.add_argument("case", choices=["report","async","cache","release","invoices","reopen","archive","cursor","retry","transfers","ledger","rollout","hot","pytest","wheels","batch","mail"])
     p.add_argument("name")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--smoke",action="store_true")

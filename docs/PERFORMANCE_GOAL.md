@@ -12,7 +12,7 @@ Retain qualified ba2c2ac (v57), v4-slim rollback and the v147 eight-chunk contro
 
 ## Resume here
 
-**Next action on restart.** Freeze v220 for independent qualification. Use the exact staged220 executable and switches, compare fresh v57 and v147 in both orders, then run independent batch and mail tasks and ledger, rollout and hot using frozen initial histories. Record every attempt. Stop at 04:52 Central on 30 December 2026. Retain v57 and v4-slim.
+**Next action on restart.** [v221 independent qualification](QUALIFICATION.md) finished. The 155.592 s mean review missed by 0.592 s. Test keeping short final batches inside the last full sweep. Check exact routes and draws with Nsight Systems and run matched controls in both orders before considering a release. Retain v57 and v4-slim. Pause by 04:52 Central on 30 December 2026.
 
 [v220](../benchmarks/v220-trials.csv) passed the six overnight timing gates in development. [Draft input reuse](STAGED_DRAFT.md) reached 116.778/153.772 s prefill, 318.416 fixed with all 12 at least 301.407 tok/s, and 194.109/149.879 review and follow-ups. Run `python tools/goal_budget.py --latest`, `python tools/impact218.py 220` and `python tools/decode220.py`. Qualification and release decision remain open.
 
