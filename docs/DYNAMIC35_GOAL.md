@@ -2,7 +2,7 @@
 
 Start at `a54e4eb1821001ef8466ba342ef52b18c04121c2` on `perf/mixer-v188`. See [the initial compatibility, storage and panel evidence](DYNAMIC35.md). This is separate from the completed overnight preview trial.
 
-**Decision after v247** — Both prefill means pass with Q5_K_M and the opt-in v247 prompt tile plus v240 verification panel. One review start exceeded 155 s. Decode and independent quality still miss qualification. Keep v223 and the existing defaults. See [the matched starts](#v247--lower-fresh-prefill-time-on-both-long-prompts).
+**Decision after v254** — No Dynamic 3.5 Q5 profile qualifies. The [v250 M experiment](#v250--age-eviction-scores-only-around-appended-input) meets both mean prefill gates and improves follow-ups, but misses decode and quality gates. [S](#v254--native-q5_k_s-compatibility-and-rejection-screen) fixes the independent mail case while missing the review opening and throughput requirements. Keep v223. See [remaining request budgets](../benchmarks/v254-gaps.csv).
 
 ## Objective as received
 
@@ -402,3 +402,36 @@ The smaller v3.5 Q5 candidate uses a Q8 token table, Q8 GDN projections, eight I
 * The timing bound still failed. With all 196,375 input IDs fixed to the v241 history, the response pooled a four-round trace with a different 1,072-round sample. It reported 66.121 / 1072 as 17.431 ms per round. The applicable optimistic saving is 3.874 / 4 = 0.9685 ms per traced round. This is an independent arithmetic failure. These are reference measurements, not Qraft throughput or scores for a complete S conversation.
 
 Run [fetch253.py](../tools/fetch253.py) on the parent of the pinned revision. An initial path construction error stopped before a model run. The v248 reference then loaded the weights but Qraft's GGUF reader rejected type 23 before tokenization. The reference-only size check now allows 136 bytes per block of 256. Build [ref230.cpp](../tests/ref230.cpp) as in v241 with /DQRAFT_REFERENCE_IQ4_XS and output build/ref253.exe. With QRAFT_DYNAMIC35_ROOT pointing to the revision, use [reference253.py](../tools/reference253.py) with mail, bound, then no argument for fresh CSV output. The same independent b12973 sampler used historical top-20, top-p 0.95, seeds 16 and 18, thinking off, original EOS and 1,536 cap. The Qraft tokenizer checked all prompt boundaries. No generation constraints. Both retained at least 5,508,190,208 device bytes free.
+
+## v254 — Native Q5_K_S compatibility and rejection screen
+
+Built spec150 with the experimental QRAFT_DYNAMIC5S flag. The loader verifies the expected type for each layer and uses the verified XL lookup shard. The first eight gate/up pairs use the original 136-byte IQ4_XS blocks with signed six-bit scales and the IQ4 nonlinear codebook. Layers 8–15 retain Q4_K, the remainder through layer 39 use Q5_K. The first eight down projections use Q5_K and the other backbone layers use Q6_K. During verification the IQ4_XS gate waits for both raw planes. It does not enter the affine cold-gate kernel. No precision, sample, context, expert or VRAM reserve was removed.
+
+### Evidence
+
+The initial build exposed an incorrect staging assertion for a Q8 embedding with Q5_1 PLE. Select the record size by the lookup layout. The next build rejected a duplicate CUDA constant declaration. Move the existing codebook before both consumers. The resulting q5s_check matched 32,768 IQ4_XS values and 24,576 embedding, PLE and head values against b12973. Across 45,056 activations the separate 256-row path, joint grouped path and direct verification path agreed, including three-row tails. A clean default Release tree built spec150, passed 11/11 CTest cases and passed tool_grammar separately. Arithmetic agreement on the samples does not establish equal logits throughout long inference.
+
+| [One fresh start per case](../benchmarks/v254-starts.csv) | Prefill s | Wall s | Result |
+| --- | ---: | ---: | --- |
+| [150,000 fixed](../benchmarks/v254-fixed.csv) | 132.45 | 157.02 | 244.03 tok/s pooled, minimum 209.35, 0/6 reached 300 |
+| [192,574 review](../benchmarks/v254-review.csv) | 170.20 | 220.42 | 167.97 tok/s, 132.36 including waits on follow-ups, 3/4 |
+| [195,398 mail](../benchmarks/v254-heldout.csv) | 177.18 | 194.95 | 4/4 |
+| 194,007 batch | 175.97 | 192.60 | 3/4, same two-file edit miss as v223 |
+
+[Resource samples](../benchmarks/v254-resources.csv) show 12 and 15 host layers, 17.50 and 16.04 GiB of device weights, and at least 817.89 MiB device headroom. Including [both independent cases](../benchmarks/v254-heldout-resources.csv), available RAM stayed above 63 GiB. The already failing fixed replies and failed review rule out promotion. Stop this screen after the four starts. There is no claim of repeatability or speedup over another model.
+
+The native mail opening and [independent reference](../benchmarks/v254-independent.csv) match for all 44 visible IDs and EOS, without constraints. The native review opening requested more files instead of tracing expert selection and eviction. With exactly the same 192,574 input IDs the independent runtime also asked for another tool. Their first three draws agreed, followed by different requests (read files vs search). A request for more evidence can be reasonable in live use, but it fails this frozen task. The two previous answers in the native session differ from v253's forced history. Here the model divided 3.874 ms by four correctly. Both the third and last turns reached the 1,536-token cap. The handoff ended mid-path. Retain the literal scores and separate manual findings.
+
+### Reproduction
+
+* Build in build/q5s254 with Ninja, Release and only QRAFT_DYNAMIC5S=ON for targets spec150 and q5s_check. Use [gold233.py](../tools/gold233.py) with b12973 runtime directory, pinned revision directory, results/q254-gold.bin and --small. Pass the revision directory and golden file to q5s_check. SHA-256 for the checker is `0e611b732b2a75f465edce6b3497c3dde7a8ed38dd80c1a231319265958365a1` and for its golden file `c4588362bb8672c355e621f195ff854520a3b38d53422325bb8ad9f544213b4f`.
+* Use the v233 mapped setup with QRAFT_Q8_PANEL_HEAD=1. Invoke agent15.py cache q254-cache-a with --history q223-cache-223-a, the new --candidate and v223-agent.args. Run dynamic225.py q254-fixed-a --launch with the same executable. For mail and batch use q254-CASE-a with --history hold221-CASE-full. Run [screen254.py](../tools/screen254.py), then reference253.py review followed by screen254.py reference. Input and answer text stay local. All three reference runs used b12973 for behavior only. A separate default build compiled during the last reference run.
+* [gaps254.py](../tools/gaps254.py) converts [observed lengths and rates into time deficits](../benchmarks/v254-gaps.csv). For v250 with append aging, the fixed series needs 663 ms less generation time per start on average, including about 204 ms on the slowest reply. Review needs 2.257 s less generation time and follow-ups need 1.364 s less request time. These overlap. The v250 gains already count toward these figures.
+
+### Decision and next work
+
+No tested v3.5 Q5 meets the complete goal. Keep the original v223 preview and defaults. The best verified experimental tradeoff is M with the v247 tile, v240 panel and optionally v250 append aging. Its independent mail and reasoning failures remain disqualifying. The [v252 isolated tool adapter](https://github.com/notmike101/qraft/blob/research/v252/docs/FORCED_TOOLS.md) is a separate branch based on main. A request-driven call constraint must never alter the unrestricted comparison.
+
+1. Screen any newer official weights on the independent mail, cache explanation and arithmetic tasks before optimizing kernels. High impact, modest screening effort, uncertain outcome. A changed checkpoint requires fresh native qualification.
+2. For M, prioritize a cheaper causal verifier for narrow rounds and a stronger draft. High potential and implementation cost. Hold sampled tokens and rollback state fixed, use the v249 traces only for offline costs, and require paired full-session savings. Filtered tool output is ineligible for the unrestricted benchmark.
+3. Keep append aging opt-in. Validate its mixed effect on unseen sessions before any broader deployment. Avoid further IQ4_XS speed work until unrestricted quality warrants it.

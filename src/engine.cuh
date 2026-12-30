@@ -1964,7 +1964,11 @@ struct Engine {
             return nullptr;
         const auto &gate = get(n + "ffn_gate_exps.weight");
         const auto &up = get(n + "ffn_up_exps.weight");
-        if (gate.type != up.type || (gate.type != Q4K && gate.type != Q5K && gate.type != Q6K) ||
+        if (gate.type != up.type || (gate.type != Q4K && gate.type != Q5K && gate.type != Q6K
+#ifdef QRAFT_DYNAMIC5S
+            && gate.type != IQ4XS
+#endif
+            ) ||
             gate.cols != 2048 || up.cols != 2048 || gate.rows != 512 || up.rows != 512 ||
             gate.planes != 256 || up.planes != 256)
             return nullptr;
@@ -2036,10 +2040,14 @@ struct Engine {
             swiglu<<<16 * b, 256, 0, s>>>(x, up);
         auto groupedProduct = [&] {
 #ifdef QRAFT_DYNAMIC5
-            if (!down && a.type == Q6K) {
+            if (!down && a.type == rawGateType) {
+#ifdef QRAFT_DYNAMIC5S
+                if (panel && b <= 256)
+                    return iqXsPanel(s,groups,a.gpu,panel,y);
+#endif
                 // The final partial window uses ordinary, unzipped rows.
-                require(b <= 512 && !decoding && layer >= model.hostLayers, "Q6 gate tail shape");
-                gemv<Q6K><<<dim3(128,b,8),128,0,s>>>(a.gpu,x,y,2048,512,1680,work->chosen,8,false,2048);
+                require(b <= 512 && !decoding && (layer >= model.hostLayers || sweptLayer == layer), "raw gate tail shape");
+                gemv<rawGateType><<<dim3(128,b,8),128,0,s>>>(a.gpu,x,y,2048,512,rawGateStride,work->chosen,8,false,2048);
                 return;
             }
 #endif
@@ -2157,7 +2165,7 @@ struct Engine {
         } else
             require(layer >= model.hostLayers, "missing fused expert bank");
 #ifdef QRAFT_DYNAMIC5
-        if (gate.type == Q6K) {
+        if (gate.type == rawGateType) {
             require(!foldedWindow(down.type) && !tenGroups, "unsupported Q6 activation order");
             if (eightGroups) return rawSixWindow(s,eightGroups,first,second,a.input,partial,a.x);
             if (sixGroups) return rawSixWindow(s,sixGroups,first,second,a.input,partial,a.x);
@@ -2220,7 +2228,7 @@ struct Engine {
 #ifdef QRAFT_DYNAMIC5
         // Cold Q4/Q5 kernels assume affine headers. For raw Q6 keep
         // the split plane fill and use the complete peer table.
-        const bool partition = coldGates && batchRoute && get(n + "ffn_gate_exps.weight").type != Q6K;
+        const bool partition = coldGates && batchRoute && get(n + "ffn_gate_exps.weight").type != rawGateType;
 #else
         const bool partition = coldGates && batchRoute;
 #endif
@@ -2423,7 +2431,7 @@ struct Engine {
                 // Each plane is ready before its consumer, including split fills.
                 dim3 upGrid(72 * b, 32), downGrid(32 * b, 64);
 #ifdef QRAFT_DYNAMIC5
-                if (bank.gate == 860160)
+                if (bank.gate == rawGateBytes)
                     rawSixVerify<<<dim3(128,9*b),128,0,s>>>(bank,g,u,a.input,a.x,a.chosen);
                 else
 #endif
@@ -2689,7 +2697,7 @@ struct Engine {
             }
             if (combined && b == 1) {
 #ifdef QRAFT_DYNAMIC5
-                if (bank.gate == 860160)
+                if (bank.gate == rawGateBytes)
                     rawSixVerify<<<dim3(128,9),128,0,s>>>(bank,g,u,a.input,a.x,a.chosen);
                 else
 #endif

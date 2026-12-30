@@ -6,6 +6,10 @@ For the [v221 independent study](../docs/QUALIFICATION.md), run `python tools/de
 
 [v222 tail reuse](../docs/TAIL_SWEEP.md) includes a [fixed argument file](v222-args.json), [agent options](v222-agent.args), all measurements and one failed timing gate. Run `python tools/decision221.py --tail` and `python tools/tail222.py` for independent checks.
 
+## Dynamic 3.5 Q5 and tool diagnostics
+
+See the [research decisions and reproduction guide](../docs/DYNAMIC35_GOAL.md) for the [paired Q5_K_M runs](v250-starts.csv), [independent tool experiment](v251-mail.csv), [Q5_K_S screen](v254-starts.csv) and [remaining time gaps](v254-gaps.csv). Constrained and unrestricted answers are scored separately. All are research checkpoints.
+
 ## v231 Historical versus Dynamic 3.5 payload audit
 
 [Tensor-level SHA256 inventory](v231-payloads.csv) compares the two Q4 first shards after whole-file validation. [Interpretation](../docs/DYNAMIC35_GOAL.md) distinguishes a format change from a payload change.

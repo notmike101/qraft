@@ -39,7 +39,7 @@ struct Mapping {
     Mapping(const Mapping &) = delete;
     ~Mapping() { UnmapViewOfFile(p); }
 };
-enum Type { F32 = 0, F16 = 1, Q51 = 7, Q8 = 8, Q4K = 12, Q5K = 13, Q6K = 14, IQ4 = 20, BF = 30 };
+enum Type { F32 = 0, F16 = 1, Q51 = 7, Q8 = 8, Q4K = 12, Q5K = 13, Q6K = 14, IQ4 = 20, IQ4XS = 23, BF = 30 };
 inline size_t rowBytes(int t, int n) {
     switch (t) {
     case F32:
@@ -52,9 +52,8 @@ inline size_t rowBytes(int t, int n) {
     case IQ4:
         require(n % 32 == 0, "block width");
         return n / 32 * (t == Q8 ? 34 : t == Q51 ? 24 : 18);
-#ifdef QRAFT_REFERENCE_IQ4_XS
-    // Reference tokenizer validation only. Inference is performed by b12973.
-    case 23:
+#if defined(QRAFT_REFERENCE_IQ4_XS) || defined(QRAFT_DYNAMIC5S)
+    case IQ4XS:
         require(n % 256 == 0, "IQ4_XS block width");
         return size_t(n / 256) * 136;
 #endif
@@ -174,7 +173,9 @@ constexpr char shardStem[] = "/UD-Q5_K_XL/Qwen4-35B-A3B-UD-Q5_K_XL-";
 constexpr int pleType = IQ4, pleRowBytes = 72, nextType = Q5K;
 constexpr char shardStem[] = "/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-";
 #endif
-#ifdef QRAFT_DYNAMIC5M
+#ifdef QRAFT_DYNAMIC5S
+constexpr int embedType = Q8, outputType = Q8, embedBytes = 2176, headBytes = 2176;
+#elif defined(QRAFT_DYNAMIC5M)
 constexpr int embedType = Q5K, outputType = Q8, embedBytes = 1408, headBytes = 2176;
 #elif defined(QRAFT_DYNAMIC5)
 constexpr int embedType = Q6K, outputType = Q8, embedBytes = 1680, headBytes = 2176;
@@ -188,7 +189,9 @@ struct Weights {
     Tensor *embed, *table;
     uint64_t mult[3], start[16], mod[16];
     explicit Weights(const string &root)
-#ifdef QRAFT_DYNAMIC5M
+#ifdef QRAFT_DYNAMIC5S
+        : a(root + "/UD-Q5_K_S/Qwen4-35B-A3B-UD-Q5_K_S-00001-of-00002.gguf"),
+#elif defined(QRAFT_DYNAMIC5M)
         // The two variants share the identical second shard (see fetch236).
         : a(root + "/UD-Q5_K_M/Qwen4-35B-A3B-UD-Q5_K_M-00001-of-00002.gguf"),
 #else
@@ -250,7 +253,10 @@ struct Weights {
             matrix("ffn_gate_inp", 2048, 256, F32);
             for (string key : {"gate", "down", "up"}) {
                 int x = key == "down" ? 512 : 2048, y = key == "down" ? 2048 : 512;
-#ifdef QRAFT_DYNAMIC5M
+#ifdef QRAFT_DYNAMIC5S
+                const int expert = key == "down" ? (l < 8 ? Q5K : Q6K) :
+                                   l < 8 ? IQ4XS : l < 16 ? Q4K : l < 40 ? Q5K : Q6K;
+#elif defined(QRAFT_DYNAMIC5M)
                 const int expert = key == "down" || l == 40 ? Q6K : Q5K;
 #elif defined(QRAFT_DYNAMIC5)
                 const int expert = (key == "down" || l >= 32) ? Q6K : Q5K;

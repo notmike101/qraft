@@ -22,7 +22,8 @@ runtime=Path("C:/ninfer-all/runtime/llama-b12973-cuda13.5-qwen4")
 first,ple=shards("UD-Q5_K_S")
 shared=shards("UD-Q5_K_XL")[1]
 assert ple["lfs"]["sha256"]==shared["lfs"]["sha256"]
-cases={"mail":("q247-mail-a",195398,16,"result-9"),"bound":("q237-cache-a",196375,18,"turn-2")}
+cases={"mail":("q247-mail-a",195398,16,"result-9"),"bound":("q237-cache-a",196375,18,"turn-2"),
+       "review":("q254-cache-a",192574,16,"result-6")}
 
 
 def run(case):
@@ -82,4 +83,4 @@ if __name__=="__main__":
         run(case)
         print(read(case))
     else:
-        save("benchmarks/v253-reference.csv",[read(case) for case in cases])
+        save("benchmarks/v253-reference.csv",[read(case) for case in ("mail","bound")])

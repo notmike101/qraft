@@ -39,6 +39,17 @@ __device__ inline int scale(B p, int j) {
 __device__ inline int minimum(B p, int j) {
     return j < 4 ? (p[j + 4] & 63) : ((p[j + 4] >> 4) | ((p[j] >> 6) << 4));
 }
+__device__ __constant__ int iq[16] = {-127, -104, -83, -65, -49, -35, -22, -10, 1, 13, 25, 38, 53, 69, 89, 113};
+#ifdef QRAFT_DYNAMIC5S
+// One signed six-bit scale per 32 entries. Low and high nibbles
+// index the same nonlinear codebook as IQ4_NL. Preserve the FP32 scale.
+__device__ __forceinline__ float iqXsWeight(B p, int group, int lane) {
+    int hi = (p[2 + group / 4] >> (2 * (group % 4))) & 3;
+    int lo = (p[4 + group / 2] >> (4 * (group % 2))) & 15;
+    int code = (p[8 + 16 * group + lane % 16] >> (4 * (lane / 16))) & 15;
+    return (hf(p) * (lo + 16 * hi - 32)) * iq[code];
+}
+#endif
 // One warp computes a packed matrix row. Each lane consumes adjacent
 // bytes of each 32-value group, reusing the row's superblock headers.
 template <int T> __device__ inline float dot(B p, C x, int n) {
@@ -56,6 +67,14 @@ template <int T> __device__ inline float dot(B p, C x, int n) {
     } else if constexpr (T == Q8) {
         for (int k = 0; k < n; k += 32, p += 34)
             sum += x[k + l] * hf(p) * ((const signed char *)p)[2 + l];
+#ifdef QRAFT_DYNAMIC5S
+    } else if constexpr (T == IQ4XS) {
+        for (int k = 0; k < n; k += 256, p += 136) {
+#pragma unroll
+            for (int j = 0; j < 8; ++j)
+                sum += x[k + 32 * j + l] * iqXsWeight(p, j, l);
+        }
+#endif
     } else if constexpr (T == Q6K) {
         for (int k = 0; k < n; k += 256, p += 210) {
             float d = hf(p + 208);
@@ -313,6 +332,9 @@ inline void linear(cudaStream_t s, const Tensor &a, C x, F y, int batch, const i
         FORMAT(Q8);
         FORMAT(Q4K);
         FORMAT(Q5K);
+#ifdef QRAFT_DYNAMIC5S
+        FORMAT(IQ4XS);
+#endif
         FORMAT(Q6K);
         FORMAT(BF);
 #undef FORMAT
@@ -320,7 +342,6 @@ inline void linear(cudaStream_t s, const Tensor &a, C x, F y, int batch, const i
         throw std::runtime_error("unsupported matrix");
     }
 }
-__device__ __constant__ int iq[16] = {-127, -104, -83, -65, -49, -35, -22, -10, 1, 13, 25, 38, 53, 69, 89, 113};
 __device__ inline float lookup(B data, int i) {
     B b = data + (i / 32) * 18;
     return hf(b) * iq[(b[2 + i % 16] >> ((i % 32) / 16 * 4)) & 15];
