@@ -37,10 +37,12 @@ template<typename F> F api(HMODULE module,const char *symbol) {
 }
 #define BIND(lib,name) auto call_##name=api<decltype(&name)>(lib,#name)
 int main(int argc,char **argv) try {
-    require(argc==7,"ref230 RUNTIME MODEL FIRST_INPUT_DIR RUN MODE OUTPUT_DIR");
+    require(argc==7 || argc==8,"ref230 RUNTIME MODEL INPUT_DIR RUN MODE OUTPUT_DIR [BATCH]");
+    int batchSize=argc==8 ? std::stoi(argv[7]) : 256;
+    require(batchSize==256 || batchSize==1024 || batchSize==2048,"batch size");
     string runtime=argv[1],model=argv[2],root=string(argv[3])+"/",run=argv[4],mode=argv[5],out=string(argv[6])+"/";
-    bool fixed=mode=="fixed";
-    require(fixed || mode=="review" || mode=="tokens","mode");
+    bool fixed=mode=="fixed",handoff=mode=="handoff";
+    require(fixed || handoff || mode=="review" || mode=="tokens","mode");
     require(SetDllDirectoryA(runtime.c_str()),"DLL search");
     auto gg=dll(runtime,"ggml.dll"), ll=dll(runtime,"llama.dll");
     BIND(gg,ggml_backend_load_all_from_path);
@@ -123,7 +125,15 @@ int main(int argc,char **argv) try {
     if(fixed){
         ids=lines(run+"/log.txt","prompt_ids").at(0);
         require(ids.size()==150000 && history.size()==6,"fixed fixture");
+        // Fixed input was logged directly by the target. Check every ID's
+        // byte representation, including specials, against the second runtime.
+        for (int id:ids) {
+            char buf[8192];
+            int n=call_llama_token_to_piece(vocab,id,buf,sizeof(buf),0,true);
+            require(n>=0 && string(buf,n)==q.piece.at(id),"fixed piece mismatch");
+        }
         ref=ids;
+        compare("fixed");
     } else {
         chat("turn-0",true);
         for(int i=0;i<7;++i) {
@@ -131,15 +141,28 @@ int main(int argc,char **argv) try {
             q.encode(s,ids);encode(s);chat("result-"+k);
         }
         require(ids.size()==192574 && history.size()==4,"opening");
+        if(handoff) {
+            // Force only past visible IDs, then append the exact tool returns.
+            // The EOS marker is contributed by the next chat boundary.
+            for(int t=0;t<3;++t) {
+                for (auto id:history[t]) {
+                    require(id>=0 && id<N && id!=248046 && id!=248044,"history token");
+                    ids.push_back(id);
+                    ref.push_back(id);
+                }
+                chat("turn-"+std::to_string(t+1));
+            }
+            require(ids.size()==197339,"handoff size");
+        }
     }
     if(mode=="tokens") return 0;
     auto cp=call_llama_context_default_params();
     cp.n_ctx=fixed?150512:200960;
-    cp.n_batch=cp.n_ubatch=256;
+    cp.n_batch=cp.n_ubatch=batchSize;
     cp.n_threads=cp.n_threads_batch=10;
     cp.flash_attn_type=LLAMA_FLASH_ATTN_TYPE_ENABLED;
     cp.type_k=cp.type_v=GGML_TYPE_F16;
-    cp.moe_cache_size=10496ull<<20;
+    cp.moe_cache_size=(batchSize==256 ? 10496ull : 8192ull)<<20;
     cp.moe_cache_cpu_share=0;
     auto ctx=call_llama_init_from_model(m,cp);
     require(ctx,"context");
@@ -149,7 +172,7 @@ int main(int argc,char **argv) try {
     auto elapsed=[&]{return std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();};
     auto eval=[&](int *data,int n) {
         while(n) {
-            int count=std::min(n,256);
+            int count=std::min(n,batchSize);
             auto batch=call_llama_batch_get_one(data,count);
             require(call_llama_decode(ctx,batch)==0,"decode");
             pos+=count;data+=count;n-=count;
@@ -160,9 +183,7 @@ int main(int argc,char **argv) try {
         }
     };
     eval(ids.data(),int(ids.size()));
-    // Evaluate the first failed answer and the handoff separately on identical
-    // histories. Rebuild the true handoff context in an independent invocation.
-    int turn=fixed?3:0;
+    int turn=(fixed || handoff)?3:0;
     std::mt19937 rng(16+turn);
     std::ofstream draws(out+"draws.csv");
     draws<<"step,top1,reference,qraft,top1_logit,chosen_logit,qraft_logit,k,elapsed_s\n";

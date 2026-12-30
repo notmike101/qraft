@@ -2,7 +2,8 @@
 param([string]$Runtime='C:\ninfer-all\runtime\llama-b12973-cuda13.5-qwen4',
       [string]$Source="$Runtime\plus20\llama.cpp-59b716523f1ba73be12a9f0f51eb4c072b7fa523",
       [string]$ModelRoot='C:\models\Qraft-v35\e1bd2361e113c6445bcacb4f1f9c8b99e46a2dda',
-      [ValidateSet('tokens','review','fixed')][string]$Mode='tokens',
+      [ValidateSet('256','1024','2048')][string]$Batch='256',
+      [ValidateSet('tokens','review','handoff','fixed')][string]$Mode='tokens',
       [string]$Label="ref230-$Mode")
 $ErrorActionPreference='Stop'
 Set-Location "$PSScriptRoot\.."
@@ -17,5 +18,5 @@ if ($LASTEXITCODE) { throw 'compile' }
 python -c "import sys;sys.path.insert(0,'tools');from session59 import idle;idle()"
 if ($LASTEXITCODE) { throw 'GPU busy' }
 New-Item -ItemType Directory -Path $dest|Out-Null
-build/ref230.exe $Runtime $model results/q225-cache-a-inputs $run $Mode $dest *> "$dest/log.txt"
+build/ref230.exe $Runtime $model results/q225-cache-a-inputs $run $Mode $dest $Batch *> "$dest/log.txt"
 if ($LASTEXITCODE) { throw "reference failed, see $dest/log.txt" }

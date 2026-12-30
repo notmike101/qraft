@@ -10,6 +10,9 @@
 #include "../src/prefill_chunks.h"
 
 constexpr int Vocab = 248320, Part = 485 * 4;
+#ifdef QRAFT_REFERENCE_AUDIT
+#include "full_draw_audit.h"
+#endif
 struct TargetSampler {
     Engine &e;
     std::mt19937 rng;
@@ -24,7 +27,12 @@ struct TargetSampler {
     bool measureDraws = false;
     vector<double> drawMass;
     vector<int> drawRank;
+#ifdef QRAFT_REFERENCE_AUDIT
+    FullDrawAudit audit;
+    TargetSampler(Engine &engine, int seed) : e(engine), rng(seed), audit(seed) {}
+#else
     TargetSampler(Engine &engine, int seed) : e(engine), rng(seed) {}
+#endif
     void prepare(F input, int b) {
         rows = input;
         if (greedy)
@@ -68,7 +76,13 @@ struct TargetSampler {
             ++fallbacks;
             CHECK(cudaMemcpy(logits.data(), rows + i * Vocab, Vocab * sizeof(float), cudaMemcpyDeviceToHost));
         }
+#ifdef QRAFT_REFERENCE_AUDIT
+        auto preview = rng;
+#endif
         int token = choose(logits, true, rng, std::move(top));
+#ifdef QRAFT_REFERENCE_AUDIT
+        audit.check(e,rows+i*Vocab,preview,token);
+#endif
         require(std::isfinite(logits[token]), "nonfinite target");
         if (measureDraws && !stopToken(token)) {
             // The top-20 relative mass excludes the top-p truncation.
