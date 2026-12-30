@@ -181,3 +181,19 @@ Use the v236 binary and the two v237 A manifests. Run `python tools/profile238.p
 * [Review opening](../benchmarks/v238-cache.csv) after 192,574 tokens captures **only rounds 12–15** of 845, two scalar and two width-two rounds. Of the [72.06 ms span](../benchmarks/v238-cache-span.csv), 61.60 ms was busy. Expert copyPlanes ran alone for 20.34 ms, coldGate for 9.51 and Q6 for 3.47. This small window motivates checking expert traffic across a longer trace before changing cache policy. It cannot establish a whole-session bottleneck.
 
 Keep the original profiles and SQLite databases locally. Use unprofiled sessions for any throughput decision.
+
+## v239 — Reuse HC inputs for narrow Q6 verification
+
+The v238 trace identified GDN projections as the largest fixed decode family. Test whether the 2048-column FP32 panel already written by the residual mixer can feed multiple rows directly. The probe preserves the packed six-bit codes and scales, lane ownership, dequantization, FMA order and reduction. There is no activation requantization or extra buffer in the proposed engine path.
+
+Build `q5m_probe` with the same CMake profile as v236 and pass the verified model root as its sole argument. Probe SHA-256 `9cd9af5c0a62182c462b578a7d2683571c12af8130587fdfc11c32162faa5943`. [All 400 CUDA event batches](../benchmarks/v239.csv) alternate forward and reverse order eight times with 128 calls per sample. Each shape first compares every output byte to the unpacked scalar Q6 GEMV on actual layers 0 and 38 and checks untouched tail sentinels. All 2,826,240 comparisons passed across the five shapes including control. Synthetic FP32 input, standalone warm launches, packInputs outside timing. Shape 0 uses v236. Shapes 1–3 use 1, 2 or 4 rows per warp respectively. Shape 4 uses 2 rows with loop unroll 2.
+
+| Width | Control median µs, layers 0 / 38 | Selected shape | Median µs, layers 0 / 38 |
+|---|---:|---:|---:|
+| 2 | 39.92 / 40.60 | 2 | 29.94 / 29.81 |
+| 3 | 64.39 / 66.44 | 2 | 31.32 / 31.84 |
+| 4 | 65.98 / 66.68 | 2 | 35.74 / 35.52 |
+| 6 | 118.54 / 119.10 | 3 | 39.59 / 40.06 |
+| 8 | 120.81 / 140.89 | 3 | 45.27 / 48.65 |
+
+Use two rows for widths 2–4 and four for 6 and 8. Check full sessions with the actual mixer and CUDA graphs before drawing any application-level conclusion. The engine still uses v236 here.
