@@ -244,6 +244,7 @@ def main():
     p.add_argument("--accept-fence",action="store_true",help="accept one Markdown JSON block for retry calls")
     p.add_argument("--count",action="store_true")
     p.add_argument("--protected-experts",type=int,default=96,help="number of hot slots per layer, 0 to 96")
+    p.add_argument("--choice-trace",action="store_true",help="post-run proposal frames, requires --draw-trace")
     p.add_argument("--draw-trace",action="store_true",help="post-run proposal diagnostic only")
     p.add_argument("--route-trace",action="store_true",help="collect expert demand for offline analysis only")
     p.add_argument("--candidate",type=Path,default=EXE,help="path to a compatible custom spec150 build")
@@ -563,6 +564,10 @@ def main():
         opts.extend(["--min-free-ram-mib", str(a.min_free_ram_mib)])
     if a.draw_trace:
         opts.extend(["--audit-draws",str(Path("results")/(a.name+"-draws.csv"))])
+    if a.choice_trace:
+        if not a.draw_trace:
+            p.error("--choice-trace requires --draw-trace")
+        opts.extend(["--audit-choices",str(Path("results")/(a.name+"-choices.bin"))])
     if a.route_trace:
         opts.extend(["--audit-experts",str(Path("results")/(a.name+"-routes.bin"))])
     if a.width_ms:
