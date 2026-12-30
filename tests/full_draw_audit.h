@@ -5,13 +5,17 @@ struct FullDrawAudit {
     std::ofstream log;
     string path;
     vector<float> full;
-    int step = 0;
+    int step = 0, extra = -1;
     explicit FullDrawAudit(int seed) {
         const char *root = std::getenv("QRAFT_AUDIT_ROOT");
         require(root && *root,"set a unique QRAFT_AUDIT_ROOT");
         path = string(root)+"/"+std::to_string(seed);
         require(!std::filesystem::exists(path+".csv") && !std::filesystem::exists(path+".f32"),
                 "audit output already exists");
+        if (auto s=std::getenv("QRAFT_AUDIT_STEP")) {
+            extra=std::stoi(s);
+            require(extra>0 && !std::filesystem::exists(path+"-step.f32"),"invalid extra row");
+        }
         log.open(path+".csv");
         require(log.good(),"audit log");
         log<<"step,top1,reference,qraft,top1_logit,chosen_logit,qraft_logit,k\n";
@@ -20,8 +24,8 @@ struct FullDrawAudit {
     void check(Engine &engine,F row,std::mt19937 preview,int actual) {
         engine.sync();
         CHECK(cudaMemcpy(full.data(),row,full.size()*sizeof(float),cudaMemcpyDeviceToHost));
-        if (step==0) {
-            std::ofstream f(path+".f32",std::ios::binary);
+        if (step==0 || step==extra) {
+            std::ofstream f(path+(step?"-step.f32":".f32"),std::ios::binary);
             f.write((char *)full.data(),full.size()*sizeof(float));
             require(f.good(),"audit logits");
         }

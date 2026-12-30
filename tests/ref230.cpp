@@ -2,6 +2,7 @@
 // Compare two tokenizers before sampling, including the exact template boundaries.
 #include "../src/tokenizer.h"
 #include "llama.h"
+#include <filesystem>
 #include <numeric>
 #include <random>
 #include <chrono>
@@ -42,7 +43,8 @@ int main(int argc,char **argv) try {
     require(batchSize==256 || batchSize==1024 || batchSize==2048,"batch size");
     string runtime=argv[1],model=argv[2],root=string(argv[3])+"/",run=argv[4],mode=argv[5],out=string(argv[6])+"/";
     bool fixed=mode=="fixed",handoff=mode=="handoff",bound=mode=="bound";
-    require(fixed || handoff || bound || mode=="review" || mode=="tokens","mode");
+    const bool mail=mode=="mail";
+    require(fixed || handoff || bound || mail || mode=="review" || mode=="tokens","mode");
     require(SetDllDirectoryA(runtime.c_str()),"DLL search");
     auto gg=dll(runtime,"ggml.dll"), ll=dll(runtime,"llama.dll");
     BIND(gg,ggml_backend_load_all_from_path);
@@ -141,11 +143,11 @@ int main(int argc,char **argv) try {
         compare("fixed");
     } else {
         chat("turn-0",true);
-        for(int i=0;i<7;++i) {
+        for(int i=0;i<(mail?10:7);++i) {
             string k=std::to_string(i),s=readFile(root+"action-"+k+".txt");
             q.encode(s,ids);encode(s);chat("result-"+k);
         }
-        require(ids.size()==192574 && history.size()==4,"opening");
+        require(ids.size()==(mail?195398:192574) && history.size()==4,"opening");
         if(handoff || bound) {
             // Force only past visible IDs, then append the exact tool returns.
             // The EOS marker is contributed by the next chat boundary.
@@ -207,6 +209,11 @@ int main(int argc,char **argv) try {
     std::ofstream draws(out+"draws.csv");
     draws<<"step,top1,reference,qraft,top1_logit,chosen_logit,qraft_logit,k,elapsed_s\n";
     std::ofstream answer(out+"answer.txt",std::ios::binary);
+    int extra=-1;
+    if (auto s=std::getenv("QRAFT_AUDIT_STEP")) {
+        extra=std::stoi(s);
+        require(extra>0 && !std::filesystem::exists(out+"step.f32"),"invalid extra row");
+    }
     for(int step=0;step<(fixed?512:1536);++step) {
         auto scores=call_llama_get_logits_ith(ctx,-1);
         require(scores,"logits");
@@ -222,7 +229,11 @@ int main(int argc,char **argv) try {
         int target=step<int(history[turn].size())?history[turn][step]:-1;
         draws<<step<<","<<rank[0]<<","<<token<<","<<target<<","<<std::setprecision(9)<<scores[rank[0]]<<","
              <<scores[token]<<","<<(target>=0?scores[target]:0)<<","<<k<<","<<elapsed()<<std::endl;
-        if(!step) std::ofstream(out+"first.f32",std::ios::binary).write((char*)scores,N*sizeof(float));
+        if(!step || step==extra) {
+            std::ofstream capture(out+(step?"step.f32":"first.f32"),std::ios::binary);
+            capture.write((char*)scores,N*sizeof(float));
+            require(capture.good(),"logit row");
+        }
         if(token==248044 || token==248046) break;
         char buf[8192];
         int n=call_llama_token_to_piece(vocab,token,buf,sizeof(buf),0,true);

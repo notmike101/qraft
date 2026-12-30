@@ -321,3 +321,23 @@ The reductions in prefill time were 7.27% and 5.74%. Review B exceeded 155 s by 
 ### Independent replays
 
 Run `q247-batch-a` and `q247-mail-a` as in v244 with the tiled prompt option. Export via `python tools/heldout244.py --tile`. The [810 visible IDs and eight answers](../benchmarks/v247-heldout-parity.csv) match v237 and v244. Both [independent tasks](../benchmarks/v247-heldout.csv) still score 3/4. Batch opens at 194,007 tokens with 154.45 s prefill and 171.65 s wall time. Mail opens at 195,398 with 156.31 s prefill and 176.06 s wall time. Both [sampled](../benchmarks/v247-heldout-resources.csv) at least 905.89 MiB free. These are individual reruns. Mail still adds prose after the correct JSON. Investigate the sampler boundary rather than silently truncating it.
+
+## v248 — Why the mail answer kept going
+
+All three engines saw the same 195,398-token opening, including the ten recorded tool exchanges. The independent b12973 driver reconstructed all boundaries and checked every ID. The v223 and v247 native audit builds reproduced their archived answer bytes after transport newline normalization and matched all generated IDs. Reasoning remained off, seed 16, historical top 20 and cumulative probability 0.95, unchanged cap and EOS handling. This is a diagnostic, not a timing benchmark.
+
+[The first 44 visible IDs](../benchmarks/v248-mail.csv) are identical. They contain a correct single JSON tool request, including the closing fence. Every one of those draws had just one eligible token after truncation. At zero-based step 44 the first real choice was between EOS (248046) and a continuation (271). EOS ranked first in every engine. The [conditional probabilities](../benchmarks/v248-boundary.csv) below use the original sampler on the captured row, without forcing any previous tokens.
+
+| Weights and runtime | Stop probability | Draw | Visible tokens | Historical tool check |
+|---|---:|---|---:|---|
+| [v223 weights, native audit](../benchmarks/v248-legacy.csv) | 79.65% | EOS | 44 | Pass |
+| [Q5_K_M, native audit](../benchmarks/v248-audit.csv) | 70.52% | Continue | 431 | Fail |
+| [Same Q5_K_M, llama.cpp b12973](../benchmarks/v248-draws.csv) | 76.56% | Continue | 354 | Fail |
+
+The native full-vocabulary redraws agreed with the actual shortlist sampler on 45/45 and 432/432 draws including EOS. The independent Q5 path shared 56 draws with Qraft and also added prose. It does not use Qraft's draft or rejection path. The stop probability moved down 9.14 percentage points on the native path across models. Same-weight runtimes differ by 6.05 points here, so this does not attribute the entire difference to a particular tensor or prove forward equivalence. This conditional comparison is specific to the given prompt. Do not change the seed, silently stop after a JSON block or relabel these responses as passing. The historical quality gate remains open. No release.
+
+### Reproduction
+
+1. Set `QRAFT_AUDIT_STEP=44` for each diagnostic. This only saves an extra FP32 score row. Rebuild [ref230.cpp](../tests/ref230.cpp) as in v241 and pass the same runtime and two shards with `results/q247-mail-a-inputs results/q247-mail-a mail results/ref248-mail 2048` between them. Reference executable SHA-256 `b1ee341bfdfc68a9fecebd62a8c14f72614a4b5111330061023201588728f1a4`. The independent run kept at least 5,688,545,280 bytes of device memory free.
+2. Build spec150 with `QRAFT_REFERENCE_AUDIT=ON` in a clean Release tree. Use `build/audit248` for the v247 configuration with Q5_K_M enabled (SHA-256 `a4c21cc8bea20468f4824f336be585934b572c481e2790102275796d401594c2`), and `build/oldaudit248` for the default model (SHA-256 `beed5a7975734e76ae5699356ca45786fc6e30fece0c75e05d407e187aa1a96f`). These are diagnostic rebuilds, not the release executables.
+3. Run [mail248.py](../tools/mail248.py) with `launch` under the v247 tile environment, setting `QRAFT_AUDIT_ROOT=results/q248-native`. Run `old` with the original model and `QRAFT_AUDIT_ROOT=results/q248-legacy`. Run `compare` after all three starts. Retain private full rows and histories locally. The result compares natural draws only through their shared prefix.
