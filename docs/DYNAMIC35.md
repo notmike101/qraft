@@ -122,3 +122,20 @@ foreach ($trial in 'ssd-a','striped-a','striped-b','ssd-b') {
 }
 python tools/storage226.py striped
 ```
+
+## v228 • Where the extra Q8 head cost lands
+
+With v226's mapped storage, Nsight Systems captured the second fixed reply (seed 17) after a real cold prefill and matched both output ID streams. [92 output projections](../benchmarks/v228-head.csv) consumed 90.411 ms summed over a single stream, inside 1,188.168 ms of union GPU kernel time and a 1,675.604 ms first-to-last kernel span. That is 5.40% of the span. This is a kernel budget, not exclusive latency saved. Instrumentation changes clocks, memory reservation, sweep size and request time. Do not compare profiled rates with qualification results.
+
+The SM86 research suggests sharing signed weights across input rows and packing once. Qraft already does the former for Q8, but a width of three padded up to four and six padded to eight. We tested Qraft's own 2,048-column panel kernel on the new vocabulary projection with widths 1, 2, 3, 4, 6 and 8, without the activation quantization used by some upstream IMMA paths. Every candidate includes input packing. The independent reference reads the actual GGUF blocks directly with matching FP32 multiply/add order and warp reduction. Random inputs differ on each of four order-reversed passes. [All 95,354,880 comparisons](../benchmarks/v228-replay.csv) matched bitwise across the baseline and three shapes. This checks the mathematical packing layout and kernel, with the separate end-to-end trial needed for the production stripe packer.
+
+Shape 0 is v226, 1 uses one row per warp and 128 threads, 2 uses two rows per warp and 128 threads, 3 uses two rows per warp and 64 threads with less unrolling. Shape 2 cut mean width-3 time from 1.317 to 0.626 ms and width-8 from 1.317 to 0.950 ms. Weighted by the 6/21/10/5/14/36 observed launches, the isolated times sum to 104.24 vs 71.47 ms. Leave scalar alone. Try shape 2 for all five multi-row widths. No release for replay results.
+
+```powershell
+python tools/profile228.py capture
+python tools/profile228.py
+nvcc -arch=sm_86 -std=c++17 -lineinfo -Xcompiler=/utf-8 -O3 -DQRAFT_DYNAMIC35 tests/head228.cu -o build/head228.exe
+build/head228.exe $env:QRAFT_DYNAMIC35_ROOT
+```
+
+Use the captured v226 executable, its mapped-b identity and logs. Run on an idle GPU and export into an unused results location. The source and trace driver were tested in the ignored results directory before archiving here.

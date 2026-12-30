@@ -6,6 +6,10 @@ For the [v221 independent study](../docs/QUALIFICATION.md), run `python tools/de
 
 [v222 tail reuse](../docs/TAIL_SWEEP.md) includes a [fixed argument file](v222-args.json), [agent options](v222-agent.args), all measurements and one failed timing gate. Run `python tools/decision221.py --tail` and `python tools/tail222.py` for independent checks.
 
+## v228 Q8 verifier profile
+
+See the [projection study](../docs/DYNAMIC35.md), [Nsight Systems launches](v228-head.csv) and [exact-logit replays](v228-replay.csv). Timings are diagnostic only.
+
 ## v226–227 PLE storage
 
 [Setup, limits and decisions](../docs/DYNAMIC35.md) accompany the [v226 CPU replays](v226-host.csv), [v227 alternative](v227-host.csv), [application starts](v226-app.csv), [lookup and process counters](v226-phases.csv) and [replies](v226-turns.csv). Keep the baseline mapping. SSD here means explicit unbuffered reads with a bounded row cache.
