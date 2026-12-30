@@ -6,6 +6,11 @@ For the [v221 independent study](../docs/QUALIFICATION.md), run `python tools/de
 
 [v222 tail reuse](../docs/TAIL_SWEEP.md) includes a [fixed argument file](v222-args.json), [agent options](v222-agent.args), all measurements and one failed timing gate. Run `python tools/decision221.py --tail` and `python tools/tail222.py` for independent checks.
 
+## v224 Dynamic 3.5 directory probe
+
+See [the compatibility study](../docs/DYNAMIC35.md) and [ten shard records](v224-layout.csv).
+Run `python tools/layout224.py` offline to summarize the checked-in data.
+
 ## v223 long-context benchmark
 
 Use the [build instructions](../README.md#compile) and [original weights](#model-files). Install the matching DFlash2 file as well as both GGUF shards. Use an idle GPU with at least 23,000 MiB free on the reference machine. Run from a VS Developer PowerShell 7.4+ with Python assertions enabled. Use separate labels for every run. The following is an opt-in standalone benchmark with the historical sampler.
