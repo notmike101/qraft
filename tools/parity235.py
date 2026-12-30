@@ -35,6 +35,8 @@ def verify(label,control, *, fused_gate=False):
         for t in range(4):
             assert (a/f"answer-{t}.txt").read_bytes()==(b/f"answer-{t}.txt").read_bytes()
         assert [r["passed"] for r in export([label])]==[r["passed"] for r in export([control])]
+    elif "-mail" in label or "-batch" in label:
+        assert opening(label)==opening(control)
     else:
         list(read(label))
     info=json.loads((a/"identity.json").read_text())

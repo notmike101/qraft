@@ -2,7 +2,7 @@
 
 Start at `a54e4eb1821001ef8466ba342ef52b18c04121c2` on `perf/mixer-v188`. See [the initial compatibility, storage and panel evidence](DYNAMIC35.md). This is separate from the completed overnight preview trial.
 
-**Decision after v240** — Both Q5 profiles fit. Only Q5_K_M passes all four automated review checks, with remaining quality gaps in v237 and speed gaps in v240. Keep v223 and the existing defaults.
+**Decision after v244** — Neither tested Q5 profile qualifies. Keep v223 and the existing defaults. The v240 Q5_K_M panel passes all four automated review checks and improves same-weight decode. See [the independent replays and remaining gaps](#v244--independent-replays-and-qualification-blockers) before using it.
 
 ## Objective as received
 
@@ -244,3 +244,24 @@ Run the v240 panel binary with the frozen review, `QRAFT_Q6_PANEL=1`, and the [f
 * [Review generation](../benchmarks/v243-review.csv) slowed both times. Separate vs fused pooled 173.26 vs 171.43 tok/s (−1.05%), with mean follow-ups of 135.52 vs 134.30 tok/s. [Full process times](../benchmarks/v243-starts.csv) favored fused by 3.43 seconds on A and separate by 1.55 on B. On A, prefill alone varied by 3.36 seconds. Retain separate uploads.
 * [All starts](../benchmarks/v243-parity.csv) matched v240 panel A on 5,308 visible IDs, answer bytes, stops, rollback and state counters. [All four](../benchmarks/v243-resources.csv) had 187 slots, 24,148 expert misses, 55,587,536,896 fill bytes and at least 909.33 MiB free. Neither schedule reduces the demand traffic.
 * A fresh **default** Release build produced qwen SHA-256 `7c2b8e5c9f8ac9401b2e4ceac9cba7493165c9b6d3e32790ec6d552e13468ab2` and spec150 `70e3498ffecdd0dc2109873017ad9da01268f3aa3b3074eb6ba23b18c5fb2e48`. The first CTest invocation lacked the VS environment in the parent shell. Rerunning inside the developer shell passed [all 11 tests](../benchmarks/v243-tests.csv) without skips. The compiler still warned about unused staging in the nonfused coldGate template.
+
+## v244 — Independent replays and qualification blockers
+
+**Keep v223.** The strongest tested Dynamic 3.5 option for the frozen checks is UD-Q5_K_M with the v240 panel and separate expert uploads. It fits but does not qualify. The two independent cases were held out from kernel selection. These are repeats of v237 cases, not newly unseen tasks. The Q5 weights and samplers remain unchanged.
+
+Run the v240 panel configuration with the v234 independent case commands, mail then batch, using `q244-mail-a` and `q244-batch-a`. Keep the same frozen histories and v223 flags. Run `python tools/heldout244.py`. [All 810 visible IDs](../benchmarks/v244-parity.csv), answer bytes, verdicts, stops, rollbacks and cache counters matched v237. [Both runs](../benchmarks/v244-resources.csv) retained ≥905.89 MiB free and ≥61.17 GiB available system RAM.
+
+| [Task](../benchmarks/v244-heldout.csv) | Opening | v223 archived score and wall | v240 panel score and wall | Missing check |
+|---|---:|---:|---:|---|
+| Batch debugging | 194,007 | 3/4, 171.14 s | 3/4, 180.59 s | Both missed the two-file edit |
+| Mail corruption | 195,398 | 4/4, 171.34 s | 3/4, 180.90 s | Q5 added prose after a required single tool object |
+
+These single starts compare different responses. Do not infer engine speed from their difference. The mail regression and the manual unit error in v241 remain independent blockers even at unlimited throughput. On the same third-turn question v223 got the per-round 0.969 ms bound right but also misstated the resulting rate. At unchanged productivity the implied rate is about 231 tok/s, using (4250 / 1072) × 1000 / (18.126 − 0.9685). Match the two user-input files by SHA-256 `8e0611466c2962148e6bb6eb35604c8de78ddd67c60f44ed8a2026f28b3806c8` in ref237-cache-a and q237-cache-a. Previous answers can differ between models.
+
+### Remaining budget and restart
+
+Run `python tools/budget244.py` offline on the published v240 tables. [Per-reply limits](../benchmarks/v244-budget.csv) hold the output trajectory constant. Mean prefill must fall by 4.21 s fixed and 9.74 s review. Fixed generation needs 635 ms less per six-reply start on average, with the first reply alone needing 200–209 ms less to clear its floor. Review needs 2.738 s less across its four first-to-last intervals. Follow-ups need 2.38–2.42 s less including the waits. These intervals overlap and the savings cannot be added together.
+
+1. Address the independent task failures before any promotion. A lossless engine change cannot repair the same bad response while preserving its IDs. Evaluate any changed model, reasoning or constrained sampling policy separately on fresh cases with tool parsing and numeric checks. Keep these fixtures unchanged.
+2. For further lossless work, start with the v240 panel and separate uploads. Profile exposed Q6 prompt projection time during actual cold prefill. A kernel-only result is insufficient. Compare verification and transfer costs on the entire reply as in v242. A new causal proposal must save more verification time than it spends drafting while retaining exact acceptance and rollback.
+3. Preserve v223 and the original GGUFs. Do not infer a hardware ceiling or a general failure of every v3.5 quant from these two Q5 profiles. No new preview is warranted.
