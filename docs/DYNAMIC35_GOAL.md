@@ -377,3 +377,19 @@ The experiment avoided exactly 3,401 of 24,148 review fills (7.83 GB of requeste
 The [held-out audits](../benchmarks/v250-heldout.csv) independently replayed both policies on observed routes. Mail improved by 102 fills while batch regressed by 21. [Outputs](../benchmarks/v250-heldout-parity.csv) were unchanged across all eight turns, including the extra prose on mail and missed edit on batch. Both score 3/4. These instrumented runs establish traffic and parity only. Keep optional for repeated long follow-ups. No promotion.
 
 Use [compare250.py](../tools/compare250.py) ORDER with independent fresh starts and v247 tile arguments. Set the flag to 0 for base and 1 for fade. Run the script with a label to validate immediately and without arguments for a fresh export. For [heldout250.py](../tools/heldout250.py) repeat v247 held-out launches with q250 labels, flag 1 and --route-trace. See [resources](../benchmarks/v250-heldout-resources.csv).
+
+## v251 — Constrain one requested object without changing the mail score
+
+At the v250 checkpoint the API on main (82cb17b) rejected tools and structured output. Its worker samples one scalar token at a time. This research branch uses a separate speculative verifier. The opt-in probe tests the same [restricted object grammar](../src/tool_grammar.h) before target sampling and commits only target draws. Matching closing tokens are accepted exactly once. A rejected proposal cannot advance grammar state. Stop before any bonus draw or trailing output, buffer the whole object, and distinguish completion from EOS. Never apply this rule to ordinary chat.
+
+| [Mail opening](../benchmarks/v251-mail.csv) | Tokens | Rounds | Rollbacks | Mask time | First tool check |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Unconstrained | 431 | 168 | 68 | — | Failed again |
+| Constrained | 21 | 6 | 3 | 83.44 ms | Passed |
+| [Constrained width one](../benchmarks/v251-scalar.csv) | 21 | 20 | 0 | 85.40 ms | Passed |
+
+Same Q5_K_M shards, executable, 195,398-token opening, seed 16 and historical sampler. Only the requested tool name and field names are supplied. The model filled in email.message, get_payload and decode_b. The unrestricted run reproduced the original 431 token IDs and v248 answer bytes and retained the opening failure behind the original 3/4 frozen session score. Both constrained runs matched one another byte for byte. This is one opening per setting, not a rescore of the entire session. A reporting assertion initially read the verdict record instead of its passed field. Rechecking the saved output resolved it without rerunning or changing the text.
+
+The mask scans the full vocabulary and costs about 3.97 ms per speculative-path draw, excluding the logit copy and sort. Internal first-to-last speed was 75.62 tok/s vs 61.24 at width one. The buffered object was available at 154.866 s vs 155.750 s, including 152.985 vs 153.811 s prefill. Plain output streamed at 168.51 tok/s after first token. Different output lengths and formats preclude an engine speed claim. Free VRAM at the reply boundary was 905.90 MiB and sampled available RAM stayed above 61 GiB.
+
+Reproduce with a clean Release tree build/q5m251, QRAFT_DYNAMIC5M=ON and QRAFT_TOOL_PROBE=ON. Build spec150 and tool_grammar. Run the latter for split escapes, UTF-8, nested values, malformed input, overshoot, capped output and accepted/rejected closing tokens. With v247 tile settings and append aging off, run [mail251.py](../tools/mail251.py) with tool, plain and one separately, then no argument and compare for fresh exports. Width one retains the drafter but makes every wider schedule dominated. No proposal was verified in this control. Only the single-request diagnostic accepts QRAFT_TOOL_SHAPE. No release, server, tool execution or hidden retries.

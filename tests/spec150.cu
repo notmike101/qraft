@@ -13,6 +13,10 @@ constexpr int Vocab = 248320, Part = 485 * 4;
 #ifdef QRAFT_REFERENCE_AUDIT
 #include "full_draw_audit.h"
 #endif
+#ifdef QRAFT_TOOL_PROBE
+#include "../src/tool_grammar.h"
+#include <optional>
+#endif
 struct TargetSampler {
     Engine &e;
     std::mt19937 rng;
@@ -53,7 +57,27 @@ struct TargetSampler {
             checked += b * Part;
         }
     }
+#ifdef QRAFT_TOOL_PROBE
+    std::optional<qraft_tool::Grammar> grammar;
+    const vector<string> *pieces = nullptr;
+    double maskMs = 0;
+    int constrainedDraw(int i) {
+        CHECK(cudaMemcpy(logits.data(), rows + i * Vocab, Vocab * sizeof(float), cudaMemcpyDeviceToHost));
+        auto begin = now();
+        require(grammar->mask(logits, *pieces) > 0, "invalid_tool_call");
+        maskMs += 1000 * (now() - begin);
+        int t = choose(logits, true, rng);
+        require(std::isfinite(logits[t]) && grammar->push(pieces->at(t)), "invalid_tool_call");
+        if (measureDraws)
+            drawMass.push_back(-1); // No unmasked mass estimate for a constrained token.
+        return t;
+    }
+#endif
     int sample(int i) {
+#ifdef QRAFT_TOOL_PROBE
+        if (grammar)
+            return constrainedDraw(i);
+#endif
         if (greedy)
             return e.greedy(rows + i * Vocab);
         auto start = current + i * Part;
@@ -1372,6 +1396,18 @@ int main(int argc, char **argv) try {
         auto ids = agent && r ? std::move(history) : prompt;
         vector<double> times;
         TargetSampler sampler(e, 16 + r);
+#ifdef QRAFT_TOOL_PROBE
+        if (auto program = std::getenv("QRAFT_TOOL_SHAPE")) {
+            require(agent && runs == 1 && !greedy && !draws.is_open() && !skipUncertain && !compareList,
+                    "tool probe needs one sampled chat request without draw replay");
+#ifdef QRAFT_REFERENCE_AUDIT
+            require(false, "cannot compare constrained draws to unrestricted draws");
+#endif
+            sampler.grammar.emplace(program);
+            sampler.pieces = &tok.piece;
+        }
+        string pendingTool;
+#endif
         sampler.greedy = greedy;
         sampler.measureDraws = draws.is_open() || skipUncertain || tailSkip;
         sampler.compareList = compareList;
@@ -1585,7 +1621,12 @@ int main(int argc, char **argv) try {
         sampler.prepare(agent && r ? e.verifyOutput : e.logits, lastBatch);
         auto emit = [&](int id) {
             ids.push_back(id);
-            std::cout << tok.piece.at(id) << std::flush;
+#ifdef QRAFT_TOOL_PROBE
+            if (sampler.grammar)
+                pendingTool += tok.piece.at(id);
+            else
+#endif
+                std::cout << tok.piece.at(id) << std::flush;
             times.push_back(1000 * (now() - request));
         };
         int first = sampler.sample(lastBatch - 1);
@@ -1605,11 +1646,18 @@ int main(int argc, char **argv) try {
         }
         vector<submission::Round> launches(launchClock ? Reserve : 0);
         bool eos = false;
+        auto complete = [&]() {
+#ifdef QRAFT_TOOL_PROBE
+            return sampler.grammar && sampler.grammar->done();
+#else
+            return false;
+#endif
+        };
         // Bound a node capture to all verification rounds of one chosen reply.
         // Retain the original four-round diagnostic when no reply is selected.
         if (r == profileReply)
             CHECK(cudaProfilerStart());
-        while (!eos && int(times.size()) < Reserve) {
+        while (!eos && !complete() && int(times.size()) < Reserve) {
             if (launchClock)
                 submission::current = &launches.at(rounds);
             int anchor = int(ids.size()) - 1, at = anchor - Prefix;
@@ -1664,7 +1712,8 @@ int main(int argc, char **argv) try {
             e.narrowProbe.sample(e.s,r,rounds,b);
 #endif
             sampler.prepare(e.verifyOutput, b);
-            auto d = verify(preds, Reserve - int(times.size()), [&](int i) { return sampler.sample(i); });
+            auto d = verifyUntil(preds, Reserve - int(times.size()), [&](int i) { return sampler.sample(i); },
+                                 complete);
             eos = d.eos;
             ids.resize(anchor + 1);
             for (int id : d.emitted)
@@ -1698,7 +1747,7 @@ int main(int argc, char **argv) try {
                     e.sync();
             }
             auto t4 = now();
-            if (!bypass && !eos && int(times.size()) < Reserve) {
+            if (!bypass && !eos && !complete() && int(times.size()) < Reserve) {
                 require(ids.size() == size_t(anchor + keep + 1), "committed frontier");
                 Range materialize("accepted features");
                 if (scalar)
@@ -1712,7 +1761,7 @@ int main(int argc, char **argv) try {
             // target run stages its input and changes the bank selector on
             // that same stream. A separate proposal stream can proceed now.
             // Drain explicitly at boundaries, including EOS and short tails.
-            bool nextDraft = !eos && int(times.size()) < Reserve && at + keep + 8 <= limit;
+            bool nextDraft = !eos && !complete() && int(times.size()) < Reserve && at + keep + 8 <= limit;
             if (overlapReplay && b > 1 && keep < b && !(queueReplay && nextDraft))
                 e.sync();
             auto t5 = now();
@@ -1763,6 +1812,13 @@ int main(int argc, char **argv) try {
             fprintf(stderr, "verified_candidates=%zu\n", sampler.checked);
         if (checkSelector)
             fprintf(stderr, "compared_selector_scores=%zu\n", draft.compared);
+#ifdef QRAFT_TOOL_PROBE
+        if (sampler.grammar) {
+            require(complete(), "truncated_tool_call");
+            std::cout << pendingTool << std::flush;
+            fprintf(stderr, "tool_complete=1 mask_ms=%.6f ready_ms=%.6f\n", sampler.maskMs, 1000 * (now()-request));
+        }
+#endif
         double ms = times.back() - times.front();
         fprintf(stderr,
                 "run=%d seed=%d visible=%zu eos=%d gen_tps=%.6f ttft_ms=%.5f rounds=%d proposals=%d "
