@@ -265,3 +265,16 @@ Run `python tools/budget244.py` offline on the published v240 tables. [Per-reply
 1. Address the independent task failures before any promotion. A lossless engine change cannot repair the same bad response while preserving its IDs. Evaluate any changed model, reasoning or constrained sampling policy separately on fresh cases with tool parsing and numeric checks. Keep these fixtures unchanged.
 2. For further lossless work, start with the v240 panel and separate uploads. Profile exposed Q6 prompt projection time during actual cold prefill. A kernel-only result is insufficient. Compare verification and transfer costs on the entire reply as in v242. A new causal proposal must save more verification time than it spends drafting while retaining exact acceptance and rollback.
 3. Preserve v223 and the original GGUFs. Do not infer a hardware ceiling or a general failure of every v3.5 quant from these two Q5 profiles. No new preview is warranted.
+
+## v245 — Full prompt traces on both workloads
+
+Profile the verified v240 binary with panel verification, mapped PLE and separate uploads. Set `QRAFT_DYNAMIC35_ROOT` to the v236 model directory. Run `python tools/prompt245.py fixed capture`, then `python tools/prompt245.py fixed report`, then repeat with `cache`. Nsight Systems traced CUDA graph nodes with NVTX. The interval starts at draft park and ends after synchronous draft restoration. It excludes model loading, most checkpoint work and decode. Both first replies, visible IDs and prompt boundaries matched the unprofiled controls.
+
+| Prompt | GPU union / interval | Full 256-row calls | Full Q6 time alone | All Q6 time alone / summed |
+|---|---:|---:|---:|---:|
+| [150,000](../benchmarks/v245-fixed.csv) | [122.559 / 122.854 s](../benchmarks/v245-fixed-span.csv) | 17,550 | 26.893 s | 26.937 / 27.797 s |
+| [192,574](../benchmarks/v245-cache.csv) | [161.593 / 162.233 s](../benchmarks/v245-cache-span.csv) | 22,530 | 35.033 s | 35.152 / 36.197 s |
+
+The original report assumed floor division for full batches. The review tail has **318** rows split 128 + 190. The corrected report checks all 751 full chunks plus both tails against all 30 GDN layers. Fixed has 585 chunks plus 240 rows. The SQLite sweep counts a kernel alone only where no other GPU kernel, memset or copy is active. This is neither a measured critical path nor an unprofiled latency guarantee. Profiles changed the available sweep capacity, so use matched uninstrumented starts for decisions.
+
+Q6 is the largest individual kernel on both prompts. Covering the v244 gaps from full Q6 alone would require roughly 15.7% and 27.8% savings on these intervals. Test compact row reuse against an exact FP32 expansion amortized across a window. No release for a diagnostic.

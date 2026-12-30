@@ -1,0 +1,140 @@
+kernel,grid_x,grid_y,grid_z,threads,stream,calls,sum_ns,alone_ns
+"void dense_six::project<(int)16, (int)2>(const unsigned char *, const float *, float *, int)",1536,16,1,128,14,17550,27753391410,26893079998
+"void eight_window::gateGrid<(int)13, (int)32, (int)2, (int)1>(const RouteGroups<(int)2048> *, const eight_window::Schedule *, const unsigned char *, const unsigned char *, const float *, float *)",64,536,1,128,14,2698,13764022283,13463571637
+"void eight_window::project<(int)14, (int)4, (int)16, (int)3>(const RouteGroups<(int)2048> *, const fusion_window::PanelSchedule<RouteGroups<(int)2048>> *, const unsigned char *, const float *, float *)",128,1072,1,128,14,2698,12876158130,12608948603
+"void zippedPrompt<(int)4096, (int)4, (int)4, (int)16, (int)4, (int)3, (bool)0, (int)128, (bool)0>(const unsigned char *, const std::conditional<T2==(int)4, float4, std::conditional<T2==(int)2, float2, float>::type>::type *, float *, int)",4,16,32,128,14,23400,10840251562,10533941608
+"value_quads::boundedValues(const Input *, const float *, Cache, const int *, float *)",9,4,256,256,14,5850,7038852825,6877400254
+"packed_norm::parityDown(const unsigned char *, const float4 *, float *, float *)",1,32,17,128,14,46800,6879533023,6680142794
+"void packed_norm::parityUp<(bool)0>(const unsigned char *, const float4 *, const float *, float *)",512,16,1,128,14,46800,6511884934,6323556897
+"void zippedPrompt<(int)2048, (int)4, (int)4, (int)16, (int)4, (int)3, (bool)0, (int)128, (bool)0>(const unsigned char *, const std::conditional<T2==(int)4, float4, std::conditional<T2==(int)2, float2, float>::type>::type *, float *, int)",4,16,128,128,14,5850,5488233852,5370511739
+"void lane_delta::reader<(int)4, (bool)0, (int)8>(const float *, const float *, float *, float *, int)",512,1,1,64,14,17550,3955537107,3832600276
+"void indexPanel<(int)16, (int)2, (int)2, (int)0, (int)1>(const Input *, const float *, Cache, float *, int, int, BlockFilter *)",16,128,1,128,14,5850,3375313305,3293717170
+"void signed_fold::signedFold<(int)2048, (int)4>(const unsigned char *, const float4 *, float *, int)",8,128,4,128,14,5396,2518454912,2466569742
+"void zippedPrompt<(int)512, (int)4, (int)4, (int)16, (int)4, (int)3, (bool)0, (int)128, (bool)1>(const unsigned char *, const std::conditional<T2==(int)4, float4, std::conditional<T2==(int)2, float2, float>::type>::type *, float *, int)",4,128,32,128,14,2698,1409082752,1380353792
+"void eight_window::gateGrid<(int)13, (int)16, (int)3, (int)1>(const RouteGroups<(int)2048> *, const eight_window::Schedule *, const unsigned char *, const unsigned char *, const float *, float *)",64,256,1,128,14,2698,1209856499,1187959619
+"void combine<(bool)0, (bool)0>(const Input *, const float *, const float *, int, float *)",16,256,1,256,14,5850,1074912806,1052429875
+"void staticPrompt<(int)4, (int)8, (int)2, (int)4, (int)5, (bool)0, (int)2048, (int)2048>(const unsigned char *, const float *, float *, int, int)",32,32,1,128,14,11700,973384093,951813664
+"void fusion_window::panelProjection<(int)13, (int)4, (int)8, (int)4, (bool)0, (int)1, (bool)1, (bool)1, RouteGroups<(int)2048>>(const T9 *, const fusion_window::PanelSchedule<T9> *, const unsigned char *, const unsigned char *, const float *, float *)",64,256,1,128,14,2698,954131636,938714005
+"void fusion_window::panelProjection<(int)13, (int)8, (int)4, (int)4, (bool)0, (int)1, (bool)1, (bool)0, RouteGroups<(int)2048>>(const T9 *, const fusion_window::PanelSchedule<T9> *, const unsigned char *, const unsigned char *, const float *, float *)",32,256,1,128,14,2698,899143854,884543731
+"void floatPanel<(int)0, (int)8, (int)8, (int)1, (int)4>(const unsigned char *, const float *, float *, int, int, int)",8,256,1,128,14,2698,876587548,856993353
+"void matrixExpert<(int)14, (int)4, (bool)0, (int)8, (bool)1, (int)1, (bool)0, (bool)0, (int)3, (int)512, (int)5, (bool)1, RouteGroups<(int)512>>(const T13 *, const unsigned char *, const float *, float *, int, int, int, bool)",128,352,1,128,14,1360,845527408,807022963
+"void stageGate<(bool)1, (bool)0, RouteGroups<(int)2048>>(const T3 *, const float *, float4 *)",8,4288,1,256,14,2698,818609772,800347281
+"void packed_norm::injectPacked<(int)1>(float *, const float *, const float *, const float *, float4 *)",256,1,1,256,14,23400,803900094,779511927
+"void eight_window::project<(int)14, (int)4, (int)8, (int)4>(const RouteGroups<(int)2048> *, const fusion_window::PanelSchedule<RouteGroups<(int)2048>> *, const unsigned char *, const float *, float *)",128,256,1,128,14,2698,729227155,717076016
+"void routedTile<(int)13, (int)4, (int)3, (bool)1, (int)16, (bool)1, (bool)1, (int)128, (int)1, (bool)0, RouteGroups<(int)512>>(const T11 *, const unsigned char *, const float *, float *)",32,352,1,128,14,2720,683346450,653316849
+MEMCPY,0,0,0,0,14,34913,679797966,652691230
+"inject(float *, const float *, const float *)",32,256,1,256,14,23400,625970773,611022812
+"void matrixExpert<(int)14, (int)8, (bool)0, (int)4, (bool)1, (int)1, (bool)1, (bool)0, (int)3, (int)512, (int)5, (bool)1, RouteGroups<(int)2048>>(const T13 *, const unsigned char *, const float *, float *, int, int, int, bool)",64,256,1,128,14,2698,582339148,572556321
+"void lane_delta::producer<(int)4, (bool)0, (bool)0>(const float *, const float *, float *, const float *, const float *, const float *, float *, float *)",64,256,1,128,14,17550,566451975,548324859
+"weighted(const float *, const float *, const float *, const float *, float *)",8,2048,1,256,14,2698,521475059,510723624
+"void floatPanel<(int)30, (int)8, (int)8, (int)4, (int)4>(const unsigned char *, const float *, float *, int, int, int)",256,32,1,128,14,585,484881823,461035634
+"void packed_norm::normalize<(bool)0>(const float *, const float *, float4 *, float *)",256,1,1,256,14,23400,471986107,456041745
+"void short_list::compact<(int)1>(const Input *, const float *, int, int *, short_list::Status *)",256,1,1,512,14,5850,433024609,422381178
+"void packedMatrix<(int)8, (int)8, (bool)1, (bool)0, (int)2, (int)0>(const unsigned char *, const float *, float *, int, int, int, int)",2,32,1,128,14,17550,432947516,418256468
+"void routedTile<(int)13, (int)4, (int)4, (bool)0, (int)8, (bool)1, (bool)1, (int)128, (int)1, (bool)0, RouteGroups<(int)512>>(const T11 *, const unsigned char *, const float *, float *)",32,352,1,128,14,2720,420754444,400035332
+"void routedTile<(int)13, (int)8, (int)4, (bool)0, (int)4, (bool)1, (bool)0, (int)128, (int)1, (bool)0, RouteGroups<(int)512>>(const T11 *, const unsigned char *, const float *, float *)",16,256,1,128,14,2800,418665019,399836726
+MEMCPY,0,0,0,0,15,39,3571866174,382562109
+"void floatPanel<(int)30, (int)8, (int)8, (int)4, (int)4>(const unsigned char *, const float *, float *, int, int, int)",16,32,1,128,14,5850,389928395,381229778
+"void gated<(bool)0>(float *, const float *, const float *, float *)",8192,1,1,128,14,17550,312472894,301673335
+"void quad_routes::gateGrid<(int)13, (int)4, (int)32, (int)2, (int)1>(const RouteGroups<(int)1536> *, const quad_routes::Schedule *, const unsigned char *, const unsigned char *, const float *, float *)",64,408,1,128,14,76,286133257,286125353
+"void compact_down::project<(int)14, (int)4, (int)16, (int)3>(const RouteGroups<(int)1536> *, const fusion_window::PanelSchedule<RouteGroups<(int)1536>> *, const unsigned char *, const float *, float *)",128,816,1,128,14,76,270412162,270407010
+"void matrixExpert<(int)14, (int)8, (bool)0, (int)4, (bool)1, (int)1, (bool)1, (bool)0, (int)3, (int)512, (int)5, (bool)1, RouteGroups<(int)512>>(const T13 *, const unsigned char *, const float *, float *, int, int, int, bool)",64,256,1,128,14,1400,264699158,252840257
+"route(const float *, int *, float *)",2048,1,1,256,14,2698,205832638,201285817
+MEMCPY,0,0,0,0,7,2,198486130,198486130
+"void zipPositions<(int)4, (int)4096, (int)4096>(const float *, std::conditional<T1==(int)4, float4, std::conditional<T1==(int)2, float2, float>::type>::type *)",16,64,1,256,14,23400,175475632,168117298
+"void floatPanel<(int)30, (int)8, (int)8, (int)4, (int)4>(const unsigned char *, const float *, float *, int, int, int)",4,32,1,128,14,5850,171257590,167055258
+"void zippedPrompt<(int)2048, (int)4, (int)4, (int)16, (int)4, (int)3, (bool)0, (int)128, (bool)0>(const unsigned char *, const std::conditional<T2==(int)4, float4, std::conditional<T2==(int)2, float2, float>::type>::type *, float *, int)",8,16,4,128,14,2720,174878034,166871836
+"rope(const Input *, float *, const float *, const float *, const float *, const float *, Cache)",18,256,1,256,14,5850,144313030,140843598
+"void floatPanel<(int)30, (int)8, (int)8, (int)4, (int)4>(const unsigned char *, const float *, float *, int, int, int)",64,32,1,128,14,585,125624623,119576425
+"void convolution<(int)3>(float *, float *, float *, const void *, int)",32,1,1,256,14,586,118807448,113203663
+"void prompt_fold::pack<(int)2048, (int)2048, (int)4>(const float *, float4 *)",8,512,1,256,14,2698,100546827,98209701
+"expand(const Input *, float *, float *, Input *)",8,256,1,256,14,1170,102308327,90016980
+"void zipPositions<(int)4, (int)2048, (int)2048>(const float *, std::conditional<T1==(int)4, float4, std::conditional<T1==(int)2, float2, float>::type>::type *)",8,64,1,256,14,24760,92254324,88091790
+"void zippedPrompt<(int)512, (int)4, (int)4, (int)16, (int)4, (int)3, (bool)0, (int)128, (bool)1>(const unsigned char *, const std::conditional<T2==(int)4, float4, std::conditional<T2==(int)2, float2, float>::type>::type *, float *, int)",4,16,32,128,14,1360,88916118,84908422
+"eight_window::group(const RouteGroups<(int)2048> *, eight_window::Schedule *)",1,1,1,32,14,2698,86046444,84184005
+"void floatPanel<(int)0, (int)8, (int)8, (int)1, (int)4>(const unsigned char *, const float *, float *, int, int, int)",8,32,1,128,14,1360,72225889,68914087
+"void gemv<(int)0>(const unsigned char *, const float *, float *, int, int, int, const int *, int, bool, int)",1,2048,1,128,14,2698,59682742,58270709
+"void zippedPrompt<(int)2048, (int)4, (int)4, (int)16, (int)4, (int)3, (bool)0, (int)128, (bool)0>(const unsigned char *, const std::conditional<T2==(int)4, float4, std::conditional<T2==(int)2, float2, float>::type>::type *, float *, int)",8,96,4,128,14,152,54848801,54833793
+"void dense_six::project<(int)16, (int)2>(const unsigned char *, const float *, float *, int)",1536,15,1,128,14,30,44065537,44065537
+"shared_strip::activatePack(const float *, const float *, float4 *)",2,512,1,256,14,2698,38281702,37213603
+"void stageGate<(bool)1, (bool)1, RouteGroups<(int)512>>(const T3 *, const float *, float4 *)",8,960,1,256,14,1400,37732430,35962215
+"prepareIndex(const Input *, float *, const float *, const float *, const float *, Cache, int)",1088,1,1,128,14,5850,35848326,34992364
+"weighted(const float *, const float *, const float *, const float *, float *)",8,256,1,256,14,1360,36412628,34657031
+"pleGate(float *, const float *, const float *, const float *, const float *, const float *, float *)",1024,1,1,256,14,585,32527563,30986581
+"void zippedPrompt<(int)512, (int)4, (int)4, (int)16, (int)4, (int)3, (bool)0, (int)128, (bool)1>(const unsigned char *, const std::conditional<T2==(int)4, float4, std::conditional<T2==(int)2, float2, float>::type>::type *, float *, int)",4,96,32,128,14,76,29908024,29900472
+"void quad_routes::gateGrid<(int)13, (int)4, (int)16, (int)3, (int)1>(const RouteGroups<(int)1536> *, const quad_routes::Schedule *, const unsigned char *, const unsigned char *, const float *, float *)",64,256,1,128,14,76,28909304,28903640
+void scheduleTails<RouteGroups<(int)2048>>(T1 *),1,1,1,256,14,2698,26653653,26076401
+"void matrixExpert<(int)14, (int)4, (bool)0, (int)8, (bool)1, (int)1, (bool)0, (bool)0, (int)3, (int)512, (int)5, (bool)1, RouteGroups<(int)512>>(const T13 *, const unsigned char *, const float *, float *, int, int, int, bool)",128,336,1,128,14,40,25594652,25594652
+"void distribute<RouteGroups<(int)2048>>(T1 *, const int *, int)",64,1,1,256,14,2698,25342048,24785340
+"void fusion_window::panelProjection<(int)13, (int)8, (int)4, (int)4, (bool)0, (int)1, (bool)1, (bool)0, RouteGroups<(int)1536>>(const T9 *, const fusion_window::PanelSchedule<T9> *, const unsigned char *, const unsigned char *, const float *, float *)",32,256,1,128,14,76,24018244,24012676
+"void fusion_window::panelProjection<(int)13, (int)4, (int)8, (int)4, (bool)0, (int)1, (bool)1, (bool)1, RouteGroups<(int)1536>>(const T9 *, const fusion_window::PanelSchedule<T9> *, const unsigned char *, const unsigned char *, const float *, float *)",64,256,1,128,14,76,23626361,23622073
+"void activateDown<(bool)1, (int)704, RouteGroups<(int)512>>(const T3 *, const float *, const float *, float4 *)",2,960,1,256,14,1400,22147470,21081490
+"void routedTile<(int)13, (int)4, (int)3, (bool)1, (int)16, (bool)1, (bool)1, (int)128, (int)1, (bool)0, RouteGroups<(int)512>>(const T11 *, const unsigned char *, const float *, float *)",32,336,1,128,14,80,20453677,20453677
+"route(const float *, int *, float *)",256,1,1,256,14,1360,19846022,18896804
+"census(Directory *, const int *, int)",64,1,1,256,14,2698,19271490,18791713
+"void floatPanel<(int)0, (int)8, (int)8, (int)1, (int)4>(const unsigned char *, const float *, float *, int, int, int)",8,192,1,128,14,76,18505152,18500160
+"void compact_down::project<(int)14, (int)4, (int)8, (int)4>(const RouteGroups<(int)1536> *, const fusion_window::PanelSchedule<RouteGroups<(int)1536>> *, const unsigned char *, const float *, float *)",128,256,1,128,14,76,18288850,18283474
+"void zippedPrompt<(int)4096, (int)4, (int)4, (int)16, (int)4, (int)3, (bool)0, (int)128, (bool)0>(const unsigned char *, const std::conditional<T2==(int)4, float4, std::conditional<T2==(int)2, float2, float>::type>::type *, float *, int)",4,15,32,128,14,40,17605377,17605377
+"void stageGate<(bool)1, (bool)0, RouteGroups<(int)1536>>(const T3 *, const float *, float4 *)",8,3264,1,256,14,76,16978676,16974132
+"void stageGate<(bool)0, (bool)1, RouteGroups<(int)2048>>(const T3 *, const float *, float4 *)",8,256,1,256,14,2698,17043696,16588289
+"void matrixExpert<(int)14, (int)8, (bool)0, (int)4, (bool)1, (int)1, (bool)1, (bool)0, (int)3, (int)512, (int)5, (bool)1, RouteGroups<(int)1536>>(const T13 *, const unsigned char *, const float *, float *, int, int, int, bool)",64,256,1,128,14,76,15647994,15643354
+"traceMixed(const Input *, const float *, int, __nv_bfloat16 *, int, int)",8,256,1,256,14,2925,13442092,13235914
+"void routedTile<(int)13, (int)4, (int)4, (bool)0, (int)8, (bool)1, (bool)1, (int)128, (int)1, (bool)0, RouteGroups<(int)512>>(const T11 *, const unsigned char *, const float *, float *)",32,336,1,128,14,80,12667249,12667249
+"packed_norm::downActivated(const unsigned char *, const float4 *, float *, float *)",1,30,17,128,14,80,12131848,12131848
+"void parallelSelect<(int)256, short_list::Status>(const Input *, const float *, int, int *, const T2 *)",256,1,1,256,14,5850,12645984,12075525
+"value_quads::boundedValues(const Input *, const float *, Cache, const int *, float *)",9,4,240,256,14,10,11203273,11203273
+"weighted(const float *, const float *, const float *, const float *, float *)",8,1536,1,256,14,76,11089415,11083591
+"void indexPanel<(int)16, (int)2, (int)2, (int)0, (int)1>(const Input *, const float *, Cache, float *, int, int, BlockFilter *)",16,120,1,128,14,10,10855463,10855463
+"packed_norm::upCombined(const unsigned char *, const float4 *, const float *, float *)",512,15,1,128,14,80,10671915,10671915
+"void zippedPrompt<(int)2048, (int)4, (int)4, (int)16, (int)4, (int)3, (bool)0, (int)128, (bool)0>(const unsigned char *, const std::conditional<T2==(int)4, float4, std::conditional<T2==(int)2, float2, float>::type>::type *, float *, int)",4,15,128,128,14,10,8802048,8802048
+"void gemv<(int)0>(const unsigned char *, const float *, float *, int, int, int, const int *, int, bool, int)",1,256,1,128,14,1360,8902066,8401858
+"void recurrent::deltaGroup<(int)16, (int)2, (int)4>(const float *, const float *, float *, float *, int)",256,1,1,128,14,30,8058365,8058365
+"census(Directory *, const int *, int)",8,1,1,256,14,1400,6934299,6251033
+"void zippedPrompt<(int)2048, (int)4, (int)4, (int)16, (int)4, (int)3, (bool)0, (int)128, (bool)0>(const unsigned char *, const std::conditional<T2==(int)4, float4, std::conditional<T2==(int)2, float2, float>::type>::type *, float *, int)",8,15,4,128,14,80,4788946,4788946
+"route(const float *, int *, float *)",1536,1,1,256,14,76,4633495,4629527
+MEMSET,0,0,0,0,14,4174,4913265,4325100
+"void convolution<(int)1>(float *, float *, float *, const void *, int)",32,1,1,256,14,30,3369229,3369229
+"void distribute<RouteGroups<(int)512>>(T1 *, const int *, int)",8,1,1,256,14,1400,3415243,3268555
+"swiglu(float *, const float *)",512,1,1,256,14,1360,3392778,3239434
+void scheduleTails<RouteGroups<(int)512>>(T1 *),1,1,1,256,14,1400,2981964,2856427
+"void parallelSelect<(int)512, BlockFilter>(const Input *, const float *, int, int *, const T2 *)",240,1,1,512,14,10,2665322,2665322
+"void zippedPrompt<(int)512, (int)4, (int)4, (int)16, (int)4, (int)3, (bool)0, (int)128, (bool)1>(const unsigned char *, const std::conditional<T2==(int)4, float4, std::conditional<T2==(int)2, float2, float>::type>::type *, float *, int)",4,15,32,128,14,40,2661963,2661963
+"void zipPositions<(int)4, (int)512, (int)512>(const float *, std::conditional<T1==(int)4, float4, std::conditional<T1==(int)2, float2, float>::type>::type *)",2,64,1,256,14,1360,2469677,2359181
+"void zipPositions<(int)4, (int)2048, (int)2048>(const float *, std::conditional<T1==(int)4, float4, std::conditional<T1==(int)2, float2, float>::type>::type *)",8,384,1,256,14,76,2054685,2047549
+"void floatPanel<(int)0, (int)8, (int)8, (int)1, (int)4>(const unsigned char *, const float *, float *, int, int, int)",8,30,1,128,14,40,1971108,1971108
+"quad_routes::group(const RouteGroups<(int)1536> *, quad_routes::Schedule *)",1,1,1,32,14,76,1904203,1904203
+"void combine<(bool)0, (bool)0>(const Input *, const float *, const float *, int, float *)",16,240,1,256,14,10,1745863,1745863
+"void staticPrompt<(int)8, (int)8, (int)4, (int)4, (int)3, (bool)0, (int)2048, (int)2048>(const unsigned char *, const float *, float *, int, int)",16,30,1,128,14,20,1418726,1418726
+"void gemv<(int)0>(const unsigned char *, const float *, float *, int, int, int, const int *, int, bool, int)",1,1536,1,128,14,76,1343120,1338800
+"void packed_norm::injectPacked<(int)1>(float *, const float *, const float *, const float *, float4 *)",240,1,1,256,14,40,1324358,1324358
+"weighted(const float *, const float *, const float *, const float *, float *)",8,240,1,256,14,40,1014468,1014468
+"inject(float *, const float *, const float *)",32,240,1,256,14,40,993062,993062
+"swiglu(float *, const float *)",3072,1,1,256,14,76,825721,819705
+"void floatPanel<(int)30, (int)8, (int)8, (int)4, (int)4>(const unsigned char *, const float *, float *, int, int, int)",256,30,1,128,14,1,786627,786627
+"void packedMatrix<(int)8, (int)8, (bool)1, (bool)0, (int)2, (int)0>(const unsigned char *, const float *, float *, int, int, int, int)",2,30,1,128,14,30,759201,759201
+"void packed_norm::normalize<(bool)0>(const float *, const float *, float4 *, float *)",240,1,1,256,14,40,694242,694242
+"route(const float *, int *, float *)",240,1,1,256,14,40,622084,622084
+"void packedMatrix<(int)1, (int)1, (bool)0, (bool)0, (int)2, (int)0>(const unsigned char *, const float *, float *, int, int, int, int)",62080,1,1,128,14,1,606562,606562
+"void floatPanel<(int)30, (int)8, (int)8, (int)4, (int)4>(const unsigned char *, const float *, float *, int, int, int)",16,30,1,128,14,10,595458,595458
+void scheduleTails<RouteGroups<(int)1536>>(T1 *),1,1,1,256,14,76,578753,578753
+"void distribute<RouteGroups<(int)1536>>(T1 *, const int *, int)",48,1,1,256,14,76,574981,574981
+"void gated<(bool)0>(float *, const float *, const float *, float *)",7680,1,1,128,14,30,511970,511970
+"prepare(float *, float *, const float *, const float *)",32,240,1,128,14,30,467297,467297
+"void stageGate<(bool)0, (bool)1, RouteGroups<(int)1536>>(const T3 *, const float *, float4 *)",8,256,1,256,14,76,470005,464917
+"census(Directory *, const int *, int)",48,1,1,256,14,76,436192,434080
+"void zipPositions<(int)4, (int)512, (int)512>(const float *, std::conditional<T1==(int)4, float4, std::conditional<T1==(int)2, float2, float>::type>::type *)",2,384,1,256,14,76,369591,361815
+"rope(const Input *, float *, const float *, const float *, const float *, const float *, Cache)",18,240,1,256,14,10,322048,322048
+"void floatPanel<(int)30, (int)8, (int)8, (int)4, (int)4>(const unsigned char *, const float *, float *, int, int, int)",4,30,1,128,14,10,295393,295393
+"void gemv<(int)0>(const unsigned char *, const float *, float *, int, int, int, const int *, int, bool, int)",1,240,1,128,14,40,294337,294337
+"void zipPositions<(int)4, (int)4096, (int)4096>(const float *, std::conditional<T1==(int)4, float4, std::conditional<T1==(int)2, float2, float>::type>::type *)",16,60,1,256,14,40,275936,275936
+"void zipPositions<(int)4, (int)2048, (int)2048>(const float *, std::conditional<T1==(int)4, float4, std::conditional<T1==(int)2, float2, float>::type>::type *)",8,60,1,256,14,80,275904,275904
+"void floatPanel<(int)30, (int)8, (int)8, (int)4, (int)4>(const unsigned char *, const float *, float *, int, int, int)",64,30,1,128,14,1,205857,205857
+"expand(const Input *, float *, float *, Input *)",8,240,1,256,14,2,151520,151520
+"swiglu(float *, const float *)",480,1,1,256,14,40,100160,100160
+"prepareIndex(const Input *, float *, const float *, const float *, const float *, Cache, int)",1020,1,1,128,14,10,91424,91424
+"void zipPositions<(int)4, (int)512, (int)512>(const float *, std::conditional<T1==(int)4, float4, std::conditional<T1==(int)2, float2, float>::type>::type *)",2,60,1,256,14,40,81632,81632
+"pleGate(float *, const float *, const float *, const float *, const float *, const float *, float *)",960,1,1,256,14,1,48224,48224
+"traceMixed(const Input *, const float *, int, __nv_bfloat16 *, int, int)",8,240,1,256,14,5,32928,32928
+"void hcDown<(int)256>(const unsigned char *, const float *, float *)",128,1,1,64,14,1,13312,13312
+"norm(const float *, const float *, float *, int, int)",4,1,1,256,14,1,6560,6560
+"hcMix(const unsigned char *, const float *, const float *, float *)",2048,1,1,128,14,1,6273,6273
