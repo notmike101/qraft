@@ -157,7 +157,21 @@ int main(int argc,char **argv) try {
                 }
                 chat("turn-"+std::to_string(t+1));
             }
-            require(ids.size()==(bound?196348:197339),"review history size");
+            // Q5_K_M can stop earlier on preceding turns. Use the exact
+            // occupied prefix recorded by this native run, including the
+            // pending last token if the previous turn stopped at its cap.
+            std::istringstream log(readFile(run+"/log.txt"));
+            string line;
+            vector<size_t> prefixes;
+            while (getline(log,line)) {
+                if (line.rfind("cached=",0)!=0) continue;
+                auto split=line.find(" evaluated=");
+                require(split!=string::npos,"review prefix fields");
+                prefixes.push_back(std::stoull(line.substr(7,split-7))+
+                                   std::stoull(line.substr(split+11)));
+            }
+            require(prefixes.size()==4 && prefixes[0]==192574 &&
+                    ids.size()==prefixes[bound?2:3],"review history size");
         }
     }
     if(mode=="tokens") return 0;
