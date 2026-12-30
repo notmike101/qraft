@@ -100,7 +100,56 @@ class ApiTests(unittest.TestCase):
         status,_,raw=self.request('/v1/chat/completions',self.chat(chat_template_kwargs={'preserve_thinking':True},preserve_thinking=True,stream=True))
         self.assertEqual(status,200)
         self.assertIn('[DONE]',raw)
-        self.assertEqual(self.request('/v1/chat/completions',self.chat(chat_template_kwargs={'enable_thinking':True}))[0],400)
+        self.assertEqual(self.request('/v1/chat/completions',self.chat(chat_template_kwargs={'enable_thinking':True}))[0],200)
+
+    def test_model_sampling_presets_and_overrides(self):
+        for effort, expected in [('high', ['1.0','0.95','20','0.0','0.0','1.0']),
+                                 ('low', ['1.0','0.95','20','0.0','0.0','1.0']),
+                                 ('xhigh', ['1.0','0.95','20','0.0','0.0','1.0']),
+                                 ('off', ['0.7','0.8','20','0.0','1.5','1.0'])]:
+            frame, _, _ = api.validate(self.chat(reasoning_effort=effort,seed=42),'qraft')
+            parts = frame.splitlines()[0].split()
+            self.assertEqual(parts[1:7],expected)
+            self.assertEqual(parts[7:9],[effort,'1'])
+        a,_,_=api.validate(self.chat(),'qraft')
+        self.assertEqual(a.splitlines()[0].split()[1:9],['1.0','0.95','20','0.0','0.0','1.0','high','1'])
+        b,_,_=api.validate(self.chat(chat_template_kwargs={'enable_thinking':False,'preserve_thinking':False},
+                                     temperature=0,top_p=1,top_k=0,min_p=.1,presence_penalty=-.5,repetition_penalty=1.1),'qraft')
+        self.assertEqual(b.splitlines()[0].split()[1:9],['0','1','0','0.1','-0.5','1.1','off','0'])
+        nested,_,_=api.validate(self.chat(chat_template_kwargs={'reasoning_effort':'low'},top_k=-1),'qraft')
+        self.assertEqual(nested.splitlines()[0].split()[3],'0')
+        self.assertEqual(nested.splitlines()[0].split()[7],'low')
+
+    def test_effort_conflicts_and_invalid_sampling(self):
+        for data in [dict(reasoning_effort='medium'),dict(reasoning_effort='off',enable_thinking=True),
+                     dict(reasoning_effort='low',chat_template_kwargs={'enable_thinking':False}),
+                     dict(top_k=True),dict(min_p=float('nan')),dict(repetition_penalty=0)]:
+            with self.assertRaises(api.APIError): api.validate(self.chat(**data),'qraft')
+
+    def test_reasoning_content_separated_and_history(self):
+        messages=[{'role':'user','content':'hi'}, {'role':'assistant','content':'answer','reasoning_content':'prior'},
+                  {'role':'user','content':'reason_fixture'}]
+        frame,_,_=api.validate(self.chat(messages=messages,reasoning_effort='high'),'qraft')
+        self.assertEqual(frame.splitlines()[2].split(),['assistant','616e73776572','7072696f72'])
+        status,_,raw=self.request('/v1/chat/completions',self.chat('reason_fixture'))
+        self.assertEqual(status,200)
+        message=json.loads(raw)['choices'][0]['message']
+        self.assertEqual(message['reasoning_content'],'plan \u20ac')
+        self.assertEqual(message['content'],'answer')
+        status,_,raw=self.request('/v1/chat/completions',self.chat('reason_fixture',stream=True,stream_options={'include_usage':True}))
+        self.assertEqual(status,200)
+        rows=[json.loads(x[6:]) for x in raw.splitlines() if x.startswith('data: {')]
+        self.assertEqual(''.join(x['choices'][0]['delta'].get('reasoning_content','') for x in rows if x['choices']),'plan \u20ac')
+        self.assertEqual(''.join(x['choices'][0]['delta'].get('content','') for x in rows if x['choices']),'answer')
+        self.assertEqual(rows[-1]['usage']['completion_tokens'],5)
+
+    def test_old_native_worker_protocol_is_rejected(self):
+        old=None
+        try:
+            with self.assertRaises(RuntimeError):
+                old=api.Worker([sys.executable,'-u','-c','print("READY",flush=True)'])
+        finally:
+            if old is not None: old.close()
 
     def test_optional_key(self):
         server=api.create_server('127.0.0.1',0,'qraft',None,self.worker)

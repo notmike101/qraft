@@ -1,5 +1,6 @@
 #pragma once
 #include "speculation.h"
+#include "generation_settings.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -26,12 +27,12 @@ template<class Draw, class Emit> GenerationResult generate(int limit, Draw draw,
     }
     return result;
 }
-struct Message {
-    std::string role, content;
-};
+using Message=qraft_generation::Message;
 struct Request {
     int maxTokens = 0;
-    double temperature = 0, topP = 1;
+    qraft_generation::Sampling sampling;
+    std::string effort="high";
+    bool preserving=true;
     uint32_t seed = 0;
     std::vector<Message> messages;
     std::vector<std::string> stops;
@@ -65,23 +66,28 @@ inline bool readRequest(std::istream &in, Request &out) {
     if (!std::getline(in,line)) return false;
     out = {};
     std::istringstream header(line);
-    int count, stops;
+    int count, stops, preserve;
     uint64_t seed;
-    if (!(header >> out.maxTokens >> out.temperature >> out.topP >> seed >> count >> stops) ||
-        (header >> extra) || out.maxTokens < 1 || !std::isfinite(out.temperature) ||
-        out.temperature < 0 || out.temperature > 2 || !std::isfinite(out.topP) || out.topP <= 0 || out.topP > 1 ||
-        seed > std::numeric_limits<uint32_t>::max() || count < 1 || count > 1024 || stops < 0 || stops > 4)
+    auto &s=out.sampling;
+    if (!(header >> out.maxTokens >> s.temperature >> s.topP >> s.topK >> s.minP >> s.presence >> s.repetition >>
+          out.effort >> preserve >> seed >> count >> stops) || (header >> extra) || out.maxTokens < 1 ||
+        !qraft_generation::validSampling(s) || !qraft_generation::validEffort(out.effort) ||
+        (preserve!=0 && preserve!=1) || seed > std::numeric_limits<uint32_t>::max() ||
+        count < 1 || count > 1024 || stops < 0 || stops > 4)
         throw std::runtime_error("invalid request frame");
+    out.preserving=preserve!=0;
     out.seed = uint32_t(seed);
     for (int i=0; i<count; ++i) {
         if (!std::getline(in,line)) throw std::runtime_error("truncated message frame");
         std::istringstream data(line);
         Message m;
-        std::string encoded;
-        if (!(data >> m.role >> encoded) || data >> extra ||
+        std::string encoded, reasoning;
+        if (!(data >> m.role >> encoded >> reasoning) || data >> extra ||
             (m.role != "system" && m.role != "developer" && m.role != "user" && m.role != "assistant"))
             throw std::runtime_error("invalid message frame");
         m.content = unhex(encoded);
+        m.reasoning=unhex(reasoning);
+        if (m.role!="assistant" && !m.reasoning.empty()) throw std::runtime_error("invalid reasoning role");
         out.messages.push_back(std::move(m));
     }
     for (int i=0; i<stops; ++i) {
@@ -121,5 +127,23 @@ struct StopBuffer {
 private:
     std::vector<std::string> stops;
     std::string pending;
+};
+// A sampled thought delimiter changes channels without leaking special markers.
+struct ReasoningOutput {
+    ReasoningOutput(bool thinking,std::vector<std::string> stops) : inThought(thinking), buffer(std::move(stops)) {}
+    template<class Emit> bool push(int token,const std::string &piece,Emit emit) {
+        if (token==248068 || token==248069) {
+            finish(emit);
+            inThought=token==248068;
+            return false;
+        }
+        return buffer.push(piece,[&](const std::string &value){emit(inThought,value);});
+    }
+    template<class Emit> void finish(Emit emit) {
+        buffer.finish([&](const std::string &value){emit(inThought,value);});
+    }
+private:
+    bool inThought;
+    StopBuffer buffer;
 };
 }

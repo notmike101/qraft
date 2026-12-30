@@ -4,6 +4,7 @@
 #include <numeric>
 #include <random>
 #include <iomanip>
+#include <optional>
 #include <cuda_profiler_api.h>
 struct Options {
     vector<string> peers;
@@ -32,6 +33,11 @@ struct Options {
          cpuCache = false, branch = false, reuse = false, stage = false, graph = false, sample = false,
          profile = false, tokenize = false, compact = false, expertMatrix = false, packed = false,
          blockSelect = false, matrix = false, sweep = false, resident = false;
+    bool legacySampling=false, modelSampling=false, explicitSampling=false;
+    string effort="high";
+    qraft_generation::Sampling settings;
+    std::optional<double> temperature, topP, minP, presence, repetition;
+    std::optional<int> topK;
     Options(int argc, char **argv) {
         const std::map<string, bool *> tuning = {{"--pack-head", &headLayout},
                                                  {"--specialize", &special},
@@ -193,6 +199,15 @@ struct Options {
                 stage = true;
             else if (key == "--graph")
                 graph = true;
+            else if (key == "--legacy-sampling")
+                legacySampling=true;
+            else if (key == "--reasoning-effort") { effort=arg(); explicitSampling=true; }
+            else if (key == "--temperature") { temperature=qraft_generation::parseDouble(arg()); explicitSampling=true; }
+            else if (key == "--top-p") { topP=qraft_generation::parseDouble(arg()); explicitSampling=true; }
+            else if (key == "--top-k") { topK=qraft_generation::parseTopK(arg()); explicitSampling=true; }
+            else if (key == "--min-p") { minP=qraft_generation::parseDouble(arg()); explicitSampling=true; }
+            else if (key == "--presence-penalty") { presence=qraft_generation::parseDouble(arg()); explicitSampling=true; }
+            else if (key == "--repetition-penalty") { repetition=qraft_generation::parseDouble(arg()); explicitSampling=true; }
             else if (key == "--compact-sample")
                 compact = true;
             else if (key == "--sample")
@@ -205,6 +220,25 @@ struct Options {
                 tokenize = true;
             else
                 throw std::runtime_error("unknown " + key);
+        }
+        // Diagnostic / frozen benchmark modes retain their historical sampler and chat tokens.
+        bool benchmark=occupied || streams>1 || anchor || depth || runs>1 || !pair.empty() || compact ||
+                       profile || tokenize || !dump.empty() || !trace.empty() || argmax ||
+                       !writeFixture.empty() || !readFixture.empty() || !saveRouting.empty() || graphIO;
+        require(!explicitSampling || (!legacySampling && !occupied && streams==1 && !anchor && !depth &&
+                                       runs==1 && pair.empty() && !compact && !graphIO && !argmax),
+                "model sampling is supported for fresh scalar chat; use legacy sampling for benchmark modes");
+        modelSampling=!legacySampling && (explicitSampling || !benchmark);
+        if (modelSampling) {
+            settings=qraft_generation::preset(effort);
+            if (temperature) settings.temperature=*temperature;
+            if (topP) settings.topP=*topP;
+            if (topK) settings.topK=*topK;
+            if (minP) settings.minP=*minP;
+            if (presence) settings.presence=*presence;
+            if (repetition) settings.repetition=*repetition;
+            require(qraft_generation::validSampling(settings),"invalid sampling settings");
+            sample=settings.temperature!=0;
         }
         require(locality.empty() || (occupied == 150000 && n <= 512 && !readFixture.empty()),
                 "routing trace requires the 150K benchmark fixture");
@@ -261,6 +295,7 @@ struct Options {
 int main(int argc, char **argv) try {
     const double start = now();
     Options o(argc, argv);
+    if (o.modelSampling) qraft_generation::report(o.effort,o.settings);
     nvtxRangePushA("load");
     Weights w(o.root);
     std::unique_ptr<GGUF> external;
@@ -271,7 +306,10 @@ int main(int argc, char **argv) try {
     Tokenizer tok(w.a);
     nvtxRangePop();
     nvtxRangePushA("tokenization");
-    auto encode = [&]() { return benchmarkPrompt(tok, o.occupied, o.cap, o.prompt, o.corpus); };
+    auto encode = [&]() {
+        if (o.modelSampling) return tok.modelChat({{"user",o.prompt,{}}},o.effort);
+        return benchmarkPrompt(tok,o.occupied,o.cap,o.prompt,o.corpus);
+    };
     vector<int> prompt = encode();
     nvtxRangePop();
     std::cerr << "prompt_ids";
@@ -609,8 +647,16 @@ int main(int argc, char **argv) try {
         vector<double> times;
         bool eos = false;
         int fallbacks = 0;
+        qraft_generation::TokenHistory sampleHistory(o.modelSampling?logits.size():0);
+        if (o.modelSampling) for (int id:ids) sampleHistory.addPrompt(id);
         auto sample = [&](F device, bool target) {
             Range scope("sampling");
+            if (o.modelSampling) {
+                if (o.settings.temperature==0 && o.settings.presence==0 && o.settings.repetition==1 && o.dump.empty())
+                    return engine.greedy(device);
+                CHECK(cudaMemcpy(logits.data(),device,logits.size()*sizeof(float),cudaMemcpyDeviceToHost));
+                return qraft_generation::draw(logits,o.settings,sampleHistory,rng);
+            }
             if (o.argmax && (!target || !o.sample) && o.dump.empty())
                 return engine.greedy(device);
             if (o.compact && target && o.sample && o.dump.empty()) {
@@ -658,9 +704,11 @@ int main(int argc, char **argv) try {
         };
         auto emit = [&](int token) {
             ids.push_back(token);
+            if (o.modelSampling) sampleHistory.addGenerated(token);
             std::cout << tok.piece.at(token) << std::flush;
             times.push_back(now());
         };
+        if (o.modelSampling && o.effort!="off") std::cout << "<think>" << std::flush;
         for (int k = 0; k < o.n; k++) {
             if (k && draft) {
                 auto d = draft->step(ids, o.n - k, sample);

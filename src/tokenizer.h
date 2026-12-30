@@ -1,6 +1,7 @@
 #pragma once
 #include "model.h"
 #include "categories.h"
+#include "generation_settings.h"
 struct Tokenizer {
     std::unordered_map<string, int> vocab, rank;
     vector<string> piece;
@@ -131,6 +132,18 @@ struct Tokenizer {
                 dst.push_back(vocab.at(p));
         }
     }
+    vector<int> modelChat(const vector<qraft_generation::Message> &messages,const string &effort,
+                          bool preserve=true) const {
+        vector<int> ids;
+        auto special=[&](const string &marker) {
+            auto it=std::find(piece.begin()+248044,piece.end(),marker);
+            require(it!=piece.end(),"unknown special "+marker);
+            ids.push_back(int(it-piece.begin()));
+        };
+        qraft_generation::renderChat(messages,effort,preserve,[&](const string &text){encode(text,ids);},special);
+        return ids;
+    }
+    // Legacy template is pinned for frozen benchmark fixtures.
     vector<int> chat(const string &prompt, bool continuation = false) const {
         vector<int> ids;
         auto special = [&](string p) {

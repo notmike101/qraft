@@ -44,23 +44,30 @@ def validate(data, model):
         raise APIError(400,'Request must be a JSON object')
     allowed={'model','messages','max_tokens','max_completion_tokens','temperature','top_p','seed','stop','stream',
              'stream_options','n','user','tools','tool_choice','parallel_tool_calls','frequency_penalty','presence_penalty',
-             'response_format','logprobs','top_logprobs','chat_template_kwargs','preserve_thinking'}
+             'response_format','logprobs','top_logprobs','chat_template_kwargs','preserve_thinking',
+             'reasoning_effort','enable_thinking','thinking','top_k','min_p','repetition_penalty'}
     unknown=data.keys()-allowed
     if unknown:
         raise APIError(400, 'Unsupported parameters: '+', '.join(sorted(unknown)))
-    # Qwen clients (including OMP) may request preservation of earlier thinking.
-    # This text-only worker always uses reasoning-off and carries no thinking traces.
     template=data.get('chat_template_kwargs')
     if template is None: template={}
-    if (not isinstance(template,dict) or template.keys()-{'preserve_thinking','enable_thinking','thinking'}
-            or any(type(value) is not bool for value in template.values())
-            or template.get('enable_thinking',False) or template.get('thinking',False)
-            or ('preserve_thinking' in data and type(data['preserve_thinking']) is not bool)):
-        raise APIError(400,'Qraft text API supports only reasoning-off chat template options','unsupported_feature')
+    if not isinstance(template,dict) or template.keys()-{'preserve_thinking','enable_thinking','thinking','reasoning_effort'}:
+        raise APIError(400,'Invalid chat_template_kwargs')
+    def setting(names, default, valid):
+        values=[source[name] for source in (data,template) for name in names if name in source and source[name] is not None]
+        if any(not valid(v) for v in values) or (values and any(v != values[0] for v in values)):
+            raise APIError(400,'Invalid or conflicting '+names[0])
+        return values[0] if values else default
+    effort=setting(('reasoning_effort',),None,lambda v:isinstance(v,str) and v in ('xhigh','high','low','off'))
+    thinking=setting(('enable_thinking','thinking'),None,lambda v:type(v) is bool)
+    preserve=setting(('preserve_thinking',),True,lambda v:type(v) is bool)
+    if thinking is not None and effort is not None and thinking != (effort!='off'):
+        raise APIError(400,'Conflicting reasoning_effort and enable_thinking')
+    effort=effort or ('off' if thinking is False else 'high')
     if data.get('model') != model:
         raise APIError(404,'Model not found','model_not_found')
-    if type(data.get('n',1)) is not int or data.get('n',1) != 1 or data.get('tools') or data.get('tool_choice') not in (None,'none') or data.get('parallel_tool_calls') or data.get('logprobs') or data.get('top_logprobs') or data.get('frequency_penalty',0)!=0 or data.get('presence_penalty',0)!=0 or data.get('response_format') not in (None,{'type':'text'}):
-        raise APIError(400,'Only single-choice text completions are supported; tools and advanced sampling options are not implemented','unsupported_feature')
+    if type(data.get('n',1)) is not int or data.get('n',1) != 1 or data.get('tools') or data.get('tool_choice') not in (None,'none') or data.get('parallel_tool_calls') or data.get('logprobs') or data.get('top_logprobs') or data.get('frequency_penalty',0)!=0 or data.get('response_format') not in (None,{'type':'text'}):
+        raise APIError(400,'Only single-choice text completions are supported; tools, logprobs, frequency penalties and structured output are not implemented','unsupported_feature')
     messages=data.get('messages')
     if not isinstance(messages,list) or not 1<=len(messages)<=1024:
         raise APIError(400,'messages must be a nonempty array (up to 1024)')
@@ -69,20 +76,31 @@ def validate(data, model):
         if not isinstance(m,dict) or m.get('role') not in ('system','developer','user','assistant') or m.get('tool_calls') or m.get('function_call'):
             raise APIError(400,'Unsupported message role or tool calls')
         content=m.get('content')
+        if content is None and m['role']=='assistant': content=''
         if isinstance(content,list):
             if any(not isinstance(p,dict) or p.get('type')!='text' or not isinstance(p.get('text'),str) for p in content):
                 raise APIError(400,'Only text content parts are supported')
             content=''.join(p['text'] for p in content)
         if not isinstance(content,str):
             raise APIError(400,'Message content must be text')
-        try: content.encode('utf-8')
+        reasoning=m.get('reasoning_content',m.get('reasoning',''))
+        if reasoning is None: reasoning=''
+        if not isinstance(reasoning,str) or (reasoning and m['role']!='assistant'):
+            raise APIError(400,'reasoning_content must be assistant text')
+        if m['role']=='assistant': content,reasoning=content.strip(),reasoning.strip()
+        try: content.encode('utf-8'); reasoning.encode('utf-8')
         except UnicodeEncodeError: raise APIError(400,'Invalid Unicode in message') from None
-        clean.append((m['role'],content))
+        clean.append((m['role'],content,reasoning))
     if 'max_tokens' in data and 'max_completion_tokens' in data and data['max_tokens']!=data['max_completion_tokens']:
         raise APIError(400,'Conflicting token limits')
     limit=_number(data.get('max_completion_tokens',data.get('max_tokens',256)),1,200000,'max_tokens',integer=True)
-    temperature=_number(data.get('temperature',0),0,2,'temperature')
-    top_p=_number(data.get('top_p',1),0,1,'top_p',exclusive_min=True)
+    off=effort=='off'
+    temperature=_number(data.get('temperature',0.7 if off else 1.0),0,2,'temperature')
+    top_p=_number(data.get('top_p',0.80 if off else 0.95),0,1,'top_p',exclusive_min=True)
+    top_k=max(0,_number(data.get('top_k',20),-1,248320,'top_k',integer=True))
+    min_p=_number(data.get('min_p',0.0),0,1,'min_p')
+    presence=_number(data.get('presence_penalty',1.5 if off else 0.0),-2,2,'presence_penalty')
+    repeat=_number(data.get('repetition_penalty',1.0),0,10,'repetition_penalty',exclusive_min=True)
     seed=_number(data.get('seed',secrets.randbits(32)),0,2**32-1,'seed',integer=True)
     stops=data.get('stop',[])
     if isinstance(stops,str): stops=[stops]
@@ -99,8 +117,8 @@ def validate(data, model):
     if options is None: options={}
     if not isinstance(options,dict) or options.keys()-{'include_usage'} or type(options.get('include_usage',False)) is not bool or (options and not stream):
         raise APIError(400,'Invalid stream_options')
-    frame=f'{limit} {temperature} {top_p} {seed} {len(clean)} {len(stops)}\n'
-    frame+=''.join(f'{role} {_hex(text)}\n' for role,text in clean)
+    frame=f'{limit} {temperature} {top_p} {top_k} {min_p} {presence} {repeat} {effort} {int(preserve)} {seed} {len(clean)} {len(stops)}\n'
+    frame+=''.join(f'{role} {_hex(text)} {_hex(reasoning)}\n' for role,text,reasoning in clean)
     frame+=''.join(_hex(s)+'\n' for s in stops)
     return frame,stream,options.get('include_usage',False)
 
@@ -113,7 +131,7 @@ class Worker:
         self.process=subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
                                       text=True,encoding='ascii',bufsize=1)
         try:
-            if self._read()!='READY': raise RuntimeError('Native worker did not start')
+            if self._read()!='READY 2': raise RuntimeError('Native worker protocol mismatch; rebuild qraft_worker from this revision')
         except BaseException:
             self.close()
             raise
@@ -164,18 +182,21 @@ class Worker:
         except ValueError: raise self._bad() from None
 
     def events(self):
-        decoder=codecs.getincrementaldecoder('utf-8')('replace')
+        decoders={kind:codecs.getincrementaldecoder('utf-8')('replace') for kind in ('text','reasoning')}
         while True:
             line=self._read(); self._check_error(line)
             try:
-                if line.startswith('TOKEN '):
-                    piece=decoder.decode(bytes.fromhex(line[6:]))
-                    if piece: yield 'text',piece
+                if line.startswith(('TOKEN ','REASONING ')):
+                    tag,encoded=line.split(' ',1)
+                    kind='reasoning' if tag=='REASONING' else 'text'
+                    piece=decoders[kind].decode(bytes.fromhex(encoded))
+                    if piece: yield kind,piece
                     continue
                 tag,reason,count=line.split()
                 if tag!='END' or reason not in ('stop','length') or int(count)<0: raise ValueError()
-                tail=decoder.decode(b'',final=True)
-                if tail: yield 'text',tail
+                for kind,decoder in decoders.items():
+                    tail=decoder.decode(b'',final=True)
+                    if tail: yield kind,tail
                 yield 'end',(reason,int(count))
                 return
             except ValueError: raise self._bad() from None
@@ -257,16 +278,20 @@ class Handler(BaseHTTPRequestHandler):
                 send({'role':'assistant','content':''})
                 for event,value in events:
                     if event=='text': send({'content':value})
+                    elif event=='reasoning': send({'reasoning_content':value})
                     else:
                         reason,count=value; send({},reason)
                         if include_usage: self._event({**base,'object':'chat.completion.chunk','choices':[],'usage':usage(prompt,count)})
                 self._event('[DONE]')
             else:
-                text=[]
+                text=[]; reasoning=[]
                 for event,value in events:
                     if event=='text': text.append(value)
+                    elif event=='reasoning': reasoning.append(value)
                     else: reason,count=value
-                self._json(200,{**base,'object':'chat.completion','choices':[{'index':0,'message':{'role':'assistant','content':''.join(text)},'finish_reason':reason}], 'usage':usage(prompt,count)})
+                message={'role':'assistant','content':''.join(text)}
+                if reasoning: message['reasoning_content']=''.join(reasoning)
+                self._json(200,{**base,'object':'chat.completion','choices':[{'index':0,'message':message,'finish_reason':reason}], 'usage':usage(prompt,count)})
         except APIError as e:
             try:
                 if stream_started: self._event(e.body())
