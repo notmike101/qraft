@@ -12,12 +12,12 @@ NATIVE = Path("build/paired209/spec150.exe")
 BINARY = "c0ccb372b8972c8778a975a6768d3604f66b6415d2b1fa5f471f902225fe41d8"
 
 
-def export():
-    names = sorted(functions(NATIVE))
-    print(NATIVE,digest(NATIVE.read_bytes()),len(names),flush=True)
+def export(version=209,native=NATIVE):
+    names = sorted(functions(native))
+    print(native,digest(native.read_bytes()),len(names),flush=True)
     with ThreadPoolExecutor(max_workers=6) as pool:
-        parts = pool.map(lambda i:instructions(NATIVE,names[i:i+48]),range(0,len(names),48))
-        save(209,"instructions",[dict(symbol=k,count=n,sha256=h)
+        parts = pool.map(lambda i:instructions(native,names[i:i+48]),range(0,len(names),48))
+        save(version,"instructions",[dict(symbol=k,count=n,sha256=h)
                                  for part in parts for k,(n,h) in sorted(part.items())])
 
 

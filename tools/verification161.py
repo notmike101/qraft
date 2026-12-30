@@ -43,9 +43,12 @@ def main(series=PAIRS):
 
 
 if __name__=="__main__":
-    if not __debug__ or sys.argv[1:] not in ([],["162"],["169"],["179"],["192"],["209"]):
-        raise SystemExit("Enable assertions. Optionally select 162, 169, 179, 192 or 209.")
-    if sys.argv[1:]==["209"]:
+    if not __debug__ or sys.argv[1:] not in ([],["162"],["169"],["179"],["192"],["209"],["218"]):
+        raise SystemExit("Enable assertions. Optionally select 162, 169, 179, 192, 209 or 218.")
+    if sys.argv[1:]==["218"]:
+        from trials218 import PAIRS as paired
+        main(paired)
+    elif sys.argv[1:]==["209"]:
         from trials209 import PAIRS as paired
         main(paired)
     elif sys.argv[1:]==["192"]:

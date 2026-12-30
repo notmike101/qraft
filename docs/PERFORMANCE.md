@@ -2,6 +2,8 @@
 
 [Recorded rates](../README.md#benchmarks) · [Protocol and raw data](../benchmarks/README.md) · [Architecture](ARCHITECTURE.md) · [Paired warp test](PAIRED_WARPS.md)
 
+[v218](COMBINED_RECURRENT.md#matched-requests) saved 0.877 s on mean 150K prefill against matched v147, with 316.161 tok/s fixed and 192.753 tok/s review. One fixed reply reached only 299.134 tok/s and the second review lost time. Keep it experimental.
+
 [v216 and v217](LANE_DELTA.md#v216-recurrent-block-sizes) saved a median 7.05% on complete recurrent replay steps using a packed 64-thread reader. Only about 0.51 s is projected across the full review. [v214 and v215](NARROW_DECISIONS.md) measured long projection reuse distances and rejected four draft skip policies. No new full-request result or change to v57.
 
 [v210 through v213](PREFILL_HEAT.md) tested four empty-state v147 reviews and replayed nine Q8 panels per experiment. An extra 90 s idle saved only 0.575 s of prefill on average. Sharing conversions across disjoint input groups doubled projection latency. The layout alone reproduced the loss. Keep the original four-warp input sharing. A two-dimensional layout projected at most 1.22 s at equal issue rates, below the 1.72 s control sample standard deviation. No qualification or hardware changes.

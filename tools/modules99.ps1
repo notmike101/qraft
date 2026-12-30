@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Label, [ValidateSet(99,103,105,108,112,114,117,121,131,133,137,142,143,147,148,149,154,161,162,169,179,192,201,209,210)][int]$Version=99)
+param([Parameter(Mandatory)][string]$Label, [ValidateSet(99,103,105,108,112,114,117,121,131,133,137,142,143,147,148,149,154,161,162,169,179,192,201,209,210,218)][int]$Version=99)
 $ErrorActionPreference = 'Stop'
 $dest = "results/v$Version-loaded-$Label.json"
 $record = "results/$Label/identity.json"

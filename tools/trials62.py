@@ -52,7 +52,8 @@ class Series:
     def arguments(self):
         if self.flag_value is None:
             return self.flags
-        assert len(self.flags)==1 and self.flag_value and not self.flag_value.startswith("-")
+        assert self.flags and self.flags[-1]=="--paired-experts"
+        assert self.flag_value in ("down","both") and len(set(self.flags))==len(self.flags)
         return (*self.flags,self.flag_value)
 
     @property
@@ -105,10 +106,12 @@ def validate(name, agent, enabled, series=SKIPS):
             assert report[key]
     for flag in series.flags:
         key = flag[2:].replace("-","_")
-        value = series.flag_value or "1"
+        # Only the final switch can carry a separate value.
+        valued = series.flag_value is not None and flag==series.flags[-1]
+        value = series.flag_value if valued else "1"
         assert signatures(root,key+"=")==([key+"="+value] if enabled else [])
         if agent:
-            assert report[key]==(enabled if series.flag_value is None else (value if enabled else "off"))
+            assert report[key]==(enabled if not valued else (value if enabled else "off"))
     assert signatures(root,"tail_skip=")==(["tail_skip=1"] if tail else [])
     compare([prior,name],agent=agent,ignore=(*series.arguments,*series.common),draft_rows={prior:26624,name:26624})
     schedule = series.schedule if enabled else series.control_schedule

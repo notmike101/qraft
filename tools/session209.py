@@ -71,20 +71,20 @@ def costs():
     check_products(209)
 
 
-def check():
+def check(study=209,binary=BINARY):
     refs = {r["item"]:r for r in read(B/"v147-checks.csv")}
-    data = {r["item"]:r for r in read(B/"v209-checks.csv")}
-    assert data["engine"]["sha256"]==BINARY
+    data = {r["item"]:r for r in read(B/f"v{study}-checks.csv")}
+    assert data["engine"]["sha256"]==binary
     for name in ("routes","draws"):
         assert data[name]==refs[name]
-    assert read(B/"v209-audit.csv")==read(B/"v147-audit.csv")
-    turns = read(B/"v209-profile-turns.csv")
+    assert read(B/f"v{study}-audit.csv")==read(B/"v147-audit.csv")
+    turns = read(B/f"v{study}-profile-turns.csv")
     assert len(turns)==4
     for a,b in zip(read(B/"v147-profile-turns.csv"),turns,strict=True):
         assert all(a[k]==b[k] for k in a if k!="free")
         assert int(b["free"])>=640*2**20
-    targets = read(B/"v209-targets.csv")
-    kernels = read(B/"v209-verification.csv")
+    targets = read(B/f"v{study}-targets.csv")
+    kernels = read(B/f"v{study}-verification.csv")
     assert len(targets)==2429
     for a,b in zip(read(B/"v147-targets.csv"),targets,strict=True):
         assert all(a[k]==b[k] for k in ("turn","step","width","nodes"))
@@ -96,20 +96,20 @@ def check():
         rounds = [r for r in targets if int(r["width"])==width]
         assert sum(int(r["calls"]) for r in parts)==sum(int(r["nodes"]) for r in rounds)
         assert sum(int(r["exclusive_ns"]) for r in parts)==sum(int(r["busy_ns"]) for r in rounds)
-    windows = read(B/"v209-stages.csv")
+    windows = read(B/f"v{study}-stages.csv")
     assert len(windows)==3572
     for old,new in zip(read(B/"v147-stages.csv"),windows,strict=True):
         assert all(old[k]==new[k] for k in ("start_token","ordinal","chunks","gate","down"))
         span = sum(int(new[k+"_ns"]) for k in STAGES)+int(new["gap_ns"])-int(new["overlap_ns"])
         assert all(int(new[k+"_ns"])>0 for k in STAGES)
         assert span==int(new["span_ns"])>0
-    timeline = read(B/"v209-timeline.csv")
-    for a,b in zip(read(B/"v147-sweeps.csv"),read(B/"v209-sweeps.csv"),strict=True):
+    timeline = read(B/f"v{study}-timeline.csv")
+    for a,b in zip(read(B/"v147-sweeps.csv"),read(B/f"v{study}-sweeps.csv"),strict=True):
         assert all(a[k]==b[k] for k in ("start_token","chunks","h2d_bytes","h2d_copies","d2d_bytes","d2d_copies","calls"))
         t = [r for r in timeline if r["start_token"]==b["start_token"]]
         assert sum(int(r["calls"]) for r in t)==int(b["calls"])
         assert sum(int(r["summed_ns"]) for r in t)==int(b["summed_ns"])
-    for version in (147,209):
+    for version in (147,study):
         stage = read(B/f"v{version}-stages.csv")
         print(version,"routed span s",sum(int(r["span_ns"]) for r in stage)/1e9,
               "Q6_K main s",sum(int(r["down16_ns"]) for r in stage if r["chunks"]=="8" and r["down"]=="6")/1e9)

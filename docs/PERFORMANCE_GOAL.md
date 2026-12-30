@@ -12,7 +12,9 @@ Retain qualified ba2c2ac (v57), v4-slim rollback and the v147 eight-chunk contro
 
 ## Resume here
 
-**Next action on restart.** Finish the existing eight v218 starts without duplicating any. Check the complete fixed floor and both paired orders before selecting a configuration. Compare against v147 and v57. Keep the 02:52 freeze and 04:52 Central stop on 30 December 2026. Run python tools/goal_budget.py --latest for the last completed matched comparison.
+**Next action on restart.** Test the same executable with the packed 64-thread reader, v148 compact attention, v192 projection reuse and v161 streaming narrow loads on the ordinary eight-chunk expert path. Check the combined graph and exact routing before both fresh orders. Compare against v147, then qualify the strongest configuration against fresh v57 as well. Freeze by 02:52 and stop at 04:52 Central on 30 December 2026.
+
+[v218](../benchmarks/v218-trials.csv) completed all eight starts. [The combined path](COMBINED_RECURRENT.md#matched-requests) missed fixed prefill and one reply. Review prefill saved 6.125 s then lost 0.600 s. No release. Run `python tools/goal_budget.py --latest` for the Dec 30 screen and `python tools/impact218.py` for timing and thermal evidence.
 
 [v216 and v217](LANE_DELTA.md#v216-recurrent-block-sizes) passed exact replay on two successive chunks. Packed 64 saved 7.05% on the recurrent step versus ordinary 128. Its estimated 0.51 s review opportunity is too small for a standalone integration. Reject the eight-lane readers. Run `python tools/block216.py`, `python tools/eight217.py` and `python tools/delta_cost216.py`.
 

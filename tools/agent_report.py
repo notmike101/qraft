@@ -161,6 +161,7 @@ def summary(name, *, persist=True):
                   prefill_select="--prefill-select" in meta["args"],
                   prompt_taps="--prompt-taps" in meta["args"],
                   lane_delta="--lane-delta" in meta["args"],
+                  lane_delta_64="--lane-delta-64" in meta["args"],
                   fold_q6="--fold-q6" in meta["args"],
                   fold_mixer="--fold-mixer" in meta["args"],
                   inject_mixer="--inject-mixer" in meta["args"],

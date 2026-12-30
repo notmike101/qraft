@@ -283,6 +283,7 @@ def main():
     p.add_argument("--prefill-select", action="store_true")
     p.add_argument("--prompt-taps", action="store_true")
     p.add_argument("--lane-delta", action="store_true")
+    p.add_argument("--lane-delta-64", action="store_true")
     p.add_argument("--fold-q6", action="store_true")
     p.add_argument("--fold-mixer", action="store_true")
     p.add_argument("--inject-mixer", action="store_true")
@@ -368,6 +369,8 @@ def main():
         p.error("--prefill-select needs --score-panel")
     if a.prompt_taps and not a.group_delta:
         p.error("--prompt-taps needs --group-delta")
+    if a.lane_delta_64 and not a.lane_delta:
+        p.error("--lane-delta-64 needs --lane-delta")
     if a.lane_delta and not a.prompt_taps:
         p.error("--lane-delta needs --prompt-taps")
     if a.eight_chunks and (not a.drain_sweep or not a.quad_gate or a.triple_gate or a.q6_blocks or a.fold_q6):
@@ -505,7 +508,7 @@ def main():
         opts.append("--prefill-select")
     if a.prompt_taps:
         opts.append("--prompt-taps")
-    if a.lane_delta:
+    if a.lane_delta and not a.lane_delta_64:
         opts.append("--lane-delta")
     if a.fold_q6:
         opts.append("--fold-q6")
@@ -517,6 +520,8 @@ def main():
         opts.append("--pair-values")
     if a.eight_chunks:
         opts.append("--eight-chunks")
+    if a.lane_delta_64:
+        opts.extend(["--lane-delta","--lane-delta-64"])
     if a.paired_experts:
         opts.extend(["--paired-experts",a.paired_experts])
     if a.stream_narrow:

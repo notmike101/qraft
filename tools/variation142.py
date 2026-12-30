@@ -43,7 +43,10 @@ def report(series,reference=131):
                     assert int(row["pair_values"])==1
                     if reference==147:
                         assert int(row["eight_chunks"])==1
-                        if v==209:
+                        if v==218:
+                            from isa218 import BINARY
+                            assert trial.binary==BINARY and all(int(row[k])==0 for k in ("paired_experts","lane_delta_64","lane_delta"))
+                        elif v==209:
                             from isa209 import BINARY
                             assert trial.binary==BINARY and int(row["paired_experts"])==0
                         elif v==192:
@@ -75,9 +78,9 @@ def report(series,reference=131):
 
 
 if __name__=="__main__":
-    if not __debug__ or sys.argv[1:] not in ([],["143"],["147"],["148"],["149"],["154"],["179"],["192"],["209"]):
-        raise SystemExit("Enable assertions. Use 143 or 147 for six-chunk controls, 148, 149, 154, 179, 192 or 209 for eight.")
-    if sys.argv[1:] in (["179"],["192"],["209"]):
+    if not __debug__ or sys.argv[1:] not in ([],["143"],["147"],["148"],["149"],["154"],["179"],["192"],["209"],["218"]):
+        raise SystemExit("Enable assertions. Use 143 or 147 for six-chunk controls, 148, 149, 154, 179, 192, 209 or 218 for eight.")
+    if sys.argv[1:] in (["179"],["192"],["209"],["218"]):
         import trials154
         import trials179
         import isa154
@@ -85,16 +88,21 @@ if __name__=="__main__":
         isa154.check()
         isa179.check()
         series=[trials147.PAIRS,trials148.PAIRS,trials149.PAIRS,trials154.PAIRS,trials179.PAIRS]
-        if sys.argv[1:] in (["192"],["209"]):
+        if sys.argv[1:] in (["192"],["209"],["218"]):
             import trials192
             import isa192
             isa192.check()
             series.append(trials192.PAIRS)
-        if sys.argv[1:]==["209"]:
+        if sys.argv[1:] in (["209"],["218"]):
             import trials209
             import isa209
             isa209.check()
             series.append(trials209.PAIRS)
+        if sys.argv[1:]==["218"]:
+            import trials218
+            import isa218
+            isa218.check()
+            series.append(trials218.PAIRS)
         report(series,147)
         sys.exit()
     if sys.argv[1:]==["154"]:

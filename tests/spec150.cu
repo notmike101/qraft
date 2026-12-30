@@ -133,7 +133,7 @@ int main(int argc, char **argv) try {
     bool eightChunks = false, tenChunks = false, streamNarrow = false;
     bool retirePrefill = false, sixChunks = false, drainSweep = false, compactDown = false, quadGate = false;
     bool tripleGate = false;
-    bool promptTaps = false, laneDelta = false, foldQ6 = false, foldMixer = false, injectMixer = false;
+    bool promptTaps = false, laneDelta = false, laneDelta64 = false, foldQ6 = false, foldMixer = false, injectMixer = false;
     bool pairRoutes = false, routeWindow = false, fourChunks = false, groupDelta = false, eightHeads = false;
     bool reusePrefill = false;
     bool signedPrompt = false, parityPrompt = false;
@@ -438,6 +438,10 @@ int main(int argc, char **argv) try {
         }
         if (s == "--panel-down") {
             downPanels = true;
+            continue;
+        }
+        if (s == "--lane-delta-64") {
+            laneDelta64 = true;
             continue;
         }
         if (s == "--lane-delta") {
@@ -1004,7 +1008,11 @@ int main(int argc, char **argv) try {
     require(!promptTaps || groupDelta, "parallel prompt taps require grouped delta");
     e.promptTaps = promptTaps;
     require(!laneDelta || promptTaps, "packed delta requires parallel prompt taps");
+    require(!laneDelta64 || laneDelta, "--lane-delta-64 requires --lane-delta");
     e.laneDelta = laneDelta;
+    e.laneDelta64 = laneDelta64;
+    if (laneDelta64)
+        fprintf(stderr, "lane_delta_64=1\n");
     if (laneDelta)
         fprintf(stderr, "lane_delta=1\n");
     if (promptTaps)

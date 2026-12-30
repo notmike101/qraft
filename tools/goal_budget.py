@@ -1,4 +1,4 @@
-"""Compare v57, the v89 control and paired trials through v209 with the goal, without running inference."""
+"""Compare v57, the v89 control and paired trials through v218 with the goal, without running inference."""
 import csv
 from pathlib import Path
 from statistics import mean
@@ -79,9 +79,9 @@ def development(fixed, agent, version, tag, flag, value, description, *, detail=
                       "fixed individual":min(rates)>=300,
                       "review streaming":intervals(review)/stream(review)>=300,
                       "follow-ups":tokens/wait_inclusive>=200})
-        print("Missed timing gates", ", ".join(k for k,ok in gates.items() if not ok) or "none")
+        print("Missed long-term timing gates", ", ".join(k for k,ok in gates.items() if not ok) or "none")
     rounds = sum(int(r["rounds"]) for r in review)
-    print(f"At {rounds/2:g} rounds per review, {stream(review)*1000/rounds:.3f} ms/round "
+    print(f"Long-term target at {rounds/2:g} rounds per review, {stream(review)*1000/rounds:.3f} ms/round "
           f"must fall to {1000*intervals(review)/300/rounds:.3f} at the same round count.")
 
 
@@ -168,7 +168,7 @@ def main(latest_only=False):
 
 
 def latest_series():
-    from trials209 import PAIRS
+    from trials218 import PAIRS
     return PAIRS
 
 
@@ -207,18 +207,47 @@ def restart_results(series, checkpoint):
             yield f"{case} {arm} averaged {mean(fresh):.3f} s prefill, {stream(turns):.3f} tok/s pooled, {extra}."
 
 
+def milestone(series):
+    """Compare unrounded Dec 30 timing gates. This cannot establish release eligibility."""
+    from request_pairs import starts, stream, follow
+    runs = list(starts(series))
+    assert len(runs)==8
+    arms = []
+    for enabled in (False,True):
+        fixed, review = [[r for _,a,on,turns in runs if on==enabled and a==agent for r in turns]
+                         for agent in (False,True)]
+        assert (len(fixed),len(review))==(12,8)
+        def cold(group):
+            fresh = [float(r["prefill_ms"]) for r in group if int(r["cached"])==0]
+            assert len(fresh)==2
+            return mean(fresh)/1000
+        arms.append((cold(fixed),cold(review),stream(fixed),min(stream([r]) for r in fixed),
+                     stream(review),follow([r for r in review if int(r["cached"])])))
+    for i,(name,target) in enumerate((("150K",118),("192K",155),("fixed",316),("slowest",300),
+                                      ("review",190),("follow-ups",148))):
+        control,candidate = (arm[i] for arm in arms)
+        ok = candidate<=target if i<2 else candidate>=target
+        if i in (2,4,5):
+            ok = ok and candidate>=0.98*control
+        yield name,control,candidate,target,ok
+
+
 def latest(fixed, agent):
     """Keep both sides tied to the same experiment and report all misses."""
     from request_pairs import summarize
     PAIRS = latest_series()
     summarize(PAIRS)
-    for enabled, name in enumerate(("v147 eight-chunk control", "paired Q6_K down and folded gates")):
+    for enabled, name in enumerate(("v147 eight-chunk control", "packed 64-thread recurrence and paired experts")):
         labels = [label for label,is_agent,on in PAIRS.runs if not is_agent and on==enabled]
         assert labels==[labels[0], labels[0]+"b"] and labels[0].startswith("v")
         tag = labels[0][1:]
         flag = PAIRS.flags[0]
         development(fixed, agent, PAIRS.version, tag, flag[2:].replace("-", "_"),
                     str(enabled), f"v{PAIRS.version} {name}", detail=True)
+    print("Dec 30 timing screen, including 98% of matched pooled and follow-up rates")
+    for name,control,candidate,target,ok in milestone(PAIRS):
+        print(f"{name} {control:.6f} -> {candidate:.6f} target {target}", "PASS" if ok else "FAIL")
+    print("Still require independent correctness, v57 comparison and release checks.")
     from live201 import STAGES, check as check_phase
     from report201 import paired
     reviews = check_phase(STAGES,verbose=False)

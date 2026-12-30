@@ -442,7 +442,7 @@ struct Engine {
                               reinterpret_cast<const Byte *>(src) + offset, sizeof(Recurrent) - offset,
                               cudaMemcpyDeviceToDevice, s));
     }
-    bool groupDelta = false, promptTaps = false, laneDelta = false;
+    bool groupDelta = false, promptTaps = false, laneDelta = false, laneDelta64 = false;
     void updateDelta(int layer, C x, C ba, F out, int count, bool speculative) {
         auto first = state->state[layer];
         if (rotateState && journal) {
@@ -1589,9 +1589,12 @@ struct Engine {
             convolution<1><<<32, 256, 0, s>>>(a.x, a.x, state->conv[l], get(n + "ssm_conv1d.weight").gpu, b);
             prepare<<<dim3(32, b), 128, 0, s>>>(a.x, a.ba, get(n + "ssm_a").fp(), get(n + "ssm_dt.bias").fp());
         }
-        if (packedDelta)
-            lane_delta::reader<4, false, 8><<<256, 128, 0, s>>>(prepared, a.ba, state->state[l], a.z, b);
-        else
+        if (packedDelta) {
+            // Same 32,768 threads and row ownership for both full-chunk grids.
+            int threads = laneDelta64 ? 64 : 128;
+            lane_delta::reader<4, false, 8><<<32768 / threads, threads, 0, s>>>(
+                prepared, a.ba, state->state[l], a.z, b);
+        } else
             updateDelta(l, prepared, a.ba, a.z, b, b > 1);
         auto &out = get(n + "ssm_out.weight");
         bool packed = packedOutput(out, b);
