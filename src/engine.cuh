@@ -16,6 +16,10 @@
 #include "compact_down.cuh"
 #include "quad_gate.cuh"
 #include "eight_window.cuh"
+#ifdef QRAFT_PAIRED_EXPERTS
+#include "six_pair.cuh"
+#include "folded_gate.cuh"
+#endif
 #include "ten_window.cuh"
 #include "triple_gate.cuh"
 #include "delta_group.cuh"
@@ -1815,6 +1819,10 @@ struct Engine {
     bool zipDown = false;
     bool pairRoutes = false, routeWindow = false, fourChunks = false, fusedPanel = false;
     FourGroups *fourGroups = nullptr; // borrowed from attention scratch only inside windowLayer
+#ifdef QRAFT_PAIRED_EXPERTS
+    enum class PairedExperts { off, down, both };
+    PairedExperts pairedExperts = PairedExperts::off;
+#endif
     bool sixChunks = false, eightChunks = false, tenChunks = false;
     bool compactDown = false;
     bool quadGate = false, tripleGate = false;
@@ -1864,6 +1872,11 @@ struct Engine {
             require(eightGroups && eightIndex && fusedPanel && quadGate && compactDown &&
                         work->routed == partial && useEight(), "eight-chunk activation storage");
             eight_window::group<<<1,32,0,s>>>(eightGroups,eightIndex);
+#ifdef QRAFT_PAIRED_EXPERTS
+            // The folded gate stages its own panel from the same input.
+            // activateExperts is the immediate consumer on this stream.
+            if (pairedExperts == PairedExperts::both) return partial;
+#endif
             stageGateWindow(s,eightGroups,work->input,partial,false);
         } else if (b == 1536) {
             require(sixGroups && sixIndex && fusedPanel &&
@@ -1929,6 +1942,12 @@ struct Engine {
                         "unsupported eight-chunk down product");
                 if (a.type == Q5K)
                     return eight_window::down<Q5K>(s,eightGroups,&eightIndex->base,a.gpu,x,y);
+#ifdef QRAFT_PAIRED_EXPERTS
+                if (pairedExperts != PairedExperts::off) {
+                    require(a.type==Q6K && model.hostSix && model.signedSix, "paired down needs signed Q6_K");
+                    return six_pair::apply<2>(eightGroups,&eightIndex->base,a.gpu,x,y,s);
+                }
+#endif
                 return eight_window::down<Q6K>(s,eightGroups,&eightIndex->base,a.gpu,x,y);
             }
             if (sixGroups) {
@@ -2032,6 +2051,13 @@ struct Engine {
         }
         if (eightGroups) {
             require(panel == partial && eightIndex, "missing staged eight-chunk inputs");
+#ifdef QRAFT_PAIRED_EXPERTS
+            if (pairedExperts == PairedExperts::both) {
+                if (gate.type == Q4K)
+                    return folded_gate::apply<Q4K,2>(eightGroups,eightIndex,first,second,a.input,partial,a.x,s);
+                return folded_gate::apply<Q5K,2>(eightGroups,eightIndex,first,second,a.input,partial,a.x,s);
+            }
+#endif
             if (gate.type == Q4K)
                 return eight_window::gate<Q4K>(s,eightGroups,eightIndex,first,second,a.input,partial,a.x);
             return eight_window::gate<Q5K>(s,eightGroups,eightIndex,first,second,a.input,partial,a.x);

@@ -1,6 +1,6 @@
 #pragma once
 
-// Probe only. Reorder the four float4 groups of one complete 16-route pair
+// Reorder the four float4 groups of one complete 16-route pair
 // by feature lane, so the first one or two XOR partners line up directly.
 namespace folded_gate {
 using G = eight_window::G;
@@ -39,15 +39,15 @@ project(const G *g, const Schedule *s, B gate, B up, C panel, F y) {
 }
 
 template<int T, int Bits>
-void apply(const G *g, const Schedule *s, B w, B up, C x, F panel, F y) {
-    stage<Bits><<<dim3(8,G::longRows),256>>>(g,x,reinterpret_cast<float4 *>(panel));
-    project<T,32,Bits><<<dim3(64,eight_window::Pairs::maxPair/2),128>>>(g,s,w,up,panel,y);
-    project<T,16,Bits><<<dim3(64,256),128>>>(g,s,w,up,panel,y);
+void apply(const G *g, const Schedule *s, B w, B up, C x, F panel, F y, cudaStream_t stream=nullptr) {
+    stage<Bits><<<dim3(8,G::longRows),256,0,stream>>>(g,x,reinterpret_cast<float4 *>(panel));
+    project<T,32,Bits><<<dim3(64,eight_window::Pairs::maxPair/2),128,0,stream>>>(g,s,w,up,panel,y);
+    project<T,16,Bits><<<dim3(64,256),128,0,stream>>>(g,s,w,up,panel,y);
     constexpr int rows = T==Q4K ? 8 : 4;
     fusion_window::panelProjection<T,rows,8,T==Q4K?2:4,false,1,true,true>
-        <<<dim3(256/rows,256),128>>>(g,&s->base,w,up,panel,y);
-    stageGateRows<false,true>(nullptr,g,x,panel);
+        <<<dim3(256/rows,256),128,0,stream>>>(g,&s->base,w,up,panel,y);
+    stageGateRows<false,true>(stream,g,x,panel);
     fusion_window::panelProjection<T,8,4,4,false,1,true,false>
-        <<<dim3(32,256),128>>>(g,&s->base,w,up,panel,y);
+        <<<dim3(32,256),128,0,stream>>>(g,&s->base,w,up,panel,y);
 }
 }

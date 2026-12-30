@@ -2,10 +2,13 @@
 // compute activated gate/up and write every down result at its source rank.
 #include "../src/engine.cuh"
 #ifdef FOLDED_GATE
-#include "folded_gate.cuh"
+#include "../src/folded_gate.cuh"
 #endif
-#ifdef SIX_PAIR
-#include "six_pair.cuh"
+#ifdef PAIRED_STAGE
+#include "balanced_order.cuh"
+#endif
+#if defined(SIX_PAIR) || defined(PAIRED_STAGE)
+#include "../src/six_pair.cuh"
 #endif
 #ifdef DOWN_ADDRESS
 #include "down_address.cuh"
@@ -240,7 +243,10 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
 #endif
             fusion_window::compact<<<1,32>>>(list,index);
 #endif
-#ifdef FOLDED_GATE
+#ifdef PAIRED_STAGE
+        // 0 control, 1 paired down only, 2 paired down with folded gate.
+        if (layout!=2 || record)
+#elif defined(FOLDED_GATE)
         // Only stage the reference input for the control or the extra untimed comparison.
         if (!layout || record)
 #endif
@@ -251,7 +257,11 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
         else
             eight_window::gate<T>(nullptr,list,wide,a.gate,a.up,input,base,act);
 #elif defined(LINKED_GATE) || defined(FOLDED_GATE)
+#ifdef PAIRED_STAGE
+        if (layout==2) {
+#else
         if (layout) {
+#endif
             // Atomic route insertion can change the order. Use one list for
             // both gates, then check the independent final scatter by rank.
             vector<float> expected;
@@ -265,7 +275,9 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
                 stageGateWindow(nullptr,list,input,base,false);
 #endif
             }
-#ifdef FOLDED_GATE
+#ifdef PAIRED_STAGE
+            folded_gate::apply<T,2>(list,wide,a.gate,a.up,input,base,act);
+#elif defined(FOLDED_GATE)
             if (layout==1)
                 folded_gate::apply<T,1>(list,wide,a.gate,a.up,input,base,act);
             else
@@ -367,7 +379,12 @@ void strip(const Layer &a, float *record = nullptr, int boundary = 0, [[maybe_un
         else
             eight_window::down<D>(nullptr,list,index,a.down,act,base);
 #elif defined(EIGHT_WINDOW)
-#ifdef SIX_PAIR
+#ifdef PAIRED_STAGE
+        static_assert(big);
+        if (layout && D==Q6K)
+            six_pair::apply<2>(list,index,a.down,act,base);
+        else
+#elif defined(SIX_PAIR)
         static_assert(big && D==Q6K);
         if (layout==1)
             six_pair::apply<1>(list,index,a.down,act,base);
@@ -513,7 +530,10 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
     constexpr int starts[] = {0,68864,130816,174336,189184,-1,-2,-3,-4,-5};
 #endif
 #endif
-#ifdef BALANCED_GATE
+#ifdef PAIRED_STAGE
+    balanced_order::Clocks clocks;
+    unsigned before = 0, after = 0;
+#elif defined(BALANCED_GATE)
     stage_quads::Clocks clocks;
     unsigned before = 0, after = 0;
 #endif
@@ -652,7 +672,7 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
         };
 #endif
         auto report = [&](int pass,int parts,int order,float ms) {
-#ifdef BALANCED_GATE
+#if defined(BALANCED_GATE) || defined(PAIRED_STAGE)
             printf("%d,%d,%d,%d,%d,%d,%d,%d,%d,%.6f,%u,%u\n",seed,l,T==Q4K?4:5,D==Q5K?5:6,start,
                    int(ref.size()),pass,parts,order,ms,pass<0 ? 0 : before,pass<0 ? 0 : after);
 #else
@@ -700,11 +720,14 @@ void measure(Weights &model, const vector<Byte> &trace, int l, int seed, bool ca
 #else
                 int parts = order[(pass+seed)%2 ? count-1-j : j];
 #endif
+#ifdef PAIRED_STAGE
+                before = clocks.sm();
+#endif
                 CHECK(cudaEventRecord(begin));
                 for (int rep=0;rep<3;rep++) run(parts);
                 CHECK(cudaEventRecord(end));
                 CHECK(cudaEventSynchronize(end));
-#ifdef BALANCED_GATE
+#if defined(BALANCED_GATE) || defined(PAIRED_STAGE)
                 after = clocks.sm();
 #endif
                 float ms;
@@ -734,7 +757,7 @@ int main(int argc, char **argv) try {
     std::ifstream f("results/v64-route.bin",std::ios::binary);
     f.read(reinterpret_cast<char *>(trace.data()),trace.size());
     require(f.good() && f.peek()==EOF,"invalid route file");
-#ifdef BALANCED_GATE
+#if defined(BALANCED_GATE) || defined(PAIRED_STAGE)
     puts("seed,layer,gate,down,start,exact,pass,arm,order,strip_ms,before_mhz,after_mhz");
 #elif defined(COMPACT_DOWN)
     puts("seed,layer,gate,down,start,exact,pass,arm,order,strip_ms");

@@ -2,6 +2,8 @@
 
 [Recorded rates](../README.md#benchmarks) · [Protocol and raw data](../benchmarks/README.md) · [Architecture](ARCHITECTURE.md) · [Paired warp test](PAIRED_WARPS.md)
 
+[v208 and v209 paired experts](PAIRED_STAGE.md#independent-requests) cut fixed prefill from 120.124 to 119.668 s across two pairs. Review prefill moved from 158.585 to 157.288 s on average but regressed 0.996 s in reverse order. Review streaming reached 192.482 tok/s, follow-ups 148.891 and fixed generation 314.910 with two replies below 300. All 40 replies matched the frozen outputs. Leave the experiment off by default.
+
 [v206 and v207 paired Q6_K scales](Q6_PAIRS.md) reduced median time across complete routed strips by 1.545%. The unrolled kernel won all 60 pooled cases and 117 of 120 relative-order comparisons. The projected 0.373–0.406 s saving needs validation in real requests. No production change.
 
 [v202 through v205](Q8_LOOP.md) localized Q8 loop stalls and tested six ways to change the schedule. None earned a production change. A separate four-process replay of the strongest eight-group variant projected 0.232–0.279 s more summed kernel time across the v147 and v192 traces. These tests provide no new request measurements.

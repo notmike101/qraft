@@ -127,6 +127,9 @@ int main(int argc, char **argv) try {
     string promptText, promptTrace, auditPath, drawPath, choicePath, pagePath, session;
     int Prefix = 150000, Reserve = 512, suffix = 512;
     bool leanReserve = false, q6Blocks = false, packNorm = false, quadIndex = false, prefillSelect = false;
+#ifdef QRAFT_PAIRED_EXPERTS
+    auto pairedExperts = Engine::PairedExperts::off;
+#endif
     bool eightChunks = false, tenChunks = false, streamNarrow = false;
     bool retirePrefill = false, sixChunks = false, drainSweep = false, compactDown = false, quadGate = false;
     bool tripleGate = false;
@@ -292,6 +295,15 @@ int main(int argc, char **argv) try {
             tenChunks = true;
             continue;
         }
+#ifdef QRAFT_PAIRED_EXPERTS
+        if (s == "--paired-experts") {
+            require(pairedExperts==Engine::PairedExperts::off && i+1<argc, "expected --paired-experts down|both once");
+            string mode = argv[++i];
+            require(mode=="down" || mode=="both", "expected --paired-experts down|both");
+            pairedExperts = mode=="down" ? Engine::PairedExperts::down : Engine::PairedExperts::both;
+            continue;
+        }
+#endif
         if (s == "--eight-chunks") {
             eightChunks = true;
             continue;
@@ -1044,6 +1056,13 @@ int main(int argc, char **argv) try {
 #endif
     if (reusePrefill)
         fprintf(stderr, "reuse_prefill=1\n");
+#ifdef QRAFT_PAIRED_EXPERTS
+    if (pairedExperts!=Engine::PairedExperts::off) {
+        require(eightChunks && !tenChunks && !reusePrefill, "paired experts require ordinary eight-chunk prefill");
+        e.pairedExperts = pairedExperts;
+        fprintf(stderr, "paired_experts=%s\n", pairedExperts==Engine::PairedExperts::both ? "both" : "down");
+    }
+#endif
     e.eightChunks = eightChunks;
     if (eightChunks)
         fprintf(stderr, "eight_chunks=1\n");

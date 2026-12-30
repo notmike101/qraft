@@ -288,6 +288,7 @@ def main():
     p.add_argument("--inject-mixer", action="store_true")
     p.add_argument("--triple-gate", action="store_true")
     p.add_argument("--pair-values", action="store_true")
+    p.add_argument("--paired-experts",choices=("down","both"))
     p.add_argument("--eight-chunks", action="store_true")
     p.add_argument("--stream-narrow", action="store_true")
     p.add_argument("--ten-chunks", action="store_true")
@@ -373,6 +374,8 @@ def main():
         p.error("--eight-chunks requires --drain-sweep and the ordinary --quad-gate")
     if a.stream_narrow and not (a.narrow_q8 and a.finish_panel and a.pack_mix):
         p.error("--stream-narrow requires --narrow-q8 --finish-panel --pack-mix")
+    if a.paired_experts and (not a.eight_chunks or a.ten_chunks or a.reuse_prefill):
+        p.error("--paired-experts requires ordinary eight-chunk prefill")
     if a.ten_chunks and not a.eight_chunks:
         p.error("--ten-chunks requires --eight-chunks")
     if a.reuse_prefill and (not a.eight_chunks or a.ten_chunks or not a.inject_mixer or
@@ -514,6 +517,8 @@ def main():
         opts.append("--pair-values")
     if a.eight_chunks:
         opts.append("--eight-chunks")
+    if a.paired_experts:
+        opts.extend(["--paired-experts",a.paired_experts])
     if a.stream_narrow:
         opts.append("--stream-narrow")
     if a.ten_chunks:

@@ -178,6 +178,8 @@ For [v102–103](docs/QUERY_JOIN.md), run `python tools/join102.py`, `python too
 
 Check [the combined v143 runs](benchmarks/README.md#v143-combined-prefill) with `python tools/session143.py`, `python tools/joint143.py`, `python tools/phase142.py 143`, `python tools/trials143.py`, `python tools/request_pairs.py 143`, `python tools/variation142.py 143` and `python tools/goal_budget.py --latest`. Keep the seed 17 misses from both arms. Only the original v142 binary is valid for that export. Check [v144](docs/DRAFT_ALTERNATES.md) with `python tests/side144_case.py` and `python tools/side144.py`. Keep private proposal files local.
 
+[v208 and v209](docs/PAIRED_STAGE.md) add opt-in `--paired-experts down|both` to `spec150` and the agent harness. Use only with ordinary `--eight-chunks`. Verify both staged activations and ranked outputs, then run the saved instruction, route and sampling checks in the [benchmark guide](benchmarks/README.md#v209-paired-experts-in-the-full-engine). Require independent fresh starts in opposite orders before drawing request-level conclusions.
+
 See [v206 and v207](docs/Q6_PAIRS.md) for eight-chunk Q6_K down work. Compare the complete routed strip, including list construction, gate, tails and ranked scatter. Verify against the original eight-chunk kernel fingerprints and keep the paired scale experiment separate from qualified defaults.
 
 Use [v202 through v205](docs/Q8_LOOP.md) for large Q8 loop comparisons. Verify the nine v90 operands and both production kernel fingerprints. Keep the replay targets out of normal builds. Treat Nsight stall samples and trace-weighted estimates as diagnostics. Require unprofiled paired requests before claiming faster prefill.

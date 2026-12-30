@@ -2134,9 +2134,67 @@ ncu --import "$base.ncu-rep" --page raw --csv --print-units base > "$base-raw.cs
 
 After the private runs, export Q8 samples with `python tools/reuse97.py export 177` and `python tools/reuse97.py export 178`. Use `python tools/trace177.py export` to align all 156 launches by signature, grid and block and to calculate the incremental changes relative to signed conversion.
 
+## v209 paired experts in the full engine
+
+Read the [integration report](../docs/PAIRED_STAGE.md#four-turn-review). The checks below need only the public tables and Python with assertions enabled.
+
+```powershell
+python tools/isa209.py
+python tools/session209.py
+python tools/impact209.py
+python tools/device208.py review
+python tests/paired_review.py
+```
+
+For a new capture use an unused label and keep the private v147 review, route and draw references, v57 frozen inputs and the eleven [v58 file digests](v58-artifacts.csv). The capture uses the v147 launch with `--paired-experts both` immediately after `--eight-chunks` plus routing and sampling audits. Build the Release `spec150` target in `build/paired209` using the v147 toolchain. Check the binary against [the saved hash](v209-checks.csv). A rebuild with different bytes needs its own identity and validation. In a fresh reproduction directory run `python tools/isa209.py export` first. Verify the device is idle, at least 23,000 MiB VRAM and 16 GiB RAM are free and all artifact hashes match.
+
+Run `python tools/session209.py capture` once. The runner uses Nsight Systems with CUDA graph nodes, NVTX, CUDA and a 50 ms flush interval. Start `python tools/device208.py monitor` in a second terminal during inference. The saved sample starts about 20 s after process launch. Times are relative to the start of polling. After SQLite export run `python tools/session209.py export` and the offline checks above. The private files under `profiles/v209-session.*` contain model output and routing data. Keep them local. Omit the monitor, audits and profiler from timing trials.
+
+### v209 independent trials
+
+Use the same binary and frozen references for all eight steps. First generate `results/v209-files.json` by hashing the eleven local files in v58 order using `Get-FileHash`, then serializing the array with `ConvertTo-Json`. Keep paths local. Use PowerShell 7 with ThreadJob from the repository root. The zero step prints the predeclared order. The launcher checks the saved diagnostic, engine hash, manifest and available resources. The module observer checks the five loaded libraries. Each step takes a new label, verifies the matching v147 command and output and keeps its files.
+
+```powershell
+.\tools\trials209.ps1
+foreach ($step in 1..8) { .\tools\trials209.ps1 -Step $step }
+python tools/trials209.py export
+```
+
+Offline, use `python tools/trials209.py` for the full comparison and `python tools/clock209.py` to check clock sensitivity against unchanged starts. Pass `209` to the existing `request_pairs.py`, `sweep121.py`, `verification161.py` and `variation142.py` tools for paired timing, interval breakdowns, verification and sensitivity to clock differences. The numeric `paired_experts` column encodes 0 for off and 1 for `both`. The private validation checks the exact string and argument position.
+
+## v208 combined routed replay
+
+[Results](../docs/PAIRED_STAGE.md) · [Three-arm comparison](../tools/paired208.py) · [Device monitor](../tools/device208.py)
+
+Run `python tools/paired208.py`, `python tools/device208.py` and `python tests/paired_stage.py` to check the saved measurements offline with assertions enabled. The independent hardware log covers later layers only. The event file records both endpoint clocks for every timing.
+
+To repeat on an idle RTX 3090, use the v207 setup below with NVML available, the same private route bytes and the same model shards. Use fresh output labels. Confirm at least 23,000 MiB free and no GPU workload before each process. No hardware control is required. Run the monitor once in a second terminal during the first sweep, before layer 23, with `python tools/device208.py sample`. It reads the last flushed CSV line and samples until the second sweep ends. Its layer field is approximate.
+
+```powershell
+cmake --build build/phase201 --target paired_stage
+$exe = 'build/phase201/paired_stage.exe'
+python tools/paired208.py verify
+foreach ($b in 5,4) {
+    $base = "results/v208-memcheck-$b"
+    Get-FileHash $exe | ConvertTo-Json | Set-Content "$base.hash" -Encoding utf8
+    compute-sanitizer --tool memcheck --error-exitcode 71 $exe 210 $b *> "$base.log"
+    if ($LASTEXITCODE) { throw 'memcheck' }
+}
+foreach ($seed in 210,211) {
+    $base = "results/v208-strip-$seed"
+    Get-FileHash $exe | ConvertTo-Json | Set-Content "$base.hash" -Encoding utf8
+    cmd.exe /d /c "build\phase201\paired_stage.exe $seed > $base.csv 2> $base.err"
+    if ($LASTEXITCODE) { throw 'routed replay' }
+}
+python tools/paired208.py export
+python tools/device208.py export
+```
+
+The archived executable SHA-256 was `a1e84aa371af64aa35eab61741b2b230d573f27da36f121a14de8b15a58a3de6`. Compare all GPU fingerprints after a rebuild. Each run's recorded local hash must match the actual file. The 176 correctness cases per arm include 96 boundary cases recorded with pass −1.
+
 ## v206 and v207 Q6_K paired scales
 
-[Findings](../docs/Q6_PAIRS.md) · [Kernel](../tests/six_pair.cuh) · [Source analysis](../tools/six206.py) · [Paired analysis](../tools/six207.py)
+[Findings](../docs/Q6_PAIRS.md) · [Kernel](../src/six_pair.cuh) · [Source analysis](../tools/six206.py) · [Paired analysis](../tools/six207.py)
 
 Use `python tools/six206.py`, `python tools/six207.py` and `python tests/six_pair.py` on the saved data. Keep assertions enabled. These commands do not require CUDA or private operands.
 

@@ -80,7 +80,7 @@ target_compile_options(verify_matrix PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinf
 
 
 add_executable(spec150 EXCLUDE_FROM_ALL tests/spec150.cu src/reuse_prefill.cu)
-target_compile_definitions(spec150 PRIVATE QRAFT_REUSE_PREFILL)
+target_compile_definitions(spec150 PRIVATE QRAFT_REUSE_PREFILL QRAFT_PAIRED_EXPERTS)
 target_link_libraries(spec150 PRIVATE CUDA::cublas)
 target_compile_options(spec150 PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo;-Xcompiler=/utf-8>)
 add_executable(hc_vectors EXCLUDE_FROM_ALL tests/hc_vectors.cu)
@@ -364,6 +364,13 @@ target_compile_options(shared_strip PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo
 add_executable(folded_gate EXCLUDE_FROM_ALL tests/group_span.cu)
 target_compile_definitions(folded_gate PRIVATE FOLDED_GATE EIGHT_WINDOW FORMAT_DOWN QUAD_ROUTES COMPACT_DOWN)
 target_compile_options(folded_gate PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+
+if(TARGET CUDA::nvml)
+    add_executable(paired_stage EXCLUDE_FROM_ALL tests/group_span.cu)
+    target_compile_definitions(paired_stage PRIVATE PAIRED_STAGE FOLDED_GATE EIGHT_WINDOW FORMAT_DOWN QUAD_ROUTES COMPACT_DOWN)
+    target_compile_options(paired_stage PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+    target_link_libraries(paired_stage PRIVATE CUDA::nvml)
+endif()
 
 add_executable(six_pair EXCLUDE_FROM_ALL tests/group_span.cu)
 target_compile_definitions(six_pair PRIVATE SIX_PAIR EIGHT_WINDOW FORMAT_DOWN QUAD_ROUTES COMPACT_DOWN)

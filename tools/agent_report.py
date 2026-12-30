@@ -164,6 +164,8 @@ def summary(name, *, persist=True):
                   fold_q6="--fold-q6" in meta["args"],
                   fold_mixer="--fold-mixer" in meta["args"],
                   inject_mixer="--inject-mixer" in meta["args"],
+                  paired_experts=(meta["args"][meta["args"].index("--paired-experts")+1]
+                                  if "--paired-experts" in meta["args"] else "off"),
                   eight_chunks="--eight-chunks" in meta["args"],
                   stream_narrow="--stream-narrow" in meta["args"],
                   ten_chunks="--ten-chunks" in meta["args"],

@@ -1,6 +1,6 @@
 # Paired Q6_K block scales in routed prefill
 
-[Reproduction](../benchmarks/README.md#v206-and-v207-q6_k-paired-scales) · [CUDA implementation](../tests/six_pair.cuh) · [Source profile](../tools/six206.py) · [Timing analysis](../tools/six207.py)
+[Reproduction](../benchmarks/README.md#v206-and-v207-q6_k-paired-scales) · [CUDA implementation](../src/six_pair.cuh) · [Source profile](../tools/six206.py) · [Timing analysis](../tools/six207.py)
 
 ## v206 identifying work in the 16-route kernel
 

@@ -1,4 +1,4 @@
-"""Compare v57, the v89 control and paired trials through v192 with the goal, without running inference."""
+"""Compare v57, the v89 control and paired trials through v209 with the goal, without running inference."""
 import csv
 from pathlib import Path
 from statistics import mean
@@ -168,7 +168,7 @@ def main(latest_only=False):
 
 
 def latest_series():
-    from trials192 import PAIRS
+    from trials209 import PAIRS
     return PAIRS
 
 
@@ -212,7 +212,7 @@ def latest(fixed, agent):
     from request_pairs import summarize
     PAIRS = latest_series()
     summarize(PAIRS)
-    for enabled, name in enumerate(("v147 eight-chunk control", "combined prefill reuse on eight chunks")):
+    for enabled, name in enumerate(("v147 eight-chunk control", "paired Q6_K down and folded gates")):
         labels = [label for label,is_agent,on in PAIRS.runs if not is_agent and on==enabled]
         assert labels==[labels[0], labels[0]+"b"] and labels[0].startswith("v")
         tag = labels[0][1:]

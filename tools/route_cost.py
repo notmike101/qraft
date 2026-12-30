@@ -45,14 +45,16 @@ def order(folded,triple=False):
     return (*ORDER[:4],"storeGrid","storeGrid",*ORDER[6:9],"foldedPair",*ORDER[10:])
 
 
-def capture(base=BASE,version=105,fold_q6=False,triple=False,*,mixed=False):
+def capture(base=BASE,version=105,fold_q6=False,triple=False,*,mixed=False,paired=None):
+    assert paired is None or (paired in ("down","both") and mixed and not fold_q6 and not triple)
     sequence = order(False,triple)
     steps = stages(triple)
     assert not (fold_q6 and triple)
     uri = base.with_suffix(".sqlite").resolve().as_uri()+"?mode=ro"
     with closing(sqlite3.connect(uri,uri=True)) as db:
         names = dict(db.execute("SELECT id,value FROM StringIds"))
-        ids = [i for i,name in names.items() if name in sequence or name in order(True)]
+        ids = [i for i,name in names.items() if name in sequence or name in order(True)
+               or (paired and name in ("stage","product"))]
         sweeps = db.execute("SELECT start,end FROM NVTX_EVENTS WHERE text='prefill layer sweep' ORDER BY start")
         for (a,b),sweep in zip(sweeps,read(B/f"v{version}-sweeps.csv"),strict=True):
             assert b-a==int(sweep["span_ns"])
@@ -84,8 +86,17 @@ def capture(base=BASE,version=105,fold_q6=False,triple=False,*,mixed=False):
                 down_ns = namespace or "compact_down::"
                 down = kind(steps.index("down8"),down_ns+"project")
                 folded = fold_q6 and down==6
-                kernels = order(folded,triple)
-                assert tuple(k[4] for k in group)==kernels
+                kernels = list(order(folded,triple))
+                if paired=="both" and size==8:
+                    kernels[3:6] = ["stage","project","project"]
+                    gate_ns = "folded_gate::"
+                    assert group[3][2].startswith("void folded_gate::stage<(int)2>")
+                    for idx,width in ((4,32),(5,16)):
+                        args = list(map(int,re.findall(r"\(int\)(\d+)",group[idx][2])))
+                        assert args[1:3]==[width,2]
+                if paired and size==8 and down==6:
+                    kernels[steps.index("down16")] = "product"
+                assert [k[4] for k in group]==kernels
                 gate = kind(4,gate_ns+kernels[4])
                 assert (gate,down) in FORMATS
                 if triple:
@@ -95,7 +106,10 @@ def capture(base=BASE,version=105,fold_q6=False,triple=False,*,mixed=False):
                 else:
                     assert kind(5,gate_ns+kernels[5])==gate
                 j = steps.index("down16")
-                assert kind(j,down_ns+kernels[j])==down
+                if kernels[j]=="product":
+                    assert group[j][2].startswith("void six_pair::product<(int)2>")
+                else:
+                    assert kind(j,down_ns+kernels[j])==down
                 assert tuple(k[3] for k in group)==shapes(gate,down,triple,wide=size==8,ten=size==10)
                 yield dict(start_token=sweep["start_token"],ordinal=ordinal,gate=gate,down=down,
                            **(dict(chunks=size) if mixed else {}),

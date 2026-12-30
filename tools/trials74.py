@@ -52,7 +52,7 @@ def settings(pairs=PAIRS):
             launch = args[1:]
             del launch[launch.index("--fresh")+1]
             extra = pairs.inherited[pairs.inherited.index("--four-chunks"):] + pairs.common
-            assert launch==fixed+list(extra)+list(pairs.flags if on else ())
+            assert launch==fixed+list(extra)+list(pairs.arguments if on else ())
         retired, = signatures(root,"retire_prefill ")
         event = dict(part.split("=") for part in retired.split()[1:])
         planned = (pairs.schedule if on else pairs.control_schedule)(agent)

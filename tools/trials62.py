@@ -46,6 +46,14 @@ class Series:
     reference_version: int = None
     control_schedule: Callable = None
     common: tuple = ()
+    flag_value: str | None = None
+
+    @property
+    def arguments(self):
+        if self.flag_value is None:
+            return self.flags
+        assert len(self.flags)==1 and self.flag_value and not self.flag_value.startswith("-")
+        return (*self.flags,self.flag_value)
 
     @property
     def previous(self):
@@ -82,7 +90,7 @@ def validate(name, agent, enabled, series=SKIPS):
     if enabled or series.common:
         base = "--zip-down" if series.changes_policy else "--tail-skip"
         at = expected.index(series.inherited[-1] if series.inherited else base)+1
-        expected[at:at] = (*series.common,*(series.flags if enabled else ()))
+        expected[at:at] = (*series.common,*(series.arguments if enabled else ()))
     assert expected==meta["args"][1:]
     assert expected[expected.index("--expert-keep")+1]=="0"
     for flag in series.inherited:
@@ -97,11 +105,12 @@ def validate(name, agent, enabled, series=SKIPS):
             assert report[key]
     for flag in series.flags:
         key = flag[2:].replace("-","_")
-        assert signatures(root,key+"=")==([key+"=1"] if enabled else [])
+        value = series.flag_value or "1"
+        assert signatures(root,key+"=")==([key+"="+value] if enabled else [])
         if agent:
-            assert report[key]==enabled
+            assert report[key]==(enabled if series.flag_value is None else (value if enabled else "off"))
     assert signatures(root,"tail_skip=")==(["tail_skip=1"] if tail else [])
-    compare([prior,name],agent=agent,ignore=(*series.flags,*series.common),draft_rows={prior:26624,name:26624})
+    compare([prior,name],agent=agent,ignore=(*series.arguments,*series.common),draft_rows={prior:26624,name:26624})
     schedule = series.schedule if enabled else series.control_schedule
     planned = schedule(agent).logs if schedule else {}
     for key in ("shape_q8=", "zip_q8=", "zip_down=", "draw_weight=", "wide_q4=", "future_sweep ",

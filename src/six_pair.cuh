@@ -1,6 +1,6 @@
 #pragma once
 
-// Standalone eight-chunk replay. Each warp consumes two consecutive Q6_K
+// Eight-chunk down projection. Each warp consumes two consecutive Q6_K
 // blocks per output channel. Their fp16 multipliers share one aligned word.
 namespace six_pair {
 using G = eight_window::G;
@@ -75,11 +75,11 @@ product(const G *g, const Pairs *s, B weights, C input, F out) {
 }
 
 template<int U>
-void apply(const G *g,const Pairs *s,B w,C input,F out) {
-    product<U><<<dim3(128,Pairs::maxPair),128>>>(g,s,w,input,out);
-    eight_window::project<Q6K,4,8,4><<<dim3(128,256),128>>>(g,s,w,input,out);
+void apply(const G *g,const Pairs *s,B w,C input,F out,cudaStream_t stream=nullptr) {
+    product<U><<<dim3(128,Pairs::maxPair),128,0,stream>>>(g,s,w,input,out);
+    eight_window::project<Q6K,4,8,4><<<dim3(128,256),128,0,stream>>>(g,s,w,input,out);
     C tail = input + (G::longRows-LongDownRows)*512*4;
     matrixExpert<Q6K,8,false,4,true,1,true,false,3,512,5,true>
-        <<<dim3(64,256),128>>>(g,w,tail,out,512,2048,420,true);
+        <<<dim3(64,256),128,0,stream>>>(g,w,tail,out,512,2048,420,true);
 }
 }
