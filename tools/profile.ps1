@@ -13,7 +13,7 @@ if($Mode -in 'expert','tensor'){
     if($LASTEXITCODE){throw 'ncu failure'}
     ncu -i "$base.ncu-rep" --page details > "$base-stat.txt"
 }elseif($Mode -eq 'compute'){
-    ncu --kernel-name-base demangled -k 'regex:gemv.*' -s 2 -c 1 --section SpeedOfLight --section MemoryWorkloadAnalysis --section Occupancy --section WarpStateStats --section LaunchStats --section SourceCounters -o $base build/qwen.exe --tokens 1 --chunk 36 --host 2 *> "$base.log"
+    ncu --kernel-name-base demangled -k 'regex:gemv.*' -s 2 -c 1 --section SpeedOfLight --section MemoryWorkloadAnalysis --section Occupancy --section WarpStateStats --section LaunchStats --section SourceCounters -o $base build/qwen.exe --legacy-sampling --tokens 1 --chunk 36 --host 2 *> "$base.log"
     if($LASTEXITCODE){throw "ncu failure"}
     ncu -i "$base.ncu-rep" --page details > "$base-stat.txt"
 }else{

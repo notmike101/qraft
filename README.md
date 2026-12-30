@@ -1,6 +1,6 @@
 # Qraft
 
-Qraft (pronounced “craft”) runs **Qwen4-35B-A3B on a single 24 GiB RTX 3090**. It’s a standalone C++17 and CUDA text inference engine for Windows. Use `qwen.exe` for local prompts and `spec150.exe` for the experimental DFlash2 benchmarks.
+Qraft (pronounced “craft”) runs **Qwen4-35B-A3B on a single 24 GiB RTX 3090**. It’s a standalone C++17 and CUDA text inference engine for Windows. Use `qwen.exe` for local prompts and `spec150.exe` for the experimental DFlash2 benchmarks. Ordinary scalar chat defaults to Qwen4 high effort and the recommended sampling profile; use `--reasoning-effort xhigh|high|low|off`, with optional `--temperature`, `--top-p`, `--top-k`, `--min-p`, `--presence-penalty`, and `--repetition-penalty`. `--legacy-sampling` and historical fixture/compact/speculative benchmark switches keep the old diagnostic settings; the explicit model mode is not supported in experimental speculative/compact benchmark modes.
 
 The two GGUF shards total about 33.75 GiB. Qraft reads n-gram embeddings from system RAM and caches frequently used experts in VRAM. On a cache miss it fetches the missing weights from pinned RAM. Each layer runs all eight experts the router selects from 256, plus the shared expert.
 
@@ -44,7 +44,7 @@ Use `--root` to point the CLI at a different directory containing `UD-Q4_K_XL`. 
 
 ```powershell
 .\build\qwen.exe --ctx 4096 --chunk 64 --graph --reuse --tokens 256 --prompt "Write a Python function to merge closed intervals."
-.\build\qwen.exe --ctx 8192 --chunk 64 --sample --seed 17 --tokens 512 --file .\question.txt
+.\build\qwen.exe --ctx 8192 --chunk 64 --reasoning-effort off --seed 17 --tokens 512 --file .\question.txt
 ```
 
 Supply UTF-8 user text without chat control tokens. The CLI writes generated text to stdout and timing information to stderr. It defaults to greedy decoding with reasoning off. Each CLI invocation handles one request and exits. For a separate experimental persistent HTTP server with optional LAN binding and bearer authentication, see [OpenAI-compatible API](docs/OPENAI_API.md). The HTTP service is not the qualified speculative benchmark path.

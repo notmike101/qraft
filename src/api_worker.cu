@@ -24,45 +24,12 @@ struct WorkerOptions {
         require(cap>=256 && cap<=200000 && chunk>=1 && chunk<=256 && chunk<=cap,"invalid context/chunk");
     }
 };
-// Same special-token mechanism as Tokenizer::chat. Content is always ordinary
-// BPE; user-supplied control token strings cannot inject a role boundary.
-vector<int> chat(const Tokenizer &tok, const Request &r) {
-    vector<int> ids;
-    auto special=[&](const string &s) {
-        auto it=std::find(tok.piece.begin()+248044,tok.piece.end(),s);
-        require(it!=tok.piece.end(),"unknown special "+s);
-        ids.push_back(int(it-tok.piece.begin()));
-    };
-    auto start=[&](const string &role) {
-        special("<|im_start|>"); tok.encode(role+"\n",ids);
-    };
-    auto end=[&] { special("<|im_end|>"); tok.encode("\n",ids); };
-    auto think=[&] { special("<think>"); special("</think>"); };
-    start("system"); tok.encode("Reasoning effort is set to off.",ids); end();
-    for(const auto &m:r.messages) {
-        start(m.role=="developer"?"system":m.role);
-        if(m.role=="assistant") think();
-        tok.encode(m.content,ids); end();
-    }
-    start("assistant"); think();
-    return ids;
-}
-int draw(Engine &engine, const Request &r, std::mt19937 &rng, vector<float> &logits) {
-    if(r.temperature==0) return engine.greedy(engine.logits);
+int draw(Engine &engine,const Request &r,std::mt19937 &rng,vector<float> &logits,
+         const qraft_generation::TokenHistory &history) {
+    if (r.sampling.temperature==0 && r.sampling.presence==0 && r.sampling.repetition==1)
+        return engine.greedy(engine.logits);
     CHECK(cudaMemcpy(logits.data(),engine.logits,logits.size()*sizeof(float),cudaMemcpyDeviceToHost));
-    auto max=*std::max_element(logits.begin(),logits.end());
-    require(std::isfinite(max),"invalid logit maximum");
-    vector<int> order(logits.size()); std::iota(order.begin(),order.end(),0);
-    if(r.topP<1) std::stable_sort(order.begin(),order.end(),[&](int a,int b){return logits[a]>logits[b];});
-    vector<double> weights; weights.reserve(order.size());
-    for(int i:order) weights.push_back(std::isfinite(logits[i])?std::exp((double(logits[i])-max)/r.temperature):0.);
-    if(r.topP<1) {
-        double cut=r.topP*std::accumulate(weights.begin(),weights.end(),0.);
-        size_t n=0;
-        do { cut-=weights[n++]; } while(cut>0 && n<weights.size());
-        weights.resize(n);
-    }
-    return order[std::discrete_distribution<size_t>(weights.begin(),weights.end())(rng)];
+    return qraft_generation::draw(logits,r.sampling,history,rng);
 }
 void error(const char *code,const string &msg) {
     std::cout<<"ERROR "<<code<<' '<<qraft_api::hex(msg)<<std::endl;
@@ -76,15 +43,16 @@ int main(int argc,char **argv) try {
     prefill.reuse=true;
     Engine engine(model,o.cap,o.chunk,o.graph,false);
     vector<float> logits(248320);
-    std::cout<<"READY"<<std::endl;
+    std::cout<<"READY 2"<<std::endl;
     Request r;
     while(qraft_api::readRequest(std::cin,r)) {
-        auto ids=chat(tok,r);
+        auto ids=tok.modelChat(r.messages,r.effort,r.preserving);
         int len=int(ids.size());
         if(len>o.cap || r.maxTokens>o.cap-len) {
             error("context_length_exceeded","prompt plus max_tokens exceeds worker context capacity");
             continue;
         }
+        qraft_generation::report(r.effort,r.sampling);
         engine.reset();
         engine.enterPrefill();
         std::cout<<"BEGIN "<<len<<std::endl;
@@ -95,14 +63,19 @@ int main(int argc,char **argv) try {
         }
         engine.enterDecode();
         std::mt19937 rng(r.seed);
-        qraft_api::StopBuffer buffer(r.stops);
-        auto emit=[](const string &piece) { if(!piece.empty()) std::cout<<"TOKEN "<<qraft_api::hex(piece)<<std::endl; };
+        qraft_generation::TokenHistory history(logits.size());
+        for (int id:ids) history.addPrompt(id);
+        qraft_api::ReasoningOutput buffer(r.effort!="off",r.stops);
+        auto emit=[](bool reasoning,const string &piece) {
+            if(!piece.empty()) std::cout<<(reasoning?"REASONING ":"TOKEN ")<<qraft_api::hex(piece)<<std::endl;
+        };
         auto result=qraft_api::generate(r.maxTokens,[&](int k) {
             if(k) engine.run(ids,int(ids.size())-1,1,true);
-            return draw(engine,r,rng,logits);
+            return draw(engine,r,rng,logits,history);
         },[&](int token) {
             ids.push_back(token);
-            return buffer.push(tok.piece.at(token),emit);
+            history.addGenerated(token);
+            return buffer.push(token,tok.piece.at(token),emit);
         });
         buffer.finish(emit);
         std::cout<<"END "<<(result.stopped?"stop":"length")<<' '<<result.count<<std::endl;
