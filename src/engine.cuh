@@ -241,6 +241,9 @@ struct DeviceModel {
                     Byte *dest = job.backing;
                     if (loader) {
                         // Previously enqueued DMA reads immutable, disjoint ranges.
+#ifndef QRAFT_DYNAMIC5
+                        require(!hostSix || a.type != Q6K || plane == 2, "Q6 gate requires the Q5 build");
+#endif
                         if (hostSix && a.type == Q6K && plane == 2) {
                             require(a.bytes == size_t(256) * 860160 && plane == 2, "Q6 expert plane");
                             loader->run(a.bytes / 6720, [&](size_t lo, size_t hi) {

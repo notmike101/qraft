@@ -41,8 +41,8 @@ int main(int argc,char **argv) try {
     int batchSize=argc==8 ? std::stoi(argv[7]) : 256;
     require(batchSize==256 || batchSize==1024 || batchSize==2048,"batch size");
     string runtime=argv[1],model=argv[2],root=string(argv[3])+"/",run=argv[4],mode=argv[5],out=string(argv[6])+"/";
-    bool fixed=mode=="fixed",handoff=mode=="handoff";
-    require(fixed || handoff || mode=="review" || mode=="tokens","mode");
+    bool fixed=mode=="fixed",handoff=mode=="handoff",bound=mode=="bound";
+    require(fixed || handoff || bound || mode=="review" || mode=="tokens","mode");
     require(SetDllDirectoryA(runtime.c_str()),"DLL search");
     auto gg=dll(runtime,"ggml.dll"), ll=dll(runtime,"llama.dll");
     BIND(gg,ggml_backend_load_all_from_path);
@@ -141,10 +141,10 @@ int main(int argc,char **argv) try {
             q.encode(s,ids);encode(s);chat("result-"+k);
         }
         require(ids.size()==192574 && history.size()==4,"opening");
-        if(handoff) {
+        if(handoff || bound) {
             // Force only past visible IDs, then append the exact tool returns.
             // The EOS marker is contributed by the next chat boundary.
-            for(int t=0;t<3;++t) {
+            for(int t=0;t<(bound?2:3);++t) {
                 for (auto id:history[t]) {
                     require(id>=0 && id<N && id!=248046 && id!=248044,"history token");
                     ids.push_back(id);
@@ -152,7 +152,7 @@ int main(int argc,char **argv) try {
                 }
                 chat("turn-"+std::to_string(t+1));
             }
-            require(ids.size()==197339,"handoff size");
+            require(ids.size()==(bound?196348:197339),"review history size");
         }
     }
     if(mode=="tokens") return 0;
@@ -183,7 +183,7 @@ int main(int argc,char **argv) try {
         }
     };
     eval(ids.data(),int(ids.size()));
-    int turn=(fixed || handoff)?3:0;
+    int turn=bound?2:((fixed || handoff)?3:0);
     std::mt19937 rng(16+turn);
     std::ofstream draws(out+"draws.csv");
     draws<<"step,top1,reference,qraft,top1_logit,chosen_logit,qraft_logit,k,elapsed_s\n";

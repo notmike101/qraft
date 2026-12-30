@@ -819,6 +819,9 @@ int main(int argc, char **argv) try {
     require(!signedHeadFlag || (biasGate && vectorHead && !shareHead), "signed head requires a dedicated draft head");
 #ifdef QRAFT_DYNAMIC35
 #ifdef QRAFT_DYNAMIC5
+    // Folded panels stage their own inputs. Raw Q6 needs the regular panel.
+    require(!tenChunks && !phaseAging && pairedExperts == Engine::PairedExperts::off,
+            "Q5 uses standard eight-chunk panels and the complete Q6 peer table");
     require(signedDown && hostLoad && hostPack && futureKV && eightChunks && fusedPanel && single &&
             byteGate && !shareHead && (!agent || windowKV), "Q5 needs the packed v223 benchmark configuration");
 #endif
