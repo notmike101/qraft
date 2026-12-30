@@ -17,6 +17,14 @@ using byte_q8::run;
 using prompt_cache::run;
 #elif defined(QRAFT_UNROLL_Q8)
 using unroll_q8::run;
+#elif defined(QRAFT_LOOP_PAIR)
+// Mapping even slots of the Williams design's arm IDs to the control
+// and odd IDs to the candidate gives ABBA and BAAB within each panel.
+template<int N> void run(const replay::Product &p,int arm) {
+    if (!(arm & 1)) return p.launch();
+    dim3 grid(4,16,p.m/64);
+    zippedPrompt<N,4,4,16,8,4,false><<<grid,128>>>(p.w,p.x,p.y,p.m);
+}
 #else
 template<int N,int R,int U,int Blocks>
 void span(const replay::Product &p) {

@@ -1,0 +1,97 @@
+report,projection,offset,instruction,long_scoreboard
+pc,gdn,0x640,"FMUL R38, R32, R100.reuse",4457
+pc,gdn,0x610,"I2F.S8 R87, R97",2695
+pc,gdn,0x2250,"FMUL R92, R4.reuse, R49.reuse",1511
+pc,gdn,0x4c80,"FMUL R64, R12, R65",988
+pc,gdn,0x630,"HADD2.F32 R100, -RZ, R48.H0_H0",980
+pc,gdn,0x6170,"FMUL R135, R12, R62",676
+pc,gdn,0x4590,"SHF.R.U32.HI R67, RZ, 0x18, R75",612
+pc,gdn,0x620,"I2F.S8 R98, R92",454
+pc,gdn,0x85a0,"FMUL R19, R8.reuse, R3.reuse",432
+pc,gdn,0x37d0,"FMUL R34, R12.reuse, R26",343
+pc,gdn,0x4370,"FMUL R153, R37.reuse, R129",228
+pc,gdn,0x7230,"HADD2.F32 R15, -RZ, R46.H0_H0",225
+pc,gdn,0x81b0,"FMUL R65, R24.reuse, R46",155
+pc,gdn,0x5a70,"FMUL R113, R19, R48",147
+pc,gdn,0x5870,"FMUL R24, R37.reuse, R58",78
+pc,gdn,0x1ab0,"FMUL R115, R47, R128",62
+pc,qsa,0x640,"FMUL R38, R32, R100.reuse",4696
+pc,qsa,0x610,"I2F.S8 R87, R97",3363
+pc,qsa,0x2250,"FMUL R92, R4.reuse, R49.reuse",1553
+pc,qsa,0x630,"HADD2.F32 R100, -RZ, R48.H0_H0",1058
+pc,qsa,0x4c80,"FMUL R64, R12, R65",1035
+pc,qsa,0x6170,"FMUL R135, R12, R62",680
+pc,qsa,0x4590,"SHF.R.U32.HI R67, RZ, 0x18, R75",573
+pc,qsa,0x620,"I2F.S8 R98, R92",533
+pc,qsa,0x85a0,"FMUL R19, R8.reuse, R3.reuse",510
+pc,qsa,0x37d0,"FMUL R34, R12.reuse, R26",329
+pc,qsa,0x4370,"FMUL R153, R37.reuse, R129",215
+pc,qsa,0x7230,"HADD2.F32 R15, -RZ, R46.H0_H0",215
+pc,qsa,0x81b0,"FMUL R65, R24.reuse, R46",173
+pc,qsa,0x5a70,"FMUL R113, R19, R48",160
+pc,qsa,0x5870,"FMUL R24, R37.reuse, R58",82
+pc,qsa,0x1ab0,"FMUL R115, R47, R128",67
+pc,out,0x640,"FMUL R38, R32, R100.reuse",3811
+pc,out,0x610,"I2F.S8 R87, R97",2986
+pc,out,0x2250,"FMUL R92, R4.reuse, R49.reuse",1478
+pc,out,0x630,"HADD2.F32 R100, -RZ, R48.H0_H0",888
+pc,out,0x620,"I2F.S8 R98, R92",644
+pc,out,0x85a0,"FMUL R19, R8.reuse, R3.reuse",454
+pc,out,0x4c80,"FMUL R64, R12, R65",416
+pc,out,0x6170,"FMUL R135, R12, R62",400
+pc,out,0x37d0,"FMUL R34, R12.reuse, R26",360
+pc,out,0x4590,"SHF.R.U32.HI R67, RZ, 0x18, R75",249
+pc,out,0x81b0,"FMUL R65, R24.reuse, R46",150
+pc,out,0x4370,"FMUL R153, R37.reuse, R129",124
+pc,out,0x7230,"HADD2.F32 R15, -RZ, R46.H0_H0",114
+pc,out,0x5a70,"FMUL R113, R19, R48",68
+pc,out,0x1ab0,"FMUL R115, R47, R128",51
+pc,out,0x1b70,"FMUL R127, R41, R128",46
+fixed,gdn,0x640,"FMUL R38, R32, R100.reuse",1466
+fixed,gdn,0x610,"I2F.S8 R87, R97",1165
+fixed,gdn,0x2250,"FMUL R92, R4.reuse, R49.reuse",548
+fixed,gdn,0x4c80,"FMUL R64, R12, R65",407
+fixed,gdn,0x630,"HADD2.F32 R100, -RZ, R48.H0_H0",333
+fixed,gdn,0x6170,"FMUL R135, R12, R62",255
+fixed,gdn,0x4590,"SHF.R.U32.HI R67, RZ, 0x18, R75",254
+fixed,gdn,0x620,"I2F.S8 R98, R92",179
+fixed,gdn,0x85a0,"FMUL R19, R8.reuse, R3.reuse",160
+fixed,gdn,0x37d0,"FMUL R34, R12.reuse, R26",128
+fixed,gdn,0x7230,"HADD2.F32 R15, -RZ, R46.H0_H0",113
+fixed,gdn,0x4370,"FMUL R153, R37.reuse, R129",68
+fixed,gdn,0x5a70,"FMUL R113, R19, R48",65
+fixed,gdn,0x81b0,"FMUL R65, R24.reuse, R46",58
+fixed,gdn,0x5870,"FMUL R24, R37.reuse, R58",33
+fixed,gdn,0x1ab0,"FMUL R115, R47, R128",32
+fixed,qsa,0x640,"FMUL R38, R32, R100.reuse",1102
+fixed,qsa,0x610,"I2F.S8 R87, R97",836
+fixed,qsa,0x2250,"FMUL R92, R4.reuse, R49.reuse",407
+fixed,qsa,0x630,"HADD2.F32 R100, -RZ, R48.H0_H0",259
+fixed,qsa,0x4c80,"FMUL R64, R12, R65",256
+fixed,qsa,0x6170,"FMUL R135, R12, R62",194
+fixed,qsa,0x4590,"SHF.R.U32.HI R67, RZ, 0x18, R75",160
+fixed,qsa,0x620,"I2F.S8 R98, R92",140
+fixed,qsa,0x85a0,"FMUL R19, R8.reuse, R3.reuse",109
+fixed,qsa,0x37d0,"FMUL R34, R12.reuse, R26",100
+fixed,qsa,0x4370,"FMUL R153, R37.reuse, R129",67
+fixed,qsa,0x7230,"HADD2.F32 R15, -RZ, R46.H0_H0",66
+fixed,qsa,0x81b0,"FMUL R65, R24.reuse, R46",40
+fixed,qsa,0x5a70,"FMUL R113, R19, R48",32
+fixed,qsa,0x6df0,"FMUL R50, R16.reuse, R59",20
+fixed,qsa,0x1ab0,"FMUL R115, R47, R128",18
+fixed,out,0x640,"FMUL R38, R32, R100.reuse",934
+fixed,out,0x610,"I2F.S8 R87, R97",769
+fixed,out,0x2250,"FMUL R92, R4.reuse, R49.reuse",330
+fixed,out,0x630,"HADD2.F32 R100, -RZ, R48.H0_H0",249
+fixed,out,0x620,"I2F.S8 R98, R92",148
+fixed,out,0x6170,"FMUL R135, R12, R62",124
+fixed,out,0x4c80,"FMUL R64, R12, R65",120
+fixed,out,0x85a0,"FMUL R19, R8.reuse, R3.reuse",103
+fixed,out,0x37d0,"FMUL R34, R12.reuse, R26",89
+fixed,out,0x4590,"SHF.R.U32.HI R67, RZ, 0x18, R75",80
+fixed,out,0x81b0,"FMUL R65, R24.reuse, R46",41
+fixed,out,0x7230,"HADD2.F32 R15, -RZ, R46.H0_H0",36
+fixed,out,0x4370,"FMUL R153, R37.reuse, R129",26
+fixed,out,0x6df0,"FMUL R50, R16.reuse, R59",21
+fixed,out,0x5870,"FMUL R24, R37.reuse, R58",16
+fixed,out,0x5a70,"FMUL R113, R19, R48",16

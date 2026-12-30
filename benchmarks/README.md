@@ -2134,6 +2134,51 @@ ncu --import "$base.ncu-rep" --page raw --csv --print-units base > "$base-raw.cs
 
 After the private runs, export Q8 samples with `python tools/reuse97.py export 177` and `python tools/reuse97.py export 178`. Use `python tools/trace177.py export` to align all 156 launches by signature, grid and block and to calculate the incremental changes relative to signed conversion.
 
+## v202 through v205 Q8 loop replay
+
+[Findings and all tables](../docs/Q8_LOOP.md) · [Original panel capture](#v90-and-v91-projection-replay-and-shared-gate-inputs) · [PC samples](../tools/sites202.py) · [Four-arm analysis](../tools/carry203.py) · [Two-arm analysis](../tools/pair205.py)
+
+For offline validation run the following with Python assertions enabled.
+
+```powershell
+python tools/sites202.py
+python tools/carry203.py 203
+python tools/carry203.py 204
+python tools/pair205.py
+python tests/q8_loop.py
+```
+
+For a fresh replay use a separate checkout, VS 2022 x64, CUDA 13.3, Nsight Compute 2026.2.1, NVML and the nine private v90 panels in `results/q8-samples`. Keep the original measurements separate. Configure Release with Ninja in `build/phase201` and build targets `replay_q8 carry_q8 long_loop_q8 loop_pair`. Check for an idle device before each standalone launch, with at least 23,000 MiB free. Create empty results and profiles directories as needed before placing the panels. Example commands use PowerShell 7.4+ for native file redirection. Stop on any error.
+
+```powershell
+$env:PYTHONPATH = 'C:\Program Files\NVIDIA Corporation\Nsight Compute 2026.2.1\extras\python;tools'
+python -c "from sites202 import verify; verify()"
+$common = @('--profile-from-start','off','--section','SourceCounters')
+$pc = 'smsp__inst_executed.sum,smsp__issue_active.avg.pct_of_peak_sustained_active,gpu__time_duration.sum,launch__registers_per_thread'
+ncu @common --warp-sampling-interval 0 --warp-sampling-max-passes 5 --metrics $pc -o profiles/v202-pc build/phase201/replay_q8.exe
+ncu @common --warp-sampling-interval 5 --metrics $pc -o profiles/v202-fixed build/phase201/replay_q8.exe
+python tools/sites202.py export
+$metrics = python -c "from issue90 import FIELDS; print(','.join(FIELDS.values()))"
+# Use 203 with carry_q8, then 204 with long_loop_q8
+$v = 203
+$exe = 'build/phase201/carry_q8.exe'
+python -c "from sites202 import verify; from pathlib import Path; verify(Path('$exe'))"
+cmd.exe /d /c "compute-sanitizer --tool memcheck --error-exitcode 71 $exe check > results/v$v-check.log 2>&1"
+cmd.exe /d /c "$exe forward > results/v$v-forward.log 2>&1"
+cmd.exe /d /c "$exe reverse > results/v$v-reverse.log 2>&1"
+ncu @common --warp-sampling-interval 5 --metrics $metrics -o profiles/v$v-carry $exe profile
+python tools/carry203.py $v export
+# After both versions
+python tools/pair205.py verify
+compute-sanitizer --tool memcheck --error-exitcode 71 build/phase201/loop_pair.exe check
+# Run separately with seed 0, 1, 2 and 3
+$seed = 0
+build/phase201/loop_pair.exe $seed > results/v205-$seed.log
+python tools/pair205.py export
+```
+
+Use the offline checks on the committed measurements. Export writes new tables. The archived v202 automatic interval capture dropped 464 bytes, so check the new capture for its own drop count. Keep private operands and profiler reports local. Compare the instruction fingerprints even when executable hashes change after a rebuild.
+
 ## v201 live phase aging
 
 [Experiment](../docs/LIVE_PHASE.md) · [All CUDA instructions](v201-instructions.csv) · [Layer checks](v201-layers.csv) · [Route and draw fingerprints](v201-proofs.csv) · [All turns](v201-trials.csv) · [Hardware](v201-hardware.csv) · [Clocks](v201-clocks.csv) · [Clock summaries](v201-clock-summary.csv)

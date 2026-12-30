@@ -2,6 +2,8 @@
 
 [Recorded rates](../README.md#benchmarks) · [Protocol and raw data](../benchmarks/README.md) · [Architecture](ARCHITECTURE.md) · [Paired warp test](PAIRED_WARPS.md)
 
+[v202 through v205](Q8_LOOP.md) localized Q8 loop stalls and tested six ways to change the schedule. None earned a production change. A separate four-process replay of the strongest eight-group variant projected 0.232–0.279 s more summed kernel time across the v147 and v192 traces. These tests provide no new request measurements.
+
 [v201 live phase aging](LIVE_PHASE.md) reduced requested expert payload by 7.99% and improved follow-ups from 148.651 to 150.009 tok/s against v147. Both orders passed exact checks on the four-turn review. Two fixed starts on the ordinary path pooled 315.241 tok/s with a minimum of 300.331474. Keep the 80 KiB policy opt-in and hold release.
 
 [v199 and v200](GATE_INPUTS.md#v199-and-v200-gpu-lookup-replay) reproduced the exact expert miss counts on the GPU. Reading the phase score early reduced the median extra lookup cost versus row aging from 14.295 ms to 0.169 ms across the entire replay. The control also slowed by 2.61 ms across builds. Actual PCIe traffic and end-to-end latency remain unmeasured for the blend.
