@@ -1,0 +1,314 @@
+kernel,grid_x,grid_y,grid_z,threads,stream,calls,sum_ns,alone_ns
+"void copyPlanes<(int)0>(Bank, const Directory *)",8,1,2,128,14,21440,907458241,719199328
+"void coldGate<(int)13, (bool)0>(Bank, const Directory *, const float *, float *, const int *)",144,1,1,128,14,21440,608085791,531854587
+"void tiledGate<(int)13, (int)128, (int)8, (int)8, (int)17, (int)1, (int)0, (int)8, (int)0, (int)0, (bool)0, (bool)1, (bool)0>(Bank, const unsigned char *, const unsigned char *, const float *, float *, const int *, const int *, int)",128,18,1,128,67,12680,408434303,306601376
+"void copyPlanes<(int)0>(Bank, const Directory *)",8,1,3,128,14,12360,278665946,278665658
+"void dense_six::verify<(int)2, (int)2, (int)1>(const unsigned char *, const float4 *, float *)",1536,1,1,128,14,9510,274255984,273654512
+"kvfifo::fill(const kvfifo::Directory *, const uint4 *, uint4 *)",64,1,1,256,14,6760,260664313,260664313
+"void dense_six::project<(int)1, (int)1>(const unsigned char *, const float *, float *, int)",3072,1,1,128,14,9270,251780327,251253925
+"void singleGate<(int)13, (int)128, (int)8, (int)8, (int)18>(Bank, const unsigned char *, const unsigned char *, const float *, float *, const int *)",1152,1,1,128,14,12360,241325000,240611172
+"void panelDown<(int)14, (int)5, (int)14, (int)2, (int)1, (int)4, (int)0, (bool)0, (int)2>(Bank, const unsigned char *, const float *, float *, float *, const int *, const int *, int)",128,17,1,128,14,12680,239072152,238402322
+"void teamDown<(int)4, (int)4, (int)64, (bool)0, (int)4, (bool)1>(const unsigned char *, const float *, const float *, const float *, const float *, float *, float *, float *)",65,1,1,256,14,24102,230154122,227616066
+"void laneHC<(int)5, (int)8, (int)13, (int)1>(const unsigned char *, const unsigned char *, const float4 *, float *)",65,2,1,128,14,24726,220256358,219631683
+"void proposal::draftTile<(int)4, (int)16, (int)8>(const uint4 *, const __nv_bfloat16 *, float *, int, int)",384,1,1,128,13,6700,202975349,198327619
+"void panelQ8<(int)2048, (int)2, (int)2, (int)4>(const unsigned char *, const float4 *, float *, int)",31040,1,1,128,14,317,193406998,193391542
+"void packedMatrix<(int)1, (int)1, (bool)0, (bool)0, (int)2, (int)0>(const unsigned char *, const float *, float *, int, int, int, int)",62080,1,1,128,14,309,186470596,186462436
+"void splitOutput<(int)2, (int)1, (int)2, (int)4, (int)0>(const unsigned char *, const float *, float *)",512,1,1,128,14,12680,182923158,182122479
+"void jointDown<(int)14, (int)1, (bool)0, (bool)0, (bool)0, (bool)1>(Bank, const unsigned char *, const float *, float *, const int *, const float *, const float *)",2048,1,1,288,14,12360,168983386,167509301
+"outputProjection(const unsigned char *, const float *, float *)",512,1,1,128,14,12360,167671822,166989293
+"void bankDelta<(bool)1>(const float *, const float *, float *, float *, float *, int, const unsigned char *)",1024,1,1,128,14,23550,173183889,129623855
+"void tiledGate<(int)13, (int)128, (int)8, (int)8, (int)17, (int)1, (int)0, (int)8, (int)0, (int)1, (bool)0, (bool)0, (bool)0>(Bank, const unsigned char *, const unsigned char *, const float *, float *, const int *, const int *, int)",128,27,1,128,69,3600,165265254,126087523
+"void mixRows<(int)1, (int)2, (int)1, (bool)0>(const unsigned char *, const float *, const float *, float *, int, float *)",256,1,1,128,14,24102,111329580,110172838
+"void proposal::draftTile<(int)16, (int)8, (int)8>(const uint4 *, const __nv_bfloat16 *, float *, int, int)",128,1,1,512,13,3350,105179891,103502542
+"void tiledGate<(int)13, (int)128, (int)8, (int)8, (int)17, (int)2, (int)2, (int)8, (int)0, (int)0, (bool)1, (bool)0, (bool)1>(Bank, const unsigned char *, const unsigned char *, const float *, float *, const int *, const int *, int)",128,34,1,128,71,2400,129887416,97114084
+"void panelDown<(int)14, (int)5, (int)14, (int)4, (int)1, (int)4, (int)2, (bool)0, (int)2>(Bank, const unsigned char *, const float *, float *, float *, const int *, const int *, int)",128,25,1,128,14,3600,95280354,95078690
+"void injectTile<(bool)1, (bool)1, (bool)1>(float *, const float *, const float *, const float *, float *, float4 *)",4,2,1,256,14,24726,95814764,93906243
+"void proposal::draftTile<(int)2, (int)4, (int)7>(const uint4 *, const __nv_bfloat16 *, float *, int, int)",1664,1,1,64,13,670,83306545,83265905
+"void panelDown<(int)14, (int)5, (int)14, (int)4, (int)1, (int)4, (int)2, (bool)0, (int)2>(Bank, const unsigned char *, const float *, float *, float *, const int *, const int *, int)",128,33,1,128,14,2400,77089388,76975723
+"void dense_six::verify<(int)3, (int)2, (int)1>(const unsigned char *, const float4 *, float *)",1536,1,1,128,14,2700,77047712,76889376
+"void proposal::draftTile<(int)8, (int)16, (int)8>(const uint4 *, const __nv_bfloat16 *, float *, int, int)",128,1,1,256,13,6700,82119088,75827179
+"void tiledGate<(int)13, (int)128, (int)8, (int)8, (int)17, (int)2, (int)2, (int)8, (int)0, (int)0, (bool)1, (bool)0, (bool)1>(Bank, const unsigned char *, const unsigned char *, const float *, float *, const int *, const int *, int)",128,51,1,128,73,1480,111028669,75485711
+"void panelDown<(int)14, (int)5, (int)14, (int)4, (int)1, (int)4, (int)2, (bool)0, (int)2>(Bank, const unsigned char *, const float *, float *, float *, const int *, const int *, int)",128,66,1,128,14,1280,72608529,72548913
+"void packedMatrix<(int)1, (int)4, (bool)0, (bool)0, (int)2, (int)0>(const unsigned char *, const float *, float *, int, int, int, int)",16,1,1,128,14,4500,68907912,68398759
+"void tiledGate<(int)13, (int)128, (int)8, (int)8, (int)17, (int)2, (int)2, (int)8, (int)0, (int)0, (bool)1, (bool)0, (bool)1>(Bank, const unsigned char *, const unsigned char *, const float *, float *, const int *, const int *, int)",128,68,1,128,75,1280,122350856,67592937
+"void laneHC<(int)5, (int)8, (int)13, (int)1>(const unsigned char *, const unsigned char *, const float4 *, float *)",65,3,1,128,14,7020,67664645,67481669
+"void routePanel<(int)1, (int)64, (bool)1, (int)0>(const unsigned char *, const unsigned char *, const float *, float *, float *, int)",129,2,1,64,14,12680,67383394,67383394
+"void panelDown<(int)14, (int)5, (int)14, (int)4, (int)1, (int)4, (int)2, (bool)0, (int)2>(Bank, const unsigned char *, const float *, float *, float *, const int *, const int *, int)",128,50,1,128,14,1480,66493058,66418210
+"void lookupBank<(bool)1, (bool)0, (bool)1, (bool)1, (bool)0, (bool)1>(Directory *, int *, float, int, int *, const float *, float *, unsigned char *)",1,1,1,256,14,12680,64175842,64175842
+"void packedMatrix<(int)1, (int)2, (bool)0, (bool)0, (int)2, (int)0>(const unsigned char *, const float *, float *, int, int, int, int)",16,1,1,128,14,9510,64928612,63806946
+"void routePanel<(int)1, (int)64, (bool)0, (int)0>(const unsigned char *, const unsigned char *, const float *, float *, float *, int)",129,1,1,64,14,12360,62153302,62149494
+"void indexPanel<(int)16, (int)2, (int)2, (int)0, (int)1>(const Input *, const float *, Cache, float *, int, int, BlockFilter *)",512,1,1,128,14,3170,61835519,61655710
+"void mixRows<(int)2, (int)1, (int)1, (bool)1>(const unsigned char *, const float *, const float *, float *, int, float *)",512,1,1,128,14,12680,59775087,59750959
+"void panelQ8<(int)4096, (int)3, (int)1, (int)4>(const unsigned char *, const float4 *, float *, int)",512,1,1,128,14,3600,59132918,58887574
+"void mixRows<(int)2, (int)1, (int)1, (bool)0>(const unsigned char *, const float *, const float *, float *, int, float *)",512,1,1,128,14,12680,58637173,58637173
+"void panelQ8<(int)2048, (int)3, (int)2, (int)4>(const unsigned char *, const float4 *, float *, int)",31040,1,1,128,14,90,57784112,57775792
+"void dense_six::verify<(int)4, (int)2, (int)1>(const unsigned char *, const float4 *, float *)",1536,1,1,128,14,1800,56333452,56220747
+"void scoreGroups<(int)16, (int)1, (bool)0>(const Input *, const float *, Cache, float *, int, int, BlockFilter *)",1024,1,1,128,14,3090,53294592,53141056
+"void attendTile<(int)4, (bool)0, (int)16, (int)1>(const Input *, const float *, Cache, const int *, float *, int)",33,4,2,256,14,3170,52344919,52211223
+"void lookupBank<(bool)1, (bool)1, (bool)1, (bool)1, (bool)0, (bool)1>(Directory *, int *, float, int, int *, const float *, float *, unsigned char *)",1,1,1,256,14,8760,48362013,48362013
+"void packedMatrix<(int)1, (int)8, (bool)0, (bool)0, (int)2, (int)0>(const unsigned char *, const float *, float *, int, int, int, int)",16,1,1,128,14,2070,47664249,47414584
+"void proposal::windowDots<(int)4, (int)16>(const float *, const float *, const float *, float *, const int2 *)",33,16,1,128,13,3350,49502880,45470333
+"void laneHC<(int)5, (int)8, (int)13, (int)2>(const unsigned char *, const unsigned char *, const float4 *, float *)",65,2,1,256,14,4680,44628798,44511068
+"void verifyMatrix<(int)4096, (int)4, (int)4>(const unsigned char *, const float4 *, float *, int)",512,1,1,128,14,2400,44099741,43942396
+"void packedMatrix<(int)1, (int)1, (bool)0, (bool)0, (int)2, (int)0>(const unsigned char *, const float *, float *, int, int, int, int)",16,1,1,128,14,9270,43088803,42041853
+"void proposal::windowValues<(int)16, (int)8, (int)1>(const float *, const float *, const float *, float *, const int2 *)",8,16,1,512,13,3350,44350890,40763884
+"void dense_six::verify<(int)8, (int)4, (int)1>(const unsigned char *, const float4 *, float *)",768,1,1,128,14,960,40028742,39972390
+"void laneHC<(int)5, (int)8, (int)13, (int)2>(const unsigned char *, const unsigned char *, const float4 *, float *)",65,4,1,256,14,2496,39988187,39928763
+"void dense_six::verify<(int)6, (int)4, (int)1>(const unsigned char *, const float4 *, float *)",768,1,1,128,14,1110,39886989,39811309
+"void bankDelta<(bool)0>(const float *, const float *, float *, float *, float *, int, const unsigned char *)",1024,1,1,128,14,9270,38854101,38854101
+"warpRouter(const float *, int *, float *)",1,1,1,32,14,12360,37757871,37757871
+"void panelQ8<(int)2048, (int)4, (int)2, (int)4>(const unsigned char *, const float4 *, float *, int)",31040,1,1,128,14,60,37318756,37315588
+"void laneHC<(int)5, (int)8, (int)13, (int)2>(const unsigned char *, const unsigned char *, const float4 *, float *)",65,3,1,256,14,2886,37098573,37024461
+void cutlass::Kernel2<cutlass_80_wmma_tensorop_s161616gemm_bf16_16x16_64x1_tn_align8>(T1::Params),8,2,16,32,13,11110,44998751,35860919
+"void panelQ8<(int)2048, (int)8, (int)2, (int)4>(const unsigned char *, const float4 *, float *, int)",31040,1,1,128,14,32,34596700,34594652
+"void splitOutput<(int)6, (int)2, (int)6, (int)2, (int)0>(const unsigned char *, const float *, float *)",512,1,1,64,14,1480,30006358,29917302
+"void attendTile<(int)4, (bool)0, (int)16, (int)1>(const Input *, const float *, Cache, const int *, float *, int)",33,4,1,256,14,3090,29735052,29708172
+"void stream_narrow::streamPair<(int)2, (bool)1>(JointInputs, const float4 *)",2304,1,1,64,67,3170,83232091,28974880
+"void splitOutput<(int)8, (int)2, (int)8, (int)4, (int)0>(const unsigned char *, const float *, float *)",512,1,1,64,14,1280,28757323,28681226
+"void proposal::joinedRms<(bool)1>(float *, const float *, const float *, const __nv_bfloat16 *, const __nv_bfloat16 *, float *, __nv_bfloat16 *)",8,1,1,256,13,6030,30172101,28585087
+"void lookupBank<(bool)0, (bool)0, (bool)0, (bool)0, (bool)0, (bool)0>(Directory *, int *, float, int, int *, const float *, float *, unsigned char *)",1,1,1,256,14,12360,28548850,28548850
+"void injectTile<(bool)1, (bool)1, (bool)1>(float *, const float *, const float *, const float *, float *, float4 *)",4,3,1,256,14,7020,27042177,26476577
+"prepareJournal(const float *, const float *, const float *, float *, const float *, const float *, const float *, float *, float *)",64,2,1,128,14,10770,30387199,26256204
+"void blockMix<(int)4, (bool)1, (int)4>(const unsigned char *, const float *, const float *, float *, float *)",256,1,1,128,14,4800,25999739,25997083
+"void proposal::draftTile<(int)16, (int)8, (int)8>(const uint4 *, const __nv_bfloat16 *, float *, int, int)",32,1,1,512,13,6700,28856588,25993542
+"void panelQ8<(int)2048, (int)6, (int)2, (int)4>(const unsigned char *, const float4 *, float *, int)",31040,1,1,128,14,37,25757050,25755258
+"prepareOne(float *, float *, float *, const float *, const float *, const float *)",64,1,1,128,14,9270,23416062,22895418
+"weighted(const float *, const float *, const float *, const float *, float *)",8,2,1,256,14,12680,24181229,22857413
+"void routePanel<(int)1, (int)64, (bool)1, (int)0>(const unsigned char *, const unsigned char *, const float *, float *, float *, int)",257,3,1,32,14,3600,21881681,21881681
+"void blockMix<(int)8, (bool)1, (int)8>(const unsigned char *, const float *, const float *, float *, float *)",512,1,1,128,14,2560,21460713,21451785
+"void indexPanel<(int)16, (int)4, (int)1, (int)0, (int)0>(const Input *, const float *, Cache, float *, int, int, BlockFilter *)",128,3,1,128,14,900,21085806,21036142
+"void gemv<(int)30>(const unsigned char *, const float *, float *, int, int, int, const int *, int, bool, int)",128,2,1,128,14,3170,20747723,20747723
+"void attendTile<(int)4, (bool)0, (int)16, (int)1>(const Input *, const float *, Cache, const int *, float *, int)",33,4,3,256,14,900,19982728,19933480
+"void mixRows<(int)3, (int)1, (int)1, (bool)1>(const unsigned char *, const float *, const float *, float *, int, float *)",512,1,1,128,14,3600,19445605,19441445
+"void mixRows<(int)6, (int)1, (int)1, (bool)1>(const unsigned char *, const float *, const float *, float *, int, float *)",1024,1,1,64,14,2960,19179458,19169216
+MEMCPY,0,0,0,0,14,8806,19397563,19145562
+"void mixRows<(int)3, (int)1, (int)1, (bool)0>(const unsigned char *, const float *, const float *, float *, int, float *)",512,1,1,128,14,3600,19109126,19109126
+"indexProjection(const unsigned char *, const unsigned char *, const float *, float *, float *)",320,1,1,64,14,3090,17906343,17906343
+"void injectTile<(bool)1, (bool)1, (bool)1>(float *, const float *, const float *, const float *, float *, float4 *)",4,4,1,256,14,4680,17935972,17583329
+ampere_s16816gemm_bf16_64x64_ldg8_stages_64x5_tn,32,1,13,128,13,298,18154911,17573026
+ampere_s16816gemm_bf16_64x64_ldg8_stages_64x5_tn,32,1,2,128,13,470,29125791,16998143
+"void gated<(bool)1>(float *, const float *, const float *, float *)",64,1,1,128,14,9510,16949090,16948962
+"void attendTile<(int)4, (bool)0, (int)16, (int)1>(const Input *, const float *, Cache, const int *, float *, int)",33,4,4,256,14,600,16774479,16744558
+"proposal::shortlist(const float *, MaxPair *, const int *)",104,7,1,256,13,670,16614925,16534669
+"void cublasLt::splitKreduce_kernel<(int)32, (int)16, int, float, float, float, float, (bool)0, float, float, float, (bool)1, (bool)0, (bool)0, (bool)0>(cublasLt::cublasSplitKParams<T6>, const T4 *, const T10 *, T9 *, T5 *, const T6 *, const T6 *, const T11 *, const T4 *, T11 *, void *, long long, T6 *, int *, T6 *, T6 *, const T6 *, const T6 *, const T6 *, const T6 *, const T6 *)",8,1,1,32,13,11110,20243268,16249197
+"void attendTile<(int)4, (bool)0, (int)16, (int)1>(const Input *, const float *, Cache, const int *, float *, int)",33,4,8,256,14,320,15961810,15949042
+"void indexPanel<(int)16, (int)2, (int)2, (int)0, (int)0>(const Input *, const float *, Cache, float *, int, int, BlockFilter *)",128,2,1,128,14,600,15727423,15696799
+"void indexPanel<(int)16, (int)2, (int)2, (int)0, (int)1>(const Input *, const float *, Cache, float *, int, int, BlockFilter *)",512,4,1,128,14,320,15072158,15055262
+"void kvfifo::resolveBlock<(int)10000>(kvfifo::Directory *, int *, int)",1,1,1,512,14,2144,15080926,15013662
+"void gated<(bool)0>(float *, const float *, const float *, float *)",32,1,1,128,14,9270,14946116,14946116
+"void attendTile<(int)4, (bool)0, (int)16, (int)1>(const Input *, const float *, Cache, const int *, float *, int)",33,4,6,256,14,370,14054900,14036276
+"void gemv<(int)30>(const unsigned char *, const float *, float *, int, int, int, const int *, int, bool, int)",32,2,1,128,14,3170,13619695,13619631
+"void pleRows<(int)2, (int)1, (int)4>(const __nv_bfloat16 *, const float *, float *, int)",2048,1,1,128,14,317,13577213,13559005
+"void indexPanel<(int)16, (int)2, (int)2, (int)0, (int)1>(const Input *, const float *, Cache, float *, int, int, BlockFilter *)",512,3,1,128,14,370,13466830,13442382
+"void routePanel<(int)1, (int)64, (bool)1, (int)0>(const unsigned char *, const unsigned char *, const float *, float *, float *, int)",257,4,1,32,14,2400,12947888,12947888
+"void gemv<(int)30>(const unsigned char *, const float *, float *, int, int, int, const int *, int, bool, int)",2048,1,1,128,14,309,12310508,12279852
+"void combine<(bool)1, (bool)1>(const Input *, const float *, const float *, int, float *)",16,2,1,256,14,3170,11350161,11086094
+"void injectTile<(bool)1, (bool)1, (bool)1>(float *, const float *, const float *, const float *, float *, float4 *)",4,6,1,256,14,2886,11247299,11030723
+"prepareIndex(const Input *, float *, const float *, const float *, const float *, Cache, int)",9,1,1,128,14,3170,10974120,10974120
+"std::enable_if<!T7, void>::type internal::gemvx::kernel<int, int, __nv_bfloat16, float, float, float, (bool)0, (bool)1, (bool)1, (bool)0, (int)7, (bool)0, cublasGemvParamsEx<int, cublasGemvTensorStridedBatched<const __nv_bfloat16>, cublasGemvTensorStridedBatched<const float>, cublasGemvTensorStridedBatched<float>, float>>(T13)",64,1,1,32,13,4700,21603812,10967519
+"void routePanel<(int)2, (int)64, (bool)1, (int)0>(const unsigned char *, const unsigned char *, const float *, float *, float *, int)",129,3,1,64,14,1480,10801710,10799181
+"prepareIndex(const Input *, float *, const float *, const float *, const float *, Cache, int)",5,1,1,128,14,3090,10390330,10390330
+"void injectTile<(bool)1, (bool)1, (bool)1>(float *, const float *, const float *, const float *, float *, float4 *)",4,8,1,256,14,2496,9918165,9740211
+"proposal::mergeRuns(const MaxPair *, MaxPair *, int)",7,1,1,1024,13,670,9639737,9600121
+"proposal::normalizeWindow(float *, const int2 *)",128,1,1,256,13,3350,10481712,9304979
+"void combine<(bool)0, (bool)1>(const Input *, const float *, const float *, int, float *)",16,1,1,256,14,3090,9334244,9287524
+"void proposal::joinedRotate<(bool)0>(float *, const __nv_bfloat16 *, int, int, const int2 *, const float *, float *, float *)",128,1,1,128,13,3350,10569790,9017725
+"void routePanel<(int)2, (int)64, (bool)1, (int)0>(const unsigned char *, const unsigned char *, const float *, float *, float *, int)",129,4,1,64,14,1280,8950559,8945887
+"proposal::stagedConv(const float *, const float *, const __nv_bfloat16 *, __nv_bfloat16 *)",64,1,1,256,13,6700,9521024,8670493
+"prepareJournal(const float *, const float *, const float *, float *, const float *, const float *, const float *, float *, float *)",64,3,1,128,14,3120,9362047,7706847
+"void kvfifo::resolveBlock<(int)11000>(kvfifo::Directory *, int *, int)",1,1,1,512,14,1072,7785370,7677146
+"void proposal::joinedRotate<(bool)0>(float *, const __nv_bfloat16 *, int, int, const int2 *, const float *, float *, float *)",16,1,1,128,13,3350,8521622,7619033
+"void registerSelect<(int)4, (int)1, PageFilter>(const Input *, const float *, int, int *, const T3 *)",1,1,1,256,14,3090,17686966,7270619
+"void wideDown<(int)260>(const unsigned char *, const float *, float *)",130,2,1,64,14,634,7215393,7215105
+"weighted(const float *, const float *, const float *, const float *, float *)",8,3,1,256,14,3600,7104354,6710370
+"void wideDown<(int)260>(const unsigned char *, const float *, float *)",130,1,1,64,14,618,6706870,6706870
+"void candidates<(int)512, (bool)1>(const float *, MaxPair *)",485,2,1,512,14,317,6659475,6644019
+MEMCPY,0,0,0,0,13,2680,8274331,6361716
+"void gemv<(int)30>(const unsigned char *, const float *, float *, int, int, int, const int *, int, bool, int)",128,3,1,128,14,900,6228375,6228375
+"proposal::stagedGate(const float *, const float *, __nv_bfloat16 *)",192,1,1,256,13,3350,6352289,5795969
+"void jointPanel<(int)8, (int)4, (int)2, (bool)1, (int)3>(JointInputs, const float4 *)",576,1,1,128,75,320,13702630,5330593
+"void parallelSelect<(int)256, PageFilter>(const Input *, const float *, int, int *, const T2 *)",1,1,1,256,14,3090,5352345,5325177
+"prepareJournal(const float *, const float *, const float *, float *, const float *, const float *, const float *, float *, float *)",64,4,1,128,14,2010,6283639,5228818
+"void gated<(bool)1>(float *, const float *, const float *, float *)",96,1,1,128,14,2700,5189459,5177075
+"norm(const float *, const float *, float *, int, int)",8,1,1,256,14,951,5049074,5049074
+"norm(const float *, const float *, float *, int, int)",4,1,1,256,14,927,4963918,4949646
+"void jointPanel<(int)6, (int)2, (int)2, (bool)1, (int)1>(JointInputs, const float4 *)",2304,1,1,64,73,370,12113372,4825807
+"void gemv<(int)30>(const unsigned char *, const float *, float *, int, int, int, const int *, int, bool, int)",128,4,1,128,14,600,4804874,4804842
+"void packedMatrix<(int)1, (int)1, (bool)0, (bool)0, (int)2, (int)0>(const unsigned char *, const float *, float *, int, int, int, int)",64,2,1,128,14,317,4614797,4614797
+"weighted(const float *, const float *, const float *, const float *, float *)",8,4,1,256,14,2400,4817537,4588256
+"hcMix(const unsigned char *, const float *, const float *, float *)",2048,1,1,128,14,927,4551031,4551031
+"void gemv<(int)30>(const unsigned char *, const float *, float *, int, int, int, const int *, int, bool, int)",128,8,1,128,14,320,4139951,4139951
+"void gemv<(int)30>(const unsigned char *, const float *, float *, int, int, int, const int *, int, bool, int)",128,6,1,128,14,370,4069583,4069583
+"void gemv<(int)30>(const unsigned char *, const float *, float *, int, int, int, const int *, int, bool, int)",32,3,1,128,14,900,4007470,4007470
+"void proposal::joinedRotate<(bool)1>(float *, const __nv_bfloat16 *, int, int, const int2 *, const float *, float *, float *)",2,1,1,128,13,2340,8217816,3968002
+"void kvfifo::resolveBlock<(int)14000>(kvfifo::Directory *, int *, int)",1,1,1,512,14,536,3986733,3965965
+"prepareJournal(const float *, const float *, const float *, float *, const float *, const float *, const float *, float *, float *)",64,1,1,128,14,4860,20493053,3886634
+"void candidates<(int)512, (bool)1>(const float *, MaxPair *)",485,1,1,512,14,309,3831823,3823663
+"proposal::cast(const float *, __nv_bfloat16 *)",64,1,1,256,13,3350,4243287,3822402
+"void pleRows<(int)3, (int)1, (int)4>(const __nv_bfloat16 *, const float *, float *, int)",2048,1,1,128,14,90,3773804,3768588
+"void kvfifo::resolveBlock<(int)20000>(kvfifo::Directory *, int *, int)",1,1,1,512,14,536,3704330,3645098
+"void pleRows<(int)2, (int)1, (int)4>(const __nv_bfloat16 *, const float *, float *, int)",512,1,1,128,14,317,3627820,3591468
+"void gemv<(int)30>(const unsigned char *, const float *, float *, int, int, int, const int *, int, bool, int)",512,1,1,128,14,309,3594794,3554474
+"void hcDown<(int)256>(const unsigned char *, const float *, float *)",128,1,1,64,14,309,3529163,3529163
+"void gated<(bool)1>(float *, const float *, const float *, float *)",128,1,1,128,14,1800,3519505,3509297
+"void combine<(bool)1, (bool)1>(const Input *, const float *, const float *, int, float *)",16,3,1,256,14,900,3575652,3482116
+ampere_s16816gemm_bf16_128x64_ldg8_stages_64x3_tn,16,1,3,128,13,76,5888435,3438953
+"prepareJournal(const float *, const float *, const float *, float *, const float *, const float *, const float *, float *, float *)",64,6,1,128,14,1260,4102387,3349744
+"prepareIndex(const Input *, float *, const float *, const float *, const float *, Cache, int)",13,1,1,128,14,900,3342027,3342027
+"void parallelSelect<(int)256, PageFilter>(const Input *, const float *, int, int *, const T2 *)",2,1,1,256,14,3170,6430771,3089354
+"void kvfifo::resolve<(int)10000>(kvfifo::Directory *, int *)",1,1,1,512,14,1236,3067911,3067911
+"weighted(const float *, const float *, const float *, const float *, float *)",8,6,1,256,14,1480,3209519,3059311
+"void convolution<(int)3>(float *, float *, float *, const void *, int)",32,1,1,256,14,1094,3075681,3023521
+"prepareJournal(const float *, const float *, const float *, float *, const float *, const float *, const float *, float *, float *)",64,8,1,128,14,960,3051152,2995600
+"weighted(const float *, const float *, const float *, const float *, float *)",8,8,1,256,14,1280,3069908,2948339
+"void gemv<(int)30>(const unsigned char *, const float *, float *, int, int, int, const int *, int, bool, int)",32,4,1,128,14,600,2731307,2731307
+"void candidates<(int)512, (bool)1>(const float *, MaxPair *)",485,3,1,512,14,90,2657897,2649577
+"void combine<(bool)1, (bool)1>(const Input *, const float *, const float *, int, float *)",16,4,1,256,14,600,2681831,2622278
+"void pleRows<(int)4, (int)1, (int)4>(const __nv_bfloat16 *, const float *, float *, int)",2048,1,1,128,14,60,2595944,2593448
+"pleGate(float *, const float *, const float *, const float *, const float *, const float *, float *)",8,1,1,256,14,317,2596364,2561452
+"pleGate(float *, const float *, const float *, const float *, const float *, const float *, float *)",4,1,1,256,14,309,2559402,2519306
+"void proposal::joinedRotate<(bool)1>(float *, const __nv_bfloat16 *, int, int, const int2 *, const float *, float *, float *)",4,1,1,128,13,1175,3344589,2487888
+"void pleRows<(int)8, (int)1, (int)2>(const __nv_bfloat16 *, const float *, float *, int)",2048,1,1,128,14,32,2376135,2375079
+"void candidates<(int)512, (bool)1>(const float *, MaxPair *)",485,4,1,512,14,60,2350982,2347814
+"void combine<(bool)1, (bool)1>(const Input *, const float *, const float *, int, float *)",16,8,1,256,14,320,2313714,2289426
+"void candidates<(int)512, (bool)1>(const float *, MaxPair *)",485,8,1,512,14,32,2273797,2271749
+"void registerSelect<(int)4, (int)1, PageFilter>(const Input *, const float *, int, int *, const T3 *)",3,1,1,256,14,900,5124269,2240779
+"prepareIndex(const Input *, float *, const float *, const float *, const float *, Cache, int)",17,1,1,128,14,600,2239272,2239240
+"traceMixed(const Input *, const float *, int, __nv_bfloat16 *, int, int)",8,2,1,256,14,1585,2234856,2234856
+"void parallelSelect<(int)256, PageFilter>(const Input *, const float *, int, int *, const T2 *)",8,1,1,256,14,320,2415214,2225581
+"void pleRows<(int)6, (int)1, (int)2>(const __nv_bfloat16 *, const float *, float *, int)",2048,1,1,128,14,37,2217544,2215336
+"void gated<(bool)1>(float *, const float *, const float *, float *)",192,1,1,128,14,1110,2215911,2211943
+"void wideDown<(int)260>(const unsigned char *, const float *, float *)",130,3,1,64,14,180,2195526,2195526
+"traceMixed(const Input *, const float *, int, __nv_bfloat16 *, int, int)",8,1,1,256,14,1545,2194982,2194982
+"void parallelSelect<(int)256, PageFilter>(const Input *, const float *, int, int *, const T2 *)",3,1,1,256,14,900,2133607,2133607
+"void candidates<(int)512, (bool)1>(const float *, MaxPair *)",485,6,1,512,14,37,2132550,2130758
+"void combine<(bool)1, (bool)1>(const Input *, const float *, const float *, int, float *)",16,6,1,256,14,370,2110149,2075365
+"void gated<(bool)1>(float *, const float *, const float *, float *)",256,1,1,128,14,960,1981797,1975333
+"void packedMatrix<(int)1, (int)2, (bool)0, (bool)0, (int)2, (int)0>(const unsigned char *, const float *, float *, int, int, int, int)",2048,1,1,128,14,317,1882183,1882183
+"prepareIndex(const Input *, float *, const float *, const float *, const float *, Cache, int)",26,1,1,128,14,370,1811938,1811938
+"void gemv<(int)30>(const unsigned char *, const float *, float *, int, int, int, const int *, int, bool, int)",32,6,1,128,14,370,1804551,1803111
+"void parallelSelect<(int)256, PageFilter>(const Input *, const float *, int, int *, const T2 *)",4,1,1,256,14,600,1737190,1735270
+"void gemv<(int)30>(const unsigned char *, const float *, float *, int, int, int, const int *, int, bool, int)",32,8,1,128,14,320,1681033,1681033
+"prepareIndex(const Input *, float *, const float *, const float *, const float *, Cache, int)",34,1,1,128,14,320,1635877,1635877
+"void wideDown<(int)260>(const unsigned char *, const float *, float *)",130,4,1,64,14,120,1621128,1621128
+MEMSET,0,0,0,0,14,1444,1766180,1618819
+"void kvfifo::resolve<(int)11000>(kvfifo::Directory *, int *)",1,1,1,512,14,618,1548904,1548904
+"pool(const Input *, const float *, const float *, Cache, int)",1,1,1,128,14,2490,10925002,1541663
+"void wideDown<(int)260>(const unsigned char *, const float *, float *)",130,8,1,64,14,64,1473252,1473252
+"norm(const float *, const float *, float *, int, int)",12,1,1,256,14,270,1401604,1401604
+"void wideDown<(int)260>(const unsigned char *, const float *, float *)",130,6,1,64,14,74,1326306,1326306
+"void packedMatrix<(int)1, (int)1, (bool)0, (bool)0, (int)2, (int)0>(const unsigned char *, const float *, float *, int, int, int, int)",64,3,1,128,14,90,1325764,1325764
+"void parallelSelect<(int)256, PageFilter>(const Input *, const float *, int, int *, const T2 *)",6,1,1,256,14,370,1273347,1271907
+"void proposal::joinedRms<(bool)0>(float *, const float *, const float *, const __nv_bfloat16 *, const __nv_bfloat16 *, float *, __nv_bfloat16 *)",7,1,1,256,13,677,1349253,1268358
+"expand(const Input *, float *, float *, Input *)",8,2,1,256,14,317,1099652,1099556
+"void pleRows<(int)3, (int)1, (int)4>(const __nv_bfloat16 *, const float *, float *, int)",512,1,1,128,14,90,1108642,1099426
+"void packedMatrix<(int)4, (int)8, (bool)1, (bool)0, (int)2, (int)0>(const unsigned char *, const float *, float *, int, int, int, int)",512,1,1,128,14,129,1040708,1040708
+"proposal::conv(const float *, const float *, const __nv_bfloat16 *, float *, int)",64,1,1,256,13,670,1124161,1026145
+"inject(float *, const float *, const float *)",32,2,1,256,14,634,1063140,1022692
+"expand(const Input *, float *, float *, Input *)",8,1,1,256,14,309,1004003,1004003
+"inject(float *, const float *, const float *)",32,1,1,256,14,618,1064831,1000319
+"void proposal::joinedRms<(bool)0>(float *, const float *, const float *, const __nv_bfloat16 *, const __nv_bfloat16 *, float *, __nv_bfloat16 *)",8,1,1,256,13,679,1581349,946944
+"norm(const float *, const float *, float *, int, int)",16,1,1,256,14,180,932677,932677
+"void packedMatrix<(int)1, (int)1, (bool)0, (bool)0, (int)2, (int)0>(const unsigned char *, const float *, float *, int, int, int, int)",64,4,1,128,14,60,890918,890918
+"void registerSelect<(int)4, (int)1, PageFilter>(const Input *, const float *, int, int *, const T3 *)",4,1,1,256,14,600,3467507,884519
+"void pleRows<(int)4, (int)1, (int)4>(const __nv_bfloat16 *, const float *, float *, int)",512,1,1,128,14,60,854880,850144
+"void packedMatrix<(int)1, (int)4, (bool)0, (bool)0, (int)2, (int)0>(const unsigned char *, const float *, float *, int, int, int, int)",2048,1,1,128,14,90,831489,831489
+"void pleRows<(int)8, (int)1, (int)2>(const __nv_bfloat16 *, const float *, float *, int)",512,1,1,128,14,32,801153,798849
+"void kvfifo::resolve<(int)14000>(kvfifo::Directory *, int *)",1,1,1,512,14,309,792258,792258
+"void kvfifo::resolve<(int)20000>(kvfifo::Directory *, int *)",1,1,1,512,14,309,712448,712448
+"pleGate(float *, const float *, const float *, const float *, const float *, const float *, float *)",12,1,1,256,14,90,718266,711322
+"void pleRows<(int)6, (int)1, (int)2>(const __nv_bfloat16 *, const float *, float *, int)",512,1,1,128,14,37,703620,698916
+"proposal::embed(const unsigned char *, float *)",64,1,1,256,13,670,1063685,684578
+"proposal::stageAccepted(const __nv_bfloat16 *, __nv_bfloat16 *, const int2 *)",5,1,1,256,13,468,1132519,679109
+"void pageHistogram<(int)19, (int)256>(const Input *, const float *, int, PageFilter *)",50,2,1,256,14,3170,18823875,663842
+"void packedMatrix<(int)1, (int)1, (bool)0, (bool)0, (int)2, (int)0>(const unsigned char *, const float *, float *, int, int, int, int)",64,8,1,128,14,32,637635,637635
+"void proposal::joinedRotate<(bool)1>(float *, const __nv_bfloat16 *, int, int, const int2 *, const float *, float *, float *)",6,1,1,128,13,315,886373,636036
+"traceMixed(const Input *, const float *, int, __nv_bfloat16 *, int, int)",8,3,1,256,14,450,634658,634658
+"void proposal::joinedRms<(bool)0>(float *, const float *, const float *, const __nv_bfloat16 *, const __nv_bfloat16 *, float *, __nv_bfloat16 *)",1,1,1,256,13,468,1341284,614531
+"void packedMatrix<(int)1, (int)1, (bool)0, (bool)0, (int)2, (int)0>(const unsigned char *, const float *, float *, int, int, int, int)",64,6,1,128,14,37,602019,602019
+"mix(const float *, const float *, float *)",8,2,1,256,14,317,590404,590404
+"void cublasLt::splitKreduce_kernel<(int)32, (int)16, int, float, float, float, float, (bool)0, float, float, float, (bool)1, (bool)0, (bool)0, (bool)0>(cublasLt::cublasSplitKParams<T6>, const T4 *, const T10 *, T9 *, T5 *, const T6 *, const T6 *, const T11 *, const T4 *, T11 *, void *, long long, T6 *, int *, T6 *, T6 *, const T6 *, const T6 *, const T6 *, const T6 *, const T6 *)",64,1,1,32,13,298,856319,577091
+"norm(const float *, const float *, float *, int, int)",24,1,1,256,14,111,575266,575266
+"norm(const float *, const float *, float *, int, int)",32,1,1,256,14,96,503682,503682
+"pleGate(float *, const float *, const float *, const float *, const float *, const float *, float *)",16,1,1,256,14,60,481056,475072
+"void registerSelect<(int)4, (int)1, PageFilter>(const Input *, const float *, int, int *, const T3 *)",6,1,1,256,14,370,2227557,451750
+"void pageHistogram<(int)19, (int)256>(const Input *, const float *, int, PageFilter *)",50,1,1,256,14,3090,28769538,451297
+"traceMixed(const Input *, const float *, int, __nv_bfloat16 *, int, int)",8,4,1,256,14,300,426113,426113
+"prepareJournal(const float *, const float *, const float *, float *, const float *, const float *, const float *, float *, float *)",64,5,1,128,14,360,1665345,380194
+"activate(float *, int)",2,1,1,256,14,317,379904,379904
+"packInputs(const float *, float4 *, int, int)",4,2,1,128,14,317,377280,377280
+"void proposal::joinedRms<(bool)0>(float *, const float *, const float *, const __nv_bfloat16 *, const __nv_bfloat16 *, float *, __nv_bfloat16 *)",2,1,1,256,13,235,517090,357705
+"rope(const Input *, float *, const float *, const float *, const float *, const float *, Cache)",18,2,1,256,67,3170,13242216,349314
+"expand(const Input *, float *, float *, Input *)",8,3,1,256,14,90,332832,332832
+"void proposal::joinedRotate<(bool)1>(float *, const __nv_bfloat16 *, int, int, const int2 *, const float *, float *, float *)",8,1,1,128,13,160,455266,321409
+"proposal::stageAccepted(const __nv_bfloat16 *, __nv_bfloat16 *, const int2 *)",10,1,1,256,13,235,400386,315361
+"inject(float *, const float *, const float *)",32,3,1,256,14,180,309056,298304
+"pleGate(float *, const float *, const float *, const float *, const float *, const float *, float *)",24,1,1,256,14,37,299329,294849
+"traceMixed(const Input *, const float *, int, __nv_bfloat16 *, int, int)",8,6,1,256,14,185,270433,267680
+"pleGate(float *, const float *, const float *, const float *, const float *, const float *, float *)",32,1,1,256,14,32,262847,260479
+"void pageHistogram<(int)19, (int)256>(const Input *, const float *, int, PageFilter *)",50,3,1,256,14,900,8842371,247522
+"proposal::setHistoryOffset(int2 *, int)",1,1,1,1,13,172,244033,244033
+"traceMixed(const Input *, const float *, int, __nv_bfloat16 *, int, int)",8,8,1,256,14,160,239104,239104
+"expand(const Input *, float *, float *, Input *)",8,4,1,256,14,60,230914,230914
+"prepareJournal(const float *, const float *, const float *, float *, const float *, const float *, const float *, float *, float *)",64,7,1,128,14,210,1159525,213189
+"inject(float *, const float *, const float *)",32,4,1,256,14,120,212128,203712
+"void pageHistogram<(int)19, (int)256>(const Input *, const float *, int, PageFilter *)",50,4,1,256,14,600,5783888,198752
+MEMSET,0,0,0,0,13,546,330819,175139
+"mix(const float *, const float *, float *)",8,3,1,256,14,90,168545,168545
+"expand(const Input *, float *, float *, Input *)",8,6,1,256,14,37,164481,164481
+"expand(const Input *, float *, float *, Input *)",8,8,1,256,14,32,161729,160513
+"void pageHistogram<(int)19, (int)256>(const Input *, const float *, int, PageFilter *)",50,8,1,256,14,320,2105094,153473
+"void pageHistogram<(int)19, (int)256>(const Input *, const float *, int, PageFilter *)",50,6,1,256,14,370,2424836,143233
+"void proposal::joinedRotate<(bool)1>(float *, const __nv_bfloat16 *, int, int, const int2 *, const float *, float *, float *)",12,1,1,128,13,80,241280,142656
+"inject(float *, const float *, const float *)",32,6,1,256,14,74,137795,132003
+"inject(float *, const float *, const float *)",32,8,1,256,14,64,127457,123713
+"void proposal::joinedRotate<(bool)1>(float *, const __nv_bfloat16 *, int, int, const int2 *, const float *, float *, float *)",16,1,1,128,13,45,116032,115712
+"mix(const float *, const float *, float *)",8,4,1,256,14,60,113184,113184
+"rope(const Input *, float *, const float *, const float *, const float *, const float *, Cache)",18,1,1,256,65,3090,13183784,112784
+"activate(float *, int)",3,1,1,256,14,90,108257,108257
+"packInputs(const float *, float4 *, int, int)",4,3,1,128,14,90,107905,107905
+"void proposal::joinedRms<(bool)0>(float *, const float *, const float *, const __nv_bfloat16 *, const __nv_bfloat16 *, float *, __nv_bfloat16 *)",3,1,1,256,13,63,136800,92352
+"proposal::stageAccepted(const __nv_bfloat16 *, __nv_bfloat16 *, const int2 *)",15,1,1,256,13,63,115168,81760
+"activate(float *, int)",4,1,1,256,14,60,72577,72577
+"packInputs(const float *, float4 *, int, int)",4,4,1,128,14,60,71649,71649
+"mix(const float *, const float *, float *)",8,6,1,256,14,37,70976,70976
+"mix(const float *, const float *, float *)",8,8,1,256,14,32,62592,62592
+"proposal::stageAccepted(const __nv_bfloat16 *, __nv_bfloat16 *, const int2 *)",20,1,1,256,13,32,76769,58145
+"void proposal::joinedRms<(bool)0>(float *, const float *, const float *, const __nv_bfloat16 *, const __nv_bfloat16 *, float *, __nv_bfloat16 *)",4,1,1,256,13,32,78337,48737
+"void registerSelect<(int)4, (int)1, PageFilter>(const Input *, const float *, int, int *, const T3 *)",8,1,1,256,14,320,2022938,46276
+"activate(float *, int)",6,1,1,256,14,37,45186,45186
+"packInputs(const float *, float4 *, int, int)",4,6,1,128,14,37,44800,44800
+"activate(float *, int)",8,1,1,256,14,32,39872,39872
+"packInputs(const float *, float4 *, int, int)",4,8,1,128,14,32,38848,38848
+"proposal::stageAccepted(const __nv_bfloat16 *, __nv_bfloat16 *, const int2 *)",30,1,1,256,13,16,42176,26400
+"proposal::cast(const float *, __nv_bfloat16 *)",8,1,1,256,13,20,24897,24897
+"proposal::stageAccepted(const __nv_bfloat16 *, __nv_bfloat16 *, const int2 *)",40,1,1,256,13,9,23136,23136
+"rope(const Input *, float *, const float *, const float *, const float *, const float *, Cache)",18,4,1,256,71,600,2669869,22914
+"void proposal::joinedRms<(bool)0>(float *, const float *, const float *, const __nv_bfloat16 *, const __nv_bfloat16 *, float *, __nv_bfloat16 *)",6,1,1,256,13,16,41209,22428
+"proposal::rotate(float *, int, int, const int2 *)",2,1,1,64,13,10,22048,22048
+"rope(const Input *, float *, const float *, const float *, const float *, const float *, Cache)",18,3,1,256,69,900,4020458,20545
+"proposal::rms(const float *, const __nv_bfloat16 *, float *, int)",2,1,1,256,13,10,18208,18208
+"rope(const Input *, float *, const float *, const float *, const float *, const float *, Cache)",18,6,1,256,73,370,1754149,17440
+"void proposal::joinedRotate<(bool)1>(float *, const __nv_bfloat16 *, int, int, const int2 *, const float *, float *, float *)",14,1,1,128,13,35,129249,13569
+"void proposal::joinedRotate<(bool)1>(float *, const __nv_bfloat16 *, int, int, const int2 *, const float *, float *, float *)",10,1,1,128,13,60,219587,13472
+"proposal::rms(const float *, const __nv_bfloat16 *, float *, int)",1,1,1,256,13,2,10848,10848
+"rope(const Input *, float *, const float *, const float *, const float *, const float *, Cache)",18,8,1,256,75,320,1491715,9448
+"void pageGather<(int)19>(const Input *, const float *, int, PageFilter *)",50,1,1,256,14,3090,7959497,7279
+"proposal::stageAccepted(const __nv_bfloat16 *, __nv_bfloat16 *, const int2 *)",25,1,1,256,13,12,33792,3936
+"proposal::stageAccepted(const __nv_bfloat16 *, __nv_bfloat16 *, const int2 *)",35,1,1,256,13,7,18624,3360
+"void proposal::joinedRms<(bool)0>(float *, const float *, const float *, const __nv_bfloat16 *, const __nv_bfloat16 *, float *, __nv_bfloat16 *)",5,1,1,256,13,12,45759,2591
+"void jointPanel<(int)3, (int)4, (int)2, (bool)1, (int)2>(JointInputs, const float4 *)",576,1,1,128,69,900,23994861,248
+"void registerSelect<(int)4, (int)1, PageFilter>(const Input *, const float *, int, int *, const T3 *)",2,1,1,256,14,3170,19395163,90
+"void pageGather<(int)19>(const Input *, const float *, int, PageFilter *)",50,3,1,256,14,900,2807783,83
+"void jointPanel<(int)4, (int)4, (int)2, (bool)1, (int)3>(JointInputs, const float4 *)",1152,1,1,64,71,600,16763448,74
+"void subwarpInput<(bool)1, (int)1, (int)4, (int)2, (bool)1, (bool)0>(JointInputs, const float *)",576,1,1,128,65,3090,78340371,54
+"void pageGather<(int)19>(const Input *, const float *, int, PageFilter *)",50,4,1,256,14,600,2150215,4
+"pageOffsets(PageFilter *, int)",1,1,1,256,14,3090,48165259,1
+"void pageGather<(int)19>(const Input *, const float *, int, PageFilter *)",50,6,1,256,14,370,1389733,1
+"pageOffsets(PageFilter *, int)",2,1,1,256,14,3170,15586514,0
+"void pageGather<(int)19>(const Input *, const float *, int, PageFilter *)",50,2,1,256,14,3170,10410052,0
+"pageOffsets(PageFilter *, int)",3,1,1,256,14,900,14529514,0
+"pageOffsets(PageFilter *, int)",4,1,1,256,14,600,9779227,0
+"pageOffsets(PageFilter *, int)",6,1,1,256,14,370,3626732,0
+"pageOffsets(PageFilter *, int)",8,1,1,256,14,320,2965314,0
+"void pageGather<(int)19>(const Input *, const float *, int, PageFilter *)",50,8,1,256,14,320,2841666,0

@@ -13,13 +13,17 @@ from session59 import NSYS, idle
 from storage226 import save
 
 model = Path("build/q5m236/spec150.exe")
+PANEL = "22a306ee1142e42f06fbaf7c6e91e2081474021e129a57d16acf98c8a116d274"
 
 
 def capture(case, base, source, args):
-    assert sha256(model.read_bytes()).hexdigest()==source["sha256"]==M
+    assert sha256(model.read_bytes()).hexdigest()==source["sha256"]==(PANEL if case=="opening" else M)
     assert not list(base.parent.glob(base.name+".*"))
+    assert os.environ.get("QRAFT_DYNAMIC35_ROOT"),"set QRAFT_DYNAMIC35_ROOT to the pinned model directory"
     idle()
     os.environ.update(QRAFT_PLE_MODE="mapped",QRAFT_Q8_PANEL_HEAD="1")
+    if case=="opening":
+        os.environ["QRAFT_Q6_PANEL"]="1"
     with base.with_suffix(".log").open("xb") as log:
         subprocess.run([NSYS,"profile","--sample=none","--cpuctxsw=none","--cuda-graph-trace=node",
                         "--capture-range=cudaProfilerApi","--capture-range-end=stop",
@@ -79,8 +83,13 @@ def summary(base,folder,case):
           for (k,x,y,z,block,s),(n,ns,exclusive) in totals.items()]
     rows.sort(key=lambda r:-r["alone_ns"])
     assert any("dense_six::project" in r["kernel"] for r in rows)
-    save("benchmarks/v238-"+case+".csv", rows)
-    save("benchmarks/v238-"+case+"-span.csv",[dict(case=case,span_ns=span,union_ns=busy,
+    if case=="opening":
+        assert lines(base.with_suffix(".err"),"profile_reply=")==["profile_reply=0 rounds=845"]
+        assert sum(r["calls"] for r in rows if "dense_six::verify" in r["kernel"])==30*(845-309)
+        assert sum(r["calls"] for r in rows if "dense_six::project" in r["kernel"])==30*309
+    prefix="benchmarks/v242-opening" if case=="opening" else "benchmarks/"+base.name
+    save(prefix+".csv",rows)
+    save(prefix+"-span.csv",[dict(case=case,span_ns=span,union_ns=busy,
          alone_ns=sum(r["alone_ns"] for r in rows),activities=sum(r["calls"] for r in rows),
          ids_sha256=sha256("\n".join(lines(base.with_suffix(".err"),"generated_ids ")).encode()).hexdigest())])
     print(case,len(intervals),span,busy)
@@ -89,11 +98,15 @@ def summary(base,folder,case):
 
 
 if __name__=="__main__":
-    if not __debug__ or len(sys.argv)!=3 or sys.argv[1] not in ("fixed","cache"):
-        raise SystemExit("profile238.py fixed|cache capture|report")
+    if not __debug__ or len(sys.argv)!=3 or sys.argv[1] not in ("fixed","cache","opening"):
+        raise SystemExit("profile238.py fixed|cache|opening capture|report")
     case,action=sys.argv[1:]
     folder=Path("results")/f"q237-{case}-a"
     base=Path("profiles")/f"v238-{case}"
+    if case=="opening":
+        model=Path("build/q5m240/spec150.exe")
+        folder=Path("results/panel240-cache-a")
+        base=Path("profiles/v242-opening-b")
     source=json.loads((folder/"identity.json").read_text())
     args=source["args"][1:]
     if case=="fixed":
@@ -101,6 +114,8 @@ if __name__=="__main__":
     else:
         args[args.index("--runs")+1]="1"
         args+=["--profile"]
+        if case=="opening":
+            args+=["--profile-reply","0"]
     if action=="capture":
         capture(case,base,source,args)
     elif action=="child":
