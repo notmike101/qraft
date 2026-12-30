@@ -2,7 +2,7 @@
 
 Start at `a54e4eb1821001ef8466ba342ef52b18c04121c2` on `perf/mixer-v188`. See [the initial compatibility, storage and panel evidence](DYNAMIC35.md). This is separate from the completed overnight preview trial.
 
-**Decision after v254** — No Dynamic 3.5 Q5 profile qualifies. The [v250 M experiment](#v250--age-eviction-scores-only-around-appended-input) meets both mean prefill gates and improves follow-ups, but misses decode and quality gates. [S](#v254--native-q5_k_s-compatibility-and-rejection-screen) fixes the independent mail case while missing the review opening and throughput requirements. Keep v223. See [remaining request budgets](../benchmarks/v254-gaps.csv).
+**Decision after v256** — No Dynamic 3.5 Q5 profile qualifies. The [v250 M experiment](#v250--age-eviction-scores-only-around-appended-input) meets both mean prefill gates and improves follow-ups, but misses decode and quality gates. [S](#v254--native-q5_k_s-compatibility-and-rejection-screen) fixes the independent mail case while missing the review opening and throughput requirements. Keep v223. See [remaining request budgets](../benchmarks/v254-gaps.csv).
 
 ## Objective as received
 
@@ -438,7 +438,7 @@ No tested v3.5 Q5 meets the complete goal. Keep the original v223 preview and de
 
 ## v255 — How much can width selection save on Q5_K_M?
 
-Two fresh v250 diagnostics with append aging reproduced all 489 fixed and 2,585 review verification rounds, 1,596 and 2,721 accepted proposals, exact prompt and generated IDs, bytes, widths, bank and KV counters. The [fixed](../benchmarks/v255-fixed-audit.csv) and [review](../benchmarks/v255-cache-audit.csv) frame digests cover 7,393 post-run anchors. Draw files matched v249 byte for byte. These diagnostic runs are excluded from timing.
+Two fresh v250 diagnostics with append aging reproduced all 489 fixed and 2,585 review verification rounds, 1,596 and 2,721 accepted proposals, exact fixed prompt IDs, all 20 review input files, generated IDs, output bytes, widths, bank and KV counters. The review harness logs input lengths and files, so this particular check cannot compare review prompt IDs directly. The [fixed](../benchmarks/v255-fixed-audit.csv) and [review](../benchmarks/v255-cache-audit.csv) frame digests cover 7,393 post-run anchors. Draw files matched v249 byte for byte. These diagnostic runs are excluded from timing.
 
 [Width replay](../tools/width255.py) only sees proposal confidence, completed rounds and draws previewed from a copy of the sampler. It scores matches after picking a width. The [fixed](../benchmarks/v255-fixed.csv) and [review](../benchmarks/v255-cache.csv) tables price the same paths twice, using per-turn mean costs from the two independent unprofiled v250 starts. Scalar prices separate actual skips. For a new skip in a turn with none, subtract that start's median observed skip saving from its width-one price. These are estimates on frozen paths. A different live path can affect cache costs, numerical decisions and later proposals.
 
@@ -446,3 +446,22 @@ Two fresh v250 diagnostics with append aging reproduced all 489 fixed and 2,585 
 * The best mean fixed estimate saves about 70 ms against a 663 ms gap. Tightening or relaxing the stale-tail skip separately gives at most 21.1 ms mean on [fixed](../benchmarks/v255-fixed-tail.csv) and 0.6 ms on [review](../benchmarks/v255-cache-tail.csv). Removing the .75 mass ceiling while keeping the .5 draw threshold takes 523 skips versus 285 and adds 71 review rounds. Keep the live policy.
 
 Reproduce using the v250 fade A environments. Add `--draw-trace --choice-trace` to the agent harness with label `audit255-cache-a`. Add `--audit-choices results/audit255-fixed-a-choices.bin --audit-draws results/audit255-fixed-a-draws.csv` to the fixed executable arguments with label `audit255-fixed-a`. Build `proposal_replay` in the legacy254 build directory. With the local v249 draws and both v250 starts present, run `python tools/width255.py fixed` and repeat for `cache`. The first fixed analysis rejected unobserved skip costs before writing results. Both workloads passed with the explicit pricing rule above. No production defaults or quality scores changed.
+
+## v256 — Index the vocabulary for one requested tool call
+
+The optional [tool probe](../tests/spec150.cu) now accepts QRAFT_TOOL_INDEX=1. It lazily builds a [piece index](../src/tool_grammar.h) on the first constrained draw and charges that work to masking. For syntax and literal fields it tests possible leading bytes once per draw. In ordinary string state, reusable fragments have a precomputed verdict. Pieces that cross the closing quote still run the parser against the current suffix. Partial UTF-8, escapes and surrogate pairs retain their own state. The index borrows immutable tokenizer pieces for a single request. Absent or 0 keeps the original scan. This does not change the separate scalar API branch.
+
+The diagnostic mode compared valid counts and all **5,214,720** masked float entries bit for bit on the original 195,398-token Q5_K_M mail opening. All [five starts](../benchmarks/v256-mail.csv) matched v251's seed, 21 IDs, answer bytes, stop, six rounds, 15 accepted proposals, three rollbacks, widths, frontier, expert and KV counters. The opening check passed only under the requested constraint. The unrestricted result remains a failed opening and 3/4 for the session. No rescoring, extra draw or hidden retry.
+
+| Two fresh pairs in opposite order | Full scan A / B | Index A / B |
+| --- | ---: | ---: |
+| Mask including setup, ms | 85.64 / 85.83 | 19.32 / 18.81 |
+| First draw to buffered completion, ms | 265.53 / 265.87 | 192.70 / 192.81 |
+| Internal generation, tok/s | 75.36 / 75.26 | 103.86 / 103.80 |
+| Fresh prefill, s | 152.484 / 153.435 | 154.003 / 154.022 |
+| Buffered completion from request start, s | 154.387 / 155.310 | 155.832 / 155.828 |
+| Process wall, s | 167.185 / 168.414 | 168.936 / 168.910 |
+
+Masking fell 77.76% on average. The index is built **after** prefill. Both index starts had slower prefill and mean wall increased 1.123 s. No cold request win demonstrated. Keep opt-in. At reply boundaries 905.90 MiB remained free, with at least 61.39 GiB available host RAM across sampled points. No listener or hardware changes.
+
+Build Release in build/q5m256 with QRAFT_DYNAMIC5M and QRAFT_TOOL_PROBE on. Run tool_grammar, verify, selector_test and host_workers. All passed, including comparisons across every first byte, UTF-8 splits, escapes, reserved tokens and terminal rejection. Use the v251 environment, mapped lookup, Q8 head panel, both Q6 panels and no append aging. With the v247 and v251 mail fixtures present, run [mail256.py](../tools/mail256.py) once per argument in order `check scan-a index-a index-b scan-b`, then without arguments to export. The check start executes both paths and is excluded from timings. The v255 recheck also matched all 20 archived review inputs and reproduced both CSV sets.

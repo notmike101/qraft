@@ -181,6 +181,69 @@ class Grammar {
         state = next;
         return true;
     }
+    // Bind once to the tokenizer's immutable pieces. A plain string fragment
+    // can be screened independently of its field. Anything crossing the end
+    // quote must consult the current schema suffix instead.
+    class Index {
+        const std::vector<std::string> &pieces;
+        std::vector<unsigned char> first, inString;
+        enum : unsigned char { Reject, Accept, Check };
+      public:
+        explicit Index(const std::vector<std::string> &vocab)
+            : pieces(vocab), first(vocab.size()), inString(vocab.size()) {
+            for (size_t i = 0; i < pieces.size() && i < 248044; ++i) {
+                if (pieces[i].empty())
+                    continue;
+                first[i] = static_cast<unsigned char>(pieces[i].front());
+                Cursor probe{State{}, "?"};
+                probe.mode = State::String;
+                inString[i] = Accept;
+                for (unsigned char c : pieces[i]) {
+                    if (!probe.byte(c)) {
+                        inString[i] = Reject;
+                        break;
+                    }
+                    if (probe.at) {
+                        inString[i] = Check;
+                        break;
+                    }
+                }
+            }
+        }
+        Index(std::vector<std::string> &&) = delete;
+        size_t mask(const Grammar &g, std::vector<float> &logits) const {
+            if (g.done() || logits.size() != pieces.size())
+                throw std::logic_error("invalid tool state");
+            bool plain = g.state.mode == State::String && !g.state.continuation;
+            unsigned char prefix[256] = {};
+            if (!plain) {
+                // NUL cannot start a JSON piece and also marks reserved IDs.
+                for (int i = 1; i < 256; ++i) {
+                    Cursor probe{g.state, g.code};
+                    if (probe.byte(static_cast<unsigned char>(i)))
+                        prefix[i] = Check;
+                }
+            }
+            size_t count = 0;
+            for (size_t i = 0; i < logits.size(); ++i) {
+                auto action = plain ? inString[i] : prefix[first[i]];
+                bool ok = action != Reject && std::isfinite(logits[i]);
+                if (ok && action == Check) {
+                    Cursor probe{g.state, g.code};
+                    for (unsigned char c : pieces[i])
+                        if (!probe.byte(c)) {
+                            ok = false;
+                            break;
+                        }
+                }
+                if (ok)
+                    ++count;
+                else
+                    logits[i] = -std::numeric_limits<float>::infinity();
+            }
+            return count;
+        }
+    };
     size_t mask(std::vector<float> &logits, const std::vector<std::string> &pieces) const {
         if (done() || logits.size() != pieces.size())
             throw std::logic_error("invalid tool state");

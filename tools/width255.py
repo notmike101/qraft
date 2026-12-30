@@ -35,6 +35,16 @@ def audit(case):
     draw=source("--audit-draws","draws.csv")
     choices=source("--audit-choices","choices.bin")
     assert args==info(ref)
+    if case=="cache":
+        # The chat harness records the original history and all live tool
+        # inputs, whereas only the fixed harness prints prompt IDs.
+        def inputs(label):
+            path=ROOT/(label+"-inputs")
+            return {f.name:f.read_bytes() for f in path.iterdir() if f.is_file()}
+        files=inputs(prefix)
+        assert len(files)==20 and files==inputs(ref.name)
+    else:
+        assert any(s.startswith("prompt_ids ") for s in (folder/"log.txt").read_text().splitlines())
     assert (folder/"out.txt").read_bytes()==(ref/"out.txt").read_bytes()
     assert draw.read_bytes()==(ROOT/f"audit249-{case}-a-draws.csv").read_bytes()
     keys=("generated_ids ","prompt_ids ","cached=","agent_done=","widths_123468 ","bank_steps=","kv_misses=")

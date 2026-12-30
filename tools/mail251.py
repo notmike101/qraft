@@ -29,7 +29,7 @@ def memory():
     return status[2]
 
 
-def run(mode):
+def run(mode,*,binary=exe,label=None):
     assert mode in ("plain","tool","one")
     idle()
     info=json.loads((base/"identity.json").read_text())
@@ -49,11 +49,11 @@ def run(mode):
         env["QRAFT_TOOL_SHAPE"]=shape
     free=memory()
     assert free>64*2**30
-    dest=root/("q251-"+mode)
+    dest=root/(label or "q251-"+mode)
     dest.mkdir()
     start=time.monotonic()
     with (dest/"log.txt").open("xb") as log,(dest/"answer.txt").open("xb") as answer:
-        proc=subprocess.Popen([exe,*args],stdin=subprocess.DEVNULL,stdout=answer,stderr=log,env=env)
+        proc=subprocess.Popen([binary,*args],stdin=subprocess.DEVNULL,stdout=answer,stderr=log,env=env)
         while proc.poll() is None:
             free=min(free,memory())
             if free<16*2**30:
@@ -61,15 +61,15 @@ def run(mode):
                 proc.wait()
                 raise RuntimeError("RAM guard")
             time.sleep(.25)
-    record=dict(mode=mode,sha256=sha256(exe.read_bytes()).hexdigest(),code=proc.returncode,
+    record=dict(mode=mode,sha256=sha256(binary.read_bytes()).hexdigest(),code=proc.returncode,
                 wall_s=time.monotonic()-start,min_available_GiB=free/2**30)
     (dest/"info.json").write_text(json.dumps(record))
     assert proc.returncode==0
-    return result(mode)
+    return result(mode,label=label)
 
 
-def result(mode):
-    dest=root/("q251-"+mode)
+def result(mode,*,label=None):
+    dest=root/(label or "q251-"+mode)
     data=json.loads((dest/"info.json").read_text())
     log=(dest/"log.txt").read_text()
     assert data["code"]==0 and data["mode"]==mode

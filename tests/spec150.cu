@@ -61,10 +61,22 @@ struct TargetSampler {
     std::optional<qraft_tool::Grammar> grammar;
     const vector<string> *pieces = nullptr;
     double maskMs = 0;
+    std::optional<qraft_tool::Grammar::Index> index;
+    bool indexed = false, compareMask = false;
     int constrainedDraw(int i) {
         CHECK(cudaMemcpy(logits.data(), rows + i * Vocab, Vocab * sizeof(float), cudaMemcpyDeviceToHost));
         auto begin = now();
-        require(grammar->mask(logits, *pieces) > 0, "invalid_tool_call");
+        if (indexed && !index)
+            index.emplace(*pieces);
+        vector<float> reference;
+        if (compareMask)
+            reference = logits;
+        size_t valid = indexed ? index->mask(*grammar, logits) : grammar->mask(logits, *pieces);
+        require(valid > 0, "invalid_tool_call");
+        if (compareMask)
+            require(valid == grammar->mask(reference, *pieces) &&
+                        !memcmp(reference.data(), logits.data(), Vocab * sizeof(float)),
+                    "tool mask mismatch");
         maskMs += 1000 * (now() - begin);
         int t = choose(logits, true, rng);
         require(std::isfinite(logits[t]) && grammar->push(pieces->at(t)), "invalid_tool_call");
@@ -1405,6 +1417,13 @@ int main(int argc, char **argv) try {
 #endif
             sampler.grammar.emplace(program);
             sampler.pieces = &tok.piece;
+            if (auto mode = std::getenv("QRAFT_TOOL_INDEX")) {
+                string value(mode);
+                require(value == "0" || value == "1" || value == "compare", "invalid tool index mode");
+                sampler.indexed = value != "0";
+                sampler.compareMask = value == "compare";
+            }
+            fprintf(stderr, "tool_index=%d compare_mask=%d\n", sampler.indexed, sampler.compareMask);
         }
         string pendingTool;
 #endif

@@ -49,6 +49,33 @@ int main() {
         check(!d.eos && draws == (mode == 2 ? 1 : 2) && d.accepted == (mode == 0 ? 2 : 1));
         check(d.emitted.size() == size_t(draws) && cursor.done() == (mode != 2));
     }
+    // Exercise every byte as a lead and as a continuation at every split.
+    std::vector<std::string> vocab = pieces;
+    for (unsigned i = 0; i < 256; ++i) {
+        vocab.emplace_back(1, char(i));
+        vocab.push_back(std::string(1, char(i)) + "\"}}");
+        vocab.push_back(std::string("abc") + char(i));
+    }
+    for (size_t i = 0; i < valid.size(); ++i)
+        vocab.push_back(valid.substr(i));
+    for (auto s : {"a\"}}", "a\"}} ", "\\\"", "\\uD834\\uDD1E", "\\x", "x\n", "\"}}", "  "})
+        vocab.push_back(s);
+    Grammar::Index idx(vocab);
+    Grammar ref(program);
+    for (unsigned char c : valid) {
+        std::vector<float> a(vocab.size(), 2.f);
+        a[1] = std::numeric_limits<float>::quiet_NaN();
+        a[5] = a[9] = std::numeric_limits<float>::infinity();
+        auto b = a;
+        check(ref.mask(a, vocab) == idx.mask(ref, b) && a == b);
+        check(ref.push(std::string(1, char(c))));
+    }
+    check(ref.done());
+    std::vector<std::string> full(248320, "a");
+    std::vector<float> v(full.size(), 1.f);
+    Grammar open(R"({"s":?})");
+    check(open.push("{\"s\":\""));
+    check(Grammar::Index(full).mask(open, v) == 248044 && !std::isfinite(v[248044]));
     auto ordinary = verify({1, 2}, 4, [](int i) { return i + 1; });
     check(ordinary.accepted == 2 && ordinary.emitted.size() == 3 && !ordinary.eos);
     std::cout << "grammar, token masking, terminal acceptance and rollback boundaries passed\n";

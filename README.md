@@ -53,7 +53,7 @@ Supply UTF-8 user text without chat control tokens. The CLI writes generated tex
 
 The qualified **v57** results below use the DFlash2 verifier on one RTX 3090 with PCIe Gen3 ×8 under load. The CLI uses a different decoder. Streaming rates count intervals from the first visible token to the last, excluding the initial wait.
 
-The opt-in [v223 long-context preview](docs/JOINED_DRAFT.md) averaged **116.728 s** for fresh 150K prefill and **154.445 s** for a 192,574-token review. Generation reached 317.77 tok/s on the fixed prompt and 194.00 tok/s on the review. See [run instructions](benchmarks/README.md#v223-long-context-benchmark) and the [measured limits](docs/JOINED_DRAFT.md#timing-gates). v57 remains the stable release.
+The opt-in [v223 long-context preview](docs/JOINED_DRAFT.md) averaged **116.728 s** for fresh 150K prefill and **154.445 s** for a 192,574-token review. Generation reached 317.77 tok/s on the fixed prompt and 194.00 tok/s on the review. See [run instructions](benchmarks/README.md#v223-long-context-benchmark) and the [measured limits](docs/JOINED_DRAFT.md#timing-gates). v57 remains the stable release. The [Dynamic 3.5 Q5 trials](docs/DYNAMIC35_GOAL.md) remain experimental.
 
 ### Fixed coding prompt at 150K
 
