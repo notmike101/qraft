@@ -9,7 +9,7 @@ from runs233 import counters
 from storage226 import save
 
 
-def verify(label,control):
+def verify(label,control, *, fused_gate=False):
     a,b = ROOT/label,ROOT/control
     def lines(folder):
         info=json.loads((folder/"identity.json").read_text())
@@ -23,6 +23,9 @@ def verify(label,control):
         runs=[{k:line[k] for k in keys} for line in
               [dict(re.findall(r"(\w+)=([\d.]+)",s)) for s in select("run=")]]
         settings=[v for v in info["args"][1:] if not v.endswith("-inputs")]
+        if fused_gate and folder==a:
+            assert settings.count("--cold-gate")==1 and "--cold-separate" not in settings
+            settings[settings.index("--cold-gate")]="--cold-separate"
         return settings,state,runs,select("generated_ids "),select("prompt_ids ")
     left,right=lines(a),lines(b)
     assert left==right
