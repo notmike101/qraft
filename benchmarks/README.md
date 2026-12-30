@@ -6,6 +6,10 @@ For the [v221 independent study](../docs/QUALIFICATION.md), run `python tools/de
 
 [v222 tail reuse](../docs/TAIL_SWEEP.md) includes a [fixed argument file](v222-args.json), [agent options](v222-agent.args), all measurements and one failed timing gate. Run `python tools/decision221.py --tail` and `python tools/tail222.py` for independent checks.
 
+## v230 Independent opening tokenizer check
+
+[Objective and setup](../docs/DYNAMIC35_GOAL.md) · [b12973 binaries](v230-reference.csv) · [all history boundaries](v230-tokens.csv). The full review opening matches token for token.
+
 ## v229 Exact-width Dynamic 3.5 verifier
 
 [Analysis and reproduction](../docs/DYNAMIC35.md) · [starts](v229-starts.csv) · [fixed replies](v229-turns.csv) · [review turns](v229-review.csv) · [resources](v229-resources.csv). The fixed generation gain reproduced in both orders. Wall time did not.
