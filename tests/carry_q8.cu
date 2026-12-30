@@ -1,9 +1,19 @@
-// Start the first loads of the next four-group iteration before finishing
-// the current one. Preserve lane ownership, every multiply and the XOR tree.
+// Four-arm Q8 replay for loop entry, unrolling and shared weight decoding.
+// Preserve lane ownership, every multiply and the XOR tree.
 #include "replay_products.cuh"
 
+#ifdef QRAFT_TEAM_Q8
+#include "team_q8.cuh"
+#elif defined(QRAFT_LOCALITY_Q8)
+#include "locality_q8.cuh"
+#endif
+
 namespace carry {
-#ifdef QRAFT_LONG_UNROLL
+#ifdef QRAFT_TEAM_Q8
+using team_q8::launch;
+#elif defined(QRAFT_LOCALITY_Q8)
+using local_q8::launch;
+#elif defined(QRAFT_LONG_UNROLL)
 // Avoid some loop-entry waits by visiting the back edge less often.
 // Use precisely the original products, packing, tile, grid and scatter.
 template<int Mode>
@@ -120,6 +130,22 @@ int main(int argc, char **argv) try {
     require(argc == 2, "expected forward|reverse|profile|check");
     string cmd = argv[1];
     bool reverse = cmd == "reverse", profile = cmd == "profile";
+#ifdef QRAFT_TEAM_Q8
+    if (cmd=="tile") {
+        size_t free,total;
+        CHECK(cudaMemGetInfo(&free,&total));
+        require(free >= 23000*MiB,"GPU busy");
+        Arena arena;
+        arena.alloc(128*MiB);
+        auto &a = replay::cases[0], &b = replay::cases[1];
+        a.load(arena);
+        b.load(arena);
+        team_q8::checkTile<2048>(a);
+        team_q8::checkTile<4096>(b);
+        puts("exact tiles=6 plus fences");
+        return 0;
+    }
+#endif
     require(reverse || profile || cmd == "forward" || cmd == "check", "mode");
     size_t free,total;
     CHECK(cudaMemGetInfo(&free,&total));

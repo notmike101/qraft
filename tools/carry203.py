@@ -1,4 +1,4 @@
-"""Compare loop-entry operand loads with unchanged Q8 projections."""
+"""Compare loop-entry loads or warp-shared decoding with unchanged Q8 projections."""
 from collections import defaultdict
 import csv
 from pathlib import Path
@@ -51,8 +51,8 @@ def summarize(rows):
                                baseline_us=round(a,5),test_us=round(b,5),change_pct=round((b/a-1)*100,6))
     assert next(rows,None) is None
 
-def weighted(rows,arms=(1,2,3),directions=DIRECTIONS):
-    for trace in (147,192):
+def weighted(rows,arms=(1,2,3),directions=DIRECTIONS,traces=(147,192)):
+    for trace in traces:
         weights = {}
         for r in read(B/f"v{trace}-products.csv"):
             for phase,key,_,_,n,m in SAMPLES_ORDER:
@@ -71,7 +71,15 @@ def weighted(rows,arms=(1,2,3),directions=DIRECTIONS):
                                products_s=round(sum(weights.values()),9),estimated_delta_s=round(delta,6))
 
 
+def traces(version):
+    return (147,192,209) if version in (211,212) else (147,192)
+
+
 def symbol(n,arm):
+    if V==212 and arm:
+        return f"_ZN8local_q87productILi{n}ELi{arm}EEEvPKhPK6float4Pfi"
+    if V==211 and arm:
+        return f"_ZN7team_q87productILi{n}ELi{arm}EEEvPKhPK6float4Pfi"
     if V==203 and arm:
         return f"_ZN5carry7productILi{n}ELi{arm}EEEvPKhPK6float4Pfi"
     unroll,blocks = ((4,3),(8,3),(16,3),(8,4))[arm]
@@ -90,8 +98,11 @@ def compute():
             assert a.name(nr.IAction.NameBase_MANGLED)==symbol(n,arm)
             def value(k):
                 return a.metric_by_name(k).value()
-            assert [value("launch__grid_dim_"+d) for d in "xyz"]==[4,16,m//64]
-            assert value("launch__block_size")==128
+            expected = [16,4,m//64] if V in (211,212) and arm else [4,16,m//64]
+            if V==212 and arm>=2:
+                expected = [4 if arm==2 else 2,16,(m+95)//96]
+            assert [value("launch__grid_dim_"+d) for d in "xyz"]==expected
+            assert value("launch__block_size")==((128,128,192,384)[arm] if V==212 else 128)
             assert value("inst_executed")==value(FIELDS["inst"])
             pc = "smsp__pcsamp_"
             info = {k:int(value(pc+k)) for k in ("sample_count","buffer_overflow","dropped_bytes",
@@ -99,16 +110,32 @@ def compute():
             prefix = pc+"warps_issue_stalled_"
             info["not_issued"] = sum(value(k) for k in a.metric_names()
                                      if k.startswith(prefix) and k.endswith("_not_issued"))
+            if V in (211,212):
+                info["barrier_ni"] = value(prefix+"barrier_not_issued")
+                info["short_ni"] = value(prefix+"short_scoreboard_not_issued")
             info["long_ni"] = value(prefix+"long_scoreboard_not_issued")
             info["noinst_ni"] = value(prefix+"no_instructions_not_issued")
             yield dict(phase=phase,projection=key,arm=arm,**info,**{k:value(v) for k,v in FIELDS.items()})
 
 def export():
-    exe = Path("build/phase201") / ("carry_q8.exe" if V==203 else "long_loop_q8.exe")
+    exe = Path({203:"build/phase201/carry_q8.exe",204:"build/phase201/long_loop_q8.exe",
+                211:"build/paired209/team_q8.exe",212:"build/paired209/locality_q8.exe"}[V])
     verify(exe)
     sha = digest(exe.read_bytes())
     check = Path(f"results/v{V}-check.log").read_text()
     assert "ERROR SUMMARY: 0 errors" in check and "exact cases=9 arms=4 words=17301504 per arm plus fences" in check
+    if V==211:
+        safety = []
+        for name,summary in (("check","ERROR SUMMARY: 0 errors"),
+                             ("racecheck","RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)"),
+                             ("synccheck","ERROR SUMMARY: 0 errors")):
+            log = Path(f"results/v211-{name}.log").read_bytes()
+            assert summary in log.decode()
+            if name!="check":
+                assert b"exact tiles=6 plus fences" in log
+            safety.append(dict(tool="memcheck" if name=="check" else name,summary=summary,
+                               scope="full" if name=="check" else "tile",log_sha256=digest(log),executable=sha))
+        save(V,"safety",safety)
     names = [symbol(n,a) for n in (2048,4096) for a in range(4)]
     save(V,"instructions",[dict(symbol=k,instructions=n,sha256=h,executable=sha)
                            for k,(n,h) in instructions(exe,names).items()])
@@ -117,7 +144,7 @@ def export():
     stats = list(summarize(events))
     save(V,"events",events)
     save(V,"summary",stats)
-    save(V,"weighted",list(weighted(stats)))
+    save(V,"weighted",list(weighted(stats,traces=traces(V))))
 
 
 def check():
@@ -130,9 +157,14 @@ def check():
     assert len({r["executable"] for r in code.values()})==1
     for r in read(B/"v90-instructions.csv"):
         assert code[r["symbol"]]["sha256"]==r["control"]
+    if V==211:
+        safety = table("safety")
+        assert [(r["tool"],r["scope"]) for r in safety]==[("memcheck","full"),("racecheck","tile"),("synccheck","tile")]
+        assert all("0 errors" in r["summary"] and len(r["log_sha256"])==64 for r in safety)
+        assert len({r["executable"] for r in [*safety,*code.values()]})==1
     stats = list(summarize(table("events")))
     same("summary",stats)
-    total = list(weighted(stats))
+    total = list(weighted(stats,traces=traces(V)))
     same("weighted",total)
     data = table("compute")
     for i,(phase,key,_,_,n,m) in enumerate(SAMPLES_ORDER):
@@ -142,6 +174,8 @@ def check():
             assert 0 < int(r["long_ni"]) <= int(r["not_issued"]) <= int(r["sample_count"])
             assert int(r["interval_cycles"])==1024 and int(r["buffer_overflow"])==0
             assert 0 <= int(r["noinst_ni"]) <= int(r["not_issued"]) and int(r["dropped_bytes"])==0
+            if V in (211,212):
+                assert 0<=int(r["barrier_ni"])+int(r["short_ni"])+int(r["long_ni"])<=int(r["not_issued"])
             assert float(r["global_st"])==256*m/4
     assert len(data)==36
     for a in range(4):
@@ -156,8 +190,8 @@ def check():
 
 
 if __name__=="__main__":
-    if not __debug__ or sys.argv[1:2] not in (["203"],["204"]) or sys.argv[2:] not in ([],["export"]):
-        raise SystemExit("Enable assertions and use 203|204 [export]")
+    if not __debug__ or sys.argv[1:2] not in (["203"],["204"],["211"],["212"]) or sys.argv[2:] not in ([],["export"]):
+        raise SystemExit("Enable assertions and use 203|204|211|212 [export]")
     V = int(sys.argv[1])
     if sys.argv[2:]:
         export()

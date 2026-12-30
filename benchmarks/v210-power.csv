@@ -1,0 +1,5 @@
+label,case,paired_experts,polls,observed_s,mean_mhz,ghz_s,mean_watts,board_kj,initial_c,mean_gpu
+agent147-cache-idle210a,agent,0,305,153.711,1297.63,199.46,294.855,45.3225,76.94,99.7666
+agent147-cache-idle210b,agent,0,307,154.659,1293.759,200.0915,294.729,45.5825,76.09,99.8157
+agent147-cache-idle210c,agent,0,305,153.738,1293.892,198.9204,294.885,45.3351,76.06,99.793
+agent147-cache-idle210d,agent,0,305,153.552,1304.005,200.2326,295.48,45.3715,76.19,99.7452

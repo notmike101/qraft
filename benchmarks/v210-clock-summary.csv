@@ -1,0 +1,9 @@
+label,case,paired_experts,phase,samples,span_s,states,sm_min,sm_median,sm_max,mem_min,mem_max,peak_c,gpu_median,idle,power,sw_thermal,hw_thermal,brake,power_us,sw_thermal_us,hw_thermal_us,brake_us
+agent147-cache-idle210a,agent,0,prefill,305,153.711,P2,1215,1290.0,1995,9701,9701,78.25,100.0,1,2,303,0,0,152683532,152423146,90001,0
+agent147-cache-idle210a,agent,0,first_reply,16,7.631,P2,1650,1710.0,1995,9701,9701,76.97,99.0,1,1,14,0,0,520172,3363766,0,0
+agent147-cache-idle210b,agent,0,prefill,307,154.659,P2,1200,1275.0,1995,9701,9701,77.53,100.0,1,4,303,0,0,153402630,152518566,60004,0
+agent147-cache-idle210b,agent,0,first_reply,16,7.579,P2,1650,1695.0,1920,9701,9701,77.03,99.0,0,2,14,0,0,482154,3309309,0,0
+agent147-cache-idle210c,agent,0,prefill,305,153.738,P2,1080,1275.0,1995,9701,9701,77.94,100.0,1,3,302,0,0,152764748,151504791,89981,0
+agent147-cache-idle210c,agent,0,first_reply,17,8.087,P2,1635,1680.0,1995,9701,9701,77.28,99.0,1,2,14,0,0,561607,3946717,0,0
+agent147-cache-idle210d,agent,0,prefill,305,153.552,P2,1200,1290.0,1995,9701,9701,78.25,100.0,1,3,302,1,0,152204629,151737559,59999,0
+agent147-cache-idle210d,agent,0,first_reply,16,7.569,P2,1650,1702.5,1995,9701,9701,77.16,99.0,1,1,14,0,0,422022,3588686,0,0

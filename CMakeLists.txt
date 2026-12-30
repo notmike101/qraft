@@ -136,6 +136,14 @@ add_executable(long_loop_q8 EXCLUDE_FROM_ALL tests/carry_q8.cu)
 target_compile_definitions(long_loop_q8 PRIVATE QRAFT_LONG_UNROLL)
 target_compile_options(long_loop_q8 PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 
+add_executable(locality_q8 EXCLUDE_FROM_ALL tests/carry_q8.cu)
+target_compile_definitions(locality_q8 PRIVATE QRAFT_LOCALITY_Q8)
+target_compile_options(locality_q8 PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+
+add_executable(team_q8 EXCLUDE_FROM_ALL tests/carry_q8.cu)
+target_compile_definitions(team_q8 PRIVATE QRAFT_TEAM_Q8)
+target_compile_options(team_q8 PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
+
 add_executable(carry_q8 EXCLUDE_FROM_ALL tests/carry_q8.cu)
 target_compile_options(carry_q8 PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 

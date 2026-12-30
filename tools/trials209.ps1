@@ -1,24 +1,25 @@
 # One independent fresh process per step. Step 0 prints the order only.
-param([ValidateRange(0,8)][int]$Step=0)
+param([ValidateRange(0,8)][int]$Step=0,[switch]$Cooling)
 $ErrorActionPreference='Stop'
 Push-Location "$PSScriptRoot\.."
 $oldClock = $env:QRAFT_CLOCK_LOG
 $oldExe = $env:QWEN_EXE
 try {
-    $runs = python -c "import sys,json;sys.path.insert(0,'tools');from trials209 import RUNS;print(json.dumps(RUNS))" | ConvertFrom-Json
-    if ($LASTEXITCODE -or $runs.Count -ne 8) { throw 'Missing plan' }
+    $module,$version,$count = if ($Cooling) { 'cooling210',210,4 } else { 'trials209',209,8 }
+    $runs = python -c "import sys,json;sys.path.insert(0,'tools');from $module import RUNS;print(json.dumps(RUNS))" | ConvertFrom-Json
+    if ($LASTEXITCODE -or $runs.Count -ne $count -or $Step -gt $count) { throw 'Missing plan' }
     if (!$Step) {
-        foreach ($i in 0..7) { Write-Output "$($i+1) $($runs[$i][0])" }
+        foreach ($i in 0..($count-1)) { Write-Output "$($i+1) $($runs[$i][0])" }
         return
     }
     $label,$agent,$on = $runs[$Step-1]
     if ((Test-Path "results/$label") -or (Test-Path "results/$label-*") -or (Test-Path "build/v4-$label.exe") -or
-        (Test-Path "results/v209-loaded-$label.json")) { throw "Already used $label" }
+        (Test-Path "results/v$version-loaded-$label.json")) { throw "Already used $label" }
     $exe = 'build/paired209/spec150.exe'
     python -c "import sys;sys.path.insert(0,'tools');import isa209,session209;assert __debug__ and isa209.digest(isa209.NATIVE.read_bytes())==isa209.BINARY;isa209.check();session209.check()"
     if ($LASTEXITCODE) { throw 'Invalid diagnostic or build' }
     $files = Import-Csv benchmarks/v58-artifacts.csv
-    $manifest = Get-Content -Raw results/v209-files.json | ConvertFrom-Json
+    $manifest = Get-Content -Raw "results/v$version-files.json" | ConvertFrom-Json
     if ($manifest.Count -ne $files.Count) { throw 'Missing artifact records' }
     for ($i=0;$i -lt $files.Count;$i++) {
         if ($manifest[$i].Hash -ne $files[$i].sha256 -or (Split-Path $manifest[$i].Path -Leaf) -ne $files[$i].file) {
@@ -37,16 +38,20 @@ try {
     }
     if ($opts -notcontains '--eight-chunks') { throw 'Unexpected control' }
     if ($on) { $opts += '--paired-experts','both' }
+    if ($Cooling) {
+        python tools/cooling210.py prepare $label
+        if ($LASTEXITCODE) { throw 'Idle check failed' }
+    }
     if ((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory -lt 16*1MB) { throw 'Insufficient RAM' }
     python -c "import sys;sys.path.insert(0,'tools');from session59 import idle;idle()"
     if ($LASTEXITCODE -or (Get-Process qraft_worker,nsys,ncu,compute-sanitizer -ErrorAction SilentlyContinue) -or
         [int](nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits) -gt 5) { throw 'GPU busy' }
     $env:QRAFT_CLOCK_LOG='1'
     $env:QWEN_EXE=(Resolve-Path $exe).Path
-    $observer = Start-ThreadJob -ArgumentList $PWD.Path,$label -ScriptBlock {
-        param($root,$name)
+    $observer = Start-ThreadJob -ArgumentList $PWD.Path,$label,$version -ScriptBlock {
+        param($root,$name,$trial)
         Set-Location -LiteralPath $root
-        .\tools\modules99.ps1 -Label $name -Version 209
+        .\tools\modules99.ps1 -Label $name -Version $trial
     }
     try {
         if ($agent) {
@@ -62,7 +67,7 @@ try {
     } finally {
         Remove-Job $observer -Force
     }
-    python tools/trials209.py $label
+    python "tools/$module.py" $label
     if ($LASTEXITCODE) { throw "Invalid request $label" }
 } finally {
     $env:QRAFT_CLOCK_LOG = $oldClock

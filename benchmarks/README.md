@@ -2134,6 +2134,51 @@ ncu --import "$base.ncu-rep" --page raw --csv --print-units base > "$base-raw.cs
 
 After the private runs, export Q8 samples with `python tools/reuse97.py export 177` and `python tools/reuse97.py export 178`. Use `python tools/trace177.py export` to align all 156 launches by signature, grid and block and to calculate the incremental changes relative to signed conversion.
 
+## v210 idle intervals and v211 shared Q8 decoding
+
+[Results and limitations](../docs/PREFILL_HEAT.md) · [Request analysis](../tools/heat210.py) · [Replay kernel](../tests/team_q8.cuh) · [Conversion accounting](../tools/team211.py)
+
+Validate the public data with assertions enabled.
+
+```powershell
+python tools/heat210.py
+python tools/team211.py
+python tools/carry203.py 211
+python tests/heat_team.py
+```
+
+The idle study uses the v209 executable with both new options off. Reuse the [v209 independent trial setup](#v209-independent-trials) with a newly hashed `results/v210-files.json` for the v58 files. The first and fourth processes sample GPU state over an extra 90 seconds. The middle processes sample once each. Keep the actual wait logs. Keep the scheduler, driver, hardware settings and preceding GPU workload in the report when comparing runs.
+
+```powershell
+.\tools\trials209.ps1 -Cooling
+foreach ($step in 1..4) { .\tools\trials209.ps1 -Cooling -Step $step }
+python tools/heat210.py export
+```
+
+Use the nine frozen [v90 replay panels](#v90-and-v91-projection-replay-and-shared-gate-inputs) for the separate Q8 experiment. Use VS 2022 x64 Developer PowerShell 7.4+, CUDA 13.3 and Nsight Compute 2026.2.1. Build from the repo root with the v209 Release Ninja configuration. Keep private logs and captures outside version control. Use a fresh reproduction directory. Before each GPU launch check for competing work, at least 23,000 MiB free VRAM and at least 16 GiB free RAM. Stop on errors. The tile checks exercise one full CTA per candidate and reduction length. Full memcheck and timing traversals compare every output and the 64-word fence on all nine panels.
+
+```powershell
+cmake --build build/paired209 --target team_q8
+$env:PYTHONPATH = 'C:\Program Files\NVIDIA Corporation\Nsight Compute 2026.2.1\extras\python;tools'
+$exe = 'build\paired209\team_q8.exe'
+python -c "from sites202 import verify; from pathlib import Path; verify(Path('$exe'))"
+python tools/team211.py price
+cmd.exe /d /c "compute-sanitizer --tool memcheck --error-exitcode 71 $exe check > results/v211-check.log 2>&1"
+foreach ($check in 'racecheck','synccheck') {
+    cmd.exe /d /c "compute-sanitizer --tool $check --error-exitcode 71 $exe tile > results/v211-$check.log 2>&1"
+}
+foreach ($direction in 'forward','reverse') {
+    cmd.exe /d /c "$exe $direction > results/v211-$direction.log 2>&1"
+}
+$metrics = python -c "from issue90 import FIELDS; print(','.join(FIELDS.values()))"
+ncu --profile-from-start off --section SourceCounters --warp-sampling-interval 5 --metrics $metrics -o profiles/v211-carry $exe profile
+python tools/carry203.py 211 export
+```
+
+### v212 input locality
+
+[Full comparison](../docs/PREFILL_HEAT.md#v212-isolating-block-layout). Run `python tools/carry203.py 212` and `python tools/team211.py 212` offline. For a new measurement, use the same prerequisites, safety checks, panels and CUDA counters as v211. Use the `locality_q8` target, `build\paired209\locality_q8.exe` and the `v212-` prefix for all logs and reports. Keep the full `memcheck`, both directions and the 36-launch Nsight Compute profile. The `tile` command is specific to the shared memory variants of v211. Finish with `python tools/carry203.py 212 export`.
+
 ## v209 paired experts in the full engine
 
 Read the [integration report](../docs/PAIRED_STAGE.md#four-turn-review). The checks below need only the public tables and Python with assertions enabled.
@@ -2544,3 +2589,7 @@ python tools/floors179.py
 ```
 
 [All replies](v179-trials.csv) · [Hardware samples](v179-hardware.csv) · [Clock log](v179-clocks.csv) · [Clock summary](v179-clock-summary.csv) · [Verification rounds](v179-rounds.csv) · [Fixed margin](v179-floor.csv) · [Paired results](../docs/SIGNED_PROMPT.md#v179-paired-requests)
+
+### v213 input and weight sharing
+
+Run `python tools/budget213.py` to verify [the layout estimates](v213-layouts.csv) against v209 timings, v212 counters and historical controls. Use `python tools/budget213.py export` to regenerate them. See [assumptions and decision](../docs/PREFILL_HEAT.md#v213-pricing-two-dimensional-warp-groups). No model or GPU is needed.
