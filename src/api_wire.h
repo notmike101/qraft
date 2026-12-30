@@ -30,6 +30,7 @@ template<class Draw, class Emit> GenerationResult generate(int limit, Draw draw,
 using Message=qraft_generation::Message;
 struct Request {
     int maxTokens = 0;
+    std::string toolShape;
     qraft_generation::Sampling sampling;
     std::string effort="high";
     bool preserving=true;
@@ -70,11 +71,19 @@ inline bool readRequest(std::istream &in, Request &out) {
     uint64_t seed;
     auto &s=out.sampling;
     if (!(header >> out.maxTokens >> s.temperature >> s.topP >> s.topK >> s.minP >> s.presence >> s.repetition >>
-          out.effort >> preserve >> seed >> count >> stops) || (header >> extra) || out.maxTokens < 1 ||
+          out.effort >> preserve >> seed >> count >> stops) || out.maxTokens < 1 ||
         !qraft_generation::validSampling(s) || !qraft_generation::validEffort(out.effort) ||
         (preserve!=0 && preserve!=1) || seed > std::numeric_limits<uint32_t>::max() ||
         count < 1 || count > 1024 || stops < 0 || stops > 4)
         throw std::runtime_error("invalid request frame");
+    if (header >> extra) {
+        std::string program;
+        if (extra!="TOOL" || !(header >> program) || (header >> extra) || stops ||
+            out.effort!="off" || out.maxTokens>2048 || program.size()>16384)
+            throw std::runtime_error("invalid tool frame");
+        out.toolShape=unhex(program);
+        if (out.toolShape.empty()) throw std::runtime_error("missing tool shape");
+    }
     out.preserving=preserve!=0;
     out.seed = uint32_t(seed);
     for (int i=0; i<count; ++i) {

@@ -2,6 +2,8 @@
 #include "tokenizer.h"
 #include "speculation.h"
 #include "api_wire.h"
+#include "tool_grammar.h"
+#include <optional>
 #include <random>
 #include <numeric>
 
@@ -31,6 +33,13 @@ int draw(Engine &engine,const Request &r,std::mt19937 &rng,vector<float> &logits
     CHECK(cudaMemcpy(logits.data(),engine.logits,logits.size()*sizeof(float),cudaMemcpyDeviceToHost));
     return qraft_generation::draw(logits,r.sampling,history,rng);
 }
+bool toolHeadroom() {
+    MEMORYSTATUSEX host{};
+    host.dwLength=sizeof(host);
+    size_t free,total;
+    CHECK(cudaMemGetInfo(&free,&total));
+    return GlobalMemoryStatusEx(&host) && host.ullAvailPhys >= (16ull<<30) && free >= (640ull<<20);
+}
 void error(const char *code,const string &msg) {
     std::cout<<"ERROR "<<code<<' '<<qraft_api::hex(msg)<<std::endl;
 }
@@ -43,9 +52,21 @@ int main(int argc,char **argv) try {
     prefill.reuse=true;
     Engine engine(model,o.cap,o.chunk,o.graph,false);
     vector<float> logits(248320);
-    std::cout<<"READY 2"<<std::endl;
+    std::cout<<"READY 2 TOOL"<<std::endl;
     Request r;
     while(qraft_api::readRequest(std::cin,r)) {
+        std::optional<qraft_tool::Grammar> tool;
+        if (!r.toolShape.empty()) {
+            if (!toolHeadroom()) {
+                error("insufficient_headroom","Insufficient free device or host memory");
+                continue;
+            }
+            try { tool.emplace(r.toolShape); }
+            catch (const std::invalid_argument &) {
+                error("unsupported_tool_schema","Invalid tool grammar");
+                continue;
+            }
+        }
         auto ids=tok.modelChat(r.messages,r.effort,r.preserving);
         int len=int(ids.size());
         if(len>o.cap || r.maxTokens>o.cap-len) {
@@ -65,6 +86,33 @@ int main(int argc,char **argv) try {
         std::mt19937 rng(r.seed);
         qraft_generation::TokenHistory history(logits.size());
         for (int id:ids) history.addPrompt(id);
+        if (tool) {
+            // Only the validated final object crosses the wire. No extra EOS
+            // draw, automatic retry or call execution. Reset on the next request.
+            string arguments;
+            int count=0;
+            bool invalid=false, pressure=false;
+            while (count<r.maxTokens && !tool->done()) {
+                if (count) engine.run(ids,int(ids.size())-1,1,true);
+                CHECK(cudaMemcpy(logits.data(),engine.logits,logits.size()*sizeof(float),cudaMemcpyDeviceToHost));
+                if (!toolHeadroom()) { pressure=true; break; }
+                if (!tool->mask(logits,tok.piece)) { invalid=true; break; }
+                int id=qraft_generation::draw(logits,r.sampling,history,rng);
+                if (!tool->push(tok.piece.at(id))) { invalid=true; break; }
+                arguments+=tok.piece.at(id);
+                ids.push_back(id);
+                history.addGenerated(id);
+                ++count;
+            }
+            if (pressure) error("insufficient_headroom","Device or host memory guard reached");
+            else if (invalid) error("invalid_tool_call","No valid argument continuation");
+            else if (!tool->done()) error("truncated_tool_call","Arguments incomplete at max_tokens");
+            else {
+                std::cout<<"TOKEN "<<qraft_api::hex(arguments)<<std::endl;
+                std::cout<<"END tool_calls "<<count<<std::endl;
+            }
+            continue;
+        }
         qraft_api::ReasoningOutput buffer(r.effort!="off",r.stops);
         auto emit=[](bool reasoning,const string &piece) {
             if(!piece.empty()) std::cout<<(reasoning?"REASONING ":"TOKEN ")<<qraft_api::hex(piece)<<std::endl;

@@ -8,6 +8,7 @@ import math
 import os
 from pathlib import Path
 import secrets
+import re
 import socket
 import subprocess
 import sys
@@ -39,7 +40,107 @@ def _number(value, minimum, maximum, name, *, integer=False, exclusive_min=False
     return value
 
 
-def validate(data, model):
+def unique_object(pairs):
+    result={}
+    for key,value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON key")
+        result[key]=value
+    return result
+
+
+def tool_plan(data):
+    """Single forced function. Reject unsupported schemas before taking the worker lock."""
+    tools=data.get('tools')
+    choice=data.get('tool_choice')
+    parallel=data.get('parallel_tool_calls')
+    if parallel is not None and type(parallel) is not bool:
+        raise APIError(400,'Invalid parallel_tool_calls')
+    if parallel:
+        raise APIError(400,'Parallel tool calls are unsupported','unsupported_feature')
+    if tools is not None and not isinstance(tools,list):
+        raise APIError(400,'Expected a list of functions')
+    if choice=='none' or (not tools and choice in (None,'auto')):
+        return None
+    if not tools or len(tools)!=1:
+        raise APIError(400,'Supply exactly one forced function','unsupported_feature')
+    entry=tools[0]
+    if not isinstance(entry,dict) or set(entry)!={'type','function'} or entry['type']!='function':
+        raise APIError(400,'Expected a function tool','unsupported_feature')
+    fn=entry['function']
+    def identifier(x):
+        return isinstance(x,str) and re.fullmatch('[a-zA-Z0-9_-]{1,64}',x)
+    if not isinstance(fn,dict) or fn.keys()-{'name','description','parameters','strict'} or not identifier(fn.get('name')):
+        raise APIError(400,'Invalid function definition')
+    name=fn['name']
+    if choice in (None,'auto'):
+        raise APIError(400,'Automatic tool selection is unsupported. Choose required, named or none.','unsupported_feature')
+    if choice!='required' and choice!={'type':'function','function':{'name':name}}:
+        raise APIError(400,'Invalid or unmatched tool_choice')
+    def require(ok):
+        if not ok:
+            raise APIError(400,'Expected closed objects with required string or object fields','unsupported_tool_schema')
+    require(fn.get('strict',True) is True)
+    count=0
+    def schema(node,depth):
+        nonlocal count
+        require(isinstance(node,dict) and isinstance(node.get('description',''),str))
+        if depth>1 and node.get('type')=='string':
+            require(not node.keys()-{'type','description'})
+            return '?'
+        require(depth<=8 and node.get('type')=='object' and node.get('additionalProperties') is False)
+        require(not node.keys()-{'type','description','properties','required','additionalProperties'})
+        props=node.get('properties')
+        keys=node.get('required')
+        require(isinstance(props,dict) and isinstance(keys,list) and all(identifier(k) for k in keys))
+        count+=len(props)
+        require(count<=64 and len(props)==len(keys) and set(keys)==set(props))
+        return '{'+','.join(json.dumps(key)+':'+schema(sub,depth+1) for key,sub in props.items())+'}'
+    require(isinstance(fn.get('description',''),str))
+    shape=schema(fn.get('parameters'),1)
+    try:
+        prompt='Return only the JSON arguments for this required function in property order. '+json.dumps(fn,ensure_ascii=False)
+        require(len(prompt.encode('utf-8'))<=16384)
+    except UnicodeError:
+        raise APIError(400,'Invalid Unicode in function') from None
+    return name,shape,prompt,fn['parameters']
+
+
+def validated_call(plan,events,limit):
+    # Buffer before sending any SSE data. A partial argument is never a call.
+    name,_,_,schema=plan
+    chunks=[]
+    count=None
+    invalid=False
+    for kind,value in events:
+        if kind=='text':
+            chunks.append(value)
+        elif kind=='end' and count is None:
+            reason,count=value
+            if reason=='length':
+                raise APIError(422,'Incomplete tool arguments','truncated_tool_call')
+            invalid |= reason!='tool_calls'
+        else:
+            invalid=True
+    def matches(node,obj):
+        if node['type']=='string':
+            return isinstance(obj,str)
+        props=node['properties']
+        return isinstance(obj,dict) and list(obj)==list(props) and all(matches(props[k],obj[k]) for k in props)
+    try:
+        if invalid or count is None or not 1<=count<=limit:
+            raise ValueError()
+        args=''.join(chunks)
+        obj=json.loads(args,object_pairs_hook=unique_object)
+        if not matches(schema,obj):
+            raise ValueError()
+        json.dumps(obj,ensure_ascii=False).encode('utf-8')
+    except (ValueError,UnicodeError,RecursionError):
+        raise APIError(422,'Invalid tool arguments','invalid_tool_call') from None
+    return {'id':'call_'+secrets.token_hex(12),'type':'function','function':{'name':name,'arguments':args}},count
+
+
+def validate(data, model, *, with_plan=False):
     if not isinstance(data, dict):
         raise APIError(400,'Request must be a JSON object')
     allowed={'model','messages','max_tokens','max_completion_tokens','temperature','top_p','seed','stop','stream',
@@ -66,8 +167,8 @@ def validate(data, model):
     effort=effort or ('off' if thinking is False else 'high')
     if data.get('model') != model:
         raise APIError(404,'Model not found','model_not_found')
-    if type(data.get('n',1)) is not int or data.get('n',1) != 1 or data.get('tools') or data.get('tool_choice') not in (None,'none') or data.get('parallel_tool_calls') or data.get('logprobs') or data.get('top_logprobs') or data.get('frequency_penalty',0)!=0 or data.get('response_format') not in (None,{'type':'text'}):
-        raise APIError(400,'Only single-choice text completions are supported; tools, logprobs, frequency penalties and structured output are not implemented','unsupported_feature')
+    if type(data.get('n',1)) is not int or data.get('n',1) != 1 or data.get('logprobs') or data.get('top_logprobs') or data.get('frequency_penalty',0)!=0 or data.get('response_format') not in (None,{'type':'text'}):
+        raise APIError(400,'Unsupported choices, logprobs, frequency penalty or response_format','unsupported_feature')
     messages=data.get('messages')
     if not isinstance(messages,list) or not 1<=len(messages)<=1024:
         raise APIError(400,'messages must be a nonempty array (up to 1024)')
@@ -117,10 +218,18 @@ def validate(data, model):
     if options is None: options={}
     if not isinstance(options,dict) or options.keys()-{'include_usage'} or type(options.get('include_usage',False)) is not bool or (options and not stream):
         raise APIError(400,'Invalid stream_options')
+    plan=tool_plan(data)
+    if plan:
+        if effort!='off' or stops or limit>2048 or len(clean)>=1024:
+            raise APIError(400,'Forced calls require reasoning off, no stop strings and at most 2048 tokens','unsupported_feature')
+        clean.insert(0,('system',plan[2],''))
     frame=f'{limit} {temperature} {top_p} {top_k} {min_p} {presence} {repeat} {effort} {int(preserve)} {seed} {len(clean)} {len(stops)}\n'
+    if plan:
+        frame=frame[:-1]+' TOOL '+_hex(plan[1])+'\n'
     frame+=''.join(f'{role} {_hex(text)} {_hex(reasoning)}\n' for role,text,reasoning in clean)
     frame+=''.join(_hex(s)+'\n' for s in stops)
-    return frame,stream,options.get('include_usage',False)
+    result=frame,stream,options.get('include_usage',False)
+    return (*result,plan,limit) if with_plan else result
 
 
 class Worker:
@@ -131,7 +240,9 @@ class Worker:
         self.process=subprocess.Popen(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
                                       text=True,encoding='ascii',bufsize=1)
         try:
-            if self._read()!='READY 2': raise RuntimeError('Native worker protocol mismatch; rebuild qraft_worker from this revision')
+            hello=self._read()
+            self.tools=hello=='READY 2 TOOL'
+            if not self.tools and hello!='READY 2': raise RuntimeError('Native worker protocol mismatch; rebuild qraft_worker from this revision')
         except BaseException:
             self.close()
             raise
@@ -165,11 +276,18 @@ class Worker:
                 _,code,msg=line.split(' ',2)
                 message=bytes.fromhex(msg).decode('utf-8',errors='replace')
             except ValueError: raise self._bad() from None
-            if code=='context_length_exceeded': raise APIError(400,message,code)
+            if code in ('truncated_tool_call','invalid_tool_call'):
+                raise APIError(422,message,code)
+            if code=='insufficient_headroom':
+                raise APIError(503,message,code)
+            if code in ('context_length_exceeded','unsupported_tool_schema'): raise APIError(400,message,code)
             self.close()
             raise APIError(503,message,'worker_error')
 
     def begin(self,frame):
+        self.tool_request=' TOOL ' in frame.splitlines()[0]
+        if self.tool_request and not self.tools:
+            raise APIError(400,'Worker lacks constrained decoding','unsupported_feature')
         if self.dead: raise APIError(503,'Native worker unavailable','worker_unavailable')
         try:
             self.process.stdin.write(frame); self.process.stdin.flush()
@@ -182,7 +300,7 @@ class Worker:
         except ValueError: raise self._bad() from None
 
     def events(self):
-        decoders={kind:codecs.getincrementaldecoder('utf-8')('replace') for kind in ('text','reasoning')}
+        decoders={kind:codecs.getincrementaldecoder('utf-8')('strict' if self.tool_request else 'replace') for kind in ('text','reasoning')}
         while True:
             line=self._read(); self._check_error(line)
             try:
@@ -193,7 +311,7 @@ class Worker:
                     if piece: yield kind,piece
                     continue
                 tag,reason,count=line.split()
-                if tag!='END' or reason not in ('stop','length') or int(count)<0: raise ValueError()
+                if tag!='END' or reason not in (('tool_calls',) if self.tool_request else ('stop','length')) or int(count)<0: raise ValueError()
                 for kind,decoder in decoders.items():
                     tail=decoder.decode(b'',final=True)
                     if tail: yield kind,tail
@@ -250,8 +368,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             raw=self.rfile.read(size)
             if len(raw)!=size: raise ValueError()
-            return json.loads(raw.decode('utf-8'),parse_constant=lambda _: (_ for _ in ()).throw(ValueError()))
-        except (ValueError,UnicodeError,TimeoutError): raise APIError(400,'Invalid JSON body') from None
+            return json.loads(raw.decode('utf-8'),object_pairs_hook=unique_object,parse_constant=lambda _: (_ for _ in ()).throw(ValueError()))
+        except (ValueError,UnicodeError,TimeoutError,RecursionError): raise APIError(400,'Invalid JSON body') from None
 
     def do_POST(self):
         worker=self.server.worker
@@ -261,11 +379,14 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self._guard()
             if self.path!='/v1/chat/completions': raise APIError(404,'Unknown endpoint','not_found')
-            frame,stream,include_usage=validate(self._read_request(),self.server.model)
+            frame,stream,include_usage,plan,limit=validate(self._read_request(),self.server.model,with_plan=True)
             acquired=worker.lock.acquire(blocking=False)
             if not acquired: raise APIError(429,'Qraft is busy with another request','engine_busy')
             prompt=worker.begin(frame)
             events=worker.events()
+            if plan:
+                call,count=validated_call(plan,events,limit)
+                events=iter([('end',('tool_calls',count))])
             base={'id':'chatcmpl-'+secrets.token_hex(12),'created':int(time.time()),'model':self.server.model}
             if stream:
                 self.send_response(200)
@@ -275,7 +396,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers(); self.close_connection=True; stream_started=True
                 def send(delta,finish=None):
                     self._event({**base,'object':'chat.completion.chunk','choices':[{'index':0,'delta':delta,'finish_reason':finish}],**({'usage':None} if include_usage else {})})
-                send({'role':'assistant','content':''})
+                if plan:
+                    send({'role':'assistant','tool_calls':[{'index':0,**call}]})
+                else:
+                    send({'role':'assistant','content':''})
                 for event,value in events:
                     if event=='text': send({'content':value})
                     elif event=='reasoning': send({'reasoning_content':value})
@@ -290,6 +414,7 @@ class Handler(BaseHTTPRequestHandler):
                     elif event=='reasoning': reasoning.append(value)
                     else: reason,count=value
                 message={'role':'assistant','content':''.join(text)}
+                if plan: message.update(content=None,tool_calls=[call])
                 if reasoning: message['reasoning_content']=''.join(reasoning)
                 self._json(200,{**base,'object':'chat.completion','choices':[{'index':0,'message':message,'finish_reason':reason}], 'usage':usage(prompt,count)})
         except APIError as e:

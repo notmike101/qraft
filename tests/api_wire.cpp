@@ -31,6 +31,10 @@ int main() {
     assert(r.effort == "off" && r.preserving && r.sampling.topK == 20 && r.sampling.presence == 1.5);
     assert(r.messages[2].reasoning == "prior");
     assert(!readRequest(in, r));
+    std::istringstream constrained("8 0 1 20 0 0 1 off 1 42 1 0 TOOL 7b7d\nuser 6869 -\n"
+                                   "8 0 1 20 0 0 1 high 1 42 1 0\nuser 6869 -\n");
+    assert(readRequest(constrained,r) && r.toolShape=="{}");
+    assert(readRequest(constrained,r) && r.toolShape.empty());
     bool rejected = false;
     try { std::istringstream bad("1 1 1 20 0 0 1 high 1 0 1 0\nadmin 78 -\n"); readRequest(bad, r); }
     catch (const std::exception &) { rejected = true; }
