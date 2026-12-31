@@ -174,6 +174,19 @@ static bool skipFromTail(const proposal::Probe &draft, const proposal::Result &e
 __global__ void ageExpertHistory(Directory *directory) {
     directory[blockIdx.x].heat[threadIdx.x] *= .125f;
 }
+
+// Only enter after the prior turn has finished. The snapshot covers the
+// previous appended input, before its scores were aged for generation.
+__global__ void recallInputHeat(Directory *directory, float *saved, bool entering) {
+    auto &heat = directory[blockIdx.x].heat[threadIdx.x];
+    auto &previous = saved[blockIdx.x * 256 + threadIdx.x];
+    if (entering) {
+        heat = heat * .0625f + previous * .25f;
+    } else {
+        previous = heat;
+        heat *= .125f;
+    }
+}
 #endif
 
 int main(int argc, char **argv) try {
@@ -914,11 +927,28 @@ int main(int argc, char **argv) try {
     require(!ageOnAppend || (rank && !keep && !rowAging && !phaseAging && (!agent || knownInput)),
             "append aging requires ranked, unlocked banks and ordinary known-input routing");
     fprintf(stderr, "age_on_append=%d\n", int(ageOnAppend));
-    auto ageHistory = [&]() {
+    bool recall = false;
+    if (auto value = std::getenv("QRAFT_RECALL_INPUT_HEAT")) {
+        require(string(value) == "0" || string(value) == "1", "QRAFT_RECALL_INPUT_HEAT expects 0 or 1");
+        recall = *value == '1';
+    }
+    require(!recall || ageOnAppend, "input recall requires append aging");
+    Arena inputHistory;
+    float *savedHeat = nullptr;
+    if (agent && recall) {
+        inputHistory.alloc(phaseEntries * sizeof(float));
+        savedHeat = inputHistory.get<float>(phaseEntries);
+        CHECK(cudaMemsetAsync(savedHeat, 0, inputHistory.size, e.s));
+    }
+    fprintf(stderr, "recall_input_heat=%d bytes=%zu\n", int(recall), inputHistory.size);
+    auto ageHistory = [&](bool entering) {
         if (!ageOnAppend)
             return;
         require(e.decoding && !e.journalWidth, "cannot age experts with a pending journal");
-        ageExpertHistory<<<40, 256, 0, e.s>>>(model.directory);
+        if (savedHeat)
+            recallInputHeat<<<40, 256, 0, e.s>>>(model.directory, savedHeat, entering);
+        else
+            ageExpertHistory<<<40, 256, 0, e.s>>>(model.directory);
         CHECK(cudaGetLastError());
     };
     if (auto value = std::getenv("QRAFT_Q6_PROMPT")) {
@@ -1479,7 +1509,7 @@ int main(int argc, char **argv) try {
             ids.insert(ids.end(), next.begin(), next.end());
             require(ids.size() + Reserve <= size_t(Prefix + suffix), "session reserve exhausted");
 #ifdef QRAFT_DYNAMIC5M
-            ageHistory();
+            ageHistory(true);
 #endif
             e.setInputHeat(true);
             // Keep every previous token, including any last unverified bonus token.
@@ -1503,7 +1533,7 @@ int main(int argc, char **argv) try {
                 frontier += lastBatch;
             }
 #ifdef QRAFT_DYNAMIC5M
-            ageHistory();
+            ageHistory(false);
 #endif
             e.setInputHeat(false);
             if (e.expertAudit) {

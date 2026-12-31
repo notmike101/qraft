@@ -2,7 +2,7 @@
 
 Start at `a54e4eb1821001ef8466ba342ef52b18c04121c2` on `perf/mixer-v188`. See [the initial compatibility, storage and panel evidence](DYNAMIC35.md). This is separate from the completed overnight preview trial.
 
-**Decision after v264** — No Dynamic 3.5 Q5 profile qualifies. The [v250 M experiment](#v250--age-eviction-scores-only-around-appended-input) meets both mean prefill gates and improves follow-ups, but misses decode and quality gates. [S](#v254--native-q5_k_s-compatibility-and-rejection-screen) fixes the independent mail case while missing the review opening and throughput requirements. The [wider paging window](#v259--page-more-immutable-kv-rows-to-retain-more-experts) improves warm follow-ups but has no consistent full-session win. The [v261 hit protection trial](#v261--protect-recently-reused-prompt-pages) reaches 179.00 review and 144.22 follow-up tok/s. [Overlapping resident down products](#v263--overlap-resident-down-products-with-cold-expert-transfers) improves matched fixed, review and follow-up throughput to 291.01, 179.95 and 145.75 tok/s. Keep v223. See [remaining request budgets](../benchmarks/v254-gaps.csv).
+**Decision after v265** — No Dynamic 3.5 Q5 profile qualifies. The [v250 M experiment](#v250--age-eviction-scores-only-around-appended-input) meets both mean prefill gates and improves follow-ups, but misses decode and quality gates. [S](#v254--native-q5_k_s-compatibility-and-rejection-screen) fixes the independent mail case while missing the review opening and throughput requirements. The [wider paging window](#v259--page-more-immutable-kv-rows-to-retain-more-experts) improves warm follow-ups but has no consistent full-session win. The [v261 hit protection trial](#v261--protect-recently-reused-prompt-pages) reaches 179.00 review and 144.22 follow-up tok/s. [Overlapping resident down products](#v263--overlap-resident-down-products-with-cold-expert-transfers) improves matched fixed, review and follow-up throughput to 291.01, 179.95 and 145.75 tok/s. Keep v223. See [remaining request budgets](../benchmarks/v254-gaps.csv).
 
 ## Objective as received
 
@@ -702,3 +702,20 @@ Width 16 removes 16.5% of leader reads but only 72 bulk misses. At width 32, 263
 The change would avoid 817,192,960 requested bytes. This is only about 126 ms at the historical 6.48 GB/s incremental service rate before accounting for overlap. The screen used the development review and is subject to selection bias. Advance only the boundary change to live tests, with independent mail and batch rechecks and all eight required experts protected. No release or preview.
 
 Reproduce in fresh destinations with the private v249 calibration and route artifacts, the v263 logs and v263 weighted CSV. Run python tools/known264.py, then python tools/phases264.py screen and python tools/phases264.py capacity with assertions enabled.
+
+## v265 — recall expert scores from the previous appended input
+
+**Close the campaign without promotion.** Keep v223 as the source preview and v57 as stable. The Q5_K_M development review remains below 190/148 tok/s. No fixed or independent held-out run started for v265. Prior frozen results and thresholds stand.
+
+The v264 forecast predicted fewer expert transfers if the next input recalled the last input's experts. In the v263 Q5_K_M overlap profile, set `QRAFT_RECALL_INPUT_HEAT=1` with `QRAFT_AGE_ON_APPEND=1`. At entry, combine 1/16 of live scores with 1/4 of the previous input scores (initially zero). At exit, snapshot 40,960 bytes before the usual 1/8 decay. The switch defaults off. Routing, all experts, precision, context, rollback, 640 MiB device and 16 GiB host guards stay intact.
+
+| Independent start in order | 192,574 prefill s | Review tok/s | Follow-ups with waits tok/s | Process s |
+| --- | ---: | ---: | ---: | ---: |
+| Recall A | 150.126 | 180.587 | 146.712 | 199.850 |
+| Control A | 151.457 | 180.220 | 146.008 | 201.679 |
+| Control B | 152.147 | 180.054 | 145.927 | 202.509 |
+| Recall B | 152.452 | 179.973 | 146.208 | 203.350 |
+
+Both pairs reproduced the forecast exactly, from 16,192 to 15,837 fills (817,192,960 fewer requested weight bytes). Follow-ups gained 0.704 and 0.281 tok/s. Full-process differences changed sign (−1.828 and +0.841 s). Prefill occurs before recall. Do not attribute that variability to the policy. Each run passed 4/4 checks with 5,308 matching output IDs, matching bytes, stops and state counters, and 803 rollbacks. Sampled free memory stayed at or above 905.89 MiB device and 61.20 GiB host.
+
+Build Release spec150 with QRAFT_DYNAMIC5M enabled. Use the v263 overlap settings with the four cache labels above in [compare265.py](../tools/compare265.py) and launch each with tools/dynamic225.py. With local v263 reference logs and fresh export destinations, run `python tools/compare265.py`. See [starts and hashes](../benchmarks/v265-starts.csv), [turns](../benchmarks/v265-review.csv), [input timings](../benchmarks/v265-input.csv), [parity](../benchmarks/v265-parity.csv), [clocks, energy and memory](../benchmarks/v265-resources.csv) and [sampled device-wide link traffic](../benchmarks/v265-link.csv). The latter cannot isolate expert reads.

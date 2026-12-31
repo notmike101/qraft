@@ -1,0 +1,13 @@
+name,turn,known_rows,known_ms
+recall265-cache-a,1,600,1743.912200
+recall265-cache-a,2,744,1935.982700
+recall265-cache-a,3,744,1880.139800
+base265-cache-a,1,600,1762.918300
+base265-cache-a,2,744,1962.361600
+base265-cache-a,3,744,1907.083600
+base265-cache-b,1,600,1769.867100
+base265-cache-b,2,744,1952.235600
+base265-cache-b,3,744,1914.421300
+recall265-cache-b,1,600,1750.146000
+recall265-cache-b,2,744,1935.608700
+recall265-cache-b,3,744,1887.147700
