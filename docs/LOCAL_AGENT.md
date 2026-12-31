@@ -55,4 +55,19 @@ The Release build passed `api_wire`, `verify`, `host_workers` and `selector_test
 
 The [in-memory handler run](../benchmarks/v266-memory.csv) used the native Q4 worker at 1,024 context and chunk 64. It returned six argument tokens, then eight completion tokens with the fresh receipt `PINE-6481`. Client execution count stayed at one through all subsequent checks. This run opened no socket. Response times include handler and inference time with weights loaded. Free VRAM is sampled after each request. None of these short checks measure long-context speed.
 
+### v267 authenticated loopback result
+
+The [single-exchange harness](../tests/loopback267.py) used the v266 client, adapter and original Q4 worker at commit `751ad5387eedec00d77e5e3d9b4e2b8d832e0e23`. The [raw run](../benchmarks/v267-loopback.json) records the worker SHA-256 and exact turn data. A temporary key protected IPv4 loopback port 61357. An unauthenticated models request returned 401. Both authenticated chat requests returned 200.
+
+| Turn | Finish | Prompt / completion tokens | Observation |
+| --- | --- | ---: | --- |
+| Named selection | tool_calls | 117 / 6 | `inspect({"value":"pine"})` |
+| Result in history, choice none | stop | 90 / 8 | `PINE-5442` |
+
+The client executed the synthetic function once. The result ID matched the call ID. The response reproduced the receipt without a second call. No automatic selection, retries or server-side actions were used.
+
+**Exchange passed. The original shutdown assertion failed.** The raw result preserves `passed: false`. The worker had exited and the listener thread and socket had closed, but the two-second connection probe did not return a refusal in time. The initial probe did not log its numeric return code. The [independent Windows check](../benchmarks/v267-shutdown.json) reproduced 10035 at 1.994 s with a two-second timeout and received 10061 (connection refused) after 2.025 s with an eight-second timeout. It found zero listeners, zero surviving test processes and zero Qraft workers. No second generation run was made.
+
+To reproduce this exact narrow test on an idle system after building above, run `python tests/loopback267.py --output build/loopback.json`. The historical harness retains its two-second check. Immediately after it exits, including on a port assertion failure, verify shutdown in PowerShell 7 with `./tests/shutdown267.ps1 -Run build/loopback.json -OutputFile build/shutdown.json`. Use fresh filenames. The second script only checks the recorded socket and processes.
+
 This is a research snapshot. Neither the stable release nor the performance preview changes.

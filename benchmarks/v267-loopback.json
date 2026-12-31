@@ -1,0 +1,52 @@
+{
+  "passed": false,
+  "worker_sha256": "5274f42521da0cd8b5d47a5c5e42a8304d05e33cb964a984448e09ae6cdd435b",
+  "context": 1024,
+  "chunk": 64,
+  "client_pid": 8812,
+  "turns": [
+    {
+      "http": 200,
+      "choice": {
+        "type": "function",
+        "function": {
+          "name": "inspect"
+        }
+      },
+      "finish": "tool_calls",
+      "usage": {
+        "prompt_tokens": 117,
+        "completion_tokens": 6,
+        "total_tokens": 123
+      },
+      "call_id": "call_c0776a56e805a1cedf29cca1",
+      "function": {
+        "name": "inspect",
+        "arguments": "{\"value\": \"pine\"}"
+      }
+    },
+    {
+      "http": 200,
+      "choice": "none",
+      "finish": "stop",
+      "usage": {
+        "prompt_tokens": 90,
+        "completion_tokens": 8,
+        "total_tokens": 98
+      },
+      "result_id": "call_c0776a56e805a1cedf29cca1",
+      "result": {
+        "receipt": "PINE-5442"
+      },
+      "answer": "PINE-5442"
+    }
+  ],
+  "worker_pid": 7480,
+  "host": "127.0.0.1",
+  "port": 61357,
+  "unauthenticated_get": 401,
+  "executions": 1,
+  "worker_exited": true,
+  "port_closed": false,
+  "listener_stopped": true
+}

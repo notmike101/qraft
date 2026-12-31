@@ -1,0 +1,21 @@
+{
+  "checked_utc": "2026-12-31T02:41:14.6442239Z",
+  "run_sha256": "a98b64ce8ed143e64ef69e24cba01a6945a2ca57f9941b931b6e69c073fa3f79",
+  "host": "127.0.0.1",
+  "port": 61357,
+  "probes": [
+    {
+      "timeout_s": 2,
+      "connect_ex": 10035,
+      "elapsed_s": 1.9943361000041477
+    },
+    {
+      "timeout_s": 8,
+      "connect_ex": 10061,
+      "elapsed_s": 2.02452939999057
+    }
+  ],
+  "listeners": 0,
+  "surviving_test_processes": 0,
+  "qraft_workers": 0
+}
