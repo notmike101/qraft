@@ -62,7 +62,8 @@ __global__ void __launch_bounds__(128, Blocks)
     B w = bank.base + bank.offset(2, bank.slots) + size_t(ids[slot]) * bank.down;
     if (mate == slot)
         downRows<Type, 1, RoutedUnroll, Mode, 4, 2, Vector>(w, x, routed, slot, mate, row);
-    else if (mate < 256)
+    // Triple = -1 is restricted to two positions, each with distinct top-8 IDs.
+    else if (Triple == -1 || mate < 256)
         downRows<Type, 2, RoutedUnroll, Mode, 4, 2, Vector>(w, x, routed, slot, mate, row);
     else if (Triple == 1 || (Triple == 2 && ((mate >> 8) & 255) == (mate >> 16)))
         downRows<Type, 3, RoutedUnroll, Mode, 4, 2, Vector>(w, x, routed, slot, mate, row);
