@@ -2,7 +2,7 @@
 
 Start at `a54e4eb1821001ef8466ba342ef52b18c04121c2` on `perf/mixer-v188`. See [the initial compatibility, storage and panel evidence](DYNAMIC35.md). This is separate from the completed overnight preview trial.
 
-**Decision after v263** — No Dynamic 3.5 Q5 profile qualifies. The [v250 M experiment](#v250--age-eviction-scores-only-around-appended-input) meets both mean prefill gates and improves follow-ups, but misses decode and quality gates. [S](#v254--native-q5_k_s-compatibility-and-rejection-screen) fixes the independent mail case while missing the review opening and throughput requirements. The [wider paging window](#v259--page-more-immutable-kv-rows-to-retain-more-experts) improves warm follow-ups but has no consistent full-session win. The [v261 hit protection trial](#v261--protect-recently-reused-prompt-pages) reaches 179.00 review and 144.22 follow-up tok/s. [Overlapping resident down products](#v263--overlap-resident-down-products-with-cold-expert-transfers) improves matched fixed, review and follow-up throughput to 291.01, 179.95 and 145.75 tok/s. Keep v223. See [remaining request budgets](../benchmarks/v254-gaps.csv).
+**Decision after v264** — No Dynamic 3.5 Q5 profile qualifies. The [v250 M experiment](#v250--age-eviction-scores-only-around-appended-input) meets both mean prefill gates and improves follow-ups, but misses decode and quality gates. [S](#v254--native-q5_k_s-compatibility-and-rejection-screen) fixes the independent mail case while missing the review opening and throughput requirements. The [wider paging window](#v259--page-more-immutable-kv-rows-to-retain-more-experts) improves warm follow-ups but has no consistent full-session win. The [v261 hit protection trial](#v261--protect-recently-reused-prompt-pages) reaches 179.00 review and 144.22 follow-up tok/s. [Overlapping resident down products](#v263--overlap-resident-down-products-with-cold-expert-transfers) improves matched fixed, review and follow-up throughput to 291.01, 179.95 and 145.75 tok/s. Keep v223. See [remaining request budgets](../benchmarks/v254-gaps.csv).
 
 ## Objective as received
 
@@ -667,3 +667,38 @@ Keep this switch opt-in on Q5_K_M. Both orders improved generation and warm foll
 2. Set QRAFT_DYNAMIC35_ROOT to the model root, QRAFT_PLE_MODE=mapped, QRAFT_KV_WINDOW_TOKENS=192000, QRAFT_Q8_PANEL_HEAD=1, QRAFT_Q6_PANEL=1, QRAFT_Q6_PROMPT=1, QRAFT_AGE_ON_APPEND=1 and QRAFT_KV_PROTECT_HITS=1. Set QRAFT_OVERLAP_COLD_DOWN=0 for base and 1 for split. No timing runs overlap other work. Check for an idle GPU, at least 23,000 MiB of free VRAM and at least 64 GiB of available RAM before starting. Keep the in-run 640 MiB and 16 GiB guards.
 3. Follow ORDER from [compare263.py](../tools/compare263.py). For fixed use python tools/dynamic225.py LABEL --launch build/q5m263/spec150.exe. For review use python tools/agent15.py cache LABEL --candidate build/q5m263/spec150.exe --history q223-cache-223-a with the arguments in benchmarks/v223-agent.args. Run compare263.py LABEL immediately after each and then with no label once to export. For the two independent sessions use agent15.py CASE q263-CASE-a with --history hold221-CASE-full, the same binary, candidate settings and agent arguments. Run [heldout263.py](../tools/heldout263.py).
 4. On the recorded binary use python tools/profile258.py fixed capture base then report in place of capture, repeat for split, then python tools/trace263.py fixed. Keep diagnostic runs separate. Public CSV files contain measurements and digests. Private histories, binaries and full captures stay local.
+
+## v264 — Reuse across known inputs
+
+The three appended tool inputs used about 5.65 s in v263 A. To reach 148 tok/s across the three follow-ups we need about 393 ms more savings on average, including generation. Two hypotheses were tested offline on the v249 Q5_K_M review route stream with v263 capacity and heat settings. No observed route feeds a live decision. No new hardware timings here.
+
+### Widening known groups
+
+[Coalesce](../tools/known264.py) adjacent groups of eight positions for expert lookup only. Keep the last logit-producing group and the entire verification path unchanged. Apply heat updates in original order, protect the union of active experts and allow each four-way leader one read of each of the three packed matrices. The width-eight replay matched the v263 miss and call totals per turn, width and phase. An initial check separated the final eight-position tail on turn three but compared it to an input total that included the tail. Combining the two for validation resolved the discrepancy.
+
+| [Maximum grouped positions](../benchmarks/v264-groups.csv) | Four-way leaders on 2,088 bulk rows | Logical weight GB | Bulk misses | Layer calls needing fills | Most simultaneous experts on one layer |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 | 389,275 | 896.09 | 5,287 | 3,671 | 58 |
+| 16 | 325,182 | 748.55 | 5,215 | 2,850 | 93 |
+| 32 | 274,950 | 632.92 | 5,081 | 1,976 | 127 |
+| 64 | 241,463 | 555.84 | 4,894 | 1,311 | 155 |
+
+Width 16 removes 16.5% of leader reads but only 72 bulk misses. At width 32, 263.17 GB fewer logical reads could matter. Physical DRAM savings, lost overlap when fills cluster, state serialization, attention work and register pressure are unknown. Even width 16 exceeds the current 64-bit route mask and miss list. Wider groups remain a research candidate, not a drop-in change. This replay assumes the same activations and routes. The observed maximum of 155 is not a safety guarantee for future inputs.
+
+### Recalling earlier tool inputs
+
+[Score transition replay](../tools/phases264.py) holds capacities, initially resident experts, model and demand fixed. It reproduced the control per layer against the existing simulator, with the same 16,192 observed fills. For perspective only, evicting based on the furthest next use with future knowledge takes 7,022 fills. The [separate allocation screen](../benchmarks/v264-capacity.csv) kept heat fixed and varied allocation by depth or opening histogram. The best total was 16,048 fills.
+
+[All 45 score variants](../benchmarks/v264-phases.csv) include entry and exit decay, prior input or response scores, initial prompt frequency, credit for new misses, repeated-hit weighting and decay within phases. The input candidate retains a separate snapshot of 40 × 256 FP32 scores after each appended input. Enter the next input with 1/16 of current heat plus 1/4 of the previous snapshot, initially zero. Exit with the usual 1/8 scaling after saving the unscaled scores. No per-token change. It gave the fewest misses among the cases with no increase in any individual input or answer. The 0.995 response-decay alternative with the lowest total (15,651) increased opening misses and turn-two generation misses.
+
+| [Demand](../benchmarks/v264-layers.csv) | v263 | Input snapshot |
+| --- | ---: | ---: |
+| Opening answer | 3,764 | 3,764 |
+| Appended inputs | 5,365 | 5,060 |
+| All generation including opening | 10,827 | 10,777 |
+| Total fills | 16,192 | 15,837 |
+| Layer calls with misses | 12,820 | 12,624 |
+
+The change would avoid 817,192,960 requested bytes. This is only about 126 ms at the historical 6.48 GB/s incremental service rate before accounting for overlap. The screen used the development review and is subject to selection bias. Advance only the boundary change to live tests, with independent mail and batch rechecks and all eight required experts protected. No release or preview.
+
+Reproduce in fresh destinations with the private v249 calibration and route artifacts, the v263 logs and v263 weighted CSV. Run python tools/known264.py, then python tools/phases264.py screen and python tools/phases264.py capacity with assertions enabled.
