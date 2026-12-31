@@ -532,3 +532,23 @@ Build Release with QRAFT_DYNAMIC5M enabled in build/q5m259. Run q5m_check with t
 Repeat the v250 fade commands with the new executable and [compare259.py](../tools/compare259.py) ORDER. Set QRAFT_KV_WINDOW_TOKENS to 150000 for base and 192000 for long. Use the original q223-cache-223-a history and v223-agent.args. Run the checker with each label and then without arguments. Run long259-mail-a and long259-batch-a with the corresponding hold221-CASE-full histories and no trace or tool constraint. Use [heldout259.py](../tools/heldout259.py) with the archived v250 route captures and v247 outputs. No future route enters inference.
 
 Next, measure logical page reuse per attention layer before changing capacity again. Recovering the extra 5.46 GB of page requests without surrendering the new expert slots could improve follow-ups. That opportunity alone cannot close the fixed or review gaps. Keep the v250 flags as the comparison point and preserve the v223 release.
+
+## v260 — Which KV pages are worth retaining?
+
+Two fresh [fixed](../benchmarks/v260-fixed-150000-audit.csv) and [review](../benchmarks/v260-cache-192000-audit.csv) diagnostics reproduced v259's generated IDs, answer bytes, stops, widths, rollback counts, attention and expert misses. The version 2 trace includes physical cache sizes, logical pages before slot remapping, initial ordering and actual batch widths including appends. No trace feeds generation. The original uniform fixed format remains available. The 32 MiB recording buffer leaves at least 751.89 MiB at checks. Exclude both diagnostics from speed comparisons.
+
+[Replay](../tools/pages260.py) protects every page in use by this batch. A hit can also protect an older page for a specified number of subsequent batches. New loads get no protection until reused. Scan the usual FIFO candidate range and relax only the extra protection if this range has too few victims. The slot and page counts stay fixed. In the GPU-oriented variant the fallback condition uses an upper bound on required fills that counts duplicate misses separately. Actual fills still coalesce duplicate requests.
+
+| Requested pages | [Fixed](../benchmarks/v260-fixed-150000.csv) | [Review](../benchmarks/v260-cache-192000.csv) |
+| --- | ---: | ---: |
+| Actual FIFO, reproduced per turn and layer | 56,723 | 1,269,164 |
+| Already requested in this session | 16,716 | 1,006,446 |
+| Protect hits for 32 batches | 50,940 | 1,076,380 |
+| Protect hits for 64 batches | 47,035 | 1,050,062 |
+| Protect hits for 128 batches | 44,328 | 1,071,681 |
+| Full LRU by batch, ties by slot | 42,967 | 1,018,454 |
+| 64 batches with conservative fallback | 47,035 | 1,051,314 |
+
+The review's layer 6 had the most misses (209,520), while layer 2 had the fewest (57,002). The [fixed](../benchmarks/v260-fixed-150000-bound.csv) and [review](../benchmarks/v260-cache-192000-bound.csv) conservative forecasts save 79.36 MB and 1.785 GB of requested pages respectively. Test this simpler version before considering a full recency sort. These estimates do not account for bookkeeping time or establish a physical bus reduction. Diagnostic only, no release.
+
+Build spec150 in build/q5m260 with the v259 options. Repeat v259 long A as trace260-cache-192000 with --route-trace --page-trace and trace260-fixed-150000 with --audit-experts and --audit-pages pointing to results/LABEL-routes.bin and results/LABEL-pages.bin. Run `python tools/pages260.py cache 192000 export` then replace export with bound. Repeat both commands with fixed 150000. The fixed prompt still pages only 150,000 tokens.

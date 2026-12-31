@@ -246,6 +246,7 @@ def main():
     p.add_argument("--protected-experts",type=int,default=96,help="number of hot slots per layer, 0 to 96")
     p.add_argument("--choice-trace",action="store_true",help="post-run proposal frames, requires --draw-trace")
     p.add_argument("--draw-trace",action="store_true",help="post-run proposal diagnostic only")
+    p.add_argument("--page-trace",action="store_true",help="record logical attention pages with --route-trace")
     p.add_argument("--route-trace",action="store_true",help="collect expert demand for offline analysis only")
     p.add_argument("--candidate",type=Path,default=EXE,help="path to a compatible custom spec150 build")
     p.add_argument("--skip-uncertain",action="store_true")
@@ -570,6 +571,10 @@ def main():
         opts.extend(["--audit-choices",str(Path("results")/(a.name+"-choices.bin"))])
     if a.route_trace:
         opts.extend(["--audit-experts",str(Path("results")/(a.name+"-routes.bin"))])
+    if a.page_trace:
+        if not a.route_trace:
+            p.error("--page-trace requires --route-trace")
+        opts.extend(["--audit-pages",str(Path("results")/(a.name+"-pages.bin"))])
     if a.width_ms:
         opts.extend(["--width-ms",a.width_ms])
     if a.marginal_rate:

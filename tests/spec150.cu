@@ -1291,8 +1291,8 @@ int main(int argc, char **argv) try {
         e.loadKV("results/v4-qprobe/prior.bin");
     e.vectorHead = vectorHead;
     e.blockHc = fuseHc ? 2 : 0;
-    require(!splitPages || (model.kvBytes && overlapQsa && pagePath.empty()),
-            "split pages requires compact KV, overlap and no uniform page audit");
+    require(!splitPages || (model.kvBytes && overlapQsa),
+            "split pages requires compact KV and overlap");
     e.splitPages = splitPages;
     if (splitPages)
         fprintf(stderr, "split_pages=1 slots=%d bytes=%zu\n", kvfifo::count * kvfifo::capacity,
@@ -1401,16 +1401,27 @@ int main(int argc, char **argv) try {
     Arena pageStorage;
     int lastMisses[10] = {};
     if (!pagePath.empty()) {
-        require(!agent && !profile && drawPath.empty() && overlapQsa && !greedy && auditFile.is_open() &&
-                    model.kvBytes && cap == kvfifo::defaultTokens && !std::filesystem::exists(pagePath),
-                "page audit needs fixed 150K, expert audit, compact KV and a new destination");
+        require(!profile && drawPath.empty() && overlapQsa && !greedy && auditFile.is_open() &&
+                    model.kvBytes && (agent ? windowKV : cap == kvfifo::defaultTokens) &&
+                    cap <= 262144 && !std::filesystem::exists(pagePath),
+                "page audit needs expert audit, compact KV and a new destination");
         pageFile.open(pagePath, std::ios::binary);
-        int header[] = {0x504B5634, 1, runs, kvfifo::capacity, kvfifo::prefix, kvfifo::first};
+        // Preserve the original uniform fixed format. The extended stream
+        // specifies the actual window, physical capacities and batch boundaries.
+        int header[] = {0x504B5634, (agent || splitPages) ? 2 : 1, runs, kvfifo::capacity,
+                        e.kvWindow, kvfifo::first};
         pageFile.write(reinterpret_cast<const char *>(header), sizeof(header));
+        if (header[1] == 2) {
+            pageFile.write(reinterpret_cast<const char *>(&cap), sizeof(cap));
+            for (int i = kvfifo::first; i < 10; ++i) {
+                int n = kvfifo::pages(i, splitPages);
+                pageFile.write(reinterpret_cast<const char *>(&n), sizeof(n));
+            }
+        }
         require(pageFile.good(), "page audit open");
         pageStorage.alloc(size_t(kvfifo::count) * 4096 * 512 * sizeof(unsigned short));
         CHECK(cudaMemset(pageStorage.data, 255, pageStorage.size));
-        e.pageOrder.resize(kvfifo::count * kvfifo::prefix);
+        e.pageOrder.resize(kvfifo::count * e.kvWindow);
         e.pageAudit = reinterpret_cast<unsigned short *>(pageStorage.data);
     }
     vector<int> history;
@@ -1887,6 +1898,11 @@ int main(int argc, char **argv) try {
                     pageFile.write(reinterpret_cast<const char *>(e.pageOrder.data()),
                                    e.pageOrder.size() * sizeof(int));
                 pageFile.write(reinterpret_cast<const char *>(&positions), sizeof(positions));
+                if (agent || splitPages) {
+                    int batches[] = {count - rounds, rounds};
+                    pageFile.write(reinterpret_cast<const char *>(batches), sizeof(batches));
+                    pageFile.write(reinterpret_cast<const char *>(batchLog.data()), count);
+                }
                 vector<unsigned short> pages(positions * 512);
                 for (int i = kvfifo::first; i < 10; ++i) {
                     int total;
@@ -1896,7 +1912,7 @@ int main(int argc, char **argv) try {
                     pageFile.write(reinterpret_cast<const char *>(&misses), sizeof(misses));
                     CHECK(cudaMemcpy(pages.data(), e.pageAudit + (i - kvfifo::first) * 4096 * 512,
                                      pages.size() * sizeof(unsigned short), cudaMemcpyDeviceToHost));
-                    require(*std::max_element(pages.begin(), pages.end()) < kvfifo::prefix + kvfifo::reserve,
+                    require(*std::max_element(pages.begin(), pages.end()) < cap / 4,
                             "invalid logical page");
                     pageFile.write(reinterpret_cast<const char *>(pages.data()),
                                    pages.size() * sizeof(unsigned short));
