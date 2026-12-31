@@ -59,6 +59,7 @@ target_compile_options(mixer PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 target_compile_options(batches PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:-lineinfo>)
 
 add_executable(kvfifo tests/kvfifo.cu)
+target_compile_definitions(kvfifo PRIVATE QRAFT_TEST_WINDOW)
 add_test(NAME kvfifo COMMAND kvfifo)
 
 add_executable(lookup_phase EXCLUDE_FROM_ALL tests/lookup_phase.cu)

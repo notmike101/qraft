@@ -97,7 +97,12 @@ def summary(name, *, persist=True):
     assert known==([n for n in expected if n>0] if "--known-input" in meta["args"] else [])
     if has_window:
         window, = values("prompt_kv ")
-        assert int(window["pinned"])==2457600000 and int(window["reclaimed"])==1671168000
+        limits = values("paged_prompt_tokens=")
+        assert len(limits) <= 1
+        paged = int(limits[0]["paged_prompt_tokens"]) if limits else 150000
+        assert 150000 <= paged <= min(n,192000) and paged % 4 == 0
+        pinned = paged * 8 * 2048
+        assert int(window["pinned"])==pinned and int(window["reclaimed"])==pinned-96000*8192
     def samples(file):
         with (root/file).open() as f:
             return list(csv.DictReader(f,skipinitialspace=True))

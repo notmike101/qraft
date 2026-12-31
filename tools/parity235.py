@@ -9,7 +9,7 @@ from runs233 import counters
 from storage226 import save
 
 
-def verify(label,control, *, fused_gate=False, expected_fills=None, audit_routes=False):
+def verify(label,control, *, fused_gate=False, expected_fills=None, audit_routes=False, changed_pages=False):
     a,b = ROOT/label,ROOT/control
     def lines(folder):
         info=json.loads((folder/"identity.json").read_text())
@@ -19,6 +19,11 @@ def verify(label,control, *, fused_gate=False, expected_fills=None, audit_routes
             return [s for s in log if s.startswith(k)]
         state=select(("cached=","agent_done=","bank_steps=","kv_misses="))
         assert state
+        if changed_pages:
+            assert expected_fills is not None and len(select("kv_misses="))==len(expected_fills)
+            # The caller accounts for page payloads and verifies repeated
+            # counters. Cache position, bank step and turn boundaries stay exact.
+            state=[s for s in state if not s.startswith("kv_misses=")]
         if expected_fills is not None:
             # A changed eviction policy must account for every changed byte.
             # Retain the step counts and compare everything else as before.

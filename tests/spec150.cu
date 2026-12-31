@@ -1275,6 +1275,18 @@ int main(int argc, char **argv) try {
     e.loadPrior("results/v4-answers/routing.bin");
     if (windowKV)
         e.kvOccupied = Prefix;
+#ifdef QRAFT_DYNAMIC5M
+    // Only whole pages from the immutable opening. Keep partial pages,
+    // every appended position and the entire speculative suffix on device.
+    if (auto value = std::getenv("QRAFT_KV_WINDOW_TOKENS")) {
+        string setting(value);
+        require(setting == "150000" || setting == "160000" || setting == "176000" || setting == "192000",
+                "unsupported KV window");
+        if (windowKV)
+            e.kvWindow = std::min(Prefix, std::stoi(setting)) / 4;
+    }
+    fprintf(stderr, "paged_prompt_tokens=%d\n", 4 * e.kvWindow);
+#endif
     if (!agent || windowKV)
         e.loadKV("results/v4-qprobe/prior.bin");
     e.vectorHead = vectorHead;

@@ -2,7 +2,7 @@
 
 Start at `a54e4eb1821001ef8466ba342ef52b18c04121c2` on `perf/mixer-v188`. See [the initial compatibility, storage and panel evidence](DYNAMIC35.md). This is separate from the completed overnight preview trial.
 
-**Decision after v257** — No Dynamic 3.5 Q5 profile qualifies. The [v250 M experiment](#v250--age-eviction-scores-only-around-appended-input) meets both mean prefill gates and improves follow-ups, but misses decode and quality gates. [S](#v254--native-q5_k_s-compatibility-and-rejection-screen) fixes the independent mail case while missing the review opening and throughput requirements. Keep v223. See [remaining request budgets](../benchmarks/v254-gaps.csv).
+**Decision after v259** — No Dynamic 3.5 Q5 profile qualifies. The [v250 M experiment](#v250--age-eviction-scores-only-around-appended-input) meets both mean prefill gates and improves follow-ups, but misses decode and quality gates. [S](#v254--native-q5_k_s-compatibility-and-rejection-screen) fixes the independent mail case while missing the review opening and throughput requirements. The [wider paging window](#v259--page-more-immutable-kv-rows-to-retain-more-experts) improves warm follow-ups but has no consistent full-session win. Keep v223. See [remaining request budgets](../benchmarks/v254-gaps.csv).
 
 ## Objective as received
 
@@ -500,3 +500,35 @@ Allow --profile-reply to select a later session reply inside --runs. Capture onl
 The [fixed span](../benchmarks/v258-fixed-span.csv) includes 80,225 GPU events and the [review span](../benchmarks/v258-cache-span.csv) 796,186. The earlier 283 ms fixed estimate counted only the two largest rows. The table includes all grids and streams. Alone time excludes other recorded GPU activity, does not subtract dependencies or CPU overlap and cannot be interpreted as removable latency. coldGate computes products and transfers down weights. The profiled runs matched generated IDs, output text prefix after newline normalization, stop, speculation and KV counters. The profiler left 8,101 versus 8,108 fixed expert slots and 7,469 versus 7,484 review slots. Fixed misses rose from 938 to 944 and last-turn misses including appended input from 6,709 to 6,812. No speed claim from these traces.
 
 [Offline replay](../benchmarks/v258-forecast.csv) starts from the original calibration and prompt histogram and accounts for all active experts across the v250 review. Keeping the same 96,000 page slots but paging 192,000 immutable tokens instead of 150,000 would require another 688,128,000 host bytes for the eight layers and free the same device bytes for caching experts. Predicted capacity rises from 7,484 to 7,783 slots, cutting expert misses from 20,747 to 16,192 and requested expert bytes by 10.485 GB. This excludes the extra page traffic and initial transfer. Test live and retain only with exact state checks and repeatable request savings. Probe only, no release.
+
+## v259 — Page more immutable KV rows to retain more experts
+
+The Q5_K_M benchmark now accepts QRAFT_KV_WINDOW_TOKENS at 150000 (default), 160000, 176000 or 192000. This is a placement limit, **not a context limit**. With --window-kv the engine pages up to that many tokens from the initial prompt, rounded down to a complete four-token page. The existing two fully resident attention layers stay resident. The other eight retain exactly 96,000 GPU pages in total with full FP16 backing. Partial pages, later inputs, generated tokens and rollback space stay on device. The original query vectors still rank pages. Prompt indices, selection and precision are unchanged. This option has no effect on fixed 150K requests.
+
+### Results
+
+[Four fresh starts](../benchmarks/v259-starts.csv) in control, candidate, candidate, control order. Same binary, Q5_K_M shards, v250 append aging, 192,574-token opening, seed sequence, thinking off, historical sampling and input history. [All turns](../benchmarks/v259-review.csv) reached the same final occupancy of 199,987 and passed all four review checks per start.
+
+| Review | 150K paging A / B | 192K paging A / B |
+| --- | ---: | ---: |
+| Fresh prefill, s | 148.499 / 153.301 | 152.098 / 152.642 |
+| Review generation, tok/s | 176.49 / 175.71 | 177.89 / 177.98 |
+| Follow-ups including waits, tok/s | 141.06 / 140.52 | 143.27 / 143.13 |
+| Three follow-up requests, s | 26.741 / 26.842 | 26.328 / 26.354 |
+| Process wall, s | 199.296 / 204.117 | 202.719 / 203.499 |
+
+Pooled review generation rose 176.10 → 177.94 tok/s (+1.04%). Mean follow-up rate rose 140.79 → 143.20 (+1.71%). Median warm TTFT fell 72.7 and 64.1 ms in the two pairs. Generation saved 237 and 385 ms. Mean cold TTFT rose 152.509 → 154.192 s. Paging setup took 527–528 versus 414 ms. Whole-session changes were +3.423 and −0.618 s. The faster control also had the highest sampled active clock (1,391 versus 1,351–1,356 MHz). No repeatable cold or whole-session improvement. Keep optional. Neither a stable release nor a prerelease qualifies.
+
+The [measured counts](../benchmarks/v259-resources.csv) reproduced the forecast in both orders. Adding 656.25 MiB of host backing increased slots from 7,484 to 7,783, removing 4,555 of 20,747 expert fills. Requested expert payload fell 47.759 → 37.273 GB, while KV demand rose 4.934 → 10.397 GB. Combined demand fell 5.022 GB (9.53%). This excludes the additional 688 MB initial KV copy and other transfers. [Device-wide NVML samples](../benchmarks/v259-link.csv) are sparse and cover the full process. Estimated RX moved in opposite directions, so they do not establish a physical PCIe reduction. Review starts used 57.92–58.37 kJ of sampled GPU energy. Minimum free VRAM at checks was 905.90 MiB for review and 783.90 MiB for fixed. Sampled host availability stayed above 61 GiB.
+
+[Parity](../benchmarks/v259-parity.csv) covered all 5,308 review IDs, answer bytes, widths, stops, 803 rollbacks, cache boundaries and committed frontiers. Different transfer counts are intentional. Check the new expert fills against offline predictions and require identical KV counts between independent starts within each arm. This checks behavior and recorded state counters, not a dump of every internal tensor. The first long run finished successfully but the reporting script assumed a 150K backing allocation. Replaced that assertion by bounds and exact byte accounting for the logged immutable window, rechecked old runs, then processed the same saved start. No timing was discarded.
+
+One [fixed regression check](../benchmarks/v259-fixed.csv) retained the 150K layout, 2,085 IDs, six stops and unchanged transfer counts. Fresh prefill took 116.146 s, pooled generation reached 285.38 tok/s and the slowest reply reached 254.40. One start cannot establish the 12-reply gate. Independent [mail and batch rechecks](../benchmarks/v259-independent.csv) preserved [all 810 IDs and answer bytes](../benchmarks/v259-independent-parity.csv), with [unchanged resource floors](../benchmarks/v259-independent-resources.csv). Both scores remain 3/4, including the unrestricted mail continuation and missed batch edit. These are repeated fixtures, not newly unseen tasks. The default compile overlapped part of the independent audit, which is excluded from timing comparisons.
+
+### Reproduction and next decision
+
+Build Release with QRAFT_DYNAMIC5M enabled in build/q5m259. Run q5m_check with the pinned v236 directory and reference (8,192 Q5 and 20,914,176 Q6 matches). The native verification, host worker, selector and extended [page tests](../benchmarks/v259-fifo.csv) passed, including 18 suffix relocation cases through 262,144 capacity and 2,949,120 full page comparisons to CPU results. A separate clean build with the flag off produced qwen and spec150 and passed [all 11 regressions](../benchmarks/v259-tests.csv). The existing unused staging warning in cold_gate.cuh remains.
+
+Repeat the v250 fade commands with the new executable and [compare259.py](../tools/compare259.py) ORDER. Set QRAFT_KV_WINDOW_TOKENS to 150000 for base and 192000 for long. Use the original q223-cache-223-a history and v223-agent.args. Run the checker with each label and then without arguments. Run long259-mail-a and long259-batch-a with the corresponding hold221-CASE-full histories and no trace or tool constraint. Use [heldout259.py](../tools/heldout259.py) with the archived v250 route captures and v247 outputs. No future route enters inference.
+
+Next, measure logical page reuse per attention layer before changing capacity again. Recovering the extra 5.46 GB of page requests without surrendering the new expert slots could improve follow-ups. That opportunity alone cannot close the fixed or review gaps. Keep the v250 flags as the comparison point and preserve the v223 release.
