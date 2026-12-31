@@ -73,6 +73,12 @@ struct Directory {
     int2 copy[8 * 512];
 };
 
+// A first load is not evidence of reuse. Only a hit grants protection.
+struct Touches {
+    int step;
+    int last[maxPages];
+};
+constexpr int protection = 64;
 // Both scans run on one CTA. At most (512 - misses) candidates can be
 // protected. The first 512 positions always contain enough victims.
 __device__ inline int rank(bool keep, int *offset) {
@@ -97,16 +103,19 @@ __device__ inline int rank(bool keep, int *offset) {
     __syncthreads();
     return offset[i / 32] + __popc(bits & ((1u << lane) - 1));
 }
-template<int Pages = capacity>
-__global__ void resolve(Directory *d, int *ids, int window) {
+template<int Pages = capacity, bool Protect = false>
+__global__ void resolve(Directory *d, int *ids, int window, Touches *history) {
     constexpr int capacity = Pages;
     const int gap = window - Pages;
     __shared__ int busy[512], available[512], hitScan[17], missScan[17];
     int i = threadIdx.x, key = ids[i], cursor = d->cursor;
     int slot = key < window ? d->slot[key] : key - gap;
+    const int step = Protect ? history->step + 1 : 0;
     busy[i] = 0;
     __syncthreads();
     if (slot >= 0 && slot < capacity) {
+        if constexpr (Protect)
+            history->last[slot] = step;
         int delta = slot - cursor;
         if (delta < 0)
             delta += capacity;
@@ -118,14 +127,26 @@ __global__ void resolve(Directory *d, int *ids, int window) {
     if (!i) {
         d->misses = n;
         d->total += n;
+        if constexpr (Protect)
+            history->step = step;
     }
     if (n) {
-        int r = rank(!busy[i], hitScan);
-        if (!busy[i] && r < n)
-            available[r] = (cursor + i) % capacity;
+        int victim = (cursor + i) % capacity;
+        bool take = !busy[i];
+        if constexpr (Protect) {
+            int stamp = history->last[victim];
+            take &= !stamp || step - stamp > protection;
+            if (__syncthreads_count(take) < n)
+                take = !busy[i];
+        }
+        int r = rank(take, hitScan);
+        if (take && r < n)
+            available[r] = victim;
         __syncthreads();
         if (slot < 0) {
             slot = available[m];
+            if constexpr (Protect)
+                history->last[slot] = 0;
             d->slot[d->owner[slot]] = -1;
             d->owner[slot] = key;
             d->slot[key] = slot;
@@ -142,35 +163,58 @@ __global__ void resolve(Directory *d, int *ids, int window) {
 // union of hits before eviction, then resolve misses in token order. Each
 // position is sorted and unique. Repeated pages across positions hit the
 // slot filled by an earlier position. The suffix is always resident.
-template<int Pages = capacity>
-__global__ void resolveBlock(Directory *d, int *ids, int batch, int window) {
+template<int Pages = capacity, bool Protect = false>
+__global__ void resolveBlock(Directory *d, int *ids, int batch, int window, Touches *history) {
     constexpr int capacity = Pages;
     const int gap = window - Pages;
     __shared__ int busy[4096], available[4096], scan[17];
     int lane = threadIdx.x, cursor = d->cursor;
+    const int step = Protect ? history->step + 1 : 0;
+    int need = 0;
     for (int i = lane; i < batch * 512; i += 512)
         busy[i] = 0;
     __syncthreads();
     for (int i = lane; i < batch * 512; i += 512) {
         int key = ids[i];
-        if (key < window) {
-            int slot = d->slot[key];
-            if (slot >= 0) {
-                int delta = (slot + capacity - cursor) % capacity;
-                if (delta < batch * 512)
-                    atomicExch(busy + delta, 1);
-            }
+        int slot = key < window ? d->slot[key] : key - gap;
+        if (slot >= 0 && slot < capacity) {
+            if constexpr (Protect)
+                atomicExch(&history->last[slot], step);
+            int delta = (slot + capacity - cursor) % capacity;
+            if (delta < batch * 512)
+                atomicExch(busy + delta, 1);
         }
+        // Repeated misses count separately here. The true union is no
+        // larger, so rejecting protection on this bound is always safe.
+        if constexpr (Protect)
+            need += __syncthreads_count(slot < 0);
     }
     __syncthreads();
     int count = 0;
     for (int i = lane; i < batch * 512; i += 512) {
         bool take = !busy[i];
+        if constexpr (Protect) {
+            int stamp = history->last[(cursor + i) % capacity];
+            take &= !stamp || step - stamp > protection;
+        }
         int p = rank(take, scan);
         if (take)
             available[count + p] = (cursor + i) % capacity;
         count += scan[16];
         __syncthreads();
+    }
+    if constexpr (Protect) {
+        if (count < need) {
+            // FIFO fallback still excludes every hit in the entire batch.
+            count = 0;
+            for (int i = lane; i < batch * 512; i += 512) {
+                int p = rank(!busy[i], scan);
+                if (!busy[i])
+                    available[count + p] = (cursor + i) % capacity;
+                count += scan[16];
+                __syncthreads();
+            }
+        }
     }
     int used = 0;
     for (int i = lane; i < batch * 512; i += 512) {
@@ -179,6 +223,8 @@ __global__ void resolveBlock(Directory *d, int *ids, int batch, int window) {
         int p = rank(slot < 0, scan);
         if (slot < 0) {
             slot = available[used + p];
+            if constexpr (Protect)
+                history->last[slot] = 0;
             d->slot[d->owner[slot]] = -1;
             d->owner[slot] = key;
             d->slot[key] = slot;
@@ -189,6 +235,8 @@ __global__ void resolveBlock(Directory *d, int *ids, int batch, int window) {
         __syncthreads();
     }
     if (!lane) {
+        if constexpr (Protect)
+            history->step = step;
         d->misses = used;
         d->total += used;
         if (used)
@@ -198,22 +246,34 @@ __global__ void resolveBlock(Directory *d, int *ids, int batch, int window) {
 // Keep integer indexing specialized. Runtime division on every page would
 // also change the uniform control. The layout is fixed before graph capture.
 template<int Pages>
-inline void dispatch(cudaStream_t stream, Directory *d, int *ids, int batch, bool multi, int window) {
+inline void dispatch(cudaStream_t stream, Directory *d, int *ids, int batch, bool multi, int window,
+                     Touches *history) {
     static_assert(Pages >= 8 * 512 && Pages <= maxPages);
+#if defined(QRAFT_DYNAMIC5M) || defined(QRAFT_TEST_WINDOW)
+    if (history) {
+        if (multi)
+            resolveBlock<Pages, true><<<1, 512, 0, stream>>>(d, ids, batch, window, history);
+        else
+            resolve<Pages, true><<<1, 512, 0, stream>>>(d, ids, window, history);
+        return;
+    }
+#else
+    require(!history, "page protection not compiled");
+#endif
     if (multi)
-        resolveBlock<Pages><<<1, 512, 0, stream>>>(d, ids, batch, window);
+        resolveBlock<Pages><<<1, 512, 0, stream>>>(d, ids, batch, window, nullptr);
     else
-        resolve<Pages><<<1, 512, 0, stream>>>(d, ids, window);
+        resolve<Pages><<<1, 512, 0, stream>>>(d, ids, window, nullptr);
 }
 inline void resolvePages(cudaStream_t stream, Directory *d, int *ids, int batch, bool multi, int n,
-                         int window = prefix) {
+                         int window = prefix, Touches *history = nullptr) {
     require(batch > 0 && batch <= 8 && (multi || batch == 1), "invalid FIFO verification width");
     switch (n) {
-    case capacity: return dispatch<capacity>(stream, d, ids, batch, multi, window);
-    case 10000: return dispatch<10000>(stream, d, ids, batch, multi, window);
-    case 11000: return dispatch<11000>(stream, d, ids, batch, multi, window);
-    case 14000: return dispatch<14000>(stream, d, ids, batch, multi, window);
-    case maxPages: return dispatch<maxPages>(stream, d, ids, batch, multi, window);
+    case capacity: return dispatch<capacity>(stream, d, ids, batch, multi, window, history);
+    case 10000: return dispatch<10000>(stream, d, ids, batch, multi, window, history);
+    case 11000: return dispatch<11000>(stream, d, ids, batch, multi, window, history);
+    case 14000: return dispatch<14000>(stream, d, ids, batch, multi, window, history);
+    case maxPages: return dispatch<maxPages>(stream, d, ids, batch, multi, window, history);
     default: require(false, "unknown FIFO size");
     }
 }

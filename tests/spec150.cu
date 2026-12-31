@@ -1285,6 +1285,11 @@ int main(int argc, char **argv) try {
         if (windowKV)
             e.kvWindow = std::min(Prefix, std::stoi(setting)) / 4;
     }
+    if (auto value = std::getenv("QRAFT_KV_PROTECT_HITS")) {
+        require(string(value) == "0" || string(value) == "1", "QRAFT_KV_PROTECT_HITS expects 0 or 1");
+        e.protectHits = *value == '1';
+    }
+    fprintf(stderr, "kv_protect_hits=%d\n", int(e.protectHits));
     fprintf(stderr, "paged_prompt_tokens=%d\n", 4 * e.kvWindow);
 #endif
     if (!agent || windowKV)

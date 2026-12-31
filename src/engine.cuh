@@ -880,7 +880,11 @@ struct Engine {
         }
         require(in.peek() == EOF, "oversize routing prior");
     }
-    Arena kvHost, kvMeta;
+    Arena kvHost, kvMeta, kvHistory;
+    bool protectHits = false;
+    kvfifo::Touches *touches(int i) {
+        return protectHits ? reinterpret_cast<kvfifo::Touches *>(kvHistory.data) + (i - kvfifo::first) : nullptr;
+    }
     bool splitPages = false;
     vector<float> kvPrior;
     int kvReported = 0, kvOccupied = kvfifo::firstSuffix, kvWindow = kvfifo::prefix;
@@ -908,12 +912,16 @@ struct Engine {
         for (float v : kvPrior)
             require(std::isfinite(v) && fabsf(v) < 1.e6f, "invalid KV query");
         kvMeta.alloc(sizeof(kvfifo::Directory) * kvfifo::count);
+        if (protectHits)
+            kvHistory.alloc(sizeof(kvfifo::Touches) * kvfifo::count);
         kvHost.alloc(kvfifo::count * kvWindow * kvfifo::page, true);
     }
     void compactKV() {
         Range scope("compact prompt KV");
         double begin = now();
         kvReported = 0;
+        if (protectHits)
+            CHECK(cudaMemsetAsync(kvHistory.data, 0, kvHistory.size, s));
         vector<int> order(kvWindow);
         vector<float> avg(kvWindow);
         auto temp = std::make_unique<kvfifo::Directory>();
@@ -1811,7 +1819,8 @@ struct Engine {
                         if (pageAudit)
                             recordPages<<<b, 512, 0, side>>>(pageAudit + (l - kvfifo::first) * 4096 * 512,
                                                              a.sel, model.directory + 4 * l + 3);
-                        kvfifo::resolvePages(side, kvTable(l), a.sel, b, multi, kvfifo::pages(l, splitPages), kvWindow);
+                        kvfifo::resolvePages(side, kvTable(l), a.sel, b, multi, kvfifo::pages(l, splitPages),
+                                             kvWindow, touches(l));
                         kvfifo::fill<<<64, 256, 0, side>>>(kvTable(l), (const uint4 *)kvBacking(l),
                                                            (uint4 *)kvLocal(l));
                     }
@@ -1839,7 +1848,8 @@ struct Engine {
                         recordPages<<<b, 512, 0, s>>>(pageAudit + (l - kvfifo::first) * 4096 * 512,
                                                       a.sel, model.directory + 4 * l + 3);
                     require(b <= 8 && verifyOutput, "compact KV needs single-stream overlap or verification");
-                    kvfifo::resolvePages(s, kvTable(l), a.sel, b, true, kvfifo::pages(l, splitPages), kvWindow);
+                    kvfifo::resolvePages(s, kvTable(l), a.sel, b, true, kvfifo::pages(l, splitPages),
+                                         kvWindow, touches(l));
                     kvfifo::fill<<<64, 256, 0, s>>>(kvTable(l), (const uint4 *)kvBacking(l),
                                                     (uint4 *)kvLocal(l));
                 }

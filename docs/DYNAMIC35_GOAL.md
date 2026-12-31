@@ -2,7 +2,7 @@
 
 Start at `a54e4eb1821001ef8466ba342ef52b18c04121c2` on `perf/mixer-v188`. See [the initial compatibility, storage and panel evidence](DYNAMIC35.md). This is separate from the completed overnight preview trial.
 
-**Decision after v259** — No Dynamic 3.5 Q5 profile qualifies. The [v250 M experiment](#v250--age-eviction-scores-only-around-appended-input) meets both mean prefill gates and improves follow-ups, but misses decode and quality gates. [S](#v254--native-q5_k_s-compatibility-and-rejection-screen) fixes the independent mail case while missing the review opening and throughput requirements. The [wider paging window](#v259--page-more-immutable-kv-rows-to-retain-more-experts) improves warm follow-ups but has no consistent full-session win. Keep v223. See [remaining request budgets](../benchmarks/v254-gaps.csv).
+**Decision after v261** — No Dynamic 3.5 Q5 profile qualifies. The [v250 M experiment](#v250--age-eviction-scores-only-around-appended-input) meets both mean prefill gates and improves follow-ups, but misses decode and quality gates. [S](#v254--native-q5_k_s-compatibility-and-rejection-screen) fixes the independent mail case while missing the review opening and throughput requirements. The [wider paging window](#v259--page-more-immutable-kv-rows-to-retain-more-experts) improves warm follow-ups but has no consistent full-session win. The [v261 hit protection trial](#v261--protect-recently-reused-prompt-pages) reaches 179.00 review and 144.22 follow-up tok/s. Keep v223. See [remaining request budgets](../benchmarks/v254-gaps.csv).
 
 ## Objective as received
 
@@ -552,3 +552,34 @@ Two fresh [fixed](../benchmarks/v260-fixed-150000-audit.csv) and [review](../ben
 The review's layer 6 had the most misses (209,520), while layer 2 had the fewest (57,002). The [fixed](../benchmarks/v260-fixed-150000-bound.csv) and [review](../benchmarks/v260-cache-192000-bound.csv) conservative forecasts save 79.36 MB and 1.785 GB of requested pages respectively. Test this simpler version before considering a full recency sort. These estimates do not account for bookkeeping time or establish a physical bus reduction. Diagnostic only, no release.
 
 Build spec150 in build/q5m260 with the v259 options. Repeat v259 long A as trace260-cache-192000 with --route-trace --page-trace and trace260-fixed-150000 with --audit-experts and --audit-pages pointing to results/LABEL-routes.bin and results/LABEL-pages.bin. Run `python tools/pages260.py cache 192000 export` then replace export with bound. Repeat both commands with fixed 150000. The fixed prompt still pages only 150,000 tokens.
+
+## v261 — Protect recently reused prompt pages
+
+QRAFT_KV_PROTECT_HITS=1 in the Q5_K_M benchmark grants 64 batches of protection to a resident page on a hit. A load alone gets no protection. One timestamp per potential slot plus one counter per paged layer uses 640,032 bytes of extra device storage. The resolver always protects every hit in the current batch. If too few victims remain in the scan range for the conservative miss bound, it drops only the additional age protection for that batch. Duplicate misses still fill once. The default is off. This changes victim selection only. No earlier position, selected expert, precision, sampler draw or speculative state is omitted.
+
+### Matched independent starts
+
+[Eight fresh starts](../benchmarks/v261-starts.csv) use the same executable, v259 long flags and frozen v223 histories and sampling. Hit then FIFO, FIFO then hit for review. Reverse those orders for fixed. The live counters reproduced all v260 turn forecasts for each arm. The [output checks](../benchmarks/v261-parity.csv) matched all v259 IDs, answer bytes, stops, proposal and rollback counts, widths, expert traffic and cache frontiers. The four-turn review grew from 192,574 to 199,987 occupied tokens and passed all four checks every time.
+
+| Measured result | FIFO A / B | Protected A / B |
+| --- | ---: | ---: |
+| [Review generation](../benchmarks/v261-review.csv), tok/s | 178.02 / 177.95 | 179.19 / 178.81 |
+| Follow-ups including waits, tok/s | 143.35 / 143.27 | 144.39 / 144.06 |
+| Three follow-ups, s | 26.313 / 26.328 | 26.124 / 26.183 |
+| Review prefill, s | 152.733 / 153.103 | 150.232 / 153.217 |
+| Review wall, s | 203.641 / 204.119 | 201.660 / 203.690 |
+| [Fixed generation](../benchmarks/v261-fixed.csv), tok/s | 287.12 / 288.20 | 287.96 / 287.83 |
+| Fixed prefill, s | 116.258 / 115.828 | 115.926 / 115.449 |
+| Fixed wall, s | 139.044 / 138.944 | 138.870 / 138.597 |
+
+Review generation pooled 177.99 → **179.00 tok/s** (+0.57%). Generation time fell 194 ms and 143 ms. Mean follow-up throughput rose 143.31 → **144.22 tok/s** (+0.64%). Mean cold TTFT fell 154.710 → 153.518 s. Mean median warm TTFT fell 2.006 → 1.989 s. The rule first runs after prefill, so it cannot explain the large prefill swing in A. The two candidate active clock means were 1,373 and 1,350 MHz versus 1,352 and 1,351 in controls. Both review walls improved, with only two pairs and substantial unrelated variation. Fixed generation moved in opposite directions, pooling 287.66 → 287.89 tok/s. Each arm passed only 4/12 unrounded reply gates. The protected minimum was 254.62 tok/s.
+
+[Resource counters](../benchmarks/v261-resources.csv) show 1,269,164 → 1,051,314 requested review pages (−17.16%, 1.785 GB saved) and 56,723 → 47,035 fixed (79.36 MB saved). Review expert requests stayed at 16,192 fills. [Whole-process NVML samples](../benchmarks/v261-link.csv) moved in opposite directions and cannot establish actual bus savings. Both protected reviews used about 58 kJ of sampled GPU energy. Minimum free VRAM at checks was 783.89 MiB on fixed and 905.89 MiB on review. Sampled host availability exceeded 61 GiB for all eight timing starts.
+
+### Independent validation and decision
+
+[Two additional diagnostic runs](../benchmarks/v261-independent.csv) checked the original 195,398-token mail and 194,007-token batch histories. CPU replay matched each layer and turn of the new policy and reproduced all previous per-turn FIFO totals from the same logical page sequences. [Page loads](../benchmarks/v261-independent-pages.csv) fell 203,031 → 162,045 for mail and 100,281 → 86,016 for batch. All 810 output IDs and answer bytes matched. Both still score 3/4, including the unrestricted mail continuation and missed batch edit. These are rechecks, excluded from speed comparisons. The separate default compile overlapped part of the diagnostic work.
+
+Use the v259 build procedure in build/q5m261. The [GPU page test](../benchmarks/v261-fifo.csv) checked 5,898,240 full pages, directory mapping, fallback behavior and hit timestamps against CPU simulation. All four targeted tests and all [11 fresh default-build tests](../benchmarks/v261-tests.csv) passed. The existing unused staging warning remains. Run [compare261.py](../tools/compare261.py) ORDER with QRAFT_KV_WINDOW_TOKENS=192000, v250 fade settings and QRAFT_KV_PROTECT_HITS set to 0 for base and 1 for hit. Check each label immediately, then export without arguments. For mail and batch use the hit environment, --route-trace --page-trace, hold221-CASE-full and trace261-CASE-192000 labels. Run [heldout261.py](../tools/heldout261.py).
+
+Keep this as an opt-in review improvement only. No release or preview while the Q5 quality and generation gates remain open. The remaining mean generation gaps are 1.715 s on review and 0.642 s on fixed. Prioritize the v258 routed gate and down products next. Even eliminating all the isolated fixed opening KV fill time in that trace would recover only about 20 ms.

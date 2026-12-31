@@ -56,7 +56,7 @@ static void testSuffix(int cap, int occupied, bool split, int window = kvfifo::p
     require(!errors, "suffix relocation mismatch");
     printf("exact suffix split=%d cap=%d occupied=%d words=%zu\n", split, cap, occupied, words * k::count);
 }
-static void testPages(int capacity, int window) {
+static void testPages(int capacity, int window, bool protect) {
     namespace k = kvfifo;
     const size_t bytes = (capacity + k::reserve) * k::page;
     Arena host, device;
@@ -67,6 +67,12 @@ static void testPages(int capacity, int window) {
     auto cache = device.get<unsigned>(bytes / 4);
     auto ids = device.get<int>(4096), orig = device.get<int>(4096), bad = device.get<int>(1);
     auto table = device.get<k::Directory>(1);
+    auto history = protect ? device.get<k::Touches>(1) : nullptr;
+    auto actual = std::make_unique<k::Touches>();
+    auto recent = std::make_unique<k::Touches>();
+    if (protect)
+        CHECK(cudaMemset(history, 0, sizeof(k::Touches)));
+    int fallback = 0;
     auto expected = std::make_unique<k::Directory>(), observed = std::make_unique<k::Directory>();
     std::fill_n(expected->slot, window, -1);
     for (int i = 0; i < capacity; i++)
@@ -107,20 +113,45 @@ static void testPages(int capacity, int window) {
         checked += int(keys.size());
         CHECK(cudaMemcpy(ids, keys.data(), 2048 * b, cudaMemcpyHostToDevice));
         CHECK(cudaMemcpy(orig, keys.data(), 2048 * b, cudaMemcpyHostToDevice));
-        k::resolvePages(nullptr, table, ids, b, step >= 144, capacity, window);
+        k::resolvePages(nullptr, table, ids, b, step >= 144, capacity, window, history);
         k::fill<<<64, 256>>>(table, (const uint4 *)backing, (uint4 *)cache);
         verifyPages<<<512 * b, 256>>>(cache, orig, ids, bad, capacity, window);
         auto &d = *expected;
         d.misses = 0;
         vector<bool> busy(capacity);
-        for (int key : keys)
-            if (key < window && d.slot[key] >= 0)
-                busy[d.slot[key]] = true;
+        int need = 0;
+        ++recent->step;
+        for (int key : keys) {
+            if (key >= window)
+                continue;
+            if (d.slot[key] < 0) {
+                ++need;
+                continue;
+            }
+            busy[d.slot[key]] = true;
+            recent->last[d.slot[key]] = recent->step;
+        }
+        if (protect) {
+            auto exclude = busy;
+            int available = 0;
+            for (int i = 0; i < 512 * b; ++i) {
+                int slot = (d.cursor + i) % capacity;
+                int stamp = recent->last[slot];
+                if (stamp && recent->step - stamp <= k::protection)
+                    exclude[slot] = true;
+                available += !exclude[slot];
+            }
+            if (available >= need)
+                busy.swap(exclude);
+            else
+                ++fallback;
+        }
         for (int key : keys)
             if (key < window && d.slot[key] < 0) {
                 while (busy[d.cursor])
                     d.cursor = (d.cursor + 1) % capacity;
                 int slot = d.cursor;
+                recent->last[slot] = 0;
                 d.slot[d.owner[slot]] = -1;
                 d.owner[slot] = key;
                 d.slot[key] = slot;
@@ -129,6 +160,10 @@ static void testPages(int capacity, int window) {
                 d.total++;
             }
         CHECK(cudaMemcpy(observed.get(), table, sizeof(d), cudaMemcpyDeviceToHost));
+        if (protect) {
+            CHECK(cudaMemcpy(actual.get(), history, sizeof(k::Touches), cudaMemcpyDeviceToHost));
+            require(!memcmp(actual.get(), recent.get(), sizeof(k::Touches)), "hit timestamps mismatch");
+        }
         require(observed->cursor == d.cursor && observed->total == d.total && observed->misses == d.misses &&
                     !memcmp(d.slot, observed->slot, sizeof(d.slot)) &&
                     !memcmp(d.owner, observed->owner, sizeof(d.owner)),
@@ -137,7 +172,8 @@ static void testPages(int capacity, int window) {
     int errors;
     CHECK(cudaMemcpy(&errors, bad, 4, cudaMemcpyDeviceToHost));
     require(!errors, "KV page data mismatch");
-    printf("window=%d pages=%d 176 steps, %d full pages checked, %d exact FIFO fills\n", window, capacity, checked, expected->total);
+    printf("window=%d pages=%d protect=%d steps=176 checked=%d fills=%d fallback=%d\n",
+           window, capacity, int(protect), checked, expected->total, fallback);
 }
 
 int main() try {
@@ -157,7 +193,8 @@ int main() try {
     }
     for (int n : {10000, 11000, 12000, 14000, 20000})
         for (int window : {37500, 40000, 44000, 48000})
-            testPages(n, window);
+            for (bool protect : {false, true})
+                testPages(n, window, protect);
     return 0;
 } catch (const std::exception &e) {
     fprintf(stderr, "%s\n", e.what());

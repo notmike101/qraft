@@ -13,12 +13,15 @@ from runs233 import ROOT, counters
 from storage226 import save
 
 
-def load(case,limit):
-    name=f"trace260-{case}-{limit}"
+def load(case,limit,*,protected=False):
+    name=f"trace261-{case}-{limit}" if protected else f"trace260-{case}-{limit}"
     ref=f"{'long' if limit==192000 or case=='fixed' else 'base'}259-{case}-a"
     lines=records(name)
     reference=records(ref)
     keys=("prompt_ids ","generated_ids ","cached=","agent_done=","kv_misses=","bank_steps=","widths_123468 ")
+    if protected:
+        assert "kv_protect_hits=1" in lines
+        keys=tuple(k for k in keys if k!="kv_misses=")
     assert [s for s in lines if s.startswith(keys)]==[s for s in reference if s.startswith(keys)]
     assert (ROOT/name/"out.txt").read_bytes()==(ROOT/ref/"out.txt").read_bytes()
     def args(label):
