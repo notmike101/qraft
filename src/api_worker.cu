@@ -52,7 +52,7 @@ int main(int argc,char **argv) try {
     prefill.reuse=true;
     Engine engine(model,o.cap,o.chunk,o.graph,false);
     vector<float> logits(248320);
-    std::cout<<"READY 2 TOOL"<<std::endl;
+    std::cout<<"READY 2 TOOL HISTORY"<<std::endl;
     Request r;
     while(qraft_api::readRequest(std::cin,r)) {
         std::optional<qraft_tool::Grammar> tool;

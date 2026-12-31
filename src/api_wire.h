@@ -92,7 +92,8 @@ inline bool readRequest(std::istream &in, Request &out) {
         Message m;
         std::string encoded, reasoning;
         if (!(data >> m.role >> encoded >> reasoning) || data >> extra ||
-            (m.role != "system" && m.role != "developer" && m.role != "user" && m.role != "assistant"))
+            (m.role != "system" && m.role != "developer" && m.role != "user" && m.role != "assistant" &&
+             m.role != "assistant_call" && m.role != "tool"))
             throw std::runtime_error("invalid message frame");
         m.content = unhex(encoded);
         m.reasoning=unhex(reasoning);

@@ -1,0 +1,9 @@
+transport,worker_sha256,case,http,finish,prompt_tokens,completion_tokens,seconds,free_MiB,client_calls,public_result
+memory,5274f42521da0cd8b5d47a5c5e42a8304d05e33cb964a984448e09ae6cdd435b,named,200,tool_calls,117,6,1.367618,1066,0,"{""value"": ""pine""}"
+memory,5274f42521da0cd8b5d47a5c5e42a8304d05e33cb964a984448e09ae6cdd435b,result,200,stop,90,8,1.098089,1056,1,PINE-6481
+memory,5274f42521da0cd8b5d47a5c5e42a8304d05e33cb964a984448e09ae6cdd435b,short,422,truncated_tool_call,,,1.052661,1056,1,
+memory,5274f42521da0cd8b5d47a5c5e42a8304d05e33cb964a984448e09ae6cdd435b,auto,400,unsupported_feature,,,0.000218,1056,1,
+memory,5274f42521da0cd8b5d47a5c5e42a8304d05e33cb964a984448e09ae6cdd435b,schema,400,unsupported_tool_schema,,,0.000216,1056,1,
+memory,5274f42521da0cd8b5d47a5c5e42a8304d05e33cb964a984448e09ae6cdd435b,orphan,400,invalid_tool_history,,,0.000193,1056,1,
+memory,5274f42521da0cd8b5d47a5c5e42a8304d05e33cb964a984448e09ae6cdd435b,plain,200,stop,30,3,0.403192,1046,1,violet
+memory,5274f42521da0cd8b5d47a5c5e42a8304d05e33cb964a984448e09ae6cdd435b,reasoning,200,stop,29,21,0.656526,1036,1,

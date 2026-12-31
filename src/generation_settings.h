@@ -104,13 +104,24 @@ template<class Text,class Special> void renderChat(const std::vector<Message> &m
     for (size_t i=0;i<messages.size();++i) if (messages[i].role=="user") lastUser=i;
     for (size_t i=0;i<messages.size();++i) {
         const auto &m=messages[i];
+        // Only the validated adapter can request the tool control tokens.
+        if (m.role=="assistant_call") {
+            start("assistant");
+            special("<think>");
+            special("</think>");
+            special("<tool_call>");
+            text(m.content);
+            special("</tool_call>");
+            end();
+            continue;
+        }
         start(m.role=="developer" ? "system" : m.role);
         if (m.role=="assistant") {
             special("<think>");
             if (preserve || i>=lastUser) text(m.reasoning);
             special("</think>");
         }
-        text(m.content);end();
+        text(m.role=="tool" ? m.content+"\n" : m.content);end();
     }
     start("assistant");special("<think>");
     if (effort=="off") special("</think>");

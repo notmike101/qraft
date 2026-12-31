@@ -106,6 +106,66 @@ def tool_plan(data):
     return name,shape,prompt,fn['parameters']
 
 
+def parse_arguments(schema,args):
+    def matches(node,obj):
+        if node['type']=='string':
+            return isinstance(obj,str)
+        props=node['properties']
+        return isinstance(obj,dict) and list(obj)==list(props) and all(matches(props[k],obj[k]) for k in props)
+    obj=json.loads(args,object_pairs_hook=unique_object)
+    if not matches(schema,obj):
+        raise ValueError()
+    json.dumps(obj,ensure_ascii=False).encode('utf-8')
+    return obj
+
+
+def tool_history(data,messages):
+    """Validate a single completed call/result pair. Never infer a call from text."""
+    def require(ok):
+        if not ok:
+            raise APIError(400,'Expected one complete assistant call followed by its matching text result',
+                           'invalid_tool_history')
+    indices=[]
+    for i,m in enumerate(messages):
+        require(isinstance(m,dict))
+        if m.get('role')=='tool' or 'tool_call_id' in m or m.get('tool_calls') is not None:
+            indices.append(i)
+    if not indices:
+        return {}
+    if data.get('tool_choice')!='none' or not data.get('tools'):
+        raise APIError(400,'Replay the original function with tool_choice none to finish','unsupported_feature')
+    require(len(indices)==2 and indices[1]==indices[0]+1)
+    i,j=indices
+    prior,result=messages[i],messages[j]
+    require(prior.get('role')=='assistant' and prior.get('content') in (None,'') and
+            not prior.keys()-{'role','content','tool_calls','reasoning','reasoning_content'} and
+            all(prior.get(k) in (None,'') for k in ('reasoning','reasoning_content')))
+    calls=prior.get('tool_calls')
+    require(isinstance(calls,list) and len(calls)==1)
+    call=calls[0]
+    require(isinstance(call,dict) and set(call)=={'type','id','function'} and call['type']=='function')
+    cid=call['id']
+    require(isinstance(cid,str) and re.fullmatch('[A-Za-z0-9_-]{1,128}',cid))
+    require(set(result)=={'role','tool_call_id','content'} and result['role']=='tool' and
+            result['tool_call_id']==cid and isinstance(result['content'],str))
+    name,_,_,schema=tool_plan(dict(data,tool_choice='required'))
+    fn=call['function']
+    require(isinstance(fn,dict) and set(fn)=={'name','arguments'} and fn['name']==name and
+            isinstance(fn['arguments'],str))
+    try:
+        args=parse_arguments(schema,fn['arguments'])
+        result['content'].encode('utf-8')
+    except (ValueError,RecursionError):
+        raise APIError(400,'Invalid arguments or result in tool history','invalid_tool_history') from None
+    body=f'\n<function={name}>\n'
+    for key,value in args.items():
+        text=value if isinstance(value,str) else json.dumps(value,ensure_ascii=False)
+        # Reject ambiguous template delimiters rather than silently rewriting arguments.
+        require(not re.search(r'<(?:/?(?:parameter|function|tool_call|think)\b|\|)',text))
+        body+=f'<parameter={key}>\n{text}\n</parameter>\n'
+    return {i:('assistant_call',body+'</function>\n',''),j:('tool',result['content'],'')}
+
+
 def validated_call(plan,events,limit):
     # Buffer before sending any SSE data. A partial argument is never a call.
     name,_,_,schema=plan
@@ -122,19 +182,11 @@ def validated_call(plan,events,limit):
             invalid |= reason!='tool_calls'
         else:
             invalid=True
-    def matches(node,obj):
-        if node['type']=='string':
-            return isinstance(obj,str)
-        props=node['properties']
-        return isinstance(obj,dict) and list(obj)==list(props) and all(matches(props[k],obj[k]) for k in props)
     try:
         if invalid or count is None or not 1<=count<=limit:
             raise ValueError()
         args=''.join(chunks)
-        obj=json.loads(args,object_pairs_hook=unique_object)
-        if not matches(schema,obj):
-            raise ValueError()
-        json.dumps(obj,ensure_ascii=False).encode('utf-8')
+        parse_arguments(schema,args)
     except (ValueError,UnicodeError,RecursionError):
         raise APIError(422,'Invalid tool arguments','invalid_tool_call') from None
     return {'id':'call_'+secrets.token_hex(12),'type':'function','function':{'name':name,'arguments':args}},count
@@ -173,7 +225,11 @@ def validate(data, model, *, with_plan=False):
     if not isinstance(messages,list) or not 1<=len(messages)<=1024:
         raise APIError(400,'messages must be a nonempty array (up to 1024)')
     clean=[]
-    for m in messages:
+    history=tool_history(data,messages)
+    for i,m in enumerate(messages):
+        if i in history:
+            clean.append(history[i])
+            continue
         if not isinstance(m,dict) or m.get('role') not in ('system','developer','user','assistant') or m.get('tool_calls') or m.get('function_call'):
             raise APIError(400,'Unsupported message role or tool calls')
         content=m.get('content')
@@ -241,7 +297,8 @@ class Worker:
                                       text=True,encoding='ascii',bufsize=1)
         try:
             hello=self._read()
-            self.tools=hello=='READY 2 TOOL'
+            self.history=hello=='READY 2 TOOL HISTORY'
+            self.tools=self.history or hello=='READY 2 TOOL'
             if not self.tools and hello!='READY 2': raise RuntimeError('Native worker protocol mismatch; rebuild qraft_worker from this revision')
         except BaseException:
             self.close()
@@ -286,6 +343,8 @@ class Worker:
 
     def begin(self,frame):
         self.tool_request=' TOOL ' in frame.splitlines()[0]
+        if not self.history and '\nassistant_call ' in frame:
+            raise APIError(400,'Worker lacks tool history support','unsupported_feature')
         if self.tool_request and not self.tools:
             raise APIError(400,'Worker lacks constrained decoding','unsupported_feature')
         if self.dead: raise APIError(503,'Native worker unavailable','worker_unavailable')

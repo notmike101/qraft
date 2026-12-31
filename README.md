@@ -4,6 +4,13 @@ Qraft (pronounced “craft”) runs **Qwen4-35B-A3B on a single 24 GiB RTX 3090*
 
 The two GGUF shards total about 33.75 GiB. Qraft reads n-gram embeddings from system RAM and caches frequently used experts in VRAM. On a cache miss it fetches the missing weights from pinned RAM. Each layer runs all eight experts the router selects from 256, plus the shared expert.
 
+## Choose a build
+
+- **[v57 stable](https://github.com/notmike101/qraft/releases/tag/v0.57.0)** is the qualified Q4 benchmark baseline.
+- **[v223 source-build preview](https://github.com/notmike101/qraft/blob/v0.223.0-preview.1/docs/JOINED_DRAFT.md)** averaged 116.728 s for fresh 150K prefill and 154.445 s at 192,574 tokens. Its speculative verifier streamed 317.77 tok/s fixed and 194.00 tok/s on coding review.
+- **[Experimental Q5 research](https://github.com/notmike101/qraft/blob/research/v265/docs/DYNAMIC35_GOAL.md)** remains unqualified. Q5_K_M is a separate benchmark target.
+- **[Local agent demo on this branch](docs/LOCAL_AGENT.md)** uses the original Q4 scalar worker and a loopback client. Try one named function, a client-side synthetic receipt and a final text answer. The API does not execute tools or automatically choose among them. The benchmark rates above apply only to the verifier.
+
 ## Build and run
 
 ### Requirements
@@ -16,7 +23,7 @@ The two GGUF shards total about 33.75 GiB. Qraft reads n-gram embeddings from sy
 Open an **x64 Developer PowerShell for VS 2022** with `nvcc`, `cmake` and `ninja` on PATH.
 
 ```powershell
-git clone https://github.com/notmike101/qraft.git
+git clone --branch feat/agent-loop-v266 https://github.com/notmike101/qraft.git
 Set-Location qraft
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel 2 --target qwen verify host_workers selector_test
@@ -47,7 +54,7 @@ Use `--root` to point the CLI at a different directory containing `UD-Q4_K_XL`. 
 .\build\qwen.exe --ctx 8192 --chunk 64 --reasoning-effort off --seed 17 --tokens 512 --file .\question.txt
 ```
 
-Supply UTF-8 user text without chat control tokens. The CLI writes generated text to stdout and timing information to stderr. It defaults to greedy decoding with reasoning off. Each CLI invocation handles one request and exits. For a separate experimental persistent HTTP server with optional LAN binding and bearer authentication, see [OpenAI-compatible API](docs/OPENAI_API.md). The HTTP service is not the qualified speculative benchmark path.
+Supply UTF-8 user text without chat control tokens. The CLI writes generated text to stdout and timing information to stderr. Ordinary scalar chat defaults to high reasoning effort and sampling. Use `--reasoning-effort off` to disable reasoning and `--temperature 0` for greedy selection after penalties. Each CLI invocation handles one request and exits. For a separate experimental persistent HTTP server with optional LAN binding and bearer authentication, see [OpenAI-compatible API](docs/OPENAI_API.md). The HTTP service is not the qualified speculative benchmark path.
 
 ## Benchmarks
 

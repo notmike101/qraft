@@ -76,6 +76,15 @@ int main() {
     rendered.clear(); renderChat(messages,"off",false,append,append);
     assert(rendered.find("prior")==std::string::npos);
     assert(rendered.substr(rendered.size()-15)=="<think></think>");
+    std::istringstream historyFrame("8 0 1 20 0 0 1 off 1 42 2 0\nassistant_call 0a780a -\ntool 796573 -\n");
+    assert(readRequest(historyFrame,r));
+    rendered.clear();
+    std::vector<std::string> controls;
+    renderChat(r.messages,"off",true,append,[&](const std::string &x){ controls.push_back(x); append(x); });
+    assert(rendered.find("<|im_start|>assistant\n<think></think><tool_call>\nx\n</tool_call><|im_end|>\n"
+                         "<|im_start|>tool\nyes\n<|im_end|>\n<|im_start|>assistant\n<think></think>")!=std::string::npos);
+    assert(std::count(controls.begin(),controls.end(),"<tool_call>")==1);
+    assert(std::count(controls.begin(),controls.end(),"</tool_call>")==1);
     std::string reasoning,answer;
     auto split=[&](bool thinking,const std::string &piece){ (thinking?reasoning:answer)+=piece; };
     ReasoningOutput channels(true,{});
