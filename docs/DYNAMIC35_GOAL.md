@@ -2,7 +2,7 @@
 
 Start at `a54e4eb1821001ef8466ba342ef52b18c04121c2` on `perf/mixer-v188`. See [the initial compatibility, storage and panel evidence](DYNAMIC35.md). This is separate from the completed overnight preview trial.
 
-**Decision after v262** — No Dynamic 3.5 Q5 profile qualifies. The [v250 M experiment](#v250--age-eviction-scores-only-around-appended-input) meets both mean prefill gates and improves follow-ups, but misses decode and quality gates. [S](#v254--native-q5_k_s-compatibility-and-rejection-screen) fixes the independent mail case while missing the review opening and throughput requirements. The [wider paging window](#v259--page-more-immutable-kv-rows-to-retain-more-experts) improves warm follow-ups but has no consistent full-session win. The [v261 hit protection trial](#v261--protect-recently-reused-prompt-pages) reaches 179.00 review and 144.22 follow-up tok/s. Keep v223. See [remaining request budgets](../benchmarks/v254-gaps.csv).
+**Decision after v263** — No Dynamic 3.5 Q5 profile qualifies. The [v250 M experiment](#v250--age-eviction-scores-only-around-appended-input) meets both mean prefill gates and improves follow-ups, but misses decode and quality gates. [S](#v254--native-q5_k_s-compatibility-and-rejection-screen) fixes the independent mail case while missing the review opening and throughput requirements. The [wider paging window](#v259--page-more-immutable-kv-rows-to-retain-more-experts) improves warm follow-ups but has no consistent full-session win. The [v261 hit protection trial](#v261--protect-recently-reused-prompt-pages) reaches 179.00 review and 144.22 follow-up tok/s. [Overlapping resident down products](#v263--overlap-resident-down-products-with-cold-expert-transfers) improves matched fixed, review and follow-up throughput to 291.01, 179.95 and 145.75 tok/s. Keep v223. See [remaining request budgets](../benchmarks/v254-gaps.csv).
 
 ## Objective as received
 
@@ -606,3 +606,64 @@ Each of [480 events](../benchmarks/v262-events.csv) covers three 160-launch grap
 Use the v261 build environment with QRAFT_DYNAMIC5M=ON in build/q5m262. Build target narrow_down. The v260 private route files and identity logs are prerequisites. With fresh destinations run python tools/narrow262.py extract. For seeds 262 and 263 separately, check idle GPU and at least 64 GiB available RAM, then run build/q5m262/narrow_down.exe MODEL_ROOT results/panels262-SEED.bin SEED with stdout redirected to results/narrow262-SEED.csv. Run python tools/narrow262.py report. Both seeds are synthetic activation seeds for this probe only.
 
 Use the same executable and seed 262 with one trailing argument (1 then 2) under ncu.bat --profile-from-start off --kernel-name-base function --kernel-name panelDown --launch-count 4 --metrics METRICS --export FILE. Use the seven counter names from v262-compute.csv after its first three columns, joined with commas. Export each report with --import FILE.ncu-rep --page raw --csv --print-units base to results/ncu262-five.csv and results/ncu262-raw.csv respectively. The initial export used an unsupported --units flag, corrected on the saved report. Redirect cuobjdump --dump-resource-usage on the probe to results/v262-resource.txt, then run python tools/narrow262.py profile. Existing unused-variable compiler warnings remain.
+
+## v263 — Overlap resident down products with cold expert transfers
+
+The v261 verifier waits for gate/up and down weights from every missing expert before launching any down products. Resident activations and down weights are already independent of these misses. Can they advance while the second stream finishes its work?
+
+Set QRAFT_OVERLAP_COLD_DOWN=1 on a QRAFT_DYNAMIC5M build with --cold-separate and --panel-down. This setting is off by default. [The engine](../src/engine.cuh) reuses the existing fork after route selection. On the main stream, both tiledGate and panelDown use the filtered resident leader table. All shared work stays on that stream. On the second stream, [coldDownQ6](../src/cold_down.cuh) follows the existing uploads and coldGate. It reads the same one or two leaders per missing expert, including the duplicated third index for a three-way group. It scatters to disjoint routed slots with the original signed Q6_K FP32 operation and reduction order. Join before the weighted sum and reuse of the directory or activation storage. All eight routed experts still execute. No new persistent allocation, precision, sampler, speculation, prompt, scalar or eviction changes.
+
+### Predicted opportunity
+
+[The v258 timelines](../benchmarks/v263-timeline.csv) contain 32.05 ms on fixed reply zero and 107.87 ms on review reply three where existing down work could fit into a late cold branch. Per layer take the smaller of the original panel duration and the positive cold lag. This optimistic estimate assumes unchanged scheduling and zero cost for the missing-expert down kernel.
+
+[The two-stream graph test](../tests/cold_gate.cu) uses synthetic scores and packed weights. Mode 0 runs all gates after gate/up copies, mode 1 uses the separate cold gate and joins before down, mode 2 joins after down. The [78 checks](../benchmarks/v263-guards.csv) cover widths 2, 3, 4, 6 and 8 with 0, 1, 2, 4 and 8 misses, plus 64 misses at width eight. All outputs, guards and three planes in each new slot matched. [Six graph replays per event](../benchmarks/v263-events.csv), eight passes in alternating order. The [median](../benchmarks/v263-probe.csv) extra cost on hits ranged from 1.2 to 2.2 µs. With a single miss the saving ranged from 13.0 to 48.6 µs. Some larger miss counts regressed. The synthetic gate layout and thermal conditions differ from a live run.
+
+[Repricing the measured route distribution](../benchmarks/v263-weighted.csv) yielded 49.5 ms potential fixed savings across all six replies, 99.5 ms for review generation and 164.6 ms on appended review inputs. This uses v249 demand, the v261 capacity and heat rules, reproduces every turn's miss count and linearly interpolates median differences with a cap at eight misses. The width-two review estimate alone was a 30.9 ms loss. No recorded demand enters inference.
+
+### Matched requests
+
+[Eight fresh processes](../benchmarks/v263-starts.csv) used the same executable with v261 protected settings. Run split then base, base then split on fixed and reverse those orders for review. Each fixed start had one fresh evaluation and five prefix hits. All [parity checks](../benchmarks/v263-parity.csv) matched v261 on request settings, output IDs and bytes, stops, widths, rejections, bank and page counts and cache boundaries. All four [review](../benchmarks/v263-review.csv) checks passed on every start through 199,987 occupied tokens. The [fixed replies](../benchmarks/v263-fixed.csv) kept the historical seeds and sampling.
+
+| Measurement | Control A / B | Overlap A / B |
+| --- | ---: | ---: |
+| 150K prefill, s | 113.130 / 114.099 | 112.328 / 114.820 |
+| Fixed generation, tok/s | 288.72 / 288.15 | 291.66 / 290.37 |
+| Fixed process, s | 136.524 / 136.874 | 135.253 / 137.551 |
+| 192,574 prefill, s | 150.803 / 152.832 | 152.268 / 152.182 |
+| Review generation, tok/s | 178.98 / 178.90 | 179.87 / 180.04 |
+| Follow-ups including waits, tok/s | 144.11 / 144.22 | 145.66 / 145.85 |
+| Three follow-ups, s | 26.174 / 26.154 | 25.896 / 25.862 |
+| Review process, s | 201.309 / 203.947 | 202.945 / 203.033 |
+
+Pooled fixed generation rose 288.43 → **291.01 tok/s** (+0.89%), saving 72 and 55 ms. Six of twelve replies reached 300, up from five. The minimum rose 253.96 → 258.70. Review rose 178.94 → **179.95 tok/s** (+0.57%), saving 147 and 187 ms. Mean follow-ups improved 144.17 → **145.75 tok/s** (+1.10%), saving 278 and 292 ms with waits. Median warm review TTFT fell 33 and 40 ms. Mean cold TTFT was 115.11 → 115.07 s fixed and 153.59 → 153.99 s review. The setting operates after prefill. Wall times changed direction on both workloads. Mean review process time **increased 0.36 s**. There is no repeatable cold or whole-process gain.
+
+[Resource samples](../benchmarks/v263-resources.csv) showed at least 783.89 MiB free at the device checks and over 61 GiB available RAM. Active clock means span 1,330–1,366 MHz. Mean sampled GPU energy was 38.22 → 38.19 kJ fixed and 57.97 → 57.94 kJ review. [Device-wide PCIe samples](../benchmarks/v263-link.csv) cover entire processes. Requested traffic was identical in both arms. This change targets concurrent execution.
+
+### Nsight Systems
+
+Two separate profiles cover fixed reply zero, with the same output digest and 8,101 slots in both. The profiler reduced capacity from 8,108 slots, adding six misses (944 instead of 938). These two starts are excluded from application timing.
+
+| [Paired expert intervals](../benchmarks/v263-fixed-forks.csv) | Control | Overlap |
+| --- | ---: | ---: |
+| Batched layer calls | 2,880 | 2,880 |
+| Resident down concurrent with gate/up copy, ms | 0 | 34.18 |
+| Added cold down kernel, summed ms | 0 | 7.57 |
+| Sum from first branch start to last dependency finish, ms | 593.82 | 566.33 |
+| GPU busy union, ms | 1,288.14 | 1,262.79 |
+| Complete profiled GPU span, ms | 1,438.51 | 1,421.18 |
+
+The [control](../benchmarks/v263-fixed-base.csv) and [candidate](../benchmarks/v263-fixed-split.csv) ledgers separate total from exclusive duration. The 34.18 ms intersection measures overlapping kernel activity, not necessarily useful transfer in every cycle. The **27.48 ms** reduction across the expert regions includes 18.20 ms at width eight and 6.74 ms at width six. The [control span](../benchmarks/v263-fixed-base-span.csv) and [candidate span](../benchmarks/v263-fixed-split-span.csv) differ by 17.33 ms across the entire first reply. One paired trace supports the mechanism only.
+
+### Independent checks and decision
+
+[Mail and batch](../benchmarks/v263-heldout.csv) reproduced all [810 output IDs and answer bytes](../benchmarks/v263-heldout-parity.csv) and the v261 protected counter traces. Both unrestricted scores remain 3/4. Mail continued after the request and batch missed the two-file edit. The [diagnostic starts](../benchmarks/v263-heldout-resources.csv) overlapped CPU compilation of a separate default tree and are excluded from the speed comparison. The four targeted tests and [11 clean default tests](../benchmarks/v263-tests.csv) passed. The existing unused coldGate staging warning remains.
+
+Keep this switch opt-in on Q5_K_M. Both orders improved generation and warm follow-ups with identical results. Neither stable nor preview qualifies. The remaining mean deficits are **0.565 s** across the six fixed generations, **1.558 s** on review generation and **0.393 s** across the follow-up requests. The review and follow-up deficits overlap. An engine preserving the same token IDs cannot fix the unrestricted model behavior. Keep v223. Next measure whether more reuse across adjacent eight-position groups can reduce known-input waits, and prioritize changes to the number or cost of target passes for the larger generation gap.
+
+### Reproduction
+
+1. Use the pinned v236 Q5_K_M model root and shared XL PLE with the existing VS 2022, SM86 and CUDA 13.3 toolchain. Configure Ninja Release with -DQRAFT_DYNAMIC5M=ON. Use build/q5m263 for spec150, verify, host_workers, selector_test and kvfifo, and build/cold263 for cold_gate. Run cold_gate.exe --project with stdout to results/v263-panel.csv and stderr to results/v263-words.log. Use fresh destinations. Run [overlap263.py](../tools/overlap263.py) with v258 SQLite captures and [weight263.py](../tools/weight263.py) with v249 and v261 local inputs.
+2. Set QRAFT_DYNAMIC35_ROOT to the model root, QRAFT_PLE_MODE=mapped, QRAFT_KV_WINDOW_TOKENS=192000, QRAFT_Q8_PANEL_HEAD=1, QRAFT_Q6_PANEL=1, QRAFT_Q6_PROMPT=1, QRAFT_AGE_ON_APPEND=1 and QRAFT_KV_PROTECT_HITS=1. Set QRAFT_OVERLAP_COLD_DOWN=0 for base and 1 for split. No timing runs overlap other work. Check for an idle GPU, at least 23,000 MiB of free VRAM and at least 64 GiB of available RAM before starting. Keep the in-run 640 MiB and 16 GiB guards.
+3. Follow ORDER from [compare263.py](../tools/compare263.py). For fixed use python tools/dynamic225.py LABEL --launch build/q5m263/spec150.exe. For review use python tools/agent15.py cache LABEL --candidate build/q5m263/spec150.exe --history q223-cache-223-a with the arguments in benchmarks/v223-agent.args. Run compare263.py LABEL immediately after each and then with no label once to export. For the two independent sessions use agent15.py CASE q263-CASE-a with --history hold221-CASE-full, the same binary, candidate settings and agent arguments. Run [heldout263.py](../tools/heldout263.py).
+4. On the recorded binary use python tools/profile258.py fixed capture base then report in place of capture, repeat for split, then python tools/trace263.py fixed. Keep diagnostic runs separate. Public CSV files contain measurements and digests. Private histories, binaries and full captures stay local.

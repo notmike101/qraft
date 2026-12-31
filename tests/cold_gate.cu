@@ -6,6 +6,7 @@
 #include "../src/grouped.cuh"
 #include "../src/decode.cuh"
 #include "../src/cold_gate.cuh"
+#include "../src/cold_down.cuh"
 #include <cuda_profiler_api.h>
 #include <random>
 
@@ -15,7 +16,7 @@ template <class T> T *allocDevice(size_t n) {
     return p;
 }
 
-template <int Type> void exercise(int profile) {
+template <int Type, bool Project = false> void exercise(int profile) {
     constexpr int slots = 160, gate = Type == Q4K ? 589824 : 720896;
     constexpr int down = Type == Q4K ? 720896 : 860160;
     constexpr int bytes = 2 * gate + down;
@@ -24,7 +25,7 @@ template <int Type> void exercise(int profile) {
     CHECK(cudaHostAlloc(&host, size_t(bytes) * 256, cudaHostAllocMapped));
     std::mt19937 rng(44);
     // Fill both planes with finite scales, varied packed codes and minima.
-    // The down projection is copied as opaque bytes.
+    // The optional Q6 projection test also sets finite signed block scales.
     std::uniform_int_distribution<int> dist(1, 119);
     for (size_t i = 0; i < size_t(bytes) * 256; i += 4)
         *reinterpret_cast<unsigned *>(host + i) = rng();
@@ -32,6 +33,14 @@ template <int Type> void exercise(int profile) {
         auto p = reinterpret_cast<unsigned short *>(host + i);
         p[0] = 0x0800 + dist(rng);
         p[1] = 0x1000 + dist(rng);
+    }
+    if constexpr (Project) {
+        static_assert(Type == Q5K && down == 860160);
+        for (size_t tile = size_t(512) * gate; tile < size_t(bytes) * 256; tile += 6720) {
+            auto scales = reinterpret_cast<unsigned short *>(host + tile + 208 * 32);
+            for (int j = 0; j < 32; ++j)
+                scales[j] = 0x0800 + dist(rng);
+        }
     }
     Byte *mapped;
     CHECK(cudaHostGetDevicePointer(&mapped, host, 0));
@@ -47,6 +56,9 @@ template <int Type> void exercise(int profile) {
     for (float &v : input)
         v = (int(rng() % 1009) - 504) / 255.f;
     CHECK(cudaMemcpy(x, input.data(), input.size() * 4, cudaMemcpyHostToDevice));
+    constexpr int projection = Project ? 8 * 9 * 2048 + 64 : 0;
+    vector<float> result(projection), reference(projection);
+    auto dest = Project ? allocDevice<float>(projection) : nullptr;
     cudaStream_t stream, side;
     CHECK(cudaStreamCreateWithFlags(&stream, cudaStreamNonBlocking));
     CHECK(cudaStreamCreateWithFlags(&side, cudaStreamNonBlocking));
@@ -91,6 +103,11 @@ template <int Type> void exercise(int profile) {
                 for (int k = 0; k < 2; ++k)
                     CHECK(cudaMemcpy(bank.base + bank.offset(k, slots), host + bank.offset(k, 256), 96 * gate,
                                      cudaMemcpyHostToDevice));
+                if constexpr (Project) {
+                    CHECK(cudaMemcpy(bank.base + bank.offset(2, slots), host + bank.offset(2, 256), 96 * down,
+                                     cudaMemcpyHostToDevice));
+                    CHECK(cudaMemset(dest, 0xff, 4 * projection));
+                }
                 CHECK(cudaMemset(out, 0xff, 4 * capacity));
                 cudaGraph_t graph;
                 CHECK(cudaStreamBeginCapture(stream, cudaStreamCaptureModeGlobal));
@@ -115,9 +132,12 @@ template <int Type> void exercise(int profile) {
                 CHECK(cudaEventRecord(fork, stream));
                 CHECK(cudaStreamWaitEvent(side, fork));
                 if (mode)
-                    launchColdGate(mode, side, bank, dir, x, out, peer);
+                    launchColdGate(Project ? 2 : mode, side, bank, dir, x, out, peer);
                 else
                     copyPlanes<2><<<16, 128, 0, side>>>(bank, dir);
+                const bool concurrent = Project && mode == 2;
+                if (concurrent)
+                    launchColdDown(side, bank, dir, out, dest, peer);
                 CHECK(cudaEventRecord(join, side));
                 const auto peers = peer + (mode ? 64 : 0);
                 constexpr int unroll = Type == Q4K ? 4 : 2, finish = Type == Q4K ? 2 : 0;
@@ -132,7 +152,14 @@ template <int Type> void exercise(int profile) {
                 else
                     tiledGate<Type, 128, 8, unroll, 5, 1, 0, 4, finish>
                         <<<grid, 128, 0, stream>>>(bank, shared, shared, x, out, ids, peers, 8 * width);
-                CHECK(cudaStreamWaitEvent(stream, join));
+                if (!concurrent)
+                    CHECK(cudaStreamWaitEvent(stream, join));
+                if constexpr (Project) {
+                    launchPanelDown(stream, bank, shared, out, dest, dest + width * 8 * 2048, ids,
+                                    peer + (concurrent ? 64 : 0), width);
+                    if (concurrent)
+                        CHECK(cudaStreamWaitEvent(stream, join));
+                }
                 CHECK(cudaStreamEndCapture(stream, &graph));
                 CHECK(cudaGraphInstantiate(&exec[mode], graph, 0));
                 CHECK(cudaGraphDestroy(graph));
@@ -149,6 +176,18 @@ template <int Type> void exercise(int profile) {
                     control = actual;
                 else
                     require(!memcmp(control.data(), actual.data(), 4 * capacity), "cold result");
+                if constexpr (Project) {
+                    CHECK(cudaMemcpy(result.data(), dest, 4 * projection, cudaMemcpyDeviceToHost));
+                    for (int j = 0; j < projection; ++j)
+                        require(j < width * 9 * 2048 ? std::isfinite(result[j]) : std::isnan(result[j]),
+                                "incomplete down or overwritten guard");
+                    if (!mode)
+                        reference = result;
+                    else
+                        require(!memcmp(result.data(), reference.data(), projection * 4), "down result");
+                    fprintf(stderr, "width=%d misses=%d mode=%d words=%d passed=1\n", width, misses, mode,
+                            width * 9 * 2048);
+                }
                 for (int j = 0; j < misses; j++) {
                     const int id = 160 + j;
                     require(live.slot[id] >= 96 && live.slot[id] < slots, "missing replacement");
@@ -196,6 +235,8 @@ template <int Type> void exercise(int profile) {
     CHECK(cudaFree(scores));
     CHECK(cudaFree(out));
     CHECK(cudaFree(shared));
+    if (dest)
+        CHECK(cudaFree(dest));
     for (auto e : {start, stop, fork, join})
         CHECK(cudaEventDestroy(e));
     CHECK(cudaStreamDestroy(stream));
@@ -203,6 +244,14 @@ template <int Type> void exercise(int profile) {
 }
 
 int main(int argc, char **argv) try {
+    if (argc == 2 && std::string(argv[1]) == "--project") {
+        size_t free, total;
+        CHECK(cudaMemGetInfo(&free, &total));
+        require(free >= 22000ull * 1024 * 1024, "busy GPU");
+        puts("type,width,misses,pass,mode,us");
+        exercise<Q5K, true>(-1);
+        return 0;
+    }
     int profile = argc == 2 ? std::stoi(argv[1]) : -1;
     require(argc <= 2 && profile >= -1 && profile <= 2, "expected optional mode 0/1/2");
     puts("type,width,misses,pass,mode,us");

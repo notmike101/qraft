@@ -1007,6 +1007,14 @@ int main(int argc, char **argv) try {
         fprintf(stderr, "cold_gate=%d\n", coldGates);
     e.routePanelEnabled = routePanels;
     e.panelDownEnabled = downPanels;
+#ifdef QRAFT_DYNAMIC5M
+    if (auto value = std::getenv("QRAFT_OVERLAP_COLD_DOWN")) {
+        require(string(value) == "0" || string(value) == "1", "QRAFT_OVERLAP_COLD_DOWN expects 0 or 1");
+        e.overlapColdDown = string(value) == "1";
+        require(!e.overlapColdDown || (coldGates == 2 && downPanels && router), "cold down configuration");
+    }
+    fprintf(stderr, "overlap_cold_down=%d\n", int(e.overlapColdDown));
+#endif
     if (routePanels)
         fprintf(stderr, "route_panel=1\n");
     if (downPanels)

@@ -67,7 +67,7 @@ def source(case):
     return seq,cap,cost,budget,observed,prior,hist,minimum,check
 
 
-def replay(seq,cap,prior,decay,once,row_clock,boost,boundary=1.,start=2):
+def replay(seq,cap,prior,decay,once,row_clock,boost,boundary=1.,start=2,*,observe=None):
     rank=np.argsort(np.argsort(-prior,axis=1,kind="stable"),axis=1)
     resident=rank<cap[:,None]
     heat=np.float32(256*prior)
@@ -89,6 +89,8 @@ def replay(seq,cap,prior,decay,once,row_clock,boost,boundary=1.,start=2):
             if boost:
                 recent=np.float32(recent.astype(float)*float(np.float32(.90))+active)
             faults=(active & ~resident).sum(axis=1)
+            if observe is not None:
+                observe(phase,width,faults)
             misses[phase]+=faults
             affected[phase]+=faults>0
             rounds[phase]+=bool(faults.any())

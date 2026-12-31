@@ -35,6 +35,7 @@
 #include "q5_gate.cuh"
 #ifdef QRAFT_DYNAMIC5M
 #include "six_verify.cuh"
+#include "cold_down.cuh"
 #include "prompt_six.cuh"
 #endif
 #endif
@@ -816,6 +817,9 @@ struct Engine {
     }
     bool panelDownEnabled = false, routePanelEnabled = false;
     int coldGates = 0;
+#ifdef QRAFT_DYNAMIC5M
+    bool overlapColdDown = false;
+#endif
     bool tileNorm = false, groupThree = false, shiftGate = false, tileOutput = false;
     bool shortGate = false, vectorGate = false;
     bool laneMixer = false, biasGate = false, signedOutput = false, finishDown = false;
@@ -2246,6 +2250,13 @@ struct Engine {
 #else
         const bool partition = coldGates && batchRoute;
 #endif
+#ifdef QRAFT_DYNAMIC5M
+        const bool projectCold = overlapColdDown && partition;
+        require(!projectCold || (coldGates == 2 && panelDownEnabled && multiRow),
+                "cold down requires partitioned panel verification");
+#else
+        constexpr bool projectCold = false;
+#endif
         require(!partition || (splitFill && maskRoutes && quadRoutes && groupThree && byteGate &&
                                verifyPairs && codes && b <= 8), "cold gates require masked verifier groups");
         require(!splitFill || (side && model.hostSix && bankLayout && dualGate && verifyDown && verifyPairs &&
@@ -2374,8 +2385,12 @@ struct Engine {
                         if (partition) {
                             CHECK(cudaEventRecord(forkEvent, s));
                             CHECK(cudaStreamWaitEvent(side, forkEvent));
-                            launchColdGate(coldGates, side, live[l], d, a.input, a.x,
-                                           reinterpret_cast<const int *>(a.up));
+                            const auto peer = reinterpret_cast<const int *>(a.up);
+                            launchColdGate(coldGates, side, live[l], d, a.input, a.x, peer);
+#ifdef QRAFT_DYNAMIC5M
+                            if (projectCold)
+                                launchColdDown(side, live[l], d, a.x, a.routed, peer);
+#endif
                             CHECK(cudaEventRecord(joinEvent, side));
                         } else if (splitFill) {
                             copyPlanes<0><<<dim3(8, 1, 2), 128, 0, s>>>(live[l], d);
@@ -2450,7 +2465,7 @@ struct Engine {
                 else
 #endif
                 if (verifyPairs) {
-                    // Only the gate skips cold slots. Down uses the full table after joining.
+                    // Gate and optional concurrent down use the resident-only table.
                     auto peers = reinterpret_cast<const int *>(a.up) + (partition ? 64 : 0);
                     if (dualGate && codes) {
                         dim3 grid(128, 9 * b);
@@ -2613,7 +2628,7 @@ struct Engine {
                 else
                     upActivation<Q5K, true, 4, false, 4, false, false, true>
                         <<<upGrid, 128, 0, s>>>(bank, g, u, a.input, a.x, a.chosen);
-                if (splitFill)
+                if (splitFill && !projectCold)
                     CHECK(cudaStreamWaitEvent(s, joinEvent));
 #ifdef QRAFT_CAPTURE_GATE
                 if (decoding && b == 2) {
@@ -2629,7 +2644,10 @@ struct Engine {
                         require(codes && quadRoutes && !laneDown && !sharedGroup, "multi-row layout");
                         dim3 grid(128, 9 * b);
                         if (panelDownEnabled) {
-                            launchPanelDown(s, bank, down, a.x, a.routed, a.shared, a.chosen, peers, b);
+                            launchPanelDown(s, bank, down, a.x, a.routed, a.shared, a.chosen,
+                                            peers + (projectCold ? 64 : 0), b);
+                            if (projectCold)
+                                CHECK(cudaStreamWaitEvent(s, joinEvent));
                         } else if (groupThree && b == 3) {
                             if (bank.down == 720896)
                                 rowDown<Q5K,128,7,2,5,4,0,2,4,1><<<grid,128,0,s>>>(
