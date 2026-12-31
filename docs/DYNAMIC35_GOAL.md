@@ -719,3 +719,14 @@ The v264 forecast predicted fewer expert transfers if the next input recalled th
 Both pairs reproduced the forecast exactly, from 16,192 to 15,837 fills (817,192,960 fewer requested weight bytes). Follow-ups gained 0.704 and 0.281 tok/s. Full-process differences changed sign (−1.828 and +0.841 s). Prefill occurs before recall. Do not attribute that variability to the policy. Each run passed 4/4 checks with 5,308 matching output IDs, matching bytes, stops and state counters, and 803 rollbacks. Sampled free memory stayed at or above 905.89 MiB device and 61.20 GiB host.
 
 Build Release spec150 with QRAFT_DYNAMIC5M enabled. Use the v263 overlap settings with the four cache labels above in [compare265.py](../tools/compare265.py) and launch each with tools/dynamic225.py. With local v263 reference logs and fresh export destinations, run `python tools/compare265.py`. See [starts and hashes](../benchmarks/v265-starts.csv), [turns](../benchmarks/v265-review.csv), [input timings](../benchmarks/v265-input.csv), [parity](../benchmarks/v265-parity.csv), [clocks, energy and memory](../benchmarks/v265-resources.csv) and [sampled device-wide link traffic](../benchmarks/v265-link.csv). The latter cannot isolate expert reads.
+
+### Qualification gap from the archived v265 review
+
+The [four-turn timings](../benchmarks/v265-review.csv) give two overlapping time budgets for each recall start. With 5,308 visible tokens across four replies, 190 tok/s permits 5,304 / 190 = 27.915789 s summed from first to last visible token in each reply. For the three follow-ups, 148 tok/s permits 3,772 / 148 = 25.486486 s summed from request start to last visible token, including first-token waits.
+
+| Recall start | Review generation s | Over budget s | Follow-up requests s | Over budget s |
+| --- | ---: | ---: | ---: | ---: |
+| A | 29.370926 | 1.455137 | 25.710180 | 0.223694 |
+| B | 29.471140 | 1.555350 | 25.798879 | 0.312393 |
+
+Recompute the first time by summing `last_ms - ttft_ms` across turns 0–3 and the second by summing `last_ms` across turns 1–3, then divide each sum by 1,000. The two deficits share follow-up generation time and must not be added. Even eliminating all follow-up waits would leave the review generation deficit unchanged. Both starts miss both gates despite passing prefill and task checks. This accounting uses the existing results only.
